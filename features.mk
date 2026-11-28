@@ -113,6 +113,10 @@ endif
 # Debugging aids for bring-up: the FM app's debug lines (step trace, heartbeat, live counters), the FM cable monitor
 # and the FM log on the cable UART. Crash readouts (screen and cable) stay in either way. Off for normal use.
 ENABLE_DEBUGGING    ?= 0
+# Remote control: the radio's screen text, state and keys from a PC or phone (web/remote.html, tools/radiomon.py),
+# over the cable and over Bluetooth once BT SERIAL's REMOTE is on (src/app/monitor.c). Reads and key presses only;
+# ENABLE_DEBUGGING adds memory and register writes.
+ENABLE_REMOTE       ?= 1
 # Receive priority: a call on the selected side closes any open app and plays on the main screen (an app that has the
 # receiver checks the side once a second, a few ms each). Never during cable programming or transmitting.
 ENABLE_RX_PRIORITY  ?= 1
@@ -128,7 +132,7 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
-                 -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY)
+                 -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DREMOTE_ENABLE=$(ENABLE_REMOTE)
 # CHIRP over the BLE serial link: the BT CHIRP app with the BLE backend and CHIRP programming
 ifeq ($(ENABLE_BT_LE)$(ENABLE_APP_BTCHIRP)$(ENABLE_CHIRP),111)
 FEATURE_FLAGS += -DPROGRAM_BT=1

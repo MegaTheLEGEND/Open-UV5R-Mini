@@ -1,0 +1,90 @@
+// The remote-control page (remote.html): lib/remote.js does the link and protocol.
+import { SerialRemote, BleRemote, parseScreen } from './lib/remote.js';
+
+const $ = id => document.getElementById(id);
+let link = null, timer = null, polling = false;
+
+function msg(t, kind = '') { $('rmsg').textContent = t; $('rmsg').className = 'msg ' + kind; }
+function log(t) { const l = $('rlog'); l.textContent += t + '\n'; if (l.textContent.length > 20000) l.textContent = l.textContent.slice(-15000); l.scrollTop = l.scrollHeight; }
+
+// the screen: the radio's text shadow (21 columns of 6 px, rows by pixel), drawn at 2x like its 5x7 font
+function draw(rows) {
+  const c = $('lcd'), g = c.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  g.fillStyle = '#05080a'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = css.getPropertyValue('--lcd-ink').trim() || '#c8e0bb';
+  g.font = 'bold 15px ' + (css.getPropertyValue('--f-mono').trim() || 'monospace');
+  g.textBaseline = 'top';
+  for (const r of rows) for (let i = 0; i < r.text.length; i++) if (r.text[i] !== ' ') g.fillText(r.text[i], i * 12 + 1, r.y * 2);
+}
+
+async function poll() {
+  if (!link || polling) return;
+  polling = true;
+  try {
+    if ($('live').checked) draw(parseScreen(await link.cmd('screen')));
+    const st = await link.cmd('state');
+    $('state').textContent = st.join(' ');
+  } catch (e) { msg('No reply: ' + e.message + '. Is the radio on its normal screens, built with ENABLE_REMOTE?', 'bad'); }
+  polling = false;
+}
+
+async function connect(kind) {
+  if (link) await disconnect();
+  try {
+    if (kind === 'ble' && !navigator.bluetooth) throw new Error('this browser has no Web Bluetooth');
+    if (kind === 'cable' && !navigator.serial) throw new Error('this browser has no Web Serial');
+    const l = kind === 'ble' ? new BleRemote() : new SerialRemote();
+    await l.open();
+    l.onEvent = e => log('# ' + e);
+    link = l;
+    const pong = await link.cmd('ping');
+    msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
+    log('> ping  ' + pong.join(' '));
+    $('b-off').disabled = false;
+    timer = setInterval(poll, kind === 'ble' ? 1500 : 800);
+    poll();
+  } catch (e) {
+    msg('Not connected: ' + e.message, 'bad');
+    if (link) await disconnect();
+  }
+}
+async function disconnect() {
+  clearInterval(timer); timer = null;
+  const l = link; link = null;
+  if (l) await l.close();
+  $('b-off').disabled = true;
+  msg('Disconnected.');
+}
+$('b-cable').addEventListener('click', () => connect('cable'));
+$('b-ble').addEventListener('click', () => connect('ble'));
+$('b-off').addEventListener('click', disconnect);
+
+// keypad: the radio's keys, named as the monitor's !key takes them
+const KEYS = [['MENU', 'MENU'], ['UP', '▲'], ['DOWN', '▼'], ['EXIT', 'EXIT'],
+  ['1', '1'], ['2', '2'], ['3', '3'], ['VM', 'V/M'], ['4', '4'], ['5', '5'], ['6', '6'], ['AB', 'A/B'],
+  ['7', '7'], ['8', '8'], ['9', '9'], ['EQ', '='], ['*', '*'], ['0', '0'], ['#', '#'], ['LAMP', 'LAMP']];
+for (const [k, label] of KEYS) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label;
+  let down = 0;
+  const press = ms => {
+    if (!link) return msg('Connect first.', 'bad');
+    link.cmd(`key ${k} ${ms}`).then(() => setTimeout(poll, ms + 150)).catch(e => msg(e.message, 'bad'));
+  };
+  b.addEventListener('pointerdown', () => { down = performance.now(); });
+  b.addEventListener('pointerup', () => { if (down) press(performance.now() - down > 500 ? 800 : 120); down = 0; });
+  b.addEventListener('pointerleave', () => { down = 0; });
+  b.addEventListener('contextmenu', e => { e.preventDefault(); press(800); });
+  $('keypad').append(b);
+}
+
+$('cmd-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const c = $('cmd').value.trim().replace(/^!/, '');
+  if (!c || !link) return;
+  log('> ' + c);
+  try { (await link.cmd(c, 5000)).forEach(l => log('  ' + l)); log('  ok'); }
+  catch (err) { log('  ' + err.message); }
+});
+draw([]);

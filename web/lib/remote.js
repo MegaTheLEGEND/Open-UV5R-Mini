@@ -1,0 +1,93 @@
+// The radio's remote-control monitor (src/app/monitor.c) from the browser: the same text protocol as
+// tools/radiomon.py and tools/radio_mcp.py. Commands are "!..." lines; replies are "@..." lines ending with "@ok" or
+// "@err ..."; unasked "#..." lines are events. Two links: the K1 cable (Web Serial, 115200) and Bluetooth LE (Web
+// Bluetooth, the radio's Nordic UART Service, while BT SERIAL is open or its REMOTE is on).
+
+export const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // we write
+const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // the radio notifies
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+class LineLink {
+  constructor() { this.buf = ''; this.waiting = null; this.onEvent = () => {}; this.onLine = () => {}; this.busy = Promise.resolve(); }
+  gotText(t) {
+    this.buf += t;
+    let i;
+    while ((i = this.buf.search(/\r?\n/)) >= 0) {
+      const line = this.buf.slice(0, i); this.buf = this.buf.slice(i + (this.buf[i] === '\r' ? 2 : 1));
+      if (!line) continue;
+      this.onLine(line);
+      if (line[0] === '#') { this.onEvent(line.slice(1)); continue; }
+      if (line[0] !== '@' || !this.waiting) continue;
+      if (line === '@ok' || line.startsWith('@err')) {
+        const w = this.waiting; this.waiting = null; clearTimeout(w.t);
+        line === '@ok' ? w.res(w.lines) : w.rej(new Error(line.slice(1)));
+      } else this.waiting.lines.push(line.slice(1));
+    }
+  }
+  // one command at a time; the radio's first command after a pause is sometimes lost, so one retry on a timeout
+  cmd(c, ms = 3000) {
+    const run = async () => {
+      for (let tryN = 0; ; tryN++) {
+        try {
+          return await new Promise((res, rej) => {
+            this.waiting = { res, rej, lines: [], t: setTimeout(() => { this.waiting = null; rej(new Error('no reply')); }, ms) };
+            this.write(enc.encode('!' + c + '\r\n')).catch(rej);
+          });
+        } catch (e) { if (tryN || e.message !== 'no reply') throw e; }
+      }
+    };
+    const p = this.busy.then(run, run);
+    this.busy = p.catch(() => {});
+    return p;
+  }
+}
+
+export class SerialRemote extends LineLink {
+  async open() {
+    this.port = await navigator.serial.requestPort();
+    await this.port.open({ baudRate: 115200 });
+    try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* */ }
+    this.writer = this.port.writable.getWriter();
+    this.reader = this.port.readable.getReader();
+    this.loop = (async () => {
+      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; this.gotText(dec.decode(value, { stream: true })); } }
+      catch { /* closed */ }
+    })();
+    this.name = 'cable';
+  }
+  async write(b) { await this.writer.write(b); }
+  async close() {
+    try { await this.reader.cancel(); } catch { /* */ }
+    await this.loop;
+    try { this.reader.releaseLock(); this.writer.releaseLock(); await this.port.close(); } catch { /* */ }
+  }
+}
+
+export class BleRemote extends LineLink {
+  async open() {
+    this.dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }], optionalServices: [NUS] })
+      .catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [NUS] }));
+    const gatt = await this.dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(NUS);
+    this.rx = await svc.getCharacteristic(NUS_RX);
+    this.tx = await svc.getCharacteristic(NUS_TX);
+    this.tx.addEventListener('characteristicvaluechanged', e => this.gotText(dec.decode(e.target.value)));
+    await this.tx.startNotifications();
+    this.name = this.dev.name || 'Bluetooth';
+  }
+  async write(b) {                      // 20 bytes a write (the default ATT MTU)
+    for (let i = 0; i < b.length; i += 20) await this.rx.writeValueWithoutResponse(b.subarray(i, i + 20));
+  }
+  async close() { try { this.dev.gatt.disconnect(); } catch { /* */ } }
+}
+
+// "!screen" lines: "RR|text of 21 columns|" with RR the pixel row in hex
+export function parseScreen(lines) {
+  const rows = [];
+  for (const l of lines) {
+    const m = /^([0-9A-F]{2})\|(.*)\|$/.exec(l);
+    if (m) rows.push({ y: parseInt(m[1], 16), text: m[2] });
+  }
+  return rows;
+}

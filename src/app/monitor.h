@@ -1,5 +1,7 @@
-/* Open-UV5R-Mini: the remote-control monitor on the cable (ENABLE_DEBUGGING builds only; Sean asked 2026-11-27 for
- * "full control" from the PC while the radio runs).
+/* Open-UV5R-Mini: the remote-control monitor on the cable, and on the Bluetooth serial link once BT SERIAL's REMOTE
+ * is on (Sean asked 2026-11-27 for "full control" from the PC while the radio runs, 2026-11-28 for the web page:
+ * web/remote.html). In every build with ENABLE_REMOTE (on by default) and in ENABLE_DEBUGGING builds. Without
+ * DEBUGGING the memory commands (!r !rb !w) and BK4819 writes are left out: the rest only reads and presses keys.
  *
  * It shares the cable with CHIRP: every byte goes to both, and a monitor command is a text line that starts with '!'
  * (CHIRP's own bytes never form one). Works on every screen, in the main loop (not while transmitting).
@@ -25,8 +27,15 @@
 #include <stdint.h>
 #include "app/apps.h"
 
-#if DEBUGGING
+#ifndef REMOTE_ENABLE
+#define REMOTE_ENABLE 0
+#endif
+#define MON_ENABLE (DEBUGGING || REMOTE_ENABLE)
+
+#if MON_ENABLE
 void MON_Feed(const uint8_t *b, int n);  /* bytes from the cable */
+void MON_BtReceive(const uint8_t *b, uint16_t n);   /* bytes from the Bluetooth serial link (bt/bt.h handler) */
+extern bool gMonBt;                      /* BT SERIAL's REMOTE: the link stays on after the app, for the monitor */
 void MON_Line(const char *s);            /* one line to the PC, "\r\n" added */
 void MON_Event(const char *kind, const char *text);   /* "#kind text", when events are on */
 /* the LCD text shadow (ui/helper.c, driver/st7735s.c) */

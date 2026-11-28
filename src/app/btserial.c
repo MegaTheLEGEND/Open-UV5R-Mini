@@ -4,12 +4,15 @@
  * BT_IsAvailable); the open build has none yet, so it says so.
  *
  * Keys: MENU type a line (keypad letters, F numbers: ui/textentry.h; MENU sends it), 1 send "PING", 2 send the
- * selected side's frequency, 5 pairing mode (app/btpair.h), 0 clear the screen, EXIT back.
+ * selected side's frequency, 5 pairing mode (app/btpair.h), 0 clear the screen, 9 REMOTE (the link stays on after
+ * EXIT for the remote control, app/monitor.h; 9 here again turns it off), EXIT back. Lines starting with '!' are
+ * the remote control's commands, answered over the link.
  * Its state is in .ram2 (.bss is full). */
 #include "app/apps.h"
 #include "app/btpair.h"
 #if APP_BTSERIAL_ENABLE
 #include "bt/bt.h"
+#include "app/monitor.h"
 #include "driver/st7735s.h"
 #include "radio/radio.h"
 #include "ui/helper.h"
@@ -47,6 +50,9 @@ static void scroll(void)
 
 static void on_receive(const uint8_t *d, uint16_t n)
 {
+#if MON_ENABLE
+	MON_BtReceive(d, n);                 /* '!' lines: the remote control */
+#endif
 	S.rx += n;
 	for (uint16_t i = 0; i < n; i++) {
 		char c = (char)d[i];
@@ -111,7 +117,12 @@ static void draw(bool full)
 	APPS_PutInt(o, (int)S.tx);
 	UI_PrintPadded(S.status, 2, 107, COLOR_DIM, COLOR_BG, COLS);
 	if (S.pair[0] == '5')                /* nothing to say about pairing: the keys */
+#if MON_ENABLE
+		UI_PrintPadded(gMonBt ? "REMOTE ON: 9 OFF" : "MENU TYPE 5 PAIR 9 RMT", 2, 118,
+		               gMonBt ? COLOR_ACCENT : COLOR_DIM, COLOR_BG, COLS);
+#else
 		UI_PrintPadded("MENU TYPE 1 PING 5 PAIR", 2, 118, COLOR_DIM, COLOR_BG, COLS);
+#endif
 	else
 		UI_PrintPadded(S.pair, 2, 118, S.pair[0] == 'K' ? COLOR_WARN : COLOR_ACCENT, COLOR_BG, COLS);
 }
@@ -134,6 +145,12 @@ static void enter(void)
 static void leave(void)
 {
 	BTPAIR_Leave();
+#if MON_ENABLE
+	if (gMonBt) {
+		BT_Init(MON_BtReceive);          /* REMOTE: the link stays, the monitor takes its bytes */
+		return;
+	}
+#endif
 	BT_Init(0);                          /* as app.c leaves it */
 }
 
@@ -175,6 +192,12 @@ static AppsResult_t key(KEY_Code_t k)
 		put(o, " MHZ\r\n");
 		send(b);
 		break;
+#if MON_ENABLE
+	case KEY_9:
+		gMonBt = !gMonBt;
+		S.redraw = true;
+		break;
+#endif
 	case KEY_0:
 		for (int i = 0; i < LINES; i++)
 			S.line[i][0] = 0;
@@ -205,5 +228,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_BTSERIAL = { "BT SERIAL", enter, key, tick, leave, false, false,
-                                "MENU TYPE A LINE\n F 123/ABC * DEL\n MENU SENDS IT\n1 SEND PING\n2 SEND FREQUENCY\n5 PAIRING MODE\n0 CLEAR\nEXIT BACK" };
+                                "MENU TYPE A LINE\n F 123/ABC * DEL\n MENU SENDS IT\n1 SEND PING\n2 SEND FREQUENCY\n5 PAIRING MODE\n9 REMOTE ON/OFF\n0 CLEAR\nEXIT BACK" };
 #endif

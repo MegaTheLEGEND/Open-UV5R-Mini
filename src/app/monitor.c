@@ -1,15 +1,18 @@
 /* Open-UV5R-Mini: the remote-control monitor on the cable. See app/monitor.h. */
 #include "app/monitor.h"
-#if DEBUGGING
+#if MON_ENABLE
 #include "app/version.h"
+#include "bt/bt.h"
 #include "driver/bk4819.h"
 #include "driver/uart.h"
 
 bool (*gMonApp)(const char *args);
 
-static char    s_line[120];
-static uint8_t s_n;
+typedef struct { char line[120]; uint8_t n; } Link_t;
+static Link_t  s_cable, s_bt;
+static bool    s_on_bt;                  /* the command being run came over Bluetooth: its replies go back there */
 static bool    s_events = true;
+bool           gMonBt;
 
 /* the LCD text shadow: 21 columns of 6 px, 32 rows of 4 px */
 #define SH_COLS 21u
@@ -43,6 +46,11 @@ void MON_Line(const char *s)
 	unsigned n = 0;
 	while (s[n])
 		n++;
+	if (s_on_bt) {
+		(void)BT_Send((const uint8_t *)s, (uint16_t)n);
+		(void)BT_Send((const uint8_t *)"\r\n", 2);
+		return;
+	}
 	UART_Send((const uint8_t *)s, n);
 	UART_Send((const uint8_t *)"\r\n", 2);
 }
@@ -131,7 +139,8 @@ static const struct { const char *name; KEY_Code_t k; } KEYS[] = {
 static bool run(const char *s)
 {
 	char b[128], *o;
-	uint32_t a, v, n;
+	uint32_t a, v = 0, n;
+	(void)v;                             /* only the DEBUGGING writes use it */
 
 	if (is(s, "ping")) {
 		put(put(b, "@pong "), VERSION_Build());
@@ -166,6 +175,7 @@ static bool run(const char *s)
 		s_events = *s != '0';
 		return true;
 	}
+#if DEBUGGING
 	if (is(s, "r") || is(s, "rb")) {
 		bool bytes = s[1] == 'b';
 		s = after(s);
@@ -196,12 +206,15 @@ static bool run(const char *s)
 		*(volatile uint32_t *)(uintptr_t)(a & ~3u) = v;
 		return true;
 	}
+#endif
 	if (is(s, "bk")) {
 		s = after(s);
 		if (!hex(&s, &a) || a > 0x7Fu)
 			return false;
+#if DEBUGGING
 		if (hex(&s, &v))
 			BK4819_WriteRegister((uint8_t)a, (uint16_t)v);
+#endif
 		o = phex(put(b, "@bk "), a, 2);
 		*o++ = '=';
 		phex(o, BK4819_ReadRegister((uint8_t)a), 4);
@@ -238,23 +251,30 @@ static bool run(const char *s)
 	return false;
 }
 
-void MON_Feed(const uint8_t *in, int got)
+static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 {
 	for (int i = 0; i < got; i++) {
 		char c = (char)in[i];
 		if (c == '\r' || c == '\n') {
-			s_line[s_n] = 0;
-			if (s_n && s_line[0] == '!') {
-				const char *l = skip(s_line + 1);
-				bool ok = run(l);
-				MON_Line(ok ? "@ok" : "@err ? (ping state screen r w rb bk bkdump key app events)");
+			k->line[k->n] = 0;
+			if (k->n && k->line[0] == '!') {
+				const char *l = skip(k->line + 1);
+				bool ok;
+				s_on_bt = bt;
+				ok = run(l);
+				MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen r w rb bk bkdump key app events)"
+				                                : "@err ? (ping state screen bk bkdump key app events)");
+				s_on_bt = false;
 			}
-			s_n = 0;
+			k->n = 0;
 		} else if (c >= 32 && c < 127) {
-			if (s_n < sizeof s_line - 1u)
-				s_line[s_n++] = c;
+			if (k->n < sizeof k->line - 1u)
+				k->line[k->n++] = c;
 		} else
-			s_n = 0;                     /* binary (CHIRP): not a command line */
+			k->n = 0;                    /* binary (CHIRP): not a command line */
 	}
 }
+
+void MON_Feed(const uint8_t *in, int got) { feed(&s_cable, false, in, got); }
+void MON_BtReceive(const uint8_t *in, uint16_t got) { feed(&s_bt, true, in, (int)got); }
 #endif

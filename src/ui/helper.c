@@ -13,7 +13,7 @@ static void draw_char(char c, uint8_t x, uint8_t y, uint16_t fg, uint16_t bg, ui
 	if (c < FONT_FIRST || c > FONT_LAST)
 		c = '?';
 	const uint8_t *glyph = gFont5x7[c - FONT_FIRST];
-#if DEBUGGING
+#if MON_ENABLE
 	MON_Char(c, x, y, scale);            /* what the screen says, for the PC (!screen) */
 #endif
 

@@ -182,3 +182,5 @@ footer p { max-width: 70ch; }
 .pic-row > div { flex: 1 1 18rem; min-width: 0; }
 .pic { width: 128px; height: 128px; image-rendering: pixelated; border: 1px solid var(--rule); background: #000; flex: none; }
 #pic-progress { width: 100%; }
+
+[hidden] { display: none !important; }

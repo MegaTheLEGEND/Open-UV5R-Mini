@@ -1926,7 +1926,7 @@ static void key_menu(KEY_Code_t k)
 }
 /* press events, with repeat for UP/DOWN after 0.5 s */
 static KEY_Code_t s_key_held = KEY_INVALID;
-#if DEBUGGING
+#if MON_ENABLE
 static KEY_Code_t s_mon_key = KEY_INVALID;
 static uint16_t   s_mon_key_ms;
 
@@ -1955,7 +1955,7 @@ static KEY_Code_t key_event(void)
 	static bool pend, fired;             /* last waits for its let-go; its held job was done (or not wanted) */
 	KEY_Code_t raw = KEYBOARD_Poll(), k, out = KEY_INVALID;
 
-#if DEBUGGING
+#if MON_ENABLE
 	if (s_mon_key_ms) {                      /* a key pressed from the PC (!key): held for its time */
 		raw = s_mon_key;
 		s_mon_key_ms = s_mon_key_ms > APP_TICK_MS ? (uint16_t)(s_mon_key_ms - APP_TICK_MS) : 0;
@@ -3027,7 +3027,7 @@ void APP_Tick(void)
 #endif
 
 	if (PROGRAM_ENABLE && s_xf_ok && RADIO_State() != RADIO_TX) {
-#if DEBUGGING
+#if MON_ENABLE
 		uint8_t mb[32];
 		int mn = UART_Receive(mb, sizeof mb, 0);
 		int p;
@@ -3406,7 +3406,7 @@ void APP_Tick(void)
 	s_redraw = false;
 }
 
-#if DEBUGGING
+#if MON_ENABLE
 /* !state on the cable (app/monitor.h) */
 void APP_MonState(char *out, unsigned max)
 {

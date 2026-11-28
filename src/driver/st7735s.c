@@ -215,7 +215,7 @@ void ST7735S_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color
 	uint32_t n = (uint32_t)w * h * 2u;
 	uint8_t *b;
 
-#if DEBUGGING
+#if MON_ENABLE
 	MON_Clear(x, y, w, h);
 #endif
 

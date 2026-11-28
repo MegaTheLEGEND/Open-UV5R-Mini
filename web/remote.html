@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Radio Remote</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .remote { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+  @media (max-width: 44rem) { .remote { grid-template-columns: minmax(0, 1fr); } }
+  .lcd-box { background: #000; border: 1px solid var(--rule); border-radius: 6px; padding: 8px; }
+  #lcd { width: 100%; aspect-ratio: 1; image-rendering: pixelated; display: block; }
+  .keypad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-top: .8rem; }
+  .keypad button { padding: .55rem 0; font: 600 .9rem var(--f-label); touch-action: manipulation; }
+  .keypad .wide { grid-column: span 2; }
+  #state { font-family: var(--f-mono); font-size: .85rem; word-break: break-word; }
+  #rlog { max-height: 18rem; }
+  .cmd-row { display: flex; gap: .5rem; margin-top: .6rem; }
+  .cmd-row input { flex: 1; min-width: 0; font-family: var(--f-mono); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <div>
+      <p class="brand">Open UV-5R Mini</p>
+      <h1>Remote control</h1>
+    </div>
+    <p class="build-id"><a href="index.html">Build and flash</a></p>
+  </div>
+</header>
+<main class="wrap">
+  <p class="intro">See the radio's screen and press its keys from here. The radio must run Open-UV5R-Mini built with
+    <code>ENABLE_REMOTE</code> (on by default). <b>Cable</b>: plug in the K1 cable with the radio on (not in the
+    update mode). <b>Bluetooth</b>: open MENU → BLUETOOTH → BT SERIAL on the radio. Press 9 there to keep the link
+    after you leave the app. Needs Chrome or Edge.</p>
+  <div class="actions">
+    <button id="b-cable" type="button" class="primary">Connect by cable</button>
+    <button id="b-ble" type="button">Connect by Bluetooth</button>
+    <button id="b-off" type="button" disabled>Disconnect</button>
+    <label class="ack"><input type="checkbox" id="live" checked> Live screen</label>
+  </div>
+  <p id="rmsg" class="msg"></p>
+  <div class="remote">
+    <div>
+      <div class="lcd-box"><canvas id="lcd" width="256" height="256" aria-label="The radio's screen, as text"></canvas></div>
+      <div class="keypad" id="keypad"></div>
+      <p class="small">Click for a press, hold (or right-click) for a long press.</p>
+    </div>
+    <div>
+      <h3 class="sub-h">State</h3>
+      <p id="state">–</p>
+      <h3 class="sub-h">Log</h3>
+      <pre id="rlog" class="log"></pre>
+      <form class="cmd-row" id="cmd-form">
+        <input id="cmd" type="text" spellcheck="false" autocomplete="off" placeholder="command, e.g. bkdump or app help">
+        <button type="submit">Send</button>
+      </form>
+      <p class="small">Commands: ping, state, screen, key K [ms], bk R, bkdump, app …, events 0|1. Memory reads and
+        writes are only in debug builds.</p>
+    </div>
+  </div>
+</main>
+<script type="module" src="remote.js"></script>
+</body>
+</html>
