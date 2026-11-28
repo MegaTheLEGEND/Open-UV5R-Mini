@@ -767,5 +767,5 @@ static AppsResult_t tick(bool full)
 
 const AppDef_t APP_APRS = { "APRS", enter, key, tick, leave, false, false,
 	"UP/DN  PICK A STATION\nMENU   ITS DETAILS\n1      SEND POSITION\n0      OTHER RX MODE\n*      SETTINGS\n"
-	"EXIT   BACK\n\nSET: MENU CHANGES ROW\nCALL: 2=ABC2 ... * DEL\nLAT/LON: * FLIPS N/S" };
+	"EXIT   BACK\n\nSET: MENU CHANGES ROW\nCALL: 2=ABC2 ... * DEL\nLAT/LON: * FLIPS N/S", 0 };
 #endif

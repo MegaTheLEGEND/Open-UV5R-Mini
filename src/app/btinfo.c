@@ -126,5 +126,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_BTINFO = { "BT INFO", enter, key, tick, leave, false, false, "ANY KEY LEAVE" };
+const AppDef_t APP_BTINFO = { "BT INFO", enter, key, tick, leave, false, false, "ANY KEY LEAVE", 0 };
 #endif

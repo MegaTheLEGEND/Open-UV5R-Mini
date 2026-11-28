@@ -102,6 +102,7 @@ typedef struct {
 	bool         ptt_tunes;              /* PTT transmits on gAppsTune (the spectrum's centre), on the selected side */
 	bool         ptt_stays;              /* PTT transmits on the selected side and the app stays open */
 	const char  *help;                   /* the key help page (lamp held): lines of up to 21 characters, "\n" between */
+	bool         (*busy)(void);          /* 0, or: in the middle of something, so dual watch waits (MORSE) */
 } AppDef_t;
 
 /* app.c's services for the apps: the selected side, changed as the main screen's keys would (channel mode with the
@@ -177,7 +178,6 @@ extern const AppDef_t APP_SUBGHZ;
 #endif
 #if APP_MORSE_ENABLE
 extern const AppDef_t APP_MORSE;
-bool APP_MorseBusy(void);                /* sending, playing or typing: dual watch waits */
 #endif
 #if APP_BREAKOUT_ENABLE
 extern const AppDef_t APP_BREAKOUT;

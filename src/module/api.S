@@ -1,0 +1,502 @@
+/* made by tools/mkapi.py from modules.def: do not edit */
+	.section .api,"ax"
+	.balign 4
+	goto memcpy
+	.balign 4
+	goto memset
+	.balign 4
+	goto APPS_FormatMhz
+	.balign 4
+	goto APPS_PutInt
+	.balign 4
+	goto APP_AprsConf
+	.balign 4
+	goto APP_Channel
+	.balign 4
+	goto APP_ChannelMode
+	.balign 4
+	goto APP_ChannelName
+	.balign 4
+	goto APP_CopySave
+	.balign 4
+	goto APP_Heard
+	.balign 4
+	goto APP_HeardClear
+	.balign 4
+	goto APP_HoldSaves
+	.balign 4
+	goto APP_OwnSide
+	.balign 4
+	goto APP_SetAprsConf
+	.balign 4
+	goto APP_SetChannelMode
+	.balign 4
+	goto APP_Side
+	.balign 4
+	goto APP_Step
+	.balign 4
+	goto APP_TuneChannel
+	.balign 4
+	goto APP_TuneFreq
+	.balign 4
+	goto APP_TxRefused
+	.balign 4
+	goto APP_Vfo
+	.balign 4
+	goto AX25_BuildUi
+	.balign 4
+	goto AX25_ParseCall
+	.balign 4
+	goto AX25_ToText
+	.balign 4
+	goto BATTERY_Millivolts
+	.balign 4
+	goto BATTERY_Percent
+	.balign 4
+	goto BATTERY_Raw
+	.balign 4
+	goto BK4819_CssScanRead
+	.balign 4
+	goto BK4819_CssScanStart
+	.balign 4
+	goto BK4819_GetRSSI
+	.balign 4
+	goto BK4819_ReadRegister
+	.balign 4
+	goto BK4819_WriteRegister
+	.balign 4
+	goto BTPAIR_Enter
+	.balign 4
+	goto BTPAIR_Key
+	.balign 4
+	goto BTPAIR_Leave
+	.balign 4
+	goto BTPAIR_Tick
+	.balign 4
+	goto BT_Backend
+	.balign 4
+	goto BT_Caps
+	.balign 4
+	goto BT_GetAddress
+	.balign 4
+	goto BT_Init
+	.balign 4
+	goto BT_IsAvailable
+	.balign 4
+	goto BT_IsConnected
+	.balign 4
+	goto BT_LeAdvStart
+	.balign 4
+	goto BT_LeAdvStop
+	.balign 4
+	goto BT_LePoll
+	.balign 4
+	goto BT_LeScanStart
+	.balign 4
+	goto BT_LeScanStop
+	.balign 4
+	goto BT_Send
+	.balign 4
+	goto CALIB_Present
+	.balign 4
+	goto CHANNEL_Load
+	.balign 4
+	goto CHANNEL_Next
+	.balign 4
+	goto CRASH_Restarted
+	.balign 4
+	goto CRASH_Safe
+	.balign 4
+	goto FLASH_Read
+	.balign 4
+	goto FSKRX_Poll
+	.balign 4
+	goto FSKRX_Start
+	.balign 4
+	goto FSKRX_Stat
+	.balign 4
+	goto FSKRX_Stop
+	.balign 4
+	goto MON_BtReceive
+	.balign 4
+	goto MON_Event
+	.balign 4
+	goto MON_Line
+	.balign 4
+	goto MORSE_DecReset
+	.balign 4
+	goto MORSE_DecTick
+	.balign 4
+	goto MORSE_DecWpm
+	.balign 4
+	goto MORSE_SendStart
+	.balign 4
+	goto MORSE_SendTick
+	.balign 4
+	goto PROGRAM_BtReceive
+	.balign 4
+	goto PROGRAM_PollBt
+	.balign 4
+	goto RADIO_Apply
+	.balign 4
+	goto RADIO_Beep
+	.balign 4
+	goto RADIO_CwKey
+	.balign 4
+	goto RADIO_EndTx
+	.balign 4
+	goto RADIO_ProbeBegin
+	.balign 4
+	goto RADIO_ProbeEnd
+	.balign 4
+	goto RADIO_ProbeLevel
+	.balign 4
+	goto RADIO_ProbeListen
+	.balign 4
+	goto RADIO_ProbeRssi
+	.balign 4
+	goto RADIO_Rssi
+	.balign 4
+	goto RADIO_SendAfsk
+	.balign 4
+	goto RADIO_StartTx
+	.balign 4
+	goto RADIO_State
+	.balign 4
+	goto RADIO_TxRefusal
+	.balign 4
+	goto RADIO_TxTone
+	.balign 4
+	goto RADIO_TxToneOff
+	.balign 4
+	goto RADIO_TxToneSilence
+	.balign 4
+	goto SCRATCH_Get
+	.balign 4
+	goto ST7735S_FillRect
+	.balign 4
+	goto SYSTEM_DelayMs
+	.balign 4
+	goto SYSTEM_DelayUs
+	.balign 4
+	goto SYSTEM_Ms
+	.balign 4
+	goto SYSTEM_Raw
+	.balign 4
+	goto SYSTEM_TicksPerSec
+	.balign 4
+	goto SYSTEM_WatchdogClear
+	.balign 4
+	goto TEXT_End
+	.balign 4
+	goto TEXT_Key
+	.balign 4
+	goto TEXT_Line
+	.balign 4
+	goto TEXT_ModeName
+	.balign 4
+	goto TEXT_Start
+	.balign 4
+	goto TONE_Format
+	.balign 4
+	goto TONE_FromCtcss
+	.balign 4
+	goto TONE_FromDcsWord
+	.balign 4
+	goto TONE_Kind
+	.balign 4
+	goto TXLOCK_Mode
+	.balign 4
+	goto TXLOCK_ModeName
+	.balign 4
+	goto TXLOCK_Region
+	.balign 4
+	goto TXLOCK_RegionName
+	.balign 4
+	goto UI_FormatDec
+	.balign 4
+	goto UI_FormatFreq
+	.balign 4
+	goto UI_FormatHex
+	.balign 4
+	goto UI_GameCell
+	.balign 4
+	goto UI_GameFrame
+	.balign 4
+	goto UI_GameScore
+	.balign 4
+	goto UI_InfoDraw
+	.balign 4
+	goto UI_MenuDraw
+	.balign 4
+	goto UI_MeterDraw
+	.balign 4
+	goto UI_PrintPadded
+	.balign 4
+	goto UI_PrintString
+	.balign 4
+	goto UI_SpectrumBar
+	.balign 4
+	goto UI_SpectrumFrame
+	.balign 4
+	goto UI_SpectrumPeak
+	.balign 4
+	goto UI_TitleBar
+	.balign 4
+	goto UI_TitleRight
+	.balign 4
+	goto VERSION_Build
+	.balign 4
+	goto RADIO_StepAt
+	.balign 4
+	goto RADIO_StepN
+/* a function this build leaves out: a module calling it gets 0 back */
+	.section .text.api_none,"ax"
+	.weak APPS_FormatMhz
+APPS_FormatMhz:
+	.weak APPS_PutInt
+APPS_PutInt:
+	.weak APP_AprsConf
+APP_AprsConf:
+	.weak APP_Channel
+APP_Channel:
+	.weak APP_ChannelMode
+APP_ChannelMode:
+	.weak APP_ChannelName
+APP_ChannelName:
+	.weak APP_CopySave
+APP_CopySave:
+	.weak APP_Heard
+APP_Heard:
+	.weak APP_HeardClear
+APP_HeardClear:
+	.weak APP_HoldSaves
+APP_HoldSaves:
+	.weak APP_OwnSide
+APP_OwnSide:
+	.weak APP_SetAprsConf
+APP_SetAprsConf:
+	.weak APP_SetChannelMode
+APP_SetChannelMode:
+	.weak APP_Side
+APP_Side:
+	.weak APP_Step
+APP_Step:
+	.weak APP_TuneChannel
+APP_TuneChannel:
+	.weak APP_TuneFreq
+APP_TuneFreq:
+	.weak APP_TxRefused
+APP_TxRefused:
+	.weak APP_Vfo
+APP_Vfo:
+	.weak AX25_BuildUi
+AX25_BuildUi:
+	.weak AX25_ParseCall
+AX25_ParseCall:
+	.weak AX25_ToText
+AX25_ToText:
+	.weak BATTERY_Millivolts
+BATTERY_Millivolts:
+	.weak BATTERY_Percent
+BATTERY_Percent:
+	.weak BATTERY_Raw
+BATTERY_Raw:
+	.weak BK4819_CssScanRead
+BK4819_CssScanRead:
+	.weak BK4819_CssScanStart
+BK4819_CssScanStart:
+	.weak BK4819_GetRSSI
+BK4819_GetRSSI:
+	.weak BK4819_ReadRegister
+BK4819_ReadRegister:
+	.weak BK4819_WriteRegister
+BK4819_WriteRegister:
+	.weak BTPAIR_Enter
+BTPAIR_Enter:
+	.weak BTPAIR_Key
+BTPAIR_Key:
+	.weak BTPAIR_Leave
+BTPAIR_Leave:
+	.weak BTPAIR_Tick
+BTPAIR_Tick:
+	.weak BT_Backend
+BT_Backend:
+	.weak BT_Caps
+BT_Caps:
+	.weak BT_GetAddress
+BT_GetAddress:
+	.weak BT_Init
+BT_Init:
+	.weak BT_IsAvailable
+BT_IsAvailable:
+	.weak BT_IsConnected
+BT_IsConnected:
+	.weak BT_LeAdvStart
+BT_LeAdvStart:
+	.weak BT_LeAdvStop
+BT_LeAdvStop:
+	.weak BT_LePoll
+BT_LePoll:
+	.weak BT_LeScanStart
+BT_LeScanStart:
+	.weak BT_LeScanStop
+BT_LeScanStop:
+	.weak BT_Send
+BT_Send:
+	.weak CALIB_Present
+CALIB_Present:
+	.weak CHANNEL_Load
+CHANNEL_Load:
+	.weak CHANNEL_Next
+CHANNEL_Next:
+	.weak CRASH_Restarted
+CRASH_Restarted:
+	.weak CRASH_Safe
+CRASH_Safe:
+	.weak FLASH_Read
+FLASH_Read:
+	.weak FSKRX_Poll
+FSKRX_Poll:
+	.weak FSKRX_Start
+FSKRX_Start:
+	.weak FSKRX_Stat
+FSKRX_Stat:
+	.weak FSKRX_Stop
+FSKRX_Stop:
+	.weak MON_BtReceive
+MON_BtReceive:
+	.weak MON_Event
+MON_Event:
+	.weak MON_Line
+MON_Line:
+	.weak MORSE_DecReset
+MORSE_DecReset:
+	.weak MORSE_DecTick
+MORSE_DecTick:
+	.weak MORSE_DecWpm
+MORSE_DecWpm:
+	.weak MORSE_SendStart
+MORSE_SendStart:
+	.weak MORSE_SendTick
+MORSE_SendTick:
+	.weak PROGRAM_BtReceive
+PROGRAM_BtReceive:
+	.weak PROGRAM_PollBt
+PROGRAM_PollBt:
+	.weak RADIO_Apply
+RADIO_Apply:
+	.weak RADIO_Beep
+RADIO_Beep:
+	.weak RADIO_CwKey
+RADIO_CwKey:
+	.weak RADIO_EndTx
+RADIO_EndTx:
+	.weak RADIO_ProbeBegin
+RADIO_ProbeBegin:
+	.weak RADIO_ProbeEnd
+RADIO_ProbeEnd:
+	.weak RADIO_ProbeLevel
+RADIO_ProbeLevel:
+	.weak RADIO_ProbeListen
+RADIO_ProbeListen:
+	.weak RADIO_ProbeRssi
+RADIO_ProbeRssi:
+	.weak RADIO_Rssi
+RADIO_Rssi:
+	.weak RADIO_SendAfsk
+RADIO_SendAfsk:
+	.weak RADIO_StartTx
+RADIO_StartTx:
+	.weak RADIO_State
+RADIO_State:
+	.weak RADIO_TxRefusal
+RADIO_TxRefusal:
+	.weak RADIO_TxTone
+RADIO_TxTone:
+	.weak RADIO_TxToneOff
+RADIO_TxToneOff:
+	.weak RADIO_TxToneSilence
+RADIO_TxToneSilence:
+	.weak SCRATCH_Get
+SCRATCH_Get:
+	.weak ST7735S_FillRect
+ST7735S_FillRect:
+	.weak SYSTEM_DelayMs
+SYSTEM_DelayMs:
+	.weak SYSTEM_DelayUs
+SYSTEM_DelayUs:
+	.weak SYSTEM_Ms
+SYSTEM_Ms:
+	.weak SYSTEM_Raw
+SYSTEM_Raw:
+	.weak SYSTEM_TicksPerSec
+SYSTEM_TicksPerSec:
+	.weak SYSTEM_WatchdogClear
+SYSTEM_WatchdogClear:
+	.weak TEXT_End
+TEXT_End:
+	.weak TEXT_Key
+TEXT_Key:
+	.weak TEXT_Line
+TEXT_Line:
+	.weak TEXT_ModeName
+TEXT_ModeName:
+	.weak TEXT_Start
+TEXT_Start:
+	.weak TONE_Format
+TONE_Format:
+	.weak TONE_FromCtcss
+TONE_FromCtcss:
+	.weak TONE_FromDcsWord
+TONE_FromDcsWord:
+	.weak TONE_Kind
+TONE_Kind:
+	.weak TXLOCK_Mode
+TXLOCK_Mode:
+	.weak TXLOCK_ModeName
+TXLOCK_ModeName:
+	.weak TXLOCK_Region
+TXLOCK_Region:
+	.weak TXLOCK_RegionName
+TXLOCK_RegionName:
+	.weak UI_FormatDec
+UI_FormatDec:
+	.weak UI_FormatFreq
+UI_FormatFreq:
+	.weak UI_FormatHex
+UI_FormatHex:
+	.weak UI_GameCell
+UI_GameCell:
+	.weak UI_GameFrame
+UI_GameFrame:
+	.weak UI_GameScore
+UI_GameScore:
+	.weak UI_InfoDraw
+UI_InfoDraw:
+	.weak UI_MenuDraw
+UI_MenuDraw:
+	.weak UI_MeterDraw
+UI_MeterDraw:
+	.weak UI_PrintPadded
+UI_PrintPadded:
+	.weak UI_PrintString
+UI_PrintString:
+	.weak UI_SpectrumBar
+UI_SpectrumBar:
+	.weak UI_SpectrumFrame
+UI_SpectrumFrame:
+	.weak UI_SpectrumPeak
+UI_SpectrumPeak:
+	.weak UI_TitleBar
+UI_TitleBar:
+	.weak UI_TitleRight
+UI_TitleRight:
+	.weak VERSION_Build
+VERSION_Build:
+	.weak RADIO_StepAt
+RADIO_StepAt:
+	.weak RADIO_StepN
+RADIO_StepN:
+	r0 = 0
+	rts

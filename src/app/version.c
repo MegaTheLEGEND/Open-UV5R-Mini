@@ -5,4 +5,7 @@
 #define FW_BUILD "dev"
 #endif
 
+/* in the system header (module/map.h) */
+const char gSysBuild[40] __attribute__((section(".syshead.build"), used)) = FW_BUILD;
+
 const char *VERSION_Build(void) { return FW_BUILD; }

@@ -362,5 +362,5 @@ static AppsResult_t tick(bool full)
 
 const AppDef_t APP_FCOPY = { "FREQ COPY", enter, key, tick, leave, false, false,
 	"HOLD ANOTHER RADIO\nCLOSE, PRESS ITS PTT\nMENU    SAVE\nUP/DN   CHANNEL\n0-9     CHANNEL\n*       AGAIN\n"
-	"EXIT    BACK" };
+	"EXIT    BACK", 0 };
 #endif

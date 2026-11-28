@@ -1,0 +1,29 @@
+/* Open-UV5R-Mini: updates while the radio runs (docs/PATCH-UPDATE.md): a system patch or a single app, over the cable
+ * or the Bluetooth serial link (BT SERIAL's REMOTE), as monitor commands (app/monitor.h):
+ *
+ *   !up info                   @sys kind=.. layout=.. api=.. build=.. sum=.. stage=.. batt=..
+ *                              @mod <address> <id> <size> <crc> <name>      one line a module
+ *   !up ask SYS N LABEL        shows UPDATE AVAILABLE on the radio: SYS 1 = the system too, N apps. The person at the
+ *                              radio answers with its own keys (a key pressed over the link doesn't count)
+ *   !up state                  @up idle | ask | go | no | busy
+ *   !up sys LEN CRC OLD NEW STEPS KIND LAYOUT    (hex) a system patch follows; needs go
+ *   !up mod ADDR LEN CRC       (hex) a module follows; needs go
+ *   !up d OFF BASE64           its bytes, in order; @err when OFF isn't the next one
+ *   !up end                    checks it; a module is written, a patch waits for the restart
+ *   !up rm ADDR                takes a module out
+ *   !up done                   restarts the radio if anything changed (the core copies a patch in first)
+ *   !up bye                    forget it
+ *
+ * Nothing here can write the core with the cable update mode, nor the running system: driver/flash.c refuses. */
+#ifndef APP_UPDATER_H
+#define APP_UPDATER_H
+
+#include <stdbool.h>
+#include "app/apps.h"
+
+extern const AppDef_t APP_UPDATE;        /* the screen */
+bool UPD_WantsScreen(void);              /* an update is offered or coming in: show the screen */
+bool UPD_Busy(void);                     /* bytes are coming in or being written: no transmitting */
+bool UPD_Command(const char *args);      /* "!up ..." ; false = @err */
+
+#endif

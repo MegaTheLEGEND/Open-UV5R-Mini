@@ -1,0 +1,178 @@
+/* Open-UV5R-Mini: the apps there are. See module/loader.h. */
+#include "module/loader.h"
+#include "module/modules.h"
+
+static struct { const AppDef_t *def; const ModHead_t *head; uint8_t id, flags; } s_app[MODULES_MAX];
+static uint8_t s_n;
+
+static void add(const AppDef_t *def, const ModHead_t *head, uint8_t id, uint8_t flags)
+{
+	uint8_t i;
+
+	if (s_n >= MODULES_MAX)
+		return;
+	for (i = s_n; i && s_app[i - 1u].id > id; i--)   /* by id: the menu's order */
+		s_app[i] = s_app[i - 1u];
+	s_app[i].def = def;
+	s_app[i].head = head;
+	s_app[i].id = id;
+	s_app[i].flags = flags;
+	s_n++;
+}
+
+#ifdef SPLIT_IMAGE
+bool MODULES_Good(const ModHead_t *h)
+{
+	uint32_t at = (uint32_t)(uintptr_t)h;
+
+	return h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->api_major == API_MAJOR && h->api_count <= API_COUNT
+	       && h->sectors && h->size >= sizeof *h && h->size <= h->sectors * MAP_SECTOR
+	       && at + h->sectors * MAP_SECTOR <= MAP_MODULES_END && h->def > at && h->def < at + h->size
+	       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
+	       && h->bss_end <= MOD_RAM_END && h->data_load >= at && h->data_load + (h->data_end - h->data_start) <= at + h->size;
+}
+
+static void ram_init(const ModHead_t *h)
+{
+	const uint8_t *from = (const uint8_t *)(uintptr_t)h->data_load;
+	uint8_t *p = (uint8_t *)(uintptr_t)h->data_start, *d = (uint8_t *)(uintptr_t)h->data_end;
+
+	while (p < d)
+		*p++ = *from++;
+	for (d = (uint8_t *)(uintptr_t)h->bss_end; p < d; )
+		*p++ = 0;
+}
+
+void MODULES_Init(void)
+{
+	s_n = 0;
+#if APP_FM_ENABLE
+	add(&APP_FM, 0, 0, 0);
+#endif
+	for (uint32_t a = MAP_MODULES; a < MAP_MODULES_END; a += MAP_SECTOR) {
+		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
+		if (!MODULES_Good(h))
+			continue;
+		add((const AppDef_t *)(uintptr_t)h->def, h, h->id, h->flags);
+		if (!(h->flags & MOD_F_SHARED))
+			ram_init(h);
+		a += (h->sectors - 1u) * MAP_SECTOR;
+	}
+}
+
+void MODULES_Open(const AppDef_t *def)
+{
+	for (uint8_t i = 0; i < s_n; i++)
+		if (s_app[i].def == def && s_app[i].head && (s_app[i].flags & MOD_F_SHARED))
+			ram_init(s_app[i].head);
+}
+#else
+/* everything in one image (the Bluetooth edition inside JieLi's SDK) */
+bool MODULES_Good(const ModHead_t *h) { (void)h; return false; }
+void MODULES_Open(const AppDef_t *def) { (void)def; }
+
+void MODULES_Init(void)
+{
+	s_n = 0;
+#if APP_FM_ENABLE
+	add(&APP_FM, 0, 0, 0);
+#endif
+#if APP_WEATHER_ENABLE
+	add(&APP_WEATHER, 0, MOD_WEATHER, 0);
+#endif
+#if APP_HEARD_ENABLE
+	add(&APP_HEARD, 0, MOD_HEARD, 0);
+#endif
+#if APP_SPECTRUM_ENABLE
+	add(&APP_SPECTRUM, 0, MOD_SPECTRUM, 0);
+#endif
+#if APP_METER_ENABLE
+	add(&APP_METER, 0, MOD_METER, 0);
+#endif
+#if APP_CHANNELS_ENABLE
+	add(&APP_CHANNELS, 0, MOD_CHANNELS, 0);
+#endif
+#if APP_APRS_ENABLE
+	add(&APP_APRS, 0, MOD_APRS, 0);
+#endif
+#if APP_SUBGHZ_ENABLE
+	add(&APP_SUBGHZ, 0, MOD_SUBGHZ, 0);
+#endif
+#if APP_MORSE_ENABLE
+	add(&APP_MORSE, 0, MOD_MORSE, 0);
+#endif
+#if APP_BREAKOUT_ENABLE
+	add(&APP_BREAKOUT, 0, MOD_BREAKOUT, 0);
+#endif
+#if APP_CWBEACON_ENABLE
+	add(&APP_CWBEACON, 0, MOD_CWBEACON, 0);
+#endif
+#if APP_FCOPY_ENABLE
+	add(&APP_FCOPY, 0, MOD_FCOPY, 0);
+#endif
+#if APP_SNAKE_ENABLE
+	add(&APP_SNAKE, 0, MOD_SNAKE, 0);
+#endif
+#if APP_BTSCAN_ENABLE
+	add(&APP_BTSCAN, 0, MOD_BTSCAN, MOD_F_BT);
+#endif
+#if APP_BTBEACON_ENABLE
+	add(&APP_BTBEACON, 0, MOD_BTBEACON, MOD_F_BT);
+#endif
+#if APP_BTSERIAL_ENABLE
+	add(&APP_BTSERIAL, 0, MOD_BTSERIAL, MOD_F_BT);
+#endif
+#if APP_BTCHIRP_ENABLE
+	add(&APP_BTCHIRP, 0, MOD_BTCHIRP, MOD_F_BT);
+#endif
+#if APP_BTINFO_ENABLE
+	add(&APP_BTINFO, 0, MOD_BTINFO, MOD_F_BT);
+#endif
+#if APP_SYSINFO_ENABLE
+	add(&APP_SYSINFO, 0, MOD_SYSINFO, MOD_F_HIDDEN);
+#endif
+}
+#endif
+
+/* the index of the i-th app shown under APPS (bt false) or BLUETOOTH */
+static int nth(bool bt, int i)
+{
+	for (int k = 0; k < s_n; k++)
+		if (!(s_app[k].flags & MOD_F_HIDDEN) && !!(s_app[k].flags & MOD_F_BT) == bt && i-- == 0)
+			return k;
+	return -1;
+}
+
+int MODULES_Count(bool bt)
+{
+	int n = 0;
+
+	while (nth(bt, n) >= 0)
+		n++;
+	return n;
+}
+
+const AppDef_t *MODULES_At(bool bt, int i)
+{
+	int k = nth(bt, i);
+
+	return k < 0 ? 0 : s_app[k].def;
+}
+
+const AppDef_t *MODULES_Find(uint8_t id)
+{
+	for (uint8_t i = 0; i < s_n; i++)
+		if (s_app[i].id == id && (id || !s_app[i].head))
+			return s_app[i].def;
+	return 0;
+}
+
+const ModHead_t *MODULES_Head(int i)
+{
+	int n = 0;
+
+	for (uint8_t k = 0; k < s_n; k++)
+		if (s_app[k].head && n++ == i)
+			return s_app[k].head;
+	return 0;
+}

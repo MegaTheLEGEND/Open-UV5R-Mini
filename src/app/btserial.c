@@ -228,5 +228,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_BTSERIAL = { "BT SERIAL", enter, key, tick, leave, false, false,
-                                "MENU TYPE A LINE\n F 123/ABC * DEL\n MENU SENDS IT\n1 SEND PING\n2 SEND FREQUENCY\n5 PAIRING MODE\n9 REMOTE ON/OFF\n0 CLEAR\nEXIT BACK" };
+                                "MENU TYPE A LINE\n F 123/ABC * DEL\n MENU SENDS IT\n1 SEND PING\n2 SEND FREQUENCY\n5 PAIRING MODE\n9 REMOTE ON/OFF\n0 CLEAR\nEXIT BACK", 0 };
 #endif

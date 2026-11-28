@@ -1,0 +1,69 @@
+/* Open-UV5R-Mini: where everything sits in the app slot (docs/PATCH-UPDATE.md). The same numbers are in image.ld,
+ * module.ld, src/firmware.ld, src/core/core.ld and tools/mkapi.py (tests/patch_host.py checks they agree).
+ *
+ *   core     0x01E00100..0x01E06000  start-up, the cable update mode (the update installer), the patch copier.
+ *                                    Only a full cable update writes it: no code path of a patch can reach it.
+ *   system   0x01E06000..0x01E39000  the radio: everything that isn't an app module
+ *   modules  0x01E39000..0x01E52000  the apps, one after another, each in whole 4 KB sectors
+ *   journal  0x01E52000..0x01E53000  the system patch waiting or under way
+ *   spare    0x01E53000..0x01E54000  the copier's spare sector (the sector being replaced, kept against a power cut)
+ *   stage    0x01E54000..0x01E77000  the system patch as received
+ *
+ * Flash address = XIP address - 0x01E00000 + 0x3000; the 4 KB sectors of both line up. */
+#ifndef MODULE_MAP_H
+#define MODULE_MAP_H
+
+#include <stdint.h>
+
+#define MAP_XIP         0x01E00000u
+#define MAP_FLASH       0x3000u         /* flash address of MAP_XIP: the app area, where stored bytes are encrypted */
+#define MAP_SECTOR      0x1000u
+
+#define MAP_CORE        0x01E00100u
+#define MAP_SYSTEM      0x01E06000u
+#define MAP_SYSTEM_END  0x01E39000u
+#define MAP_MODULES     0x01E39000u
+#define MAP_MODULES_END 0x01E52000u
+#define MAP_JOURNAL     0x01E52000u
+#define MAP_SPARE       0x01E53000u
+#define MAP_STAGE       0x01E54000u
+#define MAP_STAGE_END   0x01E77000u
+
+#define MAP_SYSTEM_LEN  (MAP_SYSTEM_END - MAP_SYSTEM)
+#define MAP_STAGE_LEN   (MAP_STAGE_END - MAP_STAGE)
+#define MAP_FL(xip)     ((xip) - MAP_XIP + MAP_FLASH)
+
+/* Raised when the layout above or the core's hand-over changes: a patch needs the same number on both sides. */
+#define MAP_LAYOUT      1u
+
+/* The system's header, at MAP_SYSTEM (src/module/syshead.c). The core starts the system only with a good one. */
+#define SYS_MAGIC       0x3153554Fu     /* "OUS1" */
+#define SYS_KIND_NRF    1u
+#define SYS_KIND_NRFB   2u
+typedef struct {
+	uint32_t magic;
+	uint32_t layout;                    /* MAP_LAYOUT */
+	uint32_t kind;                      /* SYS_KIND_*: checked against the core's own */
+	uint32_t entry;                     /* _start */
+	uint32_t end;                       /* first address after the image */
+	uint32_t api;                       /* API_MAJOR << 16 | API_COUNT */
+	char     build[40];
+} SysHead_t;                            /* 64 bytes; the jump table (api.S) is at +0x80 */
+
+/* A module's header, at the start of its first sector (module.ld). Written last, so a part-written one has none. */
+#define MOD_MAGIC       0x31444F4Du     /* "MOD1" */
+#define MOD_F_BT        1u              /* under BLUETOOTH in the menu */
+#define MOD_F_HIDDEN    2u              /* not in the menu */
+#define MOD_F_SHARED    4u              /* its RAM is the shared area */
+typedef struct {
+	uint32_t magic;
+	uint16_t api_major, api_count;      /* built with: needs this major, at least this many entries */
+	uint32_t def;                       /* its AppDef_t */
+	uint32_t size;                      /* bytes from the header on: code, then the first values of its data */
+	uint32_t data_load, data_start, data_end, bss_end;
+	uint8_t  id, flags, sectors, zero;
+	uint32_t layout;
+	uint32_t reserved[6];
+} ModHead_t;                            /* 64 bytes */
+
+#endif

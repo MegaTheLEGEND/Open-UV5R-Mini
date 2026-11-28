@@ -31,6 +31,9 @@
 #include "radio/tones.h"
 #include "radio/txlock.h"
 #include "update/update.h"
+#include "app/updater.h"
+#include "app/taskman.h"
+#include "module/loader.h"
 #include "board.h"
 #include "bt/bt.h"
 #if BT_LE_ENABLE
@@ -654,9 +657,11 @@ static const SetItem_t SET_ITEMS[] = {
 #define M_LOCKPTT  (M_BATT + 7)         /* the key lock locks PTT too */
 #if KEYTEST_ENABLE
 #define M_KEYTEST  (M_LOCKPTT + 1)
-#define M_ABOUT    (M_KEYTEST + 1)
+#define M_TASKS    (M_KEYTEST + 1)
+#define M_ABOUT    (M_TASKS + 1)
 #else
-#define M_ABOUT    (M_LOCKPTT + 1)      /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
+#define M_TASKS    (M_LOCKPTT + 1)
+#define M_ABOUT    (M_TASKS + 1)        /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
 #endif
 
 /* = key actions (K5 features 1.13 monitor, 4.18 assignable keys). MONITOR held: open while = is held; MONITOR on a
@@ -701,96 +706,35 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT,
-                                   SI(14), M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD,
+                                   SI(14), M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
 #endif
                                    M_REGION, M_TXLOCK };
 #define HIDDEN_N 2                       /* the hidden items at the end of SEC_SYS */
 
-/* APPS and BLUETOOTH: one row per app built in (features.mk ENABLE_APP_*); menu ids M_APP0 + n, the radio apps first,
+/* APPS and BLUETOOTH: one row per app found in flash (module/loader.h); menu ids M_APP0 + n, the radio apps first,
  * then the Bluetooth ones, which have their own top-level section (Sean, 2026-11-27) */
-#define RAPPS_COUNT (APP_SPECTRUM_ENABLE + APP_METER_ENABLE + APP_CHANNELS_ENABLE + APP_SNAKE_ENABLE \
-                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE + APP_MORSE_ENABLE + APP_BREAKOUT_ENABLE + APP_CWBEACON_ENABLE + APP_FCOPY_ENABLE + APP_WEATHER_ENABLE + APP_HEARD_ENABLE)
-#define BTAPPS_COUNT (APP_BTSCAN_ENABLE + APP_BTINFO_ENABLE + APP_BTBEACON_ENABLE + APP_BTSERIAL_ENABLE \
-                      + APP_BTCHIRP_ENABLE)
-#define APPS_COUNT (RAPPS_COUNT + BTAPPS_COUNT)
 #define M_APP0     M_COUNT
-#if APPS_COUNT
-static const AppDef_t *const APPS[APPS_COUNT] = {
-#if APP_FM_ENABLE
-	&APP_FM,
-#endif
-#if APP_WEATHER_ENABLE
-	&APP_WEATHER,
-#endif
-#if APP_HEARD_ENABLE
-	&APP_HEARD,
-#endif
-#if APP_SPECTRUM_ENABLE
-	&APP_SPECTRUM,
-#endif
-#if APP_METER_ENABLE
-	&APP_METER,
-#endif
-#if APP_CHANNELS_ENABLE
-	&APP_CHANNELS,
-#endif
-#if APP_APRS_ENABLE
-	&APP_APRS,
-#endif
-#if APP_SUBGHZ_ENABLE
-	&APP_SUBGHZ,
-#endif
-#if APP_MORSE_ENABLE
-	&APP_MORSE,
-#endif
-#if APP_BREAKOUT_ENABLE
-	&APP_BREAKOUT,
-#endif
-#if APP_CWBEACON_ENABLE
-	&APP_CWBEACON,
-#endif
-#if APP_FCOPY_ENABLE
-	&APP_FCOPY,
-#endif
-#if APP_SNAKE_ENABLE
-	&APP_SNAKE,
-#endif
-	/* BLUETOOTH */
-#if APP_BTSCAN_ENABLE
-	&APP_BTSCAN,
-#endif
-#if APP_BTBEACON_ENABLE
-	&APP_BTBEACON,
-#endif
-#if APP_BTSERIAL_ENABLE
-	&APP_BTSERIAL,
-#endif
-#if APP_BTCHIRP_ENABLE
-	&APP_BTCHIRP,
-#endif
-#if APP_BTINFO_ENABLE
-	&APP_BTINFO,
-#endif
-};
-#endif
+
+static const AppDef_t *menu_app(int id)          /* the app of a menu id, or 0 */
+{
+	int n = id - M_APP0, r = MODULES_Count(false);
+
+	return n < 0 ? 0 : n < r ? MODULES_At(false, n) : MODULES_At(true, n - r);
+}
 typedef struct {
 	const char    *name;
-	const uint8_t *items;                /* the menu ids, or 0: apps M_APP0 + app0 + row */
+	const uint8_t *items;                /* the menu ids, or 0: the apps */
 	uint8_t        n;
-	uint8_t        app0;
+	uint8_t        bt;                   /* the apps under BLUETOOTH */
 } Section_t;
 static const Section_t SECTIONS[] = {
 	{ "CHANNEL",  SEC_CH,   sizeof SEC_CH, 0 },
 	{ "SCAN",     SEC_SCAN, sizeof SEC_SCAN, 0 },
 	{ "TRANSMIT", SEC_TX,   sizeof SEC_TX, 0 },
-#if RAPPS_COUNT
-	{ "APPS",      0, RAPPS_COUNT, 0 },
-#endif
-#if BTAPPS_COUNT
-	{ "BLUETOOTH", 0, BTAPPS_COUNT, RAPPS_COUNT },
-#endif
+	{ "APPS",      0, 0, 0 },
+	{ "BLUETOOTH", 0, 0, 1 },
 	{ "SYSTEM",   SEC_SYS,  sizeof SEC_SYS, 0 },     /* last: the hidden items are at its end */
 };
 #define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
@@ -802,11 +746,13 @@ static uint8_t s_menu_num, s_menu_num_len;   /* an item number being typed */
 static uint8_t sec_item(int sec, int r)
 {
 	const Section_t *t = &SECTIONS[sec];
-	return t->items ? t->items[r] : (uint8_t)(M_APP0 + t->app0 + r);
+	return t->items ? t->items[r] : (uint8_t)(M_APP0 + (t->bt ? MODULES_Count(false) : 0) + r);
 }
 
 static int sec_len(int sec)
 {
+	if (!SECTIONS[sec].items)
+		return MODULES_Count(SECTIONS[sec].bt);
 	return SECTIONS[sec].n - (sec == SEC_COUNT - 1 && !s_menu_hidden ? HIDDEN_N : 0);
 }
 
@@ -825,7 +771,7 @@ static int menu_total(void)
 
 static int sec_row(int sec, int id)              /* the row of item id in sec, or 0 */
 {
-	for (int r = 0; r < SECTIONS[sec].n; r++)
+	for (int r = 0; r < (SECTIONS[sec].items ? SECTIONS[sec].n : sec_len(sec)); r++)
 		if (sec_item(sec, r) == id)
 			return r;
 	return 0;
@@ -838,10 +784,8 @@ static const char *menu_name(int i)
 		return MENU_NAMES[i];
 	if (i < M_SETEND)
 		return SET_ITEMS[i - M_SET0].name;
-#if APPS_COUNT
-	if (i >= M_APP0 && i < M_APP0 + APPS_COUNT)
-		return APPS[i - M_APP0]->name;
-#endif
+	if (i >= M_APP0)
+		return menu_app(i) ? menu_app(i)->name : "";
 	switch (i) {
 #if KEYTEST_ENABLE
 	case M_KEYTEST: return "KEY TEST";
@@ -855,6 +799,7 @@ static const char *menu_name(int i)
 	case M_EQ_DBL:  return "= DOUBLE";
 	case M_EQ_HOLD: return "= HOLD";
 	case M_ABOUT:   return "ABOUT";
+	case M_TASKS:   return "TASK MANAGER";
 	case M_REGION:  return "REGION";
 	case M_TXLOCK:  return "TX LOCK";
 	default:        return "";
@@ -935,8 +880,8 @@ static const char *menu_value(int i, char *b)
 
 	if (i >= M_SET0 && i < M_SETEND)
 		return set_value(&SET_ITEMS[i - M_SET0], b);
-	if (i >= M_APP0 && i < M_APP0 + APPS_COUNT)
-		return "OPEN";
+	if (i >= M_APP0)
+		return menu_app(i) ? "OPEN" : "";
 	switch (i) {
 	case M_AB:      return s_active ? "B" : "A";
 	case M_DW:      return gStock.raw[SET_DUAL_WATCH] ? "ON" : "OFF";
@@ -1784,18 +1729,18 @@ static void draw_about(void)
 	UI_PrintString(gDebug ? "ON " : "OFF", 58, 94, gDebug ? COLOR_WARN : COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString("RESCUE", 4, 105, COLOR_DIM, COLOR_BG, 1);
 	UI_PrintString("*", 58, 105, COLOR_TEXT, COLOR_BG, 1);
-#if APP_SYSINFO_ENABLE
-	UI_PrintString("INFO", 76, 105, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString("1", 106, 105, COLOR_TEXT, COLOR_BG, 1);
-#endif
+	if (MODULES_Find(MOD_SYSINFO)) {
+		UI_PrintString("INFO", 76, 105, COLOR_DIM, COLOR_BG, 1);
+		UI_PrintString("1", 106, 105, COLOR_TEXT, COLOR_BG, 1);
+	}
 	UI_PrintString("MENU:DEBUG  ELSE:BACK", 0, 118, COLOR_DIM, COLOR_BG, 1);
 #else
 	UI_PrintString("RESCUE", 4, 94, COLOR_DIM, COLOR_BG, 1);   /* every build since 1.0.0 (Sean) */
 	UI_PrintString("*", 76, 94, COLOR_TEXT, COLOR_BG, 1);
-#if APP_SYSINFO_ENABLE
-	UI_PrintString("SYSTEM INFO", 4, 105, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString("1", 76, 105, COLOR_TEXT, COLOR_BG, 1);
-#endif
+	if (MODULES_Find(MOD_SYSINFO)) {
+		UI_PrintString("SYSTEM INFO", 4, 105, COLOR_DIM, COLOR_BG, 1);
+		UI_PrintString("1", 76, 105, COLOR_TEXT, COLOR_BG, 1);
+	}
 	UI_PrintString("ANY KEY: BACK", 0, 118, COLOR_DIM, COLOR_BG, 1);
 #endif
 }
@@ -1978,6 +1923,11 @@ static void held_drop(void)
 
 static void app_open(const AppDef_t *a)
 {
+	if (!a) {                            /* not in this radio */
+		note("APP NOT INSTALLED", COLOR_WARN);
+		RADIO_Beep(400, 120);
+		return;
+	}
 	held_drop();
 	sweep_end();                         /* before the app takes the receiver */
 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
@@ -1987,6 +1937,7 @@ static void app_open(const AppDef_t *a)
 	RADIO_Monitor(false);
 	s_app_from = s_screen;
 	s_app = a;
+	MODULES_Open(a);
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -2019,12 +1970,10 @@ static void app_close(AppsResult_t r)
 /* MENU on a row: rows that act at once, rows that ask first (SAVE CH, DEL CH), or edit with UP/DOWN. */
 static void menu_enter(void)
 {
-#if APPS_COUNT
-	if (s_menu_sel >= M_APP0 && s_menu_sel < M_APP0 + APPS_COUNT) {
-		app_open(APPS[s_menu_sel - M_APP0]);
+	if (s_menu_sel >= M_APP0) {
+		app_open(menu_app(s_menu_sel));
 		return;
 	}
-#endif
 	switch (s_menu_sel) {
 #if KEYTEST_ENABLE
 	case M_KEYTEST:
@@ -2034,6 +1983,9 @@ static void menu_enter(void)
 #endif
 	case M_ABOUT:
 		go(SCREEN_ABOUT);
+		return;
+	case M_TASKS:
+		app_open(&APP_TASKS);
 		return;
 	case M_SLEEPNOW:
 		s_sleep_now = true;              /* sleep_tick sleeps once MENU is let go */
@@ -2253,7 +2205,7 @@ static void key_menu(KEY_Code_t k)
 		if (s_menu_edit)
 			menu_change(s_menu_sel, -dir);
 		else {
-			int n = sec_len(s_menu_sec);
+			int n = sec_len(s_menu_sec) ? sec_len(s_menu_sec) : 1;
 			int r = (sec_row(s_menu_sec, s_menu_sel) + n + dir) % n;
 			s_menu_sel = sec_item(s_menu_sec, r);
 		}
@@ -2871,15 +2823,18 @@ static void save_soon(void)
 void APP_Init(void)
 {
 	skip_clear();                       /* .ram2 is not cleared at start-up */
+	MODULES_Init();
 	APP_HeardClear();
 	BOARD_Init();
 	ST7735S_KeepDark(true);             /* lit once, with the picture or the main screen (below) */
 	ST7735S_Init();
 	KEYBOARD_Init();
+#ifndef SPLIT_IMAGE                          /* the core does it first (core/core.c) */
 	if (UPDATE_Requested()) {
 		ST7735S_SetBacklight(true);
 		UPDATE_Mode();          /* PTT-A + '=' at power-on, as the stock app; does not return */
 	}
+#endif
 	CRASH_Init();               /* exception handlers, the restart record, a safe start after restarts in a row */
 #if APP_FM_ENABLE
 	gRadioBeepHook = FMRX_Beep;  /* key beeps on the MCU's DAC, as stock; not the BK4819 (it blipped on the air) */
@@ -3054,21 +3009,11 @@ static void key_action(uint8_t a)
 		break;
 	}
 	case KA_SPECTRUM:                    /* the app, if this build has it */
-#if APP_SPECTRUM_ENABLE
-		app_open(&APP_SPECTRUM);
+		app_open(MODULES_Find(MOD_SPECTRUM));
 		return;
-#else
-		RADIO_Beep(400, 120);
-		return;
-#endif
 	case KA_METER:
-#if APP_METER_ENABLE
-		app_open(&APP_METER);
+		app_open(MODULES_Find(MOD_METER));
 		return;
-#else
-		RADIO_Beep(400, 120);
-		return;
-#endif
 	case KA_REVERSE:                     /* listen on a repeater's input, send on its output; again: back */
 		if (gVfo.rx_only || !gVfo.tx_freq || gVfo.tx_freq == gVfo.freq) {
 			note("NO SHIFT HERE", COLOR_WARN);
@@ -3096,21 +3041,11 @@ static void key_action(uint8_t a)
 		note("CHANNEL TO VFO", COLOR_INFO);
 		break;
 	case KA_WEATHER:
-#if APP_WEATHER_ENABLE
-		app_open(&APP_WEATHER);
+		app_open(MODULES_Find(MOD_WEATHER));
 		return;
-#else
-		RADIO_Beep(400, 120);
-		return;
-#endif
 	case KA_FCOPY:
-#if APP_FCOPY_ENABLE
-		app_open(&APP_FCOPY);
+		app_open(MODULES_Find(MOD_FCOPY));
 		return;
-#else
-		RADIO_Beep(400, 120);
-		return;
-#endif
 	default:
 		return;
 	}
@@ -3421,64 +3356,36 @@ static void bc_tick(void)
 #endif
 
 /* which app is open; a build without that app: never */
-#if APP_MORSE_ENABLE
-#define IS_MORSE (s_app == &APP_MORSE)
-#else
-#define IS_MORSE false
-#endif
-#if APP_METER_ENABLE
-#define IS_METER (s_app == &APP_METER)
-#else
-#define IS_METER false
-#endif
-#if APP_APRS_ENABLE
-#define IS_APRS (s_app == &APP_APRS)
-#else
-#define IS_APRS false
-#endif
-#if APP_SUBGHZ_ENABLE
-#define IS_SUBGHZ (s_app == &APP_SUBGHZ)
-#else
-#define IS_SUBGHZ false
-#endif
-#if APP_FCOPY_ENABLE
-#define IS_FCOPY (s_app == &APP_FCOPY)
-#else
-#define IS_FCOPY false
-#endif
-#if APP_BTCHIRP_ENABLE
-#define IS_BTCHIRP (s_app == &APP_BTCHIRP)
-#else
-#define IS_BTCHIRP false
-#endif
+#define IS_MORSE (s_app && s_app == MODULES_Find(MOD_MORSE))
+#define IS_METER (s_app && s_app == MODULES_Find(MOD_METER))
+#define IS_APRS (s_app && s_app == MODULES_Find(MOD_APRS))
+#define IS_SUBGHZ (s_app && s_app == MODULES_Find(MOD_SUBGHZ))
+#define IS_FCOPY (s_app && s_app == MODULES_Find(MOD_FCOPY))
+#define IS_BTCHIRP (s_app && s_app == MODULES_Find(MOD_BTCHIRP))
 
 /* an app with the selected side (MORSE, SIGNAL METER) or the receiver on its own frequency (APRS, SUB-GHZ, FREQ
  * COPY): what it hears is its own business, so it is left open */
-static bool hears(void) { return IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY; }
+static bool hears(void) { return s_app == &APP_UPDATE || IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY; }
 
 /* dual watch in the open app: not in one that has the receiver or its own frequency, nor the signal meter (the level
  * would jump), nor while BT CHIRP reads the settings. MORSE: after 5 s without a signal, so a message isn't cut. */
 static bool dw_in_app(void)
 {
-#if APP_MORSE_ENABLE
 	static uint16_t quiet_ms;
-#endif
 
 	if (!s_app || RADIO_Probing() || RADIO_State() == RADIO_TX)
 		return false;
 	if (IS_BTCHIRP)
 		return false;
-#if APP_MORSE_ENABLE
 	if (IS_MORSE) {
 		if (s_peek)
 			return true;
-		if (RADIO_Carrier() || APP_MorseBusy())
+		if (RADIO_Carrier() || (s_app->busy && s_app->busy()))
 			quiet_ms = 0;
 		else if (quiet_ms < 5000u)
 			quiet_ms = (uint16_t)(quiet_ms + APP_TICK_MS);
 		return quiet_ms >= 5000u;
 	}
-#endif
 	return !hears();
 }
 
@@ -3570,8 +3477,12 @@ static void app_result(AppsResult_t r)
 		start_from_stock();
 		return;
 	}
-	if (r != APPS_STAY)
+	if (r != APPS_STAY) {
+		const AppDef_t *next;
 		app_close(r);
+		if ((next = TASKS_Chosen()) != 0)   /* TASK MANAGER: MENU on an app */
+			app_open(next);
+	}
 }
 
 void APP_Tick(void)
@@ -3580,6 +3491,15 @@ void APP_Tick(void)
 	bool ptt;
 
 	SYSTEM_WatchdogClear();
+	if (UPD_WantsScreen() && RADIO_State() != RADIO_TX) {   /* the PC has an update: ask (app/updater.h) */
+		if (s_app && s_app != &APP_UPDATE)
+			app_close(APPS_EXIT);
+		if (s_app != &APP_UPDATE) {
+			app_open(&APP_UPDATE);
+			s_app_from = SCREEN_MAIN;
+			light_wake();
+		}
+	}
 #if BT_LE_ENABLE
 	BTLE_Tick();                         /* the Bluetooth controller, while an app has it on */
 #endif
@@ -3590,7 +3510,11 @@ void APP_Tick(void)
 		int mn = UART_Receive(mb, sizeof mb, 0);
 		int p;
 		MON_Feed(mb, mn);                /* the PC's monitor commands ('!' lines), then CHIRP sees the same bytes */
-		p = PROGRAM_PollBytes(mb, mn);
+		for (int more = 0; UPD_Busy() && mn > 0 && more < 64; more++) {   /* an update coming in: not 32 bytes a tick */
+			mn = UART_Receive(mb, sizeof mb, 0);
+			MON_Feed(mb, mn);
+		}
+		p = UPD_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif
@@ -3690,7 +3614,7 @@ void APP_Tick(void)
 		}
 		light_wake();
 		s_tot_hit = false;
-		s_tx_why = tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
+		s_tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
 		s_tx_refused = s_tx_why || !RADIO_StartTx();
 		if (s_tx_refused)
 			RADIO_Beep(400, 150);
@@ -3767,7 +3691,7 @@ void APP_Tick(void)
 		uint16_t a = ADC_Read(ADC_CH_PA1, 1);
 		VoxAction_t v = VOX_Tick(a == 0xFFFFu ? 0 : (uint8_t)(a >> 2), gStock.raw[0x02], gStock.raw[0x20],
 		                         RADIO_State() == RADIO_TX, APP_TICK_MS);
-		if (v == VOX_START && !tx_busy_locked() && !tx_batt_locked()) {
+		if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
 			dw_end();
 			RADIO_StartTx();
 			if (DEBUG_ON)
@@ -3933,10 +3857,8 @@ void APP_Tick(void)
 				UI_PrintPadded("RESCUE...", DEBUGGING ? 58 : 76, DEBUGGING ? 105 : 94, COLOR_WARN, COLOR_BG, DEBUGGING ? 11 : 9);
 				reboot_to_rescue();
 			}
-			if (APP_SYSINFO_ENABLE && k == KEY_1) {   /* SYSTEM INFO lives here since 1.0.0 (Sean); EXIT comes back */
-#if APP_SYSINFO_ENABLE
-				app_open(&APP_SYSINFO);
-#endif
+			if (MODULES_Find(MOD_SYSINFO) && k == KEY_1) {   /* SYSTEM INFO lives here since 1.0.0 (Sean); EXIT comes back */
+				app_open(MODULES_Find(MOD_SYSINFO));
 			} else if (DEBUGGING && k == KEY_ACT_MENU) {   /* the debug switch, kept with the settings */
 				gDebug = !gDebug;
 				s_redraw = true;

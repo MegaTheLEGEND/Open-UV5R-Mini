@@ -1,0 +1,173 @@
+# The interface between the system and the app modules, and where each module goes (docs/PATCH-UPDATE.md).
+# tools/mkapi.py reads this and makes api.S, api.ld, vars.ld, modules.mk, image.ld and modules.h in this folder.
+#
+# fn and var lines are numbered by position: ADD NEW ONES AT THE END of their kind, never move or remove one. A module
+# runs on any system with the same major and at least as many functions as it was built with. Raise major when a
+# function's arguments or a shared struct (Vfo_t, AppDef_t, Channel_t, BtLeStats_t and so on) change.
+major 1
+
+# functions the modules may call
+fn memcpy
+fn memset
+fn APPS_FormatMhz
+fn APPS_PutInt
+fn APP_AprsConf
+fn APP_Channel
+fn APP_ChannelMode
+fn APP_ChannelName
+fn APP_CopySave
+fn APP_Heard
+fn APP_HeardClear
+fn APP_HoldSaves
+fn APP_OwnSide
+fn APP_SetAprsConf
+fn APP_SetChannelMode
+fn APP_Side
+fn APP_Step
+fn APP_TuneChannel
+fn APP_TuneFreq
+fn APP_TxRefused
+fn APP_Vfo
+fn AX25_BuildUi
+fn AX25_ParseCall
+fn AX25_ToText
+fn BATTERY_Millivolts
+fn BATTERY_Percent
+fn BATTERY_Raw
+fn BK4819_CssScanRead
+fn BK4819_CssScanStart
+fn BK4819_GetRSSI
+fn BK4819_ReadRegister
+fn BK4819_WriteRegister
+fn BTPAIR_Enter
+fn BTPAIR_Key
+fn BTPAIR_Leave
+fn BTPAIR_Tick
+fn BT_Backend
+fn BT_Caps
+fn BT_GetAddress
+fn BT_Init
+fn BT_IsAvailable
+fn BT_IsConnected
+fn BT_LeAdvStart
+fn BT_LeAdvStop
+fn BT_LePoll
+fn BT_LeScanStart
+fn BT_LeScanStop
+fn BT_Send
+fn CALIB_Present
+fn CHANNEL_Load
+fn CHANNEL_Next
+fn CRASH_Restarted
+fn CRASH_Safe
+fn FLASH_Read
+fn FSKRX_Poll
+fn FSKRX_Start
+fn FSKRX_Stat
+fn FSKRX_Stop
+fn MON_BtReceive
+fn MON_Event
+fn MON_Line
+fn MORSE_DecReset
+fn MORSE_DecTick
+fn MORSE_DecWpm
+fn MORSE_SendStart
+fn MORSE_SendTick
+fn PROGRAM_BtReceive
+fn PROGRAM_PollBt
+fn RADIO_Apply
+fn RADIO_Beep
+fn RADIO_CwKey
+fn RADIO_EndTx
+fn RADIO_ProbeBegin
+fn RADIO_ProbeEnd
+fn RADIO_ProbeLevel
+fn RADIO_ProbeListen
+fn RADIO_ProbeRssi
+fn RADIO_Rssi
+fn RADIO_SendAfsk
+fn RADIO_StartTx
+fn RADIO_State
+fn RADIO_TxRefusal
+fn RADIO_TxTone
+fn RADIO_TxToneOff
+fn RADIO_TxToneSilence
+fn SCRATCH_Get
+fn ST7735S_FillRect
+fn SYSTEM_DelayMs
+fn SYSTEM_DelayUs
+fn SYSTEM_Ms
+fn SYSTEM_Raw
+fn SYSTEM_TicksPerSec
+fn SYSTEM_WatchdogClear
+fn TEXT_End
+fn TEXT_Key
+fn TEXT_Line
+fn TEXT_ModeName
+fn TEXT_Start
+fn TONE_Format
+fn TONE_FromCtcss
+fn TONE_FromDcsWord
+fn TONE_Kind
+fn TXLOCK_Mode
+fn TXLOCK_ModeName
+fn TXLOCK_Region
+fn TXLOCK_RegionName
+fn UI_FormatDec
+fn UI_FormatFreq
+fn UI_FormatHex
+fn UI_GameCell
+fn UI_GameFrame
+fn UI_GameScore
+fn UI_InfoDraw
+fn UI_MenuDraw
+fn UI_MeterDraw
+fn UI_PrintPadded
+fn UI_PrintString
+fn UI_SpectrumBar
+fn UI_SpectrumFrame
+fn UI_SpectrumPeak
+fn UI_TitleBar
+fn UI_TitleRight
+fn VERSION_Build
+fn RADIO_StepAt
+fn RADIO_StepN
+
+# variables the modules may use, with the room kept for each (bytes)
+var gAppTickMs 4
+var gAppsUptimeMs 4
+var gAppsTune 4
+var gAppsChannel 4
+var gAppsFlashOk 4
+var gVfo 64
+var gMonBt 4
+var gMorseSource 4
+var gMorseToneLevel 4
+var gBtLe 192
+var gMonApp 4
+var gTextActive 4
+
+
+
+# the modules, in flash order (new ones at the end): file in src/app, id (kept for ever: the menu order and the name
+# the system calls it by), flash sectors of 4 KB, RAM, AppDef, menu, more sources. RAM: bytes of its own, kept while
+# the radio is on; 0 = the shared area (cleared when the app opens), for apps with nothing to keep.
+#      name      id sectors ram   def        menu   more sources
+module weather    1 1      0     WEATHER    radio  -
+module heard      2 1      0     HEARD      radio  -
+module spectrum   3 1      192   SPECTRUM   radio  -
+module meter      4 1      256   METER      radio  -
+module chbook     5 1      0     CHANNELS   radio  -
+module aprs       6 3      1216  APRS       radio  src/radio/aprs.c
+module subghz     7 1      160   SUBGHZ     radio  src/radio/ook.c
+module morseapp   8 2      320   MORSE      radio  -
+module breakout   9 1      64    BREAKOUT   radio  -
+module cwbeacon  10 1      256   CWBEACON   radio  -
+module fcopy     11 1      224   FCOPY      radio  -
+module snake     12 1      0     SNAKE      radio  -
+module btscan    13 2      0     BTSCAN     bt     src/bt/le_adv.c
+module btbeacon  14 1      96    BTBEACON   bt     src/bt/le_adv.c
+module btserial  15 1      384   BTSERIAL   bt     -
+module btchirp   16 1      96    BTCHIRP    bt     -
+module btinfo    17 1      0     BTINFO     bt     -
+module sysinfo   18 1      0     SYSINFO    hidden -

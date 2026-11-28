@@ -35,7 +35,7 @@ static uint8_t  s_typed;
 
 static uint32_t freq_at(unsigned i)
 {
-	int32_t off = ((int32_t)i - UI_SPECTRUM_N / 2) * (int32_t)RADIO_Steps[s_step];
+	int32_t off = ((int32_t)i - UI_SPECTRUM_N / 2) * (int32_t)RADIO_StepAt(s_step);
 	int64_t f = (int64_t)s_centre + off;
 	return f < (int64_t)FREQ_MIN ? FREQ_MIN : f > (int64_t)FREQ_MAX ? FREQ_MAX : (uint32_t)f;
 }
@@ -69,9 +69,9 @@ static void step_text(char *b, uint16_t s)        /* "12.5K", "6.25K", "100K" */
 static void draw_frame(void)
 {
 	char st[16], l[10], c[10], r[10];
-	uint32_t half = (uint32_t)RADIO_Steps[s_step] * (UI_SPECTRUM_N / 2);   /* 10 Hz */
+	uint32_t half = (uint32_t)RADIO_StepAt(s_step) * (UI_SPECTRUM_N / 2);   /* 10 Hz */
 
-	step_text(st, RADIO_Steps[s_step]);
+	step_text(st, RADIO_StepAt(s_step));
 	APPS_FormatMhz(c, s_centre);
 	/* the edges as offsets from the centre: "-400K" / "+400K", or "-1.6M" above 999 kHz */
 	l[0] = '-';
@@ -154,7 +154,7 @@ static void enter(void)
 {
 	s_typed = 0;
 	s_centre = gVfo.freq;
-	s_step = gVfo.step < RADIO_StepCount ? gVfo.step : 4;
+	s_step = gVfo.step < RADIO_StepN() ? gVfo.step : 4;
 	s_frozen = false;
 	restart();
 	RADIO_ProbeBegin();
@@ -181,7 +181,7 @@ static bool typed_tune(void)
 
 static AppsResult_t key(KEY_Code_t k)
 {
-	uint32_t span = (uint32_t)RADIO_Steps[s_step] * UI_SPECTRUM_N;
+	uint32_t span = (uint32_t)RADIO_StepAt(s_step) * UI_SPECTRUM_N;
 	int d = KEY_Digit(k);
 
 	if (d >= 0) {                        /* tuning by number, as on the main screen */
@@ -211,7 +211,7 @@ static AppsResult_t key(KEY_Code_t k)
 		s_centre -= span / 4;
 	else if (k == KEY_STAR && s_step > 0)
 		s_step--;
-	else if (k == KEY_HASH && s_step + 1u < RADIO_StepCount)
+	else if (k == KEY_HASH && s_step + 1u < RADIO_StepN())
 		s_step++;
 	else if (k == KEY_EQUALS) {
 		s_frozen = !s_frozen;
@@ -282,5 +282,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_SPECTRUM = { "SPECTRUM", enter, key, tick, leave, true, false, "UP/DN   MOVE\n0-9     FREQUENCY\n* F+DN  STEP SMALLER\nF+UP    STEP BIGGER\n=       FREEZE\nMENU    TUNE THERE\nPTT     TX AT CENTRE\nEXIT    LEAVE" };
+const AppDef_t APP_SPECTRUM = { "SPECTRUM", enter, key, tick, leave, true, false, "UP/DN   MOVE\n0-9     FREQUENCY\n* F+DN  STEP SMALLER\nF+UP    STEP BIGGER\n=       FREEZE\nMENU    TUNE THERE\nPTT     TX AT CENTRE\nEXIT    LEAVE", 0 };
 #endif

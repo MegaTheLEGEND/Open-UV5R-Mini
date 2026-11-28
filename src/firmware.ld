@@ -1,7 +1,7 @@
 /* Open-UV5R-Mini linker script (JieLi AC695N, UV-5R Mini).
  *
- * Code: the app.bin slot of the stock image, mapped at 0x01E00100 (flash window at 0x01E00000; the stock
- *   app.bin is 0x77AC8 bytes).
+ * This is the system: the part of the app slot from 0x01E06000 to 0x01E39000 (src/module/map.h has the whole slot;
+ *   flash window at 0x01E00000). The core (src/core/) comes before it, the app modules after it.
  * RAM code (.ramfunc): code that must not run from the flash (the flash driver). It is copied by start.S to RAM
  *   0x1000 and runs at 0x02001000, the instruction alias of RAM, as the stock app runs its own RAM code
  *   (docs/RE-NOTES.md, "First boot").
@@ -14,7 +14,7 @@
  *   the main stack grows down from 0xD910). JieLi's Bluetooth controller (ENABLE_BT_LE) keeps its variables there
  *   (.btram_data, .btram_bss) with the rest as the Bluetooth heap; platform/jl_sdk/bt_le.c sets it up at every
  *   Bluetooth start (not start.S), so it costs nothing while Bluetooth is off.
- * RAM2 ends at 0x2BDC0: the mask ROM keeps its own variables at 0x2BDC0..0x2BEEC (JieLi's public BR23 SDK,
+ * RAM2 stops at 0x2A900: the app modules' RAM is from there to 0x2BDC0 (src/module/module.ld). It ends at 0x2BDC0: the mask ROM keeps its own variables at 0x2BDC0..0x2BEEC (JieLi's public BR23 SDK,
  *   maskrom_stubs.ld _MASK_MEM_BEGIN / _MASK_MEM_SIZE).
  * JieLi's FM and DAC libraries (ENABLE_APP_FM) bring sections of their own names: their code goes with .text,
  *   their data with .data / .bss, except the FM interrupt and demodulator (.fm_code), which run from RAM as
@@ -24,14 +24,19 @@ ENTRY(_start)
 /* JieLi's libraries read the bootloader's record (chip id, trims) as boot_info: start.S copies it to 0xD920 in
  * the same layout, as stock does */
 boot_info = 0xD920;
+INCLUDE src/module/sysapi.ld
 MEMORY {
-  flash (rx) : ORIGIN = 0x01E00100, LENGTH = 0x77B00
+  flash (rx) : ORIGIN = 0x01E06000, LENGTH = 0x33000
   ramx (rx)  : ORIGIN = 0x02001000, LENGTH = 0x2000
   ram (rwx)  : ORIGIN = 0x00014000, LENGTH = 0xE000
-  ram2 (rw)  : ORIGIN = 0x00022000, LENGTH = 0x9DC0
+  ram2 (rw)  : ORIGIN = 0x00022000, LENGTH = 0x8900
   btram (rw) : ORIGIN = 0x00003000, LENGTH = 0x9000
 }
 SECTIONS {
+  /* the system's header (src/module/map.h SysHead_t) and, at +0x80, the modules' way in (src/module/api.S) */
+  .head : {
+    LONG(0x3153554F) LONG(1) KEEP(*(.syshead.kind)) LONG(_start) LONG(__image_end) LONG(__api) KEEP(*(.syshead.build))
+    . = ADDR(.head) + 0x80; KEEP(*(.api)) } > flash
   .entry : { KEEP(*(.entry)) } > flash
   .text : { *(.text*) *(.rodata*) *(.*.text*) *(.[!fv]*_code*) *(.f[!m]*_code*) *(.vendor_manager_code*) *(.*.rodata*) *(.*_const*) *(.LOG_TAG_CONST*)
             *(.srodata*) . = ALIGN(4); } > flash
@@ -54,8 +59,9 @@ SECTIONS {
   __VERSION_BEGIN = __btram_bss_end;
   __btram_heap_start = __btram_bss_end;
   __btram_heap_end = ORIGIN(btram) + LENGTH(btram);
-  .data : ALIGN(4) { __data_start = .; *(.data*) *(.*.data*) *(.sdata*) . = ALIGN(4); __data_end = .; } > ram AT> flash
+  .data : ALIGN(4) { __data_start = .; INCLUDE src/module/vars.ld *(.data*) *(.*.data*) *(.sdata*) . = ALIGN(4); __data_end = .; } > ram AT> flash
   __data_load = LOADADDR(.data);
+  __image_end = __data_load + SIZEOF(.data);
   .bss (NOLOAD) : ALIGN(4) { __bss_start = .; *(.bss*) *(.*.bss*) *(.sbss*) *(.audio_dac_data*) *(COMMON) . = ALIGN(4); __bss_end = .; } > ram
-  .ram2 (NOLOAD) : ALIGN(8) { *(.ram2*) *(.fm_mem*) } > ram2   /* .fm_mem: JieLi's FM sample buffer (zeros) */
+  .ram2 (NOLOAD) : ALIGN(8) { *(.ram2*) *(.fm_mem*) __ram2_end = .; } > ram2   /* .fm_mem: JieLi's FM sample buffer (zeros) */
 }

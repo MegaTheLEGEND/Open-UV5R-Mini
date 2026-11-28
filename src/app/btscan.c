@@ -444,5 +444,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_BTSCAN = { "BLE SCAN", enter, key, tick, leave, false, false,
-                              "UP/DOWN PICK\nMENU DETAILS\n1 ACTIVE/PASSIVE\n0 CLEAR LIST\nEXIT BACK" };
+                              "UP/DOWN PICK\nMENU DETAILS\n1 ACTIVE/PASSIVE\n0 CLEAR LIST\nEXIT BACK", 0 };
 #endif

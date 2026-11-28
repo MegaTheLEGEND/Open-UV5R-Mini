@@ -22,7 +22,17 @@ TARGET := $(BUILD)/firmware
 include features.mk
 include sources.mk
 SRC := $(FW_SRC)
-ASM := $(FW_ASM)
+# The image is in parts (docs/PATCH-UPDATE.md): the core (start-up, the cable update mode, the patch copier), the
+# system, and one module per app, each linked on its own at its own place, then put together by src/module/image.ld.
+.DEFAULT_GOAL := all
+include src/module/modules.mk
+SYS_SRC := $(filter-out $(MODULE_SRC) src/update/update.c src/update/update_radio.c,$(FW_SRC))
+SYS_ASM := src/start.S src/module/api.S
+CORE_SRC := src/core/core.c src/patch/patch.c src/update/update.c src/update/update_radio.c src/app/scratch.c \
+            src/variant/nrf.c src/board.c src/ui/font.c src/ui/helper.c \
+            src/driver/uart.c src/driver/flash.c src/driver/gpio.c src/driver/keyboard.c src/driver/st7735s.c \
+            src/driver/spi1.c src/driver/extflash.c src/driver/system.c src/driver/mem.c src/driver/io.c
+CORE_ASM := src/core/start.S src/update/handover.S
 # FM: our files, then JieLi's libraries at link time (link-time optimised: they are LLVM bitcode) and the
 # compiler's helper library for their 64-bit and float arithmetic
 ifeq ($(ENABLE_APP_FM),1)
@@ -31,17 +41,25 @@ LIBS := --start-group build/sdk/cpu.a build/sdk/media.a $(if $(filter 1,$(ENABLE
 else
 LIBS :=
 endif
+BUILTINS := $(wildcard $(if $(TOOLCHAIN),$(TOOLCHAIN)/../lib/clang/*/lib/pi32v2/libclang_rt.builtins.a,))
 
-CFLAGS := --target=pi32v2 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections \
-          -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS)
+BASE_CFLAGS := --target=pi32v2 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections \
+               -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1
+CFLAGS := $(BASE_CFLAGS) $(FEATURE_FLAGS)
+# the core is the same in every build: no feature switch reaches it
+CORE_CFLAGS := $(BASE_CFLAGS) -DCORE_BUILD=1
 LDFLAGS := -T src/firmware.ld --gc-sections
 
-OBJ := $(addprefix $(BUILD)/,$(SRC:.c=.o) $(ASM:.S=.o))
+OBJ := $(addprefix $(BUILD)/,$(SYS_SRC:.c=.o) $(SYS_ASM:.S=.o))
+CORE_OBJ := $(addprefix $(BUILD)/core/,$(CORE_SRC:.c=.o) $(CORE_ASM:.S=.o))
+MODULE_BIN := $(addprefix $(BUILD)/mod/,$(addsuffix .bin,$(MODULE_LIST)))
+EMPTY_OBJ := $(BUILD)/src/module/empty.o
 
 # The kind of radio is chosen at link time (src/variant.h; AGENTS.md rule 4). Everything is compiled once; the NRF
 # image (stock V0.27, the default) has variant/nrf.o, the NRFB one (stock V0.04: make nrfb) variant/nrfb.o instead.
 NRFB_TARGET := $(BUILD)/firmware-nrfb
 NRFB_OBJ := $(subst src/variant/nrf.o,src/variant/nrfb.o,$(OBJ))
+NRFB_CORE_OBJ := $(subst src/variant/nrf.o,src/variant/nrfb.o,$(CORE_OBJ))
 
 all: $(TARGET).bin
 
@@ -70,21 +88,67 @@ $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
 	$(CC) --target=pi32v2 -c $< -o $@
 
-$(TARGET).elf: $(OBJ) src/firmware.ld
+$(BUILD)/core/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CORE_CFLAGS) -MMD -MP -c $< -o $@
+
+$(BUILD)/core/%.o: %.S
+	@mkdir -p $(dir $@)
+	$(CC) --target=pi32v2 -c $< -o $@
+
+-include $(CORE_OBJ:.o=.d) $(addprefix $(BUILD)/,$(MODULE_SRC:.c=.d))
+
+# the core
+$(BUILD)/core/core.elf: $(CORE_OBJ) src/core/core.ld
+	$(LD) -T src/core/core.ld --gc-sections $(CORE_OBJ) -o $@
+	$(SIZE) $@
+
+$(BUILD)/core/core.bin: $(BUILD)/core/core.elf
+	$(OBJCOPY) -O binary $< $@
+
+# the modules: an undefined symbol here is something missing in src/module/modules.def
+$(BUILD)/mod/%.elf: src/module/module.ld src/module/api.ld
+	@mkdir -p $(dir $@)
+	$(LD) -T src/module/module.ld --gc-sections $(MOD_ARGS) $(filter %.o,$^) $(BUILTINS) -o $@
+
+$(BUILD)/mod/%.bin: $(BUILD)/mod/%.elf
+	$(OBJCOPY) -O binary $< $@
+
+# the system (its symbols are firmware.elf's)
+$(TARGET).elf: $(OBJ) src/firmware.ld src/module/vars.ld src/module/sysapi.ld
 	$(LD) $(LDFLAGS) $(OBJ) $(LIBS) -o $@
 	$(SIZE) $@
 
-$(TARGET).bin: $(TARGET).elf
+$(BUILD)/system.bin: $(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
+
+# the whole image
+$(BUILD)/image.elf: $(BUILD)/core/core.bin $(BUILD)/system.bin $(MODULE_BIN) $(EMPTY_OBJ) src/module/image.ld
+	$(LD) -T src/module/image.ld -e 0x01E00100 $(EMPTY_OBJ) --format=binary $(BUILD)/core/core.bin $(BUILD)/system.bin $(MODULE_BIN) -o $@
+
+$(TARGET).bin: $(BUILD)/image.elf
+	$(OBJCOPY) -O binary --gap-fill=0xff $< $@
 
 nrfb: $(NRFB_TARGET).bin
 
-$(NRFB_TARGET).elf: $(NRFB_OBJ) src/firmware.ld
+$(BUILD)/core/core-nrfb.elf: $(NRFB_CORE_OBJ) src/core/core.ld
+	$(LD) -T src/core/core.ld --gc-sections $(NRFB_CORE_OBJ) -o $@
+
+$(BUILD)/core/core-nrfb.bin: $(BUILD)/core/core-nrfb.elf
+	$(OBJCOPY) -O binary $< $@
+
+$(NRFB_TARGET).elf: $(NRFB_OBJ) src/firmware.ld src/module/vars.ld src/module/sysapi.ld
 	$(LD) $(LDFLAGS) $(NRFB_OBJ) $(LIBS) -o $@
 	$(SIZE) $@
 
-$(NRFB_TARGET).bin: $(NRFB_TARGET).elf
+$(BUILD)/system-nrfb.bin: $(NRFB_TARGET).elf
 	$(OBJCOPY) -O binary $< $@
+
+$(BUILD)/image-nrfb.elf: $(BUILD)/core/core-nrfb.bin $(BUILD)/system-nrfb.bin $(MODULE_BIN) $(EMPTY_OBJ) src/module/image.ld
+	$(LD) -T src/module/image.ld -e 0x01E00100 $(EMPTY_OBJ) --format=binary $(BUILD)/core/core-nrfb.bin $(BUILD)/system-nrfb.bin $(MODULE_BIN) -o $@
+
+$(NRFB_TARGET).bin: $(BUILD)/image-nrfb.elf
+	$(OBJCOPY) -O binary --gap-fill=0xff $< $@
 
 # The update file: our app in the app slot of the stock .ufw with the stock loader added (docs/BUILDING.md).
 # The base is made once from the two downloaded files in firmware/ (kept outside git):
@@ -132,7 +196,10 @@ flashimg: ufw
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
 check:
 	$(PYTHON) tools/mkassets.py --check
+	$(PYTHON) tools/mkapi.py --check
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
+	gcc -fsyntax-only -std=c11 -Wall -Wextra -Wno-int-to-pointer-cast -Isrc -DSPLIT_IMAGE=1 $(FEATURE_FLAGS) $(SRC)
+	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1 -DCORE_BUILD=1 $(CORE_SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc src/variant/nrfb.c
 
 clean:

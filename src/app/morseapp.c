@@ -355,9 +355,9 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-bool APP_MorseBusy(void) { return M.mode != IDLE || M.typing; }
+static bool busy(void) { return M.mode != IDLE || M.typing; }
 
 const AppDef_t APP_MORSE = { "MORSE", enter, key, tick, leave, false, false,
 	"MENU    TYPE MESSAGE\n1       TRANSMIT IT\n2       PLAY HERE\n3       PRACTICE GROUP\nUP/DN   SEND SPEED\n"
-	"*       CARRIER/TONE\n4 6     TONE LEVEL\n0       CLEAR\nEXIT    LEAVE" };
+	"*       CARRIER/TONE\n4 6     TONE LEVEL\n0       CLEAR\nEXIT    LEAVE", busy };
 #endif

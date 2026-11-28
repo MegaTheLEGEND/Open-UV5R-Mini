@@ -228,5 +228,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_BREAKOUT = { "BREAKOUT", enter, key, tick, leave, false, false,
-	"4 6     PADDLE\nUP/DN   PADDLE\n5       SERVE\nMENU    PLAY AGAIN\nEXIT    LEAVE" };
+	"4 6     PADDLE\nUP/DN   PADDLE\n5       SERVE\nMENU    PLAY AGAIN\nEXIT    LEAVE", 0 };
 #endif

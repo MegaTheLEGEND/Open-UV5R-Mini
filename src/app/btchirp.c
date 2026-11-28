@@ -134,5 +134,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_BTCHIRP = { "BT CHIRP", enter, key, tick, leave, false, false,
-                               "CHIRP OVER BLUETOOTH\nPC: BLE_SERIAL.PY\nPORT SOCKET://\nLOCALHOST:5005\n5 PAIRING MODE\nEXIT BACK" };
+                               "CHIRP OVER BLUETOOTH\nPC: BLE_SERIAL.PY\nPORT SOCKET://\nLOCALHOST:5005\n5 PAIRING MODE\nEXIT BACK", 0 };
 #endif

@@ -1,0 +1,532 @@
+/* Open-UV5R-Mini: updates while the radio runs. See app/updater.h. */
+#include "app/updater.h"
+#include "app/app.h"
+#include "app/battery.h"
+#include "app/keys.h"
+#include "app/monitor.h"
+#include "app/scratch.h"
+#include "app/version.h"
+#include "bsp/ac695n.h"
+#include "driver/crash.h"
+#include "driver/flash.h"
+#include "driver/irq.h"
+#include "driver/st7735s.h"
+#include "driver/system.h"
+#include "module/loader.h"
+#include "patch/patch.h"
+#include "ui/helper.h"
+#include "ui/status.h"
+#include "ui/theme.h"
+
+#define CONSENT_MS 600000u               /* MENU on the radio counts this long */
+#define SILENT_MS  20000u                /* nothing for this long: the transfer is over */
+
+enum { IDLE, ASK, GO, NO };
+enum { T_NONE, T_SYS, T_MOD };
+
+static uint8_t  s_state, s_kind;         /* the question; what is coming in */
+static bool     s_open, s_changed, s_patch;   /* the screen is up; something to restart for; a patch is ready */
+static bool     s_show;
+static uint32_t s_go_ms, s_last_ms, s_restart_ms;
+static char     s_label[22];
+static uint8_t  s_want_sys, s_want_mods;
+static uint32_t s_at, s_len, s_crc, s_off;
+static PatchHead_t s_head;
+static uint8_t  s_page[256] __attribute__((aligned(4)));
+static const char *s_msg;
+
+bool UPD_Busy(void) { return s_kind != T_NONE || s_restart_ms; }
+bool UPD_WantsScreen(void) { return s_show && !s_open; }
+
+#if defined SPLIT_IMAGE && MON_ENABLE
+static char *put(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
+
+static char *phex(char *o, uint32_t v, unsigned d)
+{
+	while (d--) {
+		unsigned x = v >> (4u * d) & 15u;
+		*o++ = (char)(x < 10u ? '0' + x : 'A' + x - 10u);
+	}
+	*o = 0;
+	return o;
+}
+
+static const char *skip(const char *s) { while (*s == ' ') s++; return s; }
+
+static bool hex(const char **s, uint32_t *v)
+{
+	const char *p = skip(*s);
+	uint32_t x = 0;
+	unsigned n = 0;
+
+	for (;; p++, n++) {
+		char c = *p;
+		if (c >= '0' && c <= '9') x = x << 4 | (uint32_t)(c - '0');
+		else if (c >= 'a' && c <= 'f') x = x << 4 | (uint32_t)(c - 'a' + 10);
+		else if (c >= 'A' && c <= 'F') x = x << 4 | (uint32_t)(c - 'A' + 10);
+		else break;
+	}
+	*s = p;
+	*v = x;
+	return n > 0 && n <= 8u;
+}
+
+static bool is(const char *s, const char *word)
+{
+	while (*word)
+		if (*s++ != *word++)
+			return false;
+	return *s == 0 || *s == ' ';
+}
+
+static bool fail(const char *why)
+{
+	char b[48];
+
+	put(put(b, "@up "), why);
+	MON_Line(b);
+	return false;
+}
+
+static void drop(void)
+{
+	s_kind = T_NONE;
+	s_msg = 0;
+}
+
+/* ------------------------------------------------------------------ the patch engine's way to the flash */
+static int fl_read(uint32_t a, uint8_t *b, uint32_t n) { return FLASH_Read(a, b, n) != FLASH_OK; }
+static int fl_erase(uint32_t a) { (void)a; return 1; }       /* checking a patch writes nothing */
+static int fl_program(uint32_t a, const uint8_t *b, uint32_t n) { (void)a; (void)b; (void)n; return 1; }
+static void progress(uint32_t d, uint32_t of) { (void)d; (void)of; SYSTEM_WatchdogClear(); }
+static const PATCH_Port PORT = { fl_read, fl_erase, fl_program, progress };
+
+static bool erase(uint32_t fl, uint32_t len)
+{
+	for (uint32_t o = 0; o < len; o += MAP_SECTOR) {
+		SYSTEM_WatchdogClear();
+		if (FLASH_Erase4K(fl + o) != FLASH_OK)
+			return false;
+	}
+	return true;
+}
+
+/* one page as stored, checked */
+static bool page(uint32_t fl, const uint8_t *p)
+{
+	uint8_t back[256] __attribute__((aligned(4)));
+
+	SYSTEM_WatchdogClear();
+	if (FLASH_Program(fl, p, 256) != FLASH_OK || FLASH_Read(fl, back, 256) != FLASH_OK)
+		return false;
+	for (unsigned i = 0; i < 256u; i++)
+		if (back[i] != p[i])
+			return false;
+	return true;
+}
+
+/* ------------------------------------------------------------------ what is in the radio */
+static uint32_t sys_sum(void)
+{
+	static uint32_t sum;
+	static bool known;
+
+	if (!known) {                        /* the running system never changes: once */
+		sum = 0;
+		for (uint32_t s = 0; s < PATCH_SECTORS; s++) {
+			uint32_t c = PATCH_Crc32(0, (const uint8_t *)(uintptr_t)(MAP_SYSTEM + s * MAP_SECTOR), MAP_SECTOR);
+			uint8_t b[4] = { (uint8_t)c, (uint8_t)(c >> 8), (uint8_t)(c >> 16), (uint8_t)(c >> 24) };
+			sum = PATCH_Crc32(sum, b, 4);
+			SYSTEM_WatchdogClear();
+		}
+		known = true;
+	}
+	return sum;
+}
+
+static void info(void)
+{
+	const SysHead_t *sys = (const SysHead_t *)(uintptr_t)MAP_SYSTEM;
+	const ModHead_t *h;
+	char b[120], *o;
+
+	o = phex(put(b, "@sys kind="), sys->kind, 2);
+	o = phex(put(o, " layout="), MAP_LAYOUT, 2);
+	o = phex(put(o, " api="), sys->api, 8);
+	o = phex(put(o, " sum="), sys_sum(), 8);
+	o = phex(put(o, " end="), sys->end, 8);
+	o = phex(put(o, " stage="), MAP_STAGE_LEN, 6);
+	o = APPS_PutInt(put(o, " batt="), BATTERY_Raw() ? BATTERY_Percent() : -1);
+	put(put(o, " build="), VERSION_Build());
+	MON_Line(b);
+	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {
+		const AppDef_t *d = (const AppDef_t *)(uintptr_t)h->def;
+		o = phex(put(b, "@mod "), (uint32_t)(uintptr_t)h, 8);
+		*o++ = ' ';
+		o = phex(o, h->id, 2);
+		*o++ = ' ';
+		o = phex(o, h->size, 4);
+		*o++ = ' ';
+		o = phex(o, PATCH_Crc32(0, (const uint8_t *)h, h->size), 8);
+		*o++ = ' ';
+		put(o, d->name);
+		MON_Line(b);
+		SYSTEM_WatchdogClear();
+	}
+}
+
+/* ------------------------------------------------------------------ what comes in */
+static bool mod_room(uint32_t at, uint32_t sectors)
+{
+	const ModHead_t *h;
+
+	if (at < MAP_MODULES || (at & (MAP_SECTOR - 1u)) || !sectors || sectors > (MAP_MODULES_END - MAP_MODULES) / MAP_SECTOR
+	    || at + sectors * MAP_SECTOR > MAP_MODULES_END)
+		return false;
+	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {
+		uint32_t a = (uint32_t)(uintptr_t)h;
+		if (a != at && a < at + sectors * MAP_SECTOR && at < a + h->sectors * MAP_SECTOR)
+			return false;                /* it would run into another one */
+	}
+	return true;
+}
+
+static const char *mod_write(void)
+{
+	const ModHead_t *h = (const ModHead_t *)(void *)gScratch;
+	uint32_t fl = MAP_FL(s_at), n = (s_len + 255u) & ~255u;
+
+	if (PATCH_Crc32(0, gScratch, s_len) != s_crc)
+		return "crc";
+	if (h->magic != MOD_MAGIC || h->layout != MAP_LAYOUT || h->size != s_len || h->def <= s_at || h->def >= s_at + s_len
+	    || h->api_major != API_MAJOR || h->api_count > API_COUNT)
+		return "not for this system";
+	if (!mod_room(s_at, h->sectors) || s_len > h->sectors * MAP_SECTOR)
+		return "no room";
+	{
+		uint32_t sectors = h->sectors;
+		for (uint32_t i = s_len; i < n; i++)
+			gScratch[i] = 0xFF;
+		PATCH_Crypt(fl, gScratch, n);        /* as it is stored */
+		s_changed = true;
+		if (!erase(fl, sectors * MAP_SECTOR))
+			return "flash";
+	}
+	for (uint32_t o = 256u; o < n; o += 256u)
+		if (!page(fl + o, gScratch + o))
+			return "flash";
+	if (!page(fl, gScratch))                 /* its header last: until now there is no module */
+		return "flash";
+	return 0;
+}
+
+static const char *sys_ready(void)
+{
+	static const char *const WHY[] = { 0, "header", "crc", "not for this system", "does not unpack", "wrong result" };
+	int r;
+
+	s_head.crc = PATCH_Crc32(0, (const uint8_t *)&s_head, sizeof s_head - 4u);
+	r = PATCH_Check(&PORT, &s_head, gScratch);
+	if (r)
+		return WHY[r];
+	if (!erase(MAP_FL(MAP_JOURNAL), MAP_SECTOR))
+		return "flash";
+	s_patch = s_changed = true;              /* the journal is written at the restart (done) */
+	return 0;
+}
+
+static int b64(char c)
+{
+	if (c >= 'A' && c <= 'Z') return c - 'A';
+	if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+	if (c >= '0' && c <= '9') return c - '0' + 52;
+	return c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+
+static bool take(uint8_t v)
+{
+	if (s_off >= s_len)
+		return false;
+	if (s_kind == T_MOD)
+		gScratch[s_off++] = v;
+	else {
+		s_page[s_off & 255u] = v;
+		s_off++;
+		if (!(s_off & 255u) || s_off == s_len) {
+			uint32_t at = (s_off - 1u) & ~255u;
+			for (uint32_t i = s_off - at; i < 256u; i++)
+				s_page[i] = 0xFF;
+			if (!page(MAP_FL(MAP_STAGE) + at, s_page))
+				return false;
+		}
+	}
+	return true;
+}
+
+static bool data(const char *s)
+{
+	uint32_t off, acc = 0, n = 0;
+
+	if (s_kind == T_NONE)
+		return fail("nothing open");
+	if (!hex(&s, &off) || off != s_off) {
+		char b[24];
+		phex(put(b, "@up want "), s_off, 6);
+		MON_Line(b);
+		return false;
+	}
+	for (s = skip(s); *s && *s != '='; s++) {
+		int v = b64(*s);
+		if (v < 0)
+			return false;
+		acc = acc << 6 | (uint32_t)v;
+		n += 6u;
+		if (n >= 8u) {
+			n -= 8u;
+			if (!take((uint8_t)(acc >> n))) {
+				drop();
+				return fail("flash");
+			}
+		}
+	}
+	return true;
+}
+
+static bool allowed(void)
+{
+	if (s_state != GO || gAppsUptimeMs - s_go_ms > CONSENT_MS)
+		return fail("ask first");
+	if (!s_open)
+		return fail("screen closed");
+	if (BATTERY_Raw() && BATTERY_Percent() < 20u)
+		return fail("battery low");
+	return true;
+}
+
+bool UPD_Command(const char *s)
+{
+	uint32_t v[7];
+	const char *why;
+
+	s_last_ms = gAppsUptimeMs;
+	if (is(s, "d"))
+		return data(s + 1);
+	if (is(s, "info")) {
+		info();
+		return true;
+	}
+	if (is(s, "state")) {
+		MON_Line(UPD_Busy() ? "@up busy" : s_state == ASK ? "@up ask" : s_state == GO ? "@up go" : s_state == NO ? "@up no" : "@up idle");
+		return true;
+	}
+	if (is(s, "ask")) {
+		unsigned n = 0;
+		s += 3;
+		if (!hex(&s, &v[0]) || !hex(&s, &v[1]))
+			return false;
+		s = skip(s);
+		for (; s[n] && n < sizeof s_label - 1u; n++)
+			s_label[n] = s[n] >= 'a' && s[n] <= 'z' ? (char)(s[n] - 32) : s[n];
+		s_label[n] = 0;
+		s_want_sys = (uint8_t)v[0];
+		s_want_mods = (uint8_t)v[1];
+		if (s_state == GO && gAppsUptimeMs - s_go_ms <= CONSENT_MS && s_open)
+			return true;                 /* already yes */
+		s_state = ASK;
+		s_msg = 0;
+		s_show = true;
+		return true;
+	}
+	if (is(s, "bye")) {
+		drop();
+		s_state = IDLE;
+		s_show = false;
+		return true;
+	}
+	if (is(s, "done")) {
+		if (s_changed) {
+			if (s_patch) {
+				uint8_t h[256] __attribute__((aligned(4)));
+				for (unsigned i = 0; i < 256u; i++)
+					h[i] = i < sizeof s_head ? ((const uint8_t *)&s_head)[i] : 0xFF;
+				if (!page(MAP_FL(MAP_JOURNAL), h))
+					return fail("flash");
+			}
+			s_msg = "RESTARTING...";
+			s_restart_ms = gAppsUptimeMs ? gAppsUptimeMs : 1u;
+		} else {
+			s_state = IDLE;
+			s_show = false;
+		}
+		return true;
+	}
+	if (!allowed())
+		return false;
+	if (is(s, "sys")) {
+		s += 3;
+		for (int i = 0; i < 7; i++)
+			if (!hex(&s, &v[i]))
+				return false;
+		if (!v[0] || v[0] > MAP_STAGE_LEN || v[4] > PATCH_SECTORS || v[5] != gVariantKind || v[6] != MAP_LAYOUT)
+			return fail("not for this radio");
+		if (v[2] != sys_sum())
+			return fail("not for this system");
+		s_patch = false;
+		s_head = (PatchHead_t){ .magic = PATCH_MAGIC, .layout = MAP_LAYOUT, .kind = gVariantKind, .steps = v[4],
+		                        .patch_len = v[0], .patch_crc = v[1], .old_sum = v[2], .new_sum = v[3] };
+		if (!erase(MAP_FL(MAP_JOURNAL), MAP_SECTOR) || !erase(MAP_FL(MAP_STAGE), (v[0] + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u)))
+			return fail("flash");
+		s_len = v[0];
+		s_off = 0;
+		s_kind = T_SYS;
+		s_msg = "SYSTEM";
+		return true;
+	}
+	if (is(s, "mod")) {
+		s += 3;
+		if (!hex(&s, &v[0]) || !hex(&s, &v[1]) || !hex(&s, &v[2]))
+			return false;
+		if (v[1] < sizeof(ModHead_t) || v[1] > SCRATCH_LEN || !mod_room(v[0], (v[1] + MAP_SECTOR - 1u) / MAP_SECTOR))
+			return fail("no room");
+		s_at = v[0];
+		s_len = v[1];
+		s_crc = v[2];
+		s_off = 0;
+		s_kind = T_MOD;
+		s_msg = "APP";
+		return true;
+	}
+	if (is(s, "end")) {
+		if (s_kind == T_NONE || s_off != s_len)
+			return fail("not all there");
+		why = s_kind == T_SYS ? sys_ready() : mod_write();
+		s_kind = T_NONE;
+		s_last_ms = gAppsUptimeMs;
+		s_msg = why ? "FAILED" : "OK";
+		return why ? fail(why) : true;
+	}
+	if (is(s, "rm")) {
+		s += 2;
+		if (!hex(&s, &v[0]) || !mod_room(v[0], 1))
+			return false;
+		s_changed = true;
+		return erase(MAP_FL(v[0]), MAP_SECTOR) ? true : fail("flash");
+	}
+	return false;
+}
+
+static void restart(void)
+{
+	CRASH_CleanOff();
+	IRQ_GlobalOff();
+	P33_Write(0xA0u, 0x10u);             /* the chip's own restart (P3_PR_PWR; app.c reboot_to_rescue) */
+	for (;;)
+		;
+}
+#else
+bool UPD_Command(const char *s) { (void)s; return false; }
+#define restart() ((void)0)
+#define drop()    (s_kind = T_NONE)
+#endif
+
+/* ------------------------------------------------------------------ the screen */
+static void draw(bool full)
+{
+	char b[24], *o;
+
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_TitleBar("UPDATE", "");
+	}
+	if (UPD_Busy() || s_msg) {
+		UI_PrintPadded(s_kind ? "RECEIVING" : "", 2, 24, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(s_msg ? s_msg : "", 2, 38, COLOR_INFO, COLOR_BG, 21);
+		if (s_kind && s_len) {
+			uint32_t pc = s_off * 100u / s_len;
+			o = APPS_PutInt(b, (int)pc);
+			*o++ = '%';
+			*o = 0;
+			UI_PrintPadded(b, 2, 52, COLOR_TEXT, COLOR_BG, 6);
+			ST7735S_FillRect(2, 66, (uint8_t)(pc * 124u / 100u + 1u), 6, COLOR_ACCENT);
+			ST7735S_FillRect((uint8_t)(3u + pc * 124u / 100u), 66, (uint8_t)(125u - pc * 124u / 100u), 6, COLOR_FAINT);
+		}
+		UI_PrintPadded("KEEP THE LINK AND", 2, 96, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded("THE RADIO ON", 2, 106, COLOR_DIM, COLOR_BG, 21);
+		return;
+	}
+	if (s_state == GO) {
+		UI_PrintPadded("WAITING FOR THE PC", 2, 24, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded("EXIT   CANCEL", 2, 118, COLOR_DIM, COLOR_BG, 21);
+		return;
+	}
+	UI_PrintPadded("UPDATE AVAILABLE", 2, 22, COLOR_WARN, COLOR_BG, 21);
+	UI_PrintPadded(s_label, 2, 38, COLOR_TEXT, COLOR_BG, 21);
+	UI_PrintPadded(s_want_sys ? "SYSTEM" : "", 2, 54, COLOR_INFO, COLOR_BG, 21);
+	b[0] = 0;
+	if (s_want_mods) {
+		o = APPS_PutInt(b, s_want_mods);
+		for (const char *q = s_want_mods == 1u ? " APP" : " APPS"; *q; )
+			*o++ = *q++;
+		*o = 0;
+	}
+	UI_PrintPadded(b, 2, 66, COLOR_INFO, COLOR_BG, 21);
+	UI_PrintPadded("MENU   INSTALL", 2, 92, COLOR_TEXT, COLOR_BG, 21);
+	UI_PrintPadded("EXIT   LATER", 2, 104, COLOR_TEXT, COLOR_BG, 21);
+}
+
+static void enter(void)
+{
+	s_open = true;
+	s_last_ms = gAppsUptimeMs;
+}
+
+static void leave(void)                      /* a transfer under way is dropped: what is running is untouched */
+{
+	s_open = s_show = false;
+	drop();
+	if (s_state == ASK)
+		s_state = NO;
+	if (s_state == GO)
+		s_state = IDLE;
+}
+
+static AppsResult_t key(KEY_Code_t k)
+{
+	if (UPD_Busy() || KEYBOARD_Poll() == KEY_INVALID)   /* only the radio's own keys answer */
+		return APPS_STAY;
+	if (s_state == ASK && k == KEY_ACT_MENU) {
+		s_state = GO;
+		s_go_ms = s_last_ms = gAppsUptimeMs;
+		draw(true);
+		return APPS_STAY;
+	}
+	if (k == KEY_ACT_EXIT) {
+		s_state = s_state == ASK ? NO : IDLE;
+		return APPS_EXIT;
+	}
+	return APPS_STAY;
+}
+
+static AppsResult_t tick(bool full)
+{
+	static uint16_t ms;
+
+	if (s_restart_ms && gAppsUptimeMs - s_restart_ms > 500u) {   /* the answer is out */
+		draw(true);
+		restart();
+	}
+	if (s_kind != T_NONE && gAppsUptimeMs - s_last_ms > SILENT_MS) {
+		drop();
+		s_msg = "LINK LOST";
+	}
+	if (!s_show || (s_state != ASK && !s_restart_ms && gAppsUptimeMs - s_last_ms > 120000u))
+		return APPS_EXIT;
+	if (full || (ms = (uint16_t)(ms + APP_TICK_MS)) >= 250u) {
+		ms = 0;
+		draw(full);
+	}
+	return APPS_STAY;
+}
+
+const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
+	"MENU    INSTALL\nEXIT    LATER\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };

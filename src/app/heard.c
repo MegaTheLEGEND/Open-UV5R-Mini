@@ -103,5 +103,5 @@ static AppsResult_t tick(bool full)
 
 const AppDef_t APP_HEARD = { "HEARD", enter, key, tick, leave, false, false,
 	"WHO WAS HEARD, NEWEST\nFIRST: HOW LONG, AND\nHOW LONG AGO\nUP/DN   CHOOSE\nMENU    TUNE THERE\n"
-	"0       CLEAR\nEXIT    LEAVE" };
+	"0       CLEAR\nEXIT    LEAVE", 0 };
 #endif

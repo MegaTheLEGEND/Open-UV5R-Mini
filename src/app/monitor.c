@@ -2,13 +2,14 @@
 #include "app/monitor.h"
 #if MON_ENABLE
 #include "app/version.h"
+#include "app/updater.h"
 #include "bt/bt.h"
 #include "driver/bk4819.h"
 #include "driver/uart.h"
 
 bool (*gMonApp)(const char *args);
 
-typedef struct { char line[120]; uint8_t n; } Link_t;
+typedef struct { char line[200]; uint8_t n; } Link_t;
 static Link_t  s_cable, s_bt;
 static bool    s_on_bt;                  /* the command being run came over Bluetooth: its replies go back there */
 static bool    s_events = true;
@@ -143,6 +144,8 @@ static bool run(const char *s)
 	uint32_t a, v = 0, n;
 	(void)v;                             /* only the DEBUGGING writes use it */
 
+	if (is(s, "up"))                     /* updates (app/updater.h) */
+		return UPD_Command(after(s));
 	if (is(s, "ping")) {
 		put(put(b, "@pong "), VERSION_Build());
 		MON_Line(b);
@@ -285,8 +288,8 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 				bool ok;
 				s_on_bt = bt;
 				ok = run(l);
-				MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events)"
-				                                : "@err ? (ping state screen pic bk bkdump key app events)");
+				MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up)"
+				                                : "@err ? (ping state screen pic bk bkdump key app events up)");
 				s_on_bt = false;
 			}
 			k->n = 0;

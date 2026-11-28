@@ -18,7 +18,8 @@
 #include "driver/st7735s.h"
 #include "driver/system.h"
 #include "ui/helper.h"
-#include "update/update.h"
+#include "app/scratch.h"
+#include "module/map.h"
 
 #define WHITE  RGB565(255, 255, 255)
 #define BLACK  RGB565(0, 0, 0)
@@ -73,10 +74,10 @@ static void draw_flash_regs(void)
 	UI_PrintString((pa->DIR >> 13) & 1u ? "1" : "0", 106, 106, GREEN, BLACK, 1);
 }
 
-#define TEST_SECTOR 0x40000u   /* inside the app slot, past our small app: only unused leftover bytes */
+#define TEST_SECTOR MAP_FL(MAP_SPARE)   /* the patch copier's spare sector: in use only at power-on */
 
 /* the sector as it was (put back after the test) and the test pattern: 8 KB of the update loader's buffer, free
- * outside the power-on update mode (update/update.h UPDATE_Scratch), so they take no .bss */
+ * outside the power-on update mode (app/scratch.h), so they take no .bss */
 #define SECTOR_LEN 4096u
 static uint8_t *sector_save, *sector_buf;
 static uint8_t flash_step;         /* PTT A presses so far */
@@ -99,7 +100,7 @@ static uint32_t flash_write_test(void)
 	SYSTEM_WatchdogClear();
 	{
 		uint32_t len;
-		sector_save = UPDATE_Scratch(&len);
+		sector_save = SCRATCH_Get(&len);
 		sector_buf = sector_save + SECTOR_LEN;
 	}
 	if ((r = FLASH_Read(TEST_SECTOR, sector_save, SECTOR_LEN)) != FLASH_OK)

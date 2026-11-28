@@ -14,6 +14,8 @@ Vfo_t gVfo;
 
 const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000 };
 const uint8_t  RADIO_StepCount = sizeof RADIO_Steps / sizeof RADIO_Steps[0];
+uint16_t RADIO_StepAt(uint8_t i) { return RADIO_Steps[i < RADIO_StepCount ? i : 0]; }
+uint8_t  RADIO_StepN(void) { return RADIO_StepCount; }
 
 static RadioState_t s_state;
 static uint16_t s_rssi;

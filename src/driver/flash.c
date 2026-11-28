@@ -25,6 +25,7 @@
 #include "bsp/ac695n.h"
 #include "driver/flash.h"
 #include "update/update.h"
+#include "module/map.h"
 
 #define SFC_CON  REG32(0x001F0200u)
 #define SPI0_CON REG32(0x001E1C00u)
@@ -68,12 +69,19 @@
 #define CS_LOW()  (GPIOA->OUT &= ~(1u << 13))
 #define CS_HIGH() (GPIOA->OUT |= 1u << 13)
 
-/* Only two areas may be erased or programmed: the app area that an update writes (0x1000..0x7C000), and the update
- * loader's slot at the free top of VM (0xFA000..0xFE000 on NRF, 0xF9000..0xFD000 on NRFB: update/update.h). The voice prompts, PRCT
- * (calibration) and the rest of VM (settings) are never touched (AGENTS.md rule 6). */
+/* What may be erased or programmed (module/map.h has the app slot's layout; AGENTS.md rule 6):
+ *   the core      the app slot above itself, and the update loader's slot at the free top of VM (0xFA000..0xFE000 on
+ *                 NRF, 0xF9000..0xFD000 on NRFB: update/update.h), which the update mode needs;
+ *   the system    only the modules, the journal, the spare sector and the stage: not the core with the update mode,
+ *                 not the running system, not the loader's slot.
+ * The voice prompts, PRCT (calibration) and the rest of VM (settings) are never touched. */
 #define IN_AREA(a, n, lo, hi) ((a) >= (lo) && (a) < (hi) && (n) <= (hi) - (a))
 /* Reads gVariant, which is in the flash: only before fl_lock(). */
-#define WRITABLE(a, n) (IN_AREA(a, n, 0x1000u, 0x7C000u) || IN_AREA(a, n, UPDATE_STORE_LO, UPDATE_VM_END))
+#if !defined SPLIT_IMAGE || defined CORE_BUILD
+#define WRITABLE(a, n) (IN_AREA(a, n, MAP_FL(MAP_SYSTEM), MAP_FL(MAP_STAGE_END)) || IN_AREA(a, n, UPDATE_STORE_LO, UPDATE_VM_END))
+#else
+#define WRITABLE(a, n) IN_AREA(a, n, MAP_FL(MAP_MODULES), MAP_FL(MAP_STAGE_END))
+#endif
 
 #define BUSY_LOOPS 3000000u
 

@@ -24,10 +24,11 @@ typedef struct {
 } Variant_t;
 
 extern const Variant_t gVariant;
+extern const uint32_t  gVariantKind;     /* SYS_KIND_* (module/map.h), also in the system header: the core compares them */
 
 /* Read by tools/uv5r_flasher.py before it sends an image (roadmap 1.9): this app has our update mode, and these are
- * the only flash windows its code can erase or program. Must match WRITABLE in driver/flash.c: the app area, and
- * the last 16 KB of this kind's VM area (tests/flasher_guard.py). */
+ * the only flash windows its code can erase or program. Must match WRITABLE in driver/flash.c (the core's):
+ * the app slot above the core, and the last 16 KB of this kind's VM area (tests/flasher_guard.py). */
 extern const char UPDATE_Marker[];
 
 #endif

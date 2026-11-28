@@ -152,5 +152,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_BTBEACON = { "BT BEACON", enter, key, tick, leave, false, false,
-                                "1 NAME 2 IBEACON\n3 URL\nMENU START/STOP\nUP/DOWN INTERVAL\nEXIT BACK" };
+                                "1 NAME 2 IBEACON\n3 URL\nMENU START/STOP\nUP/DOWN INTERVAL\nEXIT BACK", 0 };
 #endif

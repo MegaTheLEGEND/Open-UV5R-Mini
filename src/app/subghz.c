@@ -24,7 +24,7 @@
 #include "ui/helper.h"
 #include "ui/status.h"
 #include "ui/theme.h"
-#include "update/update.h"
+#include "app/scratch.h"
 
 #define CAPTURE_MS 3000u
 #define FIND_MS    3000u
@@ -437,7 +437,7 @@ static bool mon(const char *a)
 static void enter(void)
 {
 	uint32_t len;
-	s_d = (int32_t *)(void *)UPDATE_Scratch(&len);
+	s_d = (int32_t *)(void *)SCRATCH_Get(&len);
 	s_max = len / sizeof(int32_t);
 	s_n = 0;
 	s_code.ok = false;
@@ -502,5 +502,5 @@ static AppsResult_t tick(bool full)
 
 const AppDef_t APP_SUBGHZ = { "SUB-GHZ", enter, key, tick, leave, false, false,
 	"RECEIVE ONLY\n1     CAPTURE 3 S\n5     FIND: HOLD REMOTE\n0     NEXT PRESET\nUP/DN 25 KHZ\nEXIT  BACK\n\n"
-	"CODES: PT2262/EV1527\nPC: TOOLS/SUBGET.PY" };
+	"CODES: PT2262/EV1527\nPC: TOOLS/SUBGET.PY", 0 };
 #endif

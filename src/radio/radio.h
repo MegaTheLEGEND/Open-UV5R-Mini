@@ -42,6 +42,8 @@ typedef struct {
 extern Vfo_t gVfo;
 extern const uint16_t RADIO_Steps[];    /* 10 Hz units */
 extern const uint8_t  RADIO_StepCount;
+uint16_t RADIO_StepAt(uint8_t i);        /* for the app modules */
+uint8_t  RADIO_StepN(void);
 
 void         RADIO_Init(void);
 void         RADIO_Apply(void);            /* after any change to gVfo */

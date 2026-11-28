@@ -17,7 +17,8 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/radio/radio
        src/app/breakout.c \
        src/app/cwbeacon.c \
        src/app/fcopy.c \
-       src/bt/le_adv.c src/app/btscan.c src/app/btinfo.c src/app/btbeacon.c src/app/btserial.c src/app/btchirp.c src/app/btpair.c
+       src/bt/le_adv.c src/app/btscan.c src/app/btinfo.c src/app/btbeacon.c src/app/btserial.c src/app/btchirp.c src/app/btpair.c \
+       src/app/scratch.c src/module/loader.c src/patch/patch.c src/app/updater.c src/app/taskman.c
 FW_ASM := src/start.S src/update/handover.S
 
 ifeq ($(ENABLE_KEYTEST),0)
@@ -36,7 +37,7 @@ ifeq ($(ENABLE_APP_SYSINFO),0)
 FW_SRC := $(filter-out src/app/sysinfo.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_APRS),0)
-FW_SRC := $(filter-out src/app/aprs.c src/radio/aprs.c src/radio/fskrx.c,$(FW_SRC))
+FW_SRC := $(filter-out src/app/aprs.c src/radio/aprs.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_FCOPY),0)
 FW_SRC := $(filter-out src/app/fcopy.c,$(FW_SRC))

@@ -1,5 +1,8 @@
 /* Open-UV5R-Mini: the values of NRF radios (stock V0.27; src/variant.h). Linked into NRF images only. */
 #include "variant.h"
+#include "module/map.h"
+
+const uint32_t gVariantKind __attribute__((section(".syshead.kind"), used)) = SYS_KIND_NRF;
 
 const Variant_t gVariant = {
 	.target   = "NRF V0.27 HW V1.7",
@@ -9,4 +12,4 @@ const Variant_t gVariant = {
 	.mic_mask = 0x1Fu,
 };
 
-const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=1000-7C000,FA000-FE000;";
+const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=9000-7A000,FA000-FE000;";
