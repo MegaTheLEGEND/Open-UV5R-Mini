@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-r"""Test src/radio/rds.c on the PC: make a made-up FM baseband (MPX) with a 19 kHz pilot, RDS on 57 kHz (PI 2D09,
-station name "KKZX", radio text), mono audio-like noise, stereo (38 kHz) content and white noise, at a sample rate a
+r"""Test src/radio/rds.c on the PC: make a made-up FM baseband (MPX) with a 19 kHz pilot, RDS on 57 kHz (PI 7B33,
+station name "WOPN", a made-up station, radio text), mono audio-like noise, stereo (38 kHz) content and white noise, at a sample rate a
 little off the one the decoder is told, then run tests/rds_host.c on it and check what it decoded.
 
     python tests/rds_host.py [--snr-db 20] [--seconds 6]
@@ -19,8 +19,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POLY = 0x5B9
 OFFSETS = [0x0FC, 0x198, 0x168, 0x1B4]          # A B C D (2A groups use C)
-PI = 0x2D09
-PS = 'KKZX    '
+PI = 0x7B33
+PS = 'WOPN    '
 RT = 'OPEN-UV5R-MINI RDS TEST'
 
 
@@ -34,8 +34,8 @@ def check(data16):
 
 PTY = 10                                         # COUNTRY in the RBDS list
 PTYN = 'COUNTRY!'
-AF = [(224 + 2) << 8 | 114, 124 << 8 | 124]     # 0A block C: "2 AFs follow", 98.9; 99.9, 99.9
-CT = (2026, 11, 27, 7, 45, -16)                  # UTC 2026-11-27 07:45, local offset -8 h (in half hours)
+AF = [(224 + 2) << 8 | 136, 158 << 8 | 158]     # 0A block C: "2 AFs follow", 101.1; 103.3, 103.3
+CT = (2026, 11, 27, 7, 45, -10)                  # UTC 2026-11-27 07:45, local offset -5 h (in half hours)
 
 
 def mjd(y, m, d):
@@ -133,9 +133,9 @@ def main():
     r = subprocess.run([exe, raw, str(fs_told)], capture_output=True, text=True, check=True).stdout
     print('SNR %.1f dB in the RDS band, %.1f s:' % (a.snr_db, a.seconds))
     print(r.rstrip())
-    ok = ('pi 2D09' in r) and ('ps [KKZX    ]' in r) and (RT in r) and ('ct 2026-11-27 07:45 off -16' in r) \
-        and ('pty 10 COUNTRY tp 1 ms 1' in r) and ('ptyn [COUNTRY!]' in r) and ('af 124 114' in r) \
-        and ('call KKZX' in r)
+    ok = ('pi 7B33' in r) and ('ps [WOPN    ]' in r) and (RT in r) and ('ct 2026-11-27 07:45 off -10' in r) \
+        and ('pty 10 COUNTRY tp 1 ms 1' in r) and ('ptyn [COUNTRY!]' in r) and ('af 158 136' in r) \
+        and ('call WOPN' in r)
     print('PASS' if ok else 'FAIL')
     return 0 if ok else 1
 

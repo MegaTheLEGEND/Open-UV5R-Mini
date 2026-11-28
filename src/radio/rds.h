@@ -53,7 +53,7 @@ bool RDS_Poll(void);
 const RdsInfo_t *RDS_Info(void);
 /* the programme type's name, RBDS (North American) list, up to 8 characters */
 const char *RDS_PtyName(uint8_t pty);
-/* a US PI code's call sign ("KZZU"), or "" when it is not one */
+/* a US PI code's call sign ("WOPN"), or "" when it is not one */
 void RDS_CallSign(uint16_t pi, char out[5]);
 
 #endif

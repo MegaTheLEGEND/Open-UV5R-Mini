@@ -73,15 +73,15 @@ int main(void)
 	memset(&c, 0, sizeof c);
 	strcpy(c.call, "KJ7ABC");
 	c.ssid = 7;
-	c.lat = 47 * 6000 + 39 * 100 + 50;           /* 47 39.50 N */
-	c.lon = -(117 * 6000 + 24 * 100 + 30);       /* 117 24.30 W */
+	c.lat = 41 * 6000 + 42 * 100 + 80;           /* 41 42.80 N (W1AW, Newington CT) */
+	c.lon = -(72 * 6000 + 43 * 100 + 60);        /* 72 43.60 W */
 	c.icon = 1;
 	c.every = 2;
 	n = APRS_BuildBeacon(&c, f, sizeof f);
 	CHECK(n > 0, "beacon not built");
 	AX25_ToText(f, n - 2, text, sizeof text);
 	printf("beacon: %s\n", text);
-	CHECK(!strcmp(text, "KJ7ABC-7>APZUV5,WIDE1-1,WIDE2-1:!4739.50N/11724.30W>Open-UV5R-Mini"), "beacon text");
+	CHECK(!strcmp(text, "KJ7ABC-7>APZUV5,WIDE1-1,WIDE2-1:!4142.80N/07243.60W>Open-UV5R-Mini"), "beacon text");
 	CHECK(AX25_Fcs(f, n - 2) == (uint16_t)(f[n - 2] | f[n - 1] << 8), "beacon fcs");
 
 	/* settings: packed and back (kept to 1/10 minute) */
@@ -140,13 +140,13 @@ int main(void)
 	      "status");
 	CHECK(!APRS_Describe("garbage", "", &h), "garbage");
 
-	/* distance: Spokane (47 39.5 N, 117 24.3 W) to Seattle (47 36.4 N, 122 19.9 W): about 369 km, bearing ~268 */
+	/* distance: W1AW (41 42.80 N, 72 43.60 W) to New York (40 42.77 N, 74 0.36 W): about 154 km, bearing ~224 */
 	{
 		uint16_t b;
-		uint32_t d = APRS_Distance(47 * 6000 + 3950, -(117 * 6000 + 2430), 47 * 6000 + 3640, -(122 * 6000 + 1990),
+		uint32_t d = APRS_Distance(41 * 6000 + 4280, -(72 * 6000 + 4360), 40 * 6000 + 4277, -(74 * 6000 + 36),
 		                           false, &b);
 		printf("distance %u.%u km bearing %u\n", (unsigned)(d / 10), (unsigned)(d % 10), b);
-		CHECK(d > 3600 && d < 3760 && b >= 263 && b <= 273, "distance %u bearing %u", (unsigned)d, b);
+		CHECK(d > 1500 && d < 1590 && b >= 219 && b <= 229, "distance %u bearing %u", (unsigned)d, b);
 		d = APRS_Distance(0, 0, 6000, 0, true, &b);      /* one degree north: 69 miles */
 		CHECK(d >= 685 && d <= 695 && b == 0, "1 degree %u %u", (unsigned)d, b);
 		d = APRS_Distance(0, 0, -6000, -6000, false, &b);
@@ -154,8 +154,8 @@ int main(void)
 	}
 
 	/* over the air: AFSK through the demodulator */
-	c.lat = 47 * 6000 + 3950;
-	c.lon = -(117 * 6000 + 2430);
+	c.lat = 41 * 6000 + 4280;
+	c.lon = -(72 * 6000 + 4360);
 	n = APRS_BuildBeacon(&c, f, sizeof f);
 	{
 		static const unsigned rates[] = { 9600, 13200, 22050, 44100 };

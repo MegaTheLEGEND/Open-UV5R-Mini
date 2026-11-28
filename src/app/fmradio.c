@@ -200,7 +200,7 @@ static void rds_page(bool full)
 		s_r.line[i][0] = 0;
 	put_mhz(s_r.right, s_khz / 100u);
 
-	p = put_str(s_r.line[0], "PI ");               /* "PI 54A2 KZZU ECC A0" */
+	p = put_str(s_r.line[0], "PI ");               /* "PI 7B33 WOPN ECC A0" */
 	if (r->pi) {
 		p = put_hex(p, r->pi, 4);
 		RDS_CallSign(r->pi, cs);
@@ -228,7 +228,7 @@ static void rds_page(bool full)
 	for (int b = 3; b >= 0; b--)
 		*p++ = (char)('0' + ((r->di >> b) & 1u));
 	*p = 0;
-	if (r->ct) {                                     /* "UTC 2026-11-27 07:45", "LOCAL 23:45 -8.0H" */
+	if (r->ct) {                                     /* "UTC 2026-11-27 07:45", "LOCAL 02:45 -5.0H" */
 		int32_t m;
 		p = put_str(s_r.line[5], "UTC ");
 		p = APPS_PutInt(p, r->ct_year);
@@ -373,7 +373,7 @@ static void diag(void)
 	*p++ = ' '; *p++ = 'A';
 	APPS_PutInt(p, (int)(st.asserts > 99u ? 99u : st.asserts));
 
-	{                                    /* RDS on the first line: "R2D09 P S 453/0" = PI, pilot locked, block sync,
+	{                                    /* RDS on the first line: "R7B33 P S 453/0" = PI, pilot locked, block sync,
 	                                      * good / bad blocks */
 		const RdsInfo_t *r = RDS_Info();
 		p = s_f.diag[0];

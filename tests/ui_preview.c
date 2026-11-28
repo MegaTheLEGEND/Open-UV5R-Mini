@@ -122,10 +122,10 @@ int main(int argc, char **argv)
 	snprintf(path, sizeof path, "%s/main_entry.ppm", dir);
 	dump(path);
 
-	/* broadcast FM in the VFO (release 1.0.0): A on WFM at 100.7 MHz with its RDS name, playing */
+	/* broadcast FM in the VFO (release 1.0.0): A on WFM at 101.1 MHz with its RDS name (a made-up station), playing */
 	{
 		UiMain_t w = v;
-		side(&w.side[0], 10070000u, "KZZU-FM", UI_TONE_NONE, "");
+		side(&w.side[0], 10110000u, "WOPN-FM", UI_TONE_NONE, "");
 		w.side[0].wfm = true;
 		w.side[0].state = UI_STATE_RX;
 		w.side[0].meter = 5;
@@ -301,8 +301,8 @@ int main(int argc, char **argv)
 
 		/* FM radio in a normal build: no diagnostics, RDS station name and radio text instead */
 		memset(fm.diag, 0, sizeof fm.diag);
-		strcpy(fm.freq, "98.9");
-		strcpy(fm.ps, "KKZX    ");
+		strcpy(fm.freq, "101.1");
+		strcpy(fm.ps, "WOPN    ");
 		strcpy(fm.rt, "NOW PLAYING: SOME SON");
 		UI_FmDraw(&fm, true);
 		snprintf(path, sizeof path, "%s/app_fm_rds.ppm", dir);
@@ -311,11 +311,11 @@ int main(int argc, char **argv)
 		/* the RDS page (A/B), as the FM app fills it */
 		static UiRds_t rp;
 		static const char *const RL[UI_RDS_LINES] = {
-			"PI 2D09 KKZX", "PS  KKZX", "PTY 10 COUNTRY", "PTYN COUNTRY!", "TP1 TA0 MUSIC DI 0001",
-			"UTC 2026-11-27 07:45", "LOCAL 23:45 -8.0H", "AF 98.9 99.9", "NOW PLAYING: SOME SON",
-			"G BY SOMEONE ON KKZX ", "98.9                 ", "S P 453/0 0 2 4 A" };
+			"PI 7B33 WOPN", "PS  WOPN", "PTY 10 COUNTRY", "PTYN COUNTRY!", "TP1 TA0 MUSIC DI 0001",
+			"UTC 2026-11-27 07:45", "LOCAL 02:45 -5.0H", "AF 101.1 103.3", "NOW PLAYING: SOME SON",
+			"G BY SOMEONE ON WOPN ", "101.1                ", "S P 453/0 0 2 4 A" };
 		memset(&rp, 0, sizeof rp);
-		strcpy(rp.right, "98.9");
+		strcpy(rp.right, "101.1");
 		for (int i = 0; i < UI_RDS_LINES; i++)
 			strcpy(rp.line[i], RL[i]);
 		UI_RdsDraw(&rp, true);

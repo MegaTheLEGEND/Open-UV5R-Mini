@@ -247,7 +247,7 @@ static void set_value(char *o, unsigned row)
 	}
 }
 
-/* the row being typed: "47 39.5_ N" */
+/* the row being typed: "41 42.8_ N" */
 static void edit_value(char *o, unsigned row)
 {
 	if (row == S_CALL) {
