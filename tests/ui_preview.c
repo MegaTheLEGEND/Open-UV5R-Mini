@@ -381,36 +381,37 @@ int main(int argc, char **argv)
 			dump(path);
 		}
 
-		/* FREQ COPY, a radio caught */
-		{
-			UiInfo_t f;
-			memset(&f, 0, sizeof f);
-			f.title = "FREQ COPY";
-			f.label[0] = "BAND";       f.value[0] = "VHF 136-300";
-			f.label[1] = "STEP";       f.value[1] = "DONE";
-			f.label[2] = "FREQ";       f.value[2] = "146.52000";
-			f.label[3] = "TONE";       f.value[3] = "CTCSS 100.0";
-			f.label[4] = "COUNT";      f.value[4] = "146.5203";
-			f.hint = "MENU SAVE  * AGAIN";
-			UI_InfoDraw(&f, true);
-			snprintf(path, sizeof path, "%s/app_fcopy.ppm", dir);
-			dump(path);
-		}
+		/* FREQ COPY, as app/fcopy.c lays it out, a radio caught */
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_TitleBar("FREQ COPY", "");
+		UI_PrintString("FREQ", 2, 14, COLOR_DIM, COLOR_BG, 1);
+		UI_PrintString("TONE", 2, 46, COLOR_DIM, COLOR_BG, 1);
+		UI_PrintString("146.52000 ", 2, 24, COLOR_ACCENT, COLOR_BG, 2);
+		UI_PrintString("100.0HZ   ", 2, 56, COLOR_ACCENT, COLOR_BG, 2);
+		UI_PrintString("SCAN CMP. ", 2, 80, COLOR_TEXT, COLOR_BG, 2);
+		UI_PrintPadded("MENU SAVE  * AGAIN", 2, 118, COLOR_DIM, COLOR_BG, 21);
+		snprintf(path, sizeof path, "%s/app_fcopy.ppm", dir);
+		dump(path);
 
-		/* MORSE, as app/morseapp.c lays it out, reading a CQ */
-		{
-			static const char *const L[6] = { "", "", "", "CQ CQ CQ DE W1AW W1AW", "W1AW K", "" };
+		/* MORSE, as app/morseapp.c lays it out: reading a CQ, then typing */
+		for (int typing = 0; typing < 2; typing++) {
+			static const char *const R[2][10] = {
+				{ "HEARD  18 WPM", "", "CQ CQ CQ DE W1AW W1AW", "W1AW K", "SEND ON A 146.52000",
+				  "CQ CQ DE N0CALL K", "SPEED 15 WPM (UP/DN)", "MENU TYPE A MESSAGE", "1 TRANSMIT IT",
+				  "2 PLAY   3 PRACTICE" },
+				{ "HEARD  18 WPM", "", "CQ CQ CQ DE W1AW W1AW", "W1AW K", "TYPE THE MESSAGE",
+				  "CQ CQ DE N0C_     ABC", "2-9 LETTERS  0 SPACE", "SAME KEY: NEXT LETTER",
+				  "* DELETE  # ABC/123", "MENU DONE" } };
+			static const uint8_t Y[10] = { 13, 23, 33, 43, 66, 76, 86, 96, 106, 118 };
 			ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
 			UI_TitleBar("MORSE", "");
 			UI_TitleRight("RX", COLOR_RX);
-			for (int r = 0; r < 6; r++)
-				UI_PrintPadded(L[r], 2, (uint8_t)(13 + 10 * r), COLOR_TEXT, COLOR_BG, 21);
-			UI_PrintPadded("CARRIER 172       KEY", 2, 73, COLOR_RX, COLOR_BG, 21);
-			UI_PrintPadded("HEARD 18 SEND 15 WPM", 2, 83, COLOR_DIM, COLOR_BG, 21);
-			UI_PrintPadded("> CQ CQ DE N0CALL K", 2, 96, COLOR_ACCENT, COLOR_BG, 21);
-			UI_PrintPadded("", 2, 107, COLOR_WARN, COLOR_BG, 21);
-			UI_PrintPadded("1 TX 2 PLAY 3 GROUP", 2, 118, COLOR_DIM, COLOR_BG, 21);
-			snprintf(path, sizeof path, "%s/app_morse.ppm", dir);
+			for (int r = 0; r < 10; r++)
+				UI_PrintPadded(R[typing][r], 2, Y[r], r == 4 ? (typing ? COLOR_WARN : COLOR_ACCENT)
+				               : (r >= 1 && r <= 3) || r == 5 ? COLOR_TEXT : typing && r == 9 ? COLOR_ACCENT
+				               : COLOR_DIM, COLOR_BG, 21);
+			UI_PrintPadded("CARRIER 172       KEY", 2, 53, COLOR_RX, COLOR_BG, 21);
+			snprintf(path, sizeof path, "%s/app_morse%s.ppm", dir, typing ? "_type" : "");
 			dump(path);
 		}
 

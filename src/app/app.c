@@ -632,10 +632,10 @@ static const SetItem_t SET_ITEMS[] = {
 /* = key actions (K5 features 1.13 monitor, 4.18 assignable keys). MONITOR held: open while = is held; MONITOR on a
  * press: on until pressed again. While transmitting, = held always sends 1750 Hz. */
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SPECTRUM, KA_METER,
-       KA_SQL_UP, KA_SQL_DOWN, KA_COUNT };
+       KA_SQL_UP, KA_SQL_DOWN, KA_FCOPY, KA_COUNT };   /* saved by number: new ones at the end */
 static const char *const L_KEYACT[KA_COUNT] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
                                                 "LAMP", "DUAL WATCH", "KEY LOCK", "SPECTRUM", "SIG METER",
-                                                "SQUELCH +", "SQUELCH -" };
+                                                "SQUELCH +", "SQUELCH -", "FREQ COPY" };
 static uint8_t s_eq_act[3] = { KA_NONE, KA_NONE, KA_MONITOR };   /* press, double press, hold */
 static const char *const L_BATT[] = { "ICON", "PERCENT", "VOLTS" };
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
@@ -1462,7 +1462,7 @@ static bool key_fn(KEY_Code_t k, bool held)
 	}
 	case KEY_2: key_action(KA_AB); return true;
 	case KEY_3: key_action(KA_VM); return true;
-	case KEY_4: key_action(KA_METER); return true;
+	case KEY_4: key_action(APP_FCOPY_ENABLE ? KA_FCOPY : KA_METER); return true;   /* as the UV-K5 */
 	case KEY_5: key_action(KA_SPECTRUM); return true;
 	case KEY_6:
 		key_action(KA_POWER);
@@ -1686,12 +1686,66 @@ bool APP_TuneFreq(uint32_t f)            /* VFO mode; false outside the receiver
 	return true;
 }
 
+char         APP_Side(void) { return s_active ? 'B' : 'A'; }
+const Vfo_t *APP_Vfo(void) { return s_peek ? &s_side[s_active].vfo : &gVfo; }
+void         APP_OwnSide(void) { dw_end(); }
+
+/* FREQ COPY's save, as the UV-K5's: the tone on receive and transmit, no shift, and (VFO) a step that fits. Called
+ * while the app has the receiver: its leave tunes to the result. */
+bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
+{
+	Vfo_t keep = gVfo;
+
+	if (f < FREQ_MIN || f > FREQ_MAX)
+		return false;
+	gVfo.freq = f;
+	gVfo.tx_freq = 0;
+	gVfo.rx_only = false;
+	gVfo.rx_tone = gVfo.tx_tone = tone;
+	if (ch < 0) {
+		s_mr = false;
+		s_ch = -1;
+		if (f % RADIO_Steps[gVfo.step])
+			gVfo.step = f % 250u ? 2 : 0;    /* 6.25 or 2.5 kHz */
+		return true;
+	}
+#if SETTINGS_ENABLE_SAVE
+	if (s_xf_ok && ch < (int)CHANNEL_COUNT && channel_write(ch) == 0) {
+		gVfo = keep;
+		s_mr = true;
+		channel_show(ch);
+		return true;
+	}
+#endif
+	gVfo = keep;
+	return false;
+}
+
 const char *APP_TxRefused(void) { return s_tx_refused ? (s_tx_why ? s_tx_why : "NO TX HERE") : 0; }
 static Screen_t s_app_from;              /* the menu or ABOUT (SYSTEM INFO): EXIT goes back there, else to the main screen */
 static bool s_ptt_here;                  /* this PTT press transmits on the selected side (it left the spectrum) */
 
+/* ---- an app a call interrupted: opened again once the call is over (Sean, 2026-11-28). One that left the receiver
+ * on gVfo just stops being ticked meanwhile (a game goes on where it was); one that had the receiver is left and
+ * entered again. A key on the main screen means staying there. */
+#define HELD_MS 4000u                    /* quiet this long: the call is over */
+static const AppDef_t *s_held;
+static bool     s_held_live, s_held_text;
+static Screen_t s_held_from;
+static uint16_t s_held_ms;
+
+static void held_drop(void)
+{
+	const AppDef_t *a = s_held;
+
+	s_held = 0;
+	if (a && s_held_live)
+		a->leave();
+}
+
 static void app_open(const AppDef_t *a)
 {
+	held_drop();
 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
 	dw_end();
 	SCAN_Stop();
@@ -2127,7 +2181,7 @@ static void help_close(void)
 static const char *const HELP_MAIN[] = {
 	"HOLD, OR F THEN KEY:",
 	"1 STEP     2 A/B",
-	"3 VFO/MR   4 METER",
+	"3 VFO/MR   4 FCOPY",
 	"5 SPECTRUM 6 POWER",
 	"7 F7:VOX   8 DUAL W",
 	"9 MONITOR  0 FM RADIO",
@@ -2768,6 +2822,14 @@ static void key_action(uint8_t a)
 		RADIO_Beep(400, 120);
 		return;
 #endif
+	case KA_FCOPY:
+#if APP_FCOPY_ENABLE
+		app_open(&APP_FCOPY);
+		return;
+#else
+		RADIO_Beep(400, 120);
+		return;
+#endif
 	default:
 		return;
 	}
@@ -3067,38 +3129,158 @@ static void bc_tick(void)
 	BCAST_Tick();
 }
 
-/* Receive priority (ENABLE_RX_PRIORITY): a call on the selected side closes any open app and shows the main screen,
- * where it plays (Sean, 2026-11-28). An app that leaves the receiver on gVfo: the squelch opening (RADIO_RX_OPEN,
- * tone included) is enough. An app that has the receiver (spectrum, meter, SUB-GHZ, APRS, FM: RADIO_Probe*): once a
- * second a few ms back on gVfo (RADIO_ProbePeek), two hits in a row. Programming over the cable is never interrupted
- * (a CHIRP session runs inside PROGRAM_Poll); neither is transmitting. */
+/* Receive priority (ENABLE_RX_PRIORITY): a call on the selected side (or, with dual watch on, the other one) puts the
+ * open app aside and shows the main screen, where it plays; HELD_MS after it the app is back (Sean, 2026-11-28). An
+ * app that leaves the receiver on gVfo: the squelch opening (RADIO_RX_OPEN, tone included) is enough. An app that
+ * has the receiver (spectrum, FM: RADIO_Probe*): once a second and side a few ms there (RADIO_ProbePeek), two hits in
+ * a row. Programming over the cable is never interrupted (a CHIRP session runs inside PROGRAM_Poll); neither is
+ * transmitting. */
 #ifndef RX_PRIORITY
 #define RX_PRIORITY 1
 #endif
-static uint16_t s_peek_ms;
-static uint8_t  s_peek_hits;
 
-/* an app that listens to the selected side itself (MORSE): left open */
-static bool hears(void)
+/* which app is open; a build without that app: never */
+#if APP_MORSE_ENABLE
+#define IS_MORSE (s_app == &APP_MORSE)
+#else
+#define IS_MORSE false
+#endif
+#if APP_METER_ENABLE
+#define IS_METER (s_app == &APP_METER)
+#else
+#define IS_METER false
+#endif
+#if APP_APRS_ENABLE
+#define IS_APRS (s_app == &APP_APRS)
+#else
+#define IS_APRS false
+#endif
+#if APP_SUBGHZ_ENABLE
+#define IS_SUBGHZ (s_app == &APP_SUBGHZ)
+#else
+#define IS_SUBGHZ false
+#endif
+#if APP_FCOPY_ENABLE
+#define IS_FCOPY (s_app == &APP_FCOPY)
+#else
+#define IS_FCOPY false
+#endif
+#if APP_BTCHIRP_ENABLE
+#define IS_BTCHIRP (s_app == &APP_BTCHIRP)
+#else
+#define IS_BTCHIRP false
+#endif
+
+/* an app with the selected side (MORSE, SIGNAL METER) or the receiver on its own frequency (APRS, SUB-GHZ, FREQ
+ * COPY): what it hears is its own business, so it is left open */
+static bool hears(void) { return IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY; }
+
+/* dual watch in the open app: not in one that has the receiver or its own frequency, nor the signal meter (the level
+ * would jump), nor while BT CHIRP reads the settings. MORSE: after 5 s without a signal, so a message isn't cut. */
+static bool dw_in_app(void)
 {
 #if APP_MORSE_ENABLE
-	return s_app == &APP_MORSE;
-#else
-	return false;
+	static uint16_t quiet_ms;
 #endif
+
+	if (!s_app || RADIO_Probing() || RADIO_State() == RADIO_TX)
+		return false;
+	if (IS_BTCHIRP)
+		return false;
+#if APP_MORSE_ENABLE
+	if (IS_MORSE) {
+		if (s_peek)
+			return true;
+		if (RADIO_Carrier() || APP_MorseBusy())
+			quiet_ms = 0;
+		else if (quiet_ms < 5000u)
+			quiet_ms = (uint16_t)(quiet_ms + APP_TICK_MS);
+		return quiet_ms >= 5000u;
+	}
+#endif
+	return !hears();
 }
 
 static bool incoming(void)
 {
-	if (!RX_PRIORITY || RADIO_State() == RADIO_TX || s_ptt_here || hears())
+	static uint16_t ms;
+	static uint8_t  hits[2];
+	static bool     other;
+	uint8_t i;
+	bool dw = gStock.raw[SET_DUAL_WATCH] != 0, hit;
+	const Vfo_t *o = &s_side[s_active ^ 1u].vfo;
+
+	if (!RX_PRIORITY || RADIO_State() == RADIO_TX || s_ptt_here || (hears() && !s_peek_held)) {
+		hits[0] = hits[1] = 0;
 		return false;
+	}
 	if (!RADIO_Probing())
-		return RADIO_State() == RADIO_RX_OPEN;
-	if ((s_peek_ms = (uint16_t)(s_peek_ms + APP_TICK_MS)) < 1000u)
+		return gVfo.squelch && RADIO_State() == RADIO_RX_OPEN;   /* squelch 0 is always open */
+	if ((ms = (uint16_t)(ms + APP_TICK_MS)) < (dw ? 500u : 1000u))
 		return false;
-	s_peek_ms = 0;
-	s_peek_hits = RADIO_ProbePeek() ? (uint8_t)(s_peek_hits + 1u) : 0;
-	return s_peek_hits >= 2u;
+	ms = 0;
+	other = dw && !other;
+	i = other;
+	if (bc_mode(other ? o : &gVfo))      /* broadcast FM: not the BK4819's */
+		return false;
+	if (other) {
+		Vfo_t keep = gVfo;
+		side_save();
+		gVfo = *o;
+		hit = RADIO_ProbePeek();
+		gVfo = keep;
+	} else
+		hit = RADIO_ProbePeek();
+	hits[i] = hit ? (uint8_t)(hits[i] + 1u) : 0;
+	if (hits[i] < 2u)
+		return false;
+	hits[0] = hits[1] = 0;
+	return true;
+}
+
+/* a call: the app aside, the main screen */
+static void app_suspend(void)
+{
+	const AppDef_t *a = s_app;
+
+	s_held = a;
+	s_held_live = !RADIO_Probing();
+	s_held_text = s_held_live && gTextActive;
+	s_held_from = s_app_from;
+	s_held_ms = 0;
+	s_app = 0;
+	if (!s_held_live)
+		a->leave();
+	go(SCREEN_MAIN);
+}
+
+static void held_tick(bool ptt)
+{
+	const AppDef_t *a = s_held;
+
+	if (!a)
+		return;
+	if (s_screen != SCREEN_MAIN) {
+		held_drop();
+		return;
+	}
+	if (ptt || RADIO_State() != RADIO_RX || s_peek_held || s_tx_swapped || s_tail_ms || s_eot || SCAN_Active()) {
+		s_held_ms = 0;                   /* still talking, or answering */
+		return;
+	}
+	if ((s_held_ms = (uint16_t)(s_held_ms + APP_TICK_MS)) < HELD_MS)
+		return;
+	s_held = 0;
+	dw_end();
+	s_app = a;
+	s_app_from = s_held_from;
+	if (s_held_live)
+		gTextActive = s_held_text;
+	else {
+		BCAST_Stop();
+		a->enter();
+	}
+	go(SCREEN_APP);
 }
 
 static void app_result(AppsResult_t r)
@@ -3134,6 +3316,7 @@ void APP_Tick(void)
 		if (p == PROGRAM_DONE_WRITTEN)
 			start_from_stock();          /* new channels and settings */
 		if (p != PROGRAM_IDLE) {
+			held_drop();
 			go(SCREEN_MAIN);
 			return;
 		}
@@ -3143,6 +3326,7 @@ void APP_Tick(void)
 	if (POWER_SWITCH_OFF()) {             /* the FM transmitter drives PB11: read it as an input for a moment */
 		if ((s_off_ticks = (uint16_t)(s_off_ticks + APP_TICK_MS)) >= 200u) {
 			RADIO_EndTx();
+			held_drop();
 			if (s_app) {                 /* its leave puts back what it changed (the APRS app's VFO) */
 				const AppDef_t *a = s_app;
 				s_app = 0;
@@ -3307,8 +3491,9 @@ void APP_Tick(void)
 #endif
 	bc_tick();
 	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
-		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_screen != SCREEN_MAIN
-		        || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
+		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
+		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
+		        || RADIO_State() == RADIO_TX || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (RADIO_State() == RADIO_RX_OPEN)
 		light_wake();
 	else
@@ -3398,8 +3583,12 @@ void APP_Tick(void)
 		s_menu_ms = 0;
 		go(SCREEN_MAIN);
 	}
-	if (k != KEY_INVALID)
+	if (k != KEY_INVALID) {
 		dw_end();                          /* keys act on the active side */
+		if (k != KEY_ACT_LAMP)
+			held_drop();                   /* a key on the main screen: stay there, not back to the app */
+	}
+	held_tick(ptt);
 #if SETTINGS_ENABLE_SAVE
 	if (k != KEY_INVALID)
 		save_soon();
@@ -3478,10 +3667,7 @@ void APP_Tick(void)
 	if (s_redraw)
 		UI_StatusHide();                   /* the screen draws its bar again, or has none */
 	if (s_screen == SCREEN_APP && s_app && incoming()) {   /* a call: the main screen, where it plays */
-		s_peek_hits = 0;
-		app_close(APPS_EXIT);
-		if (s_screen != SCREEN_MAIN)
-			go(SCREEN_MAIN);
+		app_suspend();
 		if (s_asleep)
 			sleep_tick(true);            /* wake the screen for it */
 	} else if (s_screen == SCREEN_APP) {   /* asleep too: the FM radio plays on */

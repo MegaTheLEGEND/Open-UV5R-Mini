@@ -8,8 +8,12 @@
  * BEACON), or played on the speaker only, and groups of five random characters to practise copying, shown after
  * they play. Receive priority leaves it open (app.c hears()): it listens to the selected side itself.
  *
- * Keys: MENU edit the text, 1 send it on the air, 2 play it here, 3 a practice group, UP / DOWN send speed 5-40,
- * * source CARRIER / TONE, 4 / 6 the TONE level, 0 clear, any key stops sending, EXIT back.
+ * The screen (Sean, 2026-11-28: "how do i type where is it transmitting??"): HEARD and its text on top; SEND below,
+ * with the side and frequency it goes out on (or why it can't), the message, and what each key does. While typing,
+ * the bottom says how the keys type.
+ *
+ * Keys: MENU type the message, 1 send it on the air, 2 play it here, 3 a practice group, UP / DOWN send speed 5-40,
+ * * listen to CARRIER / TONE, 4 / 6 the TONE level, 0 clear, any key stops sending, EXIT back.
  * Its state is in .ram2 (.bss is full). */
 #include "app/apps.h"
 #if APP_MORSE_ENABLE
@@ -19,12 +23,15 @@
 #include "radio/morse.h"
 #include "radio/radio.h"
 #include "ui/helper.h"
+#include "ui/screen_main.h"
 #include "ui/status.h"
 #include "ui/textentry.h"
 #include "ui/theme.h"
 
-#define ROW_Y(r)  ((uint8_t)(13u + 10u * (r)))
-#define LINES     6
+#define ROW_Y(r)  ((uint8_t)(23u + 10u * (r)))
+#define LINES     3
+#define KEY_Y     53
+#define SEND_Y    66                     /* the SEND part */
 #define COLS      21
 #define TEXT_MAX  20
 #define PRACTICE_HZ 700u
@@ -90,7 +97,12 @@ static void draw_key(void)
 	while (o < M.buf + COLS - 3)
 		*o++ = ' ';
 	put(o, M.key ? "KEY" : "   ");
-	UI_PrintPadded(M.buf, 2, ROW_Y(6), M.key ? COLOR_RX : COLOR_DIM, COLOR_BG, COLS);
+	UI_PrintPadded(M.buf, 2, KEY_Y, M.key ? COLOR_RX : COLOR_DIM, COLOR_BG, COLS);
+}
+
+static void row(uint8_t y, const char *t, uint16_t color)
+{
+	UI_PrintPadded(t, 2, y, color, COLOR_BG, COLS);
 }
 
 static void draw(void)
@@ -109,35 +121,62 @@ static void draw(void)
 
 	draw_key();
 
-	o = put(M.buf, "HEARD ");
-	o = APPS_PutInt(o, MORSE_DecWpm(&M.dec));
-	o = put(o, " SEND ");
-	o = APPS_PutInt(o, M.wpm);
-	put(o, " WPM");
-	UI_PrintPadded(M.buf, 2, ROW_Y(7), COLOR_DIM, COLOR_BG, COLS);
+	o = put(M.buf, "HEARD");
+	if (MORSE_DecWpm(&M.dec)) {
+		o = put(o, "  ");
+		o = APPS_PutInt(o, MORSE_DecWpm(&M.dec));
+		put(o, " WPM");
+	}
+	row(13, M.buf, COLOR_DIM);
 
 	if (M.typing) {
 		char t[COLS + 1];
+		row(SEND_Y, "TYPE THE MESSAGE", COLOR_WARN);
 		TEXT_Line(&M.te, t, COLS - 4);
 		o = put(M.buf, t);
 		while (o < M.buf + COLS - 3)
 			*o++ = ' ';
 		put(o, TEXT_ModeName(&M.te));
-		UI_PrintPadded(M.buf, 2, 96, COLOR_WARN, COLOR_BG, COLS);
-		UI_PrintPadded("", 2, 107, COLOR_DIM, COLOR_BG, COLS);
-		UI_PrintPadded("MENU DONE * DEL F 123", 2, 118, COLOR_DIM, COLOR_BG, COLS);
+		row(SEND_Y + 10, M.buf, COLOR_TEXT);
+		row(SEND_Y + 20, M.te.numbers ? "0-9 NUMBERS" : "2-9 LETTERS  0 SPACE", COLOR_DIM);
+		row(SEND_Y + 30, M.te.numbers ? "" : "SAME KEY: NEXT LETTER", COLOR_DIM);
+		row(SEND_Y + 40, "* DELETE  # ABC/123", COLOR_DIM);
+		row(118, "MENU DONE", COLOR_ACCENT);
 		return;
 	}
-	if (M.show_group || M.mode == PLAYING) {
-		o = put(M.buf, "GROUP ");
-		put(o, M.show_group ? M.group : "?????");
-	} else {
-		o = put(M.buf, "> ");
-		put(o, M.text);
+
+	/* where 1 sends: the selected side's transmit frequency */
+	{
+		const Vfo_t *v = APP_Vfo();
+		o = put(M.buf, M.mode == ON_AIR ? "SENDING " : "SEND ON ");
+		*o++ = APP_Side();
+		*o++ = ' ';
+		UI_FormatFreq(o, v->tx_freq ? v->tx_freq : v->freq);
 	}
-	UI_PrintPadded(M.buf, 2, 96, COLOR_ACCENT, COLOR_BG, COLS);
-	UI_PrintPadded(M.why ? M.why : "", 2, 107, COLOR_WARN, COLOR_BG, COLS);
-	UI_PrintPadded(M.mode ? "ANY KEY STOPS" : "1 TX 2 PLAY 3 GROUP", 2, 118, COLOR_DIM, COLOR_BG, COLS);
+	row(SEND_Y, M.buf, M.mode == ON_AIR ? COLOR_TX : COLOR_ACCENT);
+	if (M.show_group || (M.mode == PLAYING && M.snd.text == M.group)) {
+		o = put(M.buf, "PRACTICE: ");
+		put(o, M.show_group ? M.group : "?????");
+	} else
+		put(M.buf, M.text[0] ? M.text : "(NO MESSAGE)");
+	row(SEND_Y + 10, M.buf, COLOR_TEXT);
+	if (M.why)
+		row(SEND_Y + 20, M.why, COLOR_WARN);
+	else {
+		o = put(M.buf, "SPEED ");
+		o = APPS_PutInt(o, M.wpm);
+		put(o, " WPM (UP/DN)");
+		row(SEND_Y + 20, M.buf, COLOR_DIM);
+	}
+	if (M.mode) {
+		row(SEND_Y + 30, "", COLOR_DIM);
+		row(SEND_Y + 40, "", COLOR_DIM);
+		row(118, "ANY KEY STOPS", COLOR_ACCENT);
+	} else {
+		row(SEND_Y + 30, "MENU TYPE A MESSAGE", COLOR_DIM);
+		row(SEND_Y + 40, "1 TRANSMIT IT", COLOR_DIM);
+		row(118, "2 PLAY   3 PRACTICE", COLOR_DIM);
+	}
 }
 
 static void stop(void)
@@ -158,6 +197,7 @@ static void send(bool air, const char *what)
 	if (!what[0])
 		return;
 	if (air) {
+		APP_OwnSide();
 		if (!RADIO_StartTx()) {
 			M.why = RADIO_TxRefusal();
 			if (!M.why)
@@ -315,7 +355,9 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
+bool APP_MorseBusy(void) { return M.mode != IDLE || M.typing; }
+
 const AppDef_t APP_MORSE = { "MORSE", enter, key, tick, leave, false, false,
-	"MENU    EDIT TEXT\n1       SEND ON AIR\n2       PLAY HERE\n3       PRACTICE GROUP\nUP/DN   SEND SPEED\n"
+	"MENU    TYPE MESSAGE\n1       TRANSMIT IT\n2       PLAY HERE\n3       PRACTICE GROUP\nUP/DN   SEND SPEED\n"
 	"*       CARRIER/TONE\n4 6     TONE LEVEL\n0       CLEAR\nEXIT    LEAVE" };
 #endif

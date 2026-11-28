@@ -78,6 +78,7 @@ static void begin(void)
 	if (C.sending || !C.text[0])
 		return;
 	C.why = 0;
+	APP_OwnSide();                       /* the repeat may come while dual watch looks at the other side */
 	if (!RADIO_StartTx()) {
 		C.why = RADIO_TxRefusal();
 		if (!C.why)

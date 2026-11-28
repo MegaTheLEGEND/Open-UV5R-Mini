@@ -25,6 +25,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "driver/keyboard.h"
+#include "radio/radio.h"
 
 #ifndef APP_SPECTRUM_ENABLE
 #define APP_SPECTRUM_ENABLE 1
@@ -113,6 +114,10 @@ void        APP_Step(int dir);              /* next / previous channel, or one f
 bool        APP_TuneChannel(int n);         /* false: an empty slot */
 bool        APP_TuneFreq(uint32_t f);       /* VFO mode; false: outside 18-660 MHz */
 const char *APP_TxRefused(void);            /* why the last PTT was refused, or 0 */
+char        APP_Side(void);                 /* the selected side, 'A' or 'B' */
+const Vfo_t *APP_Vfo(void);                 /* its VFO (gVfo is the other side's while dual watch looks there) */
+void        APP_OwnSide(void);              /* back on the selected side: before an app transmits by itself */
+bool        APP_CopySave(uint32_t f, uint16_t tone, int ch);   /* FREQ COPY: into the VFO (ch -1) or channel ch */
 
 /* Set by app.c for the apps to read */
 extern bool     gAppsFlashOk;            /* the external flash answered (channels can be read) */
@@ -156,6 +161,7 @@ extern const AppDef_t APP_SUBGHZ;
 #endif
 #if APP_MORSE_ENABLE
 extern const AppDef_t APP_MORSE;
+bool APP_MorseBusy(void);                /* sending, playing or typing: dual watch waits */
 #endif
 #if APP_BREAKOUT_ENABLE
 extern const AppDef_t APP_BREAKOUT;

@@ -188,7 +188,7 @@ static AppsResult_t key(KEY_Code_t k)
 		break;
 	case KEY_2:
 		o = put(b, "FREQ ");
-		o = APPS_FormatMhz(o, gVfo.freq);
+		o = APPS_FormatMhz(o, APP_Vfo()->freq);
 		put(o, " MHZ\r\n");
 		send(b);
 		break;
