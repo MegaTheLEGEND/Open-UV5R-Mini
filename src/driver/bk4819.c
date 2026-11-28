@@ -83,7 +83,7 @@ void BK4819_Init(void)
 
 	BK4819_WriteRegister(BK4819_REG_00, 0x8000);
 	BK4819_WriteRegister(BK4819_REG_00, 0x0000);
-	BK4819_WriteRegister(BK4819_REG_37, VARIANT_REG37);
+	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
 	BK4819_WriteRegister(BK4819_REG_13, 0x03BE);
 	BK4819_WriteRegister(BK4819_REG_12, 0x037B);
 	BK4819_WriteRegister(BK4819_REG_11, 0x027B);
@@ -297,7 +297,7 @@ uint16_t BK4819_FskRead(void)
 /* Receive on: REG_37 0x1D0F, 0x9D1F on NRFB (stock sub_01E40D34), REG_30 off then 0xBFF1 (stock mode 1). */
 void BK4819_RxOn(void)
 {
-	BK4819_WriteRegister(BK4819_REG_37, VARIANT_REG37);
+	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
 	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
 	BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
 }
@@ -488,7 +488,7 @@ void BK4819_TxMute(bool on)
 /* Transmit on: REG_37 0x1D0F (NRFB 0x9D1F), REG_52, REG_30 0 then 0xC1FE (stock mode 2). */
 void BK4819_TxOn(void)
 {
-	BK4819_WriteRegister(BK4819_REG_37, VARIANT_REG37);
+	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
 	BK4819_WriteRegister(BK4819_REG_52, 0x028F);
 	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
 	BK4819_WriteRegister(BK4819_REG_30, 0xC1FE);

@@ -72,13 +72,8 @@
  * loader's slot at the free top of VM (0xFA000..0xFE000 on NRF, 0xF9000..0xFD000 on NRFB: update/update.h). The voice prompts, PRCT
  * (calibration) and the rest of VM (settings) are never touched (AGENTS.md rule 6). */
 #define IN_AREA(a, n, lo, hi) ((a) >= (lo) && (a) < (hi) && (n) <= (hi) - (a))
-#if !RADIO_NRFB
-#define WRITABLE(a, n) (IN_AREA(a, n, 0x1000u, 0x7C000u) || IN_AREA(a, n, 0xFA000u, 0xFE000u))
-#else   /* NRFB: UPDATE_STORE_LO..UPDATE_VM_END on its layout (src/variant.h) */
-#define WRITABLE(a, n) (IN_AREA(a, n, 0x1000u, 0x7C000u) || IN_AREA(a, n, 0xF9000u, 0xFD000u))
-#endif
-_Static_assert(RADIO_NRFB ? UPDATE_STORE_LO == 0xF9000u && UPDATE_VM_END == 0xFD000u
-                          : UPDATE_STORE_LO == 0xFA000u && UPDATE_VM_END == 0xFE000u, "WRITABLE = the loader slot");
+/* Reads gVariant, which is in the flash: only before fl_lock(). */
+#define WRITABLE(a, n) (IN_AREA(a, n, 0x1000u, 0x7C000u) || IN_AREA(a, n, UPDATE_STORE_LO, UPDATE_VM_END))
 
 #define BUSY_LOOPS 3000000u
 

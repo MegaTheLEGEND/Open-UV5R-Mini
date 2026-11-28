@@ -509,7 +509,7 @@ Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`)
   `KEYBOARD_Poll` gains a constant 0x309.
 - **Never flash one kind's file on the other.** The update refuses it (MM9PDY), and the settings and the end of the
   protected area sit 4 KB apart: a cross-flashed radio could lose its settings or its calibration.
-- **Our NRFB build (2026-11-28, `make RADIO=nrfb`, `src/variant.h`).** The internal VM area from NRFB's own
+- **Our NRFB build (2026-11-28, `make nrfb`, `src/variant/nrfb.c`).** The internal VM area from NRFB's own
   app-area directory: `VM` 0x95000 len 0x68000 (ends 0xFD000, 4 KB short of BTIF, which stays at 0xFE000 as on
   NRF). The stock V0.04 loader allocator (NRF `sub_01E42AF2` = NRFB `sub_01E42AC0`; ioctl `sub_01E42232`, VM
   init `0x01E56BA2`; the VM state block is at 0x198C0 in both) run in the emulator with V0.04's VM and the

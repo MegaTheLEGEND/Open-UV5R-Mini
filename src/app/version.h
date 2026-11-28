@@ -8,7 +8,7 @@
 #define FW_NAME    "OPEN UV5R MINI"
 #define FW_VERSION "1.0.1"
 #include "variant.h"
-#define FW_TARGET  VARIANT_TARGET        /* the only kind of radio this build is for (AGENTS.md rule 4) */
+#define FW_TARGET  (gVariant.target)     /* the only kind of radio this build is for (AGENTS.md rule 4) */
 
 const char *VERSION_Build(void);
 

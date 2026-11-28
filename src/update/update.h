@@ -35,10 +35,10 @@
  * Learnt by running the stock allocator sub_01E42AF2 in the emulator (emu/loader_store.py, docs/UPDATE-MODE.md):
  * the loader sits at the top of the VM area, its 32-byte LOADER.BIN header 4 bytes below it, and a flash copy of
  * the hand-over record in the last 256 bytes before BTIF (0xFE000). */
-#define UPDATE_VM_END         VARIANT_VM_END
+#define UPDATE_VM_END         (gVariant.vm_end)
 #define UPDATE_REC_FLASH      (UPDATE_VM_END - 0x100u)               /* 0xFDF00 on NRF */
 #define UPDATE_STORE_LO       (UPDATE_VM_END - 0x4000u)   /* erased before the store: free top of VM (0xFA000 on NRF) */
-#define UPDATE_SETTINGS_END   (VARIANT_VM_ADDR + 0x10000u) /* the settings banks end here: never touched */
+#define UPDATE_SETTINGS_END   (gVariant.vm_addr + 0x10000u) /* the settings banks end here: never touched */
 
 enum {
 	UPDATE_CMD_RATE   = 1,

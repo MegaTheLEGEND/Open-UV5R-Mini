@@ -23,14 +23,6 @@
 
 void UPDATE_JumpToBoot(void);   /* update/handover.S, in RAM; does not return */
 
-/* Read by tools/uv5r_flasher.py before it sends an image (roadmap 1.9): this app has our update mode, and these are
- * the only flash windows its code can erase or program. Must match WRITABLE in driver/flash.c. */
-#if !RADIO_NRFB
-const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=1000-7C000,FA000-FE000;";
-#else   /* NRFB: the loader slot at its own VM top (src/variant.h) */
-const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=1000-7C000,F9000-FD000;";
-#endif
-
 int UPDATE_Requested(void)
 {
 	/* stock sub_01E492C0: '=' column (PC2) and PTT-A (PA4) both low at power-on */

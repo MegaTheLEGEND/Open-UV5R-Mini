@@ -3,9 +3,9 @@
 
     python tests/flasher_guard.py
 
-Checks that the marker our firmware carries (src/update/update_radio.c) names exactly the windows src/driver/flash.c may
-write, that the guard accepts it only with the rescue warning, refuses markers that reach into VM or the rest of
-PRCT, and refuses an app with neither marker nor the stock update mode. With your own stock file in firmware/, it
+Checks that the marker of each kind of radio (src/variant/*.c) names exactly the windows src/driver/flash.c may write
+with that kind's values, that the guard accepts it only with the rescue warning, refuses markers that reach into VM
+or the rest of PRCT, and refuses an app with neither marker nor the stock update mode. With your own stock file in firmware/, it
 also checks that the stock app passes as the stock update mode and that a change in its update code is caught.
 """
 import os
@@ -26,27 +26,28 @@ def check(cond, what):
 
 
 def main():
-    src = open(os.path.join(ROOT, 'src', 'update', 'update_radio.c'), encoding='utf-8').read()
-    m = re.search(r'"(OPENUV5R-UPDATE-MODE/1 writes=[^"]*)"', src)
-    check(m is not None, 'marker found in src/update/update_radio.c')
-    marker = m.group(1).encode() if m else b''
-
+    # the windows flash.c allows: the app area and the loader slot of the kind linked in (update.h: vm_end - 0x4000)
     flash = open(os.path.join(ROOT, 'src', 'driver', 'flash.c'), encoding='utf-8').read()
-    w = re.search(r'#define WRITABLE\(a, n\) \((.*)\)\s*$', flash, re.M)
-    wins = sorted((int(lo, 16), int(hi, 16)) for lo, hi in
-                  re.findall(r'IN_AREA\(a, n, 0x([0-9A-Fa-f]+)u, 0x([0-9A-Fa-f]+)u\)', w.group(1) if w else ''))
-    spec = marker.split(b'=', 1)[1].rstrip(b';').decode() if marker else ''
-    mwins = sorted(tuple(int(x, 16) for x in s.split('-')) for s in spec.split(',') if s)
-    check(wins and wins == mwins, 'marker windows = src/driver/flash.c WRITABLE %s' % wins)
-    # the NRFB build's pair (src/variant.h, make RADIO=nrfb): the second marker and WRITABLE, which must agree too
-    ms = re.findall(r'"OPENUV5R-UPDATE-MODE/1 writes=([^";]*);"', src)
-    ws = re.findall(r'#define WRITABLE\(a, n\) \((.*)\)\s*$', flash, re.M)
-    if len(ms) > 1 or len(ws) > 1:
-        bw = sorted((int(lo, 16), int(hi, 16)) for lo, hi in
-                    re.findall(r'IN_AREA\(a, n, 0x([0-9A-Fa-f]+)u, 0x([0-9A-Fa-f]+)u\)', ws[1] if len(ws) > 1 else ''))
-        bm = sorted(tuple(int(x, 16) for x in s.split('-')) for s in (ms[1] if len(ms) > 1 else '').split(',') if s)
-        check(bw and bw == bm and bw[0] == (0x1000, 0x7C000) and bw[1] == (0xF9000, 0xFD000),
-              'NRFB marker windows = its WRITABLE %s' % bw)
+    upd = open(os.path.join(ROOT, 'src', 'update', 'update.h'), encoding='utf-8').read()
+    w = re.findall(r'#define WRITABLE\(a, n\) \((.*)\)\s*$', flash, re.M)
+    check(w == ['IN_AREA(a, n, 0x1000u, 0x7C000u) || IN_AREA(a, n, UPDATE_STORE_LO, UPDATE_VM_END)'],
+          'src/driver/flash.c WRITABLE: the app area and the loader slot')
+    check(re.search(r'#define UPDATE_VM_END\s+\(gVariant\.vm_end\)', upd) is not None
+          and re.search(r'#define UPDATE_STORE_LO\s+\(UPDATE_VM_END - 0x4000u\)', upd) is not None,
+          'src/update/update.h: the slot is the last 16 KB of VM')
+    markers = {}
+    for kind_, want in (('nrf', (0x94000, 0xFE000)), ('nrfb', (0x95000, 0xFD000))):
+        src = open(os.path.join(ROOT, 'src', 'variant', kind_ + '.c'), encoding='utf-8').read()
+        val = {k: int(v, 16) for k, v in re.findall(r'\.(vm_addr|vm_end)\s*=\s*0x([0-9A-Fa-f]+)u', src)}
+        check((val.get('vm_addr'), val.get('vm_end')) == want, '%s: VM area 0x%X-0x%X' % ((kind_,) + want))
+        ms = re.findall(r'"(OPENUV5R-UPDATE-MODE/1 writes=[^"]*)"', src)
+        check(len(ms) == 1, '%s: one marker' % kind_)
+        markers[kind_] = ms[0].encode() if ms else b''
+        spec = ms[0].split('=', 1)[1].rstrip(';') if ms else ''
+        mwins = sorted(tuple(int(x, 16) for x in s.split('-')) for s in spec.split(',') if s)
+        check(mwins == [(0x1000, 0x7C000), (want[1] - 0x4000, want[1])], '%s: marker windows = WRITABLE: %s' % (kind_, spec))
+    marker = markers['nrf']
+    check(F.update_mode_status(markers['nrfb'], None)[0] == 'none', "this (NRF) flasher refuses NRFB's marker")
 
     app = b'\0' * 64 + marker + b'\0' * 64
     kind, detail = F.update_mode_status(app, None)

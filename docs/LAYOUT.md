@@ -10,6 +10,7 @@ Everything that runs on the radio is under `src/`. Everything else is a tool, a 
 | --- | --- |
 | `src/` | The radio firmware, and nothing else. Start-up: `main.c`, `board.c` / `board.h` (pins), `start.S`, `firmware.ld` |
 | `src/bsp/` | Chip registers and addresses (AC695N): plain definitions, no code |
+| `src/variant/` | The values of each kind of radio: `nrf.c` or `nrfb.c`, one of them linked into an image (`src/variant.h`). No `#if` for the kind anywhere else |
 | `src/driver/` | One driver per chip or peripheral: `bk4819`, `st7735s`, `keyboard`, `uart`, `gpio`, `system`, `adc`, `flash`, `extflash`, `io`. Drivers know registers and pins, never the radio's behaviour |
 | `src/radio/` | Radio behaviour with no screen: the radio core (`radio.c`: tune, squelch, TX), tones, scan, dual watch, VOX, DTMF sequences |
 | `src/store/` | Data kept in the radio's flash, read the stock way: calibration, channels, settings |

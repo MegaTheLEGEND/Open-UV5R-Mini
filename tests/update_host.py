@@ -2,7 +2,7 @@
 """Run the C update mode (src/update/update.c) on the PC against the real flasher host (tools/uv5r_flasher.py).
 
     python tests/update_host.py [--firmware build/open-uv5r-mini-nrf-v0.27.patch.json]
-    python tests/update_host.py --radio nrfb      # an NRFB (V0.04) build: build/open-uv5r-mini-nrfb.ufw (make RADIO=nrfb)
+    python tests/update_host.py --radio nrfb      # an NRFB (V0.04) build: build/open-uv5r-mini-nrfb.ufw (make ufw-nrfb)
 
 The C code is built into a DLL with the host gcc and driven through UPDATE_Port callbacks. The other end of the
 emulated cable is flash_radio(), the same code that flashes real radios. When the C code hands over, the loader
@@ -45,12 +45,12 @@ def build_dll(nrfb):
     os.makedirs(out, exist_ok=True)
     dll = os.path.join(out, 'update_nrfb.dll' if nrfb else 'update.dll')
     subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-shared', '-I', os.path.join(ROOT, 'src')]
-                   + (['-DRADIO_NRFB=1'] if nrfb else [])
-                   + [os.path.join(ROOT, 'src', 'update', 'update.c'), '-o', dll], check=True)
+                   + [os.path.join(ROOT, 'src', 'update', 'update.c'),
+                      os.path.join(ROOT, 'src', 'variant', 'nrfb.c' if nrfb else 'nrf.c'), '-o', dll], check=True)
     return ctypes.CDLL(dll)
 
 
-# Each kind's layout (src/variant.h): its VM area, where the stock allocator puts the loader's header, and the
+# Each kind's layout (src/variant/): its VM area, where the stock allocator puts the loader's header, and the
 # LOADER.BIN header it writes, read out of the emulator (emu/loader_store.py; NRFB with V0.04's addresses).
 LAYOUT = {
     'nrf': {'vm': 0x94000, 'vm_end': 0xFE000, 'hdr': 0xFA0F4,

@@ -13,7 +13,7 @@ whose flasher and to-stock image have been used on real radios. This project's o
 
 Base **nrf-v0.27** only: Radio Info shows `Firmware:V0.27`, `Hardware:V1.7`, and holding **8** while switching on shows
 `5RMINI NRF` for about a second. Radios on `NRFB V0.04` use a different flash layout: do not flash these images on them. The NRFB build
-(`make ufw RADIO=nrfb`, `build/open-uv5r-mini-nrfb.ufw`) is the only one made for them, and it has never run on one.
+(`make ufw-nrfb`, `build/open-uv5r-mini-nrfb.ufw`) is the only one made for them, and it has never run on one.
 
 ## How the update works
 

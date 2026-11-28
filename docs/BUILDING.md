@@ -63,15 +63,17 @@ Other targets:
 | `make flashimg TOOLCHAIN=... BACKUP=firmware/backups/internal-....bin` | the whole-flash image for the rescue route, `build/open-uv5r-mini-flash.bin`: your own backup with our app put in (only the app area changes) |
 | `make check` | a quick syntax check with the host gcc; no pi32v2 compiler needed |
 | `make clean` | deletes `build/fw` |
-| `make ufw RADIO=nrfb TOOLCHAIN=...` | an **NRFB (stock V0.04)** build, `build/open-uv5r-mini-nrfb.ufw` (below) |
+| `make ufw-nrfb TOOLCHAIN=...` | an **NRFB (stock V0.04)** build, `build/open-uv5r-mini-nrfb.ufw` (below) |
 
 ### NRFB radios (stock V0.04)
 
-`RADIO=nrfb` builds the same firmware, with the same switches, for the other kind of UV-5R Mini (hold `8` at
+`make ufw-nrfb` links the same compiled code, with the same switches, for the other kind of UV-5R Mini (hold `8` at
 power-on: `5RMINI NRFB`). It needs `firmware/stock-nrfb-v0.04.ufw` and MM9PDY's NRFB to-stock patch,
 `firmware/uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json` (in his
 [mm9pdy-firmware](https://github.com/pskillen/mm9pdy-firmware) repo, `releases/baofeng-uv5rmini/to-stock/`). It
-builds in `build/fw-nrfb/` and writes `build/open-uv5r-mini-nrfb.ufw`. What differs is in `src/variant.h`.
+writes `build/open-uv5r-mini-nrfb.ufw` (`make nrfb`: only `build/fw/firmware-nrfb.bin`). There is one codebase,
+compiled once; the linker picks `src/variant/nrf.c` or `src/variant/nrfb.c`, which hold all that differs
+(`src/variant.h`).
 **It has never run on an NRFB radio**, and nobody on this project has one; the web page and
 `tools/uv5r_flasher.py` stay NRF-only and refuse it. Never put an NRFB file on an NRF radio or the other way round.
 

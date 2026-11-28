@@ -14,18 +14,7 @@ LD      := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)ld.lld
 OBJCOPY := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)llvm-objcopy
 SIZE    := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)llvm-size
 
-# Which kind of radio (src/variant.h; AGENTS.md rule 4): nrf (stock V0.27, the default) or nrfb (stock V0.04). Not a
-# features.mk switch, so the web builder (NRF only) never offers it. Each kind builds in its own directory.
-RADIO ?= nrf
-ifeq ($(RADIO),nrfb)
-BUILD := build/fw-nrfb
-VARIANT_FLAGS := -DRADIO_NRFB=1
-else ifeq ($(RADIO),nrf)
 BUILD := build/fw
-VARIANT_FLAGS :=
-else
-$(error RADIO must be nrf or nrfb)
-endif
 TARGET := $(BUILD)/firmware
 
 # The sources, and which ones each feature switch leaves out: sources.mk, shared with the Bluetooth edition's build
@@ -44,10 +33,15 @@ LIBS :=
 endif
 
 CFLAGS := --target=pi32v2 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections \
-          -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(VARIANT_FLAGS)
+          -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS)
 LDFLAGS := -T src/firmware.ld --gc-sections
 
 OBJ := $(addprefix $(BUILD)/,$(SRC:.c=.o) $(ASM:.S=.o))
+
+# The kind of radio is chosen at link time (src/variant.h; AGENTS.md rule 4). Everything is compiled once; the NRF
+# image (stock V0.27, the default) has variant/nrf.o, the NRFB one (stock V0.04: make nrfb) variant/nrfb.o instead.
+NRFB_TARGET := $(BUILD)/firmware-nrfb
+NRFB_OBJ := $(subst src/variant/nrf.o,src/variant/nrfb.o,$(OBJ))
 
 all: $(TARGET).bin
 
@@ -61,7 +55,7 @@ FORCE:
 # PROGRAM_ENABLE in app/program.h) rebuilds every file that uses it. Without this a stale app.o was linked.
 # A switch changed in features.mk or on the command line: the flags file changes and everything is rebuilt.
 FLAGS_FILE := $(BUILD)/flags.txt
-$(shell mkdir -p $(BUILD); echo '$(FEATURE_FLAGS) $(VARIANT_FLAGS)' | cmp -s - $(FLAGS_FILE) || echo '$(FEATURE_FLAGS) $(VARIANT_FLAGS)' > $(FLAGS_FILE))
+$(shell mkdir -p $(BUILD); echo '$(FEATURE_FLAGS)' | cmp -s - $(FLAGS_FILE) || echo '$(FEATURE_FLAGS)' > $(FLAGS_FILE))
 
 # The Bluetooth controller's settings as LLVM bitcode, so link-time optimisation sees their values with JieLi's
 # (bitcode) library and drops the parts they switch off (classic Bluetooth, TWS, test modes)
@@ -70,7 +64,7 @@ $(BUILD)/%.o: %.c $(FLAGS_FILE)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJ:.o=.d)
+-include $(OBJ:.o=.d) $(BUILD)/src/variant/nrfb.d
 
 $(BUILD)/%.o: %.S
 	@mkdir -p $(dir $@)
@@ -83,25 +77,31 @@ $(TARGET).elf: $(OBJ) src/firmware.ld
 $(TARGET).bin: $(TARGET).elf
 	$(OBJCOPY) -O binary $< $@
 
+nrfb: $(NRFB_TARGET).bin
+
+$(NRFB_TARGET).elf: $(NRFB_OBJ) src/firmware.ld
+	$(LD) $(LDFLAGS) $(NRFB_OBJ) $(LIBS) -o $@
+	$(SIZE) $@
+
+$(NRFB_TARGET).bin: $(NRFB_TARGET).elf
+	$(OBJCOPY) -O binary $< $@
+
 # The update file: our app in the app slot of the stock .ufw with the stock loader added (docs/BUILDING.md).
 # The base is made once from the two downloaded files in firmware/ (kept outside git):
 #   the stock file                 firmware/stock-nrf-v0.27.ufw
 #   MM9PDY's to-stock patch        firmware/uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json (adds the loader)
-# NRFB (RADIO=nrfb): firmware/stock-nrfb-v0.04.ufw and MM9PDY's NRFB to-stock patch 1.0.0 (his NRFB layout loader,
+# NRFB (make ufw-nrfb): firmware/stock-nrfb-v0.04.ufw and MM9PDY's NRFB to-stock patch 1.0.0 (his NRFB layout loader,
 # L1-v2), giving build/open-uv5r-mini-nrfb.ufw.
 PYTHON ?= python
-ifeq ($(RADIO),nrfb)
-STOCK_UFW ?= firmware/stock-nrfb-v0.04.ufw
-TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json
-REF_UFW := build/stock-nrfb-flashable-reference.ufw
-UFW := build/open-uv5r-mini-nrfb.ufw
-else
 STOCK_UFW ?= firmware/stock-nrf-v0.27.ufw
 TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json
 REF_UFW := build/stock-flashable-reference.ufw
-UFW := build/open-uv5r-mini.ufw
-endif
 BASE_UFW ?= $(REF_UFW)
+UFW := build/open-uv5r-mini.ufw
+NRFB_STOCK_UFW ?= firmware/stock-nrfb-v0.04.ufw
+NRFB_TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json
+NRFB_REF_UFW := build/stock-nrfb-flashable-reference.ufw
+NRFB_UFW := build/open-uv5r-mini-nrfb.ufw
 
 # Icons: assets/icons/*.txt -> src/ui/icons.c / icons.h (generated, committed; docs/LAYOUT.md).
 assets:
@@ -115,6 +115,14 @@ ufw: $(TARGET).bin $(BASE_UFW)
 	$(PYTHON) tools/mkufw.py --base $(BASE_UFW) --app $(TARGET).bin -o $(UFW)
 	$(PYTHON) tools/ufwcheck.py $(UFW) --app $(TARGET).bin
 
+$(NRFB_REF_UFW): $(NRFB_STOCK_UFW) $(NRFB_TO_STOCK_PATCH)
+	@mkdir -p build
+	$(PYTHON) tools/ufwpatch.py apply $(NRFB_TO_STOCK_PATCH) $(NRFB_STOCK_UFW) -o $@
+
+ufw-nrfb: $(NRFB_TARGET).bin $(NRFB_REF_UFW)
+	$(PYTHON) tools/mkufw.py --base $(NRFB_REF_UFW) --app $(NRFB_TARGET).bin -o $(NRFB_UFW)
+	$(PYTHON) tools/ufwcheck.py $(NRFB_UFW) --app $(NRFB_TARGET).bin
+
 # The whole-flash image for the rescue route (uv5r_flash_ours.ps1): your own backup with our app put in.
 #   make flashimg BACKUP=firmware/backups/internal-....bin TOOLCHAIN=...
 flashimg: ufw
@@ -124,7 +132,8 @@ flashimg: ufw
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
 check:
 	$(PYTHON) tools/mkassets.py --check
-	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(VARIANT_FLAGS) $(SRC)
+	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
+	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc src/variant/nrfb.c
 
 clean:
 	rm -rf $(BUILD)
@@ -134,4 +143,4 @@ ISA ?= ../pi32v2-isa
 matching:
 	$(PYTHON) tools/build_matching.py --toolchain $(TOOLCHAIN) --isa $(ISA)
 
-.PHONY: all assets check clean ufw flashimg matching FORCE
+.PHONY: all nrfb assets check clean ufw ufw-nrfb flashimg matching FORCE
