@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the radio's own calibration. See store/calib.h. */
 #include "store/calib.h"
+#include "variant.h"
 
 static uint8_t s_cal[CALIB_LEN];
 static bool s_present;
@@ -52,7 +53,7 @@ uint8_t CALIB_CtcssLevel(void)
 /* Not calibrated: 0x12, the low bits of stock's REG_7D init value 0xE952. */
 uint8_t CALIB_MicGain(void)
 {
-	return s_present && s_cal[0x210] != 0xFFu ? (uint8_t)(s_cal[0x210] & 0x1Fu) : 0x12;
+	return s_present && s_cal[0x210] != 0xFFu ? (uint8_t)(s_cal[0x210] & VARIANT_MIC_MASK) : 0x12;
 }
 
 uint8_t CALIB_DcsLevel(void)

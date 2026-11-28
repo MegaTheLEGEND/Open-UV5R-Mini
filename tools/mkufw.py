@@ -31,6 +31,17 @@ CHIP_KEY = 0xB50F
 APP_BIN_OFFSET = 0x100     # app.bin inside the app area (runs at 0x01E00100)
 
 
+def base_vm(ufw, flash_rec):
+    """The VM (settings) entry's flash address in the base's app-area directory: 0x94000 on NRF, 0x95000 on NRFB."""
+    _, frec, _ = flash_rec
+    f_off, f_len = struct.unpack_from('<II', frec, 8)
+    area = app_area_crypt(bytes(ufw[f_off + APP_AREA:f_off + APP_AREA + 0x400]), 0)
+    for e in range(32, 0x400, 32):
+        if area[e + 16:e + 19] == b'VM\0':
+            return struct.unpack_from('<I', area, e + 4)[0]
+    return None
+
+
 def crc16(data, crc=0):
     for b in data:
         crc ^= b << 8
@@ -81,7 +92,10 @@ def build(base, app, allow_no_update_mode=False):
     # Our own update mode (src/update/update_radio.c) counts too: it took a whole update on a radio (2026-11-22,
     # docs/UPDATE-MODE.md); its marker must declare only the app area and loader slot (uv5r_flasher's check).
     from uv5r_flasher import update_mode_status
-    ours = update_mode_status(bytes(app), None)[0] == 'ours'
+    # the loader slot our marker may name: NRF's, or NRFB's for an NRFB base (VM ends 4 KB earlier: src/variant.h)
+    nrfb = base_vm(ufw, flash_rec) == 0x95000
+    allowed = [(0x1000, 0x7C000), (0xF9000, 0xFD000)] if nrfb else None
+    ours = update_mode_status(bytes(app), None, allowed)[0] == 'ours'
     if has_loader(ufw, recs) and b'UPDATE\x00' not in app and not ours and not allow_no_update_mode:
         raise SystemExit('refusing: this base is flashable (it carries a loader) but the app has no stock update\n'
                          'mode, so a radio running it could not be flashed again. Build on the matching source\n'

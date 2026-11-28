@@ -14,7 +14,18 @@ LD      := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)ld.lld
 OBJCOPY := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)llvm-objcopy
 SIZE    := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)llvm-size
 
+# Which kind of radio (src/variant.h; AGENTS.md rule 4): nrf (stock V0.27, the default) or nrfb (stock V0.04). Not a
+# features.mk switch, so the web builder (NRF only) never offers it. Each kind builds in its own directory.
+RADIO ?= nrf
+ifeq ($(RADIO),nrfb)
+BUILD := build/fw-nrfb
+VARIANT_FLAGS := -DRADIO_NRFB=1
+else ifeq ($(RADIO),nrf)
 BUILD := build/fw
+VARIANT_FLAGS :=
+else
+$(error RADIO must be nrf or nrfb)
+endif
 TARGET := $(BUILD)/firmware
 
 # The sources, and which ones each feature switch leaves out: sources.mk, shared with the Bluetooth edition's build
@@ -33,7 +44,7 @@ LIBS :=
 endif
 
 CFLAGS := --target=pi32v2 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections \
-          -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS)
+          -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(VARIANT_FLAGS)
 LDFLAGS := -T src/firmware.ld --gc-sections
 
 OBJ := $(addprefix $(BUILD)/,$(SRC:.c=.o) $(ASM:.S=.o))
@@ -50,7 +61,7 @@ FORCE:
 # PROGRAM_ENABLE in app/program.h) rebuilds every file that uses it. Without this a stale app.o was linked.
 # A switch changed in features.mk or on the command line: the flags file changes and everything is rebuilt.
 FLAGS_FILE := $(BUILD)/flags.txt
-$(shell mkdir -p $(BUILD); echo '$(FEATURE_FLAGS)' | cmp -s - $(FLAGS_FILE) || echo '$(FEATURE_FLAGS)' > $(FLAGS_FILE))
+$(shell mkdir -p $(BUILD); echo '$(FEATURE_FLAGS) $(VARIANT_FLAGS)' | cmp -s - $(FLAGS_FILE) || echo '$(FEATURE_FLAGS) $(VARIANT_FLAGS)' > $(FLAGS_FILE))
 
 # The Bluetooth controller's settings as LLVM bitcode, so link-time optimisation sees their values with JieLi's
 # (bitcode) library and drops the parts they switch off (classic Bluetooth, TWS, test modes)
@@ -76,12 +87,21 @@ $(TARGET).bin: $(TARGET).elf
 # The base is made once from the two downloaded files in firmware/ (kept outside git):
 #   the stock file                 firmware/stock-nrf-v0.27.ufw
 #   MM9PDY's to-stock patch        firmware/uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json (adds the loader)
+# NRFB (RADIO=nrfb): firmware/stock-nrfb-v0.04.ufw and MM9PDY's NRFB to-stock patch 1.0.0 (his NRFB layout loader,
+# L1-v2), giving build/open-uv5r-mini-nrfb.ufw.
 PYTHON ?= python
+ifeq ($(RADIO),nrfb)
+STOCK_UFW ?= firmware/stock-nrfb-v0.04.ufw
+TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json
+REF_UFW := build/stock-nrfb-flashable-reference.ufw
+UFW := build/open-uv5r-mini-nrfb.ufw
+else
 STOCK_UFW ?= firmware/stock-nrf-v0.27.ufw
 TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json
 REF_UFW := build/stock-flashable-reference.ufw
-BASE_UFW ?= $(REF_UFW)
 UFW := build/open-uv5r-mini.ufw
+endif
+BASE_UFW ?= $(REF_UFW)
 
 # Icons: assets/icons/*.txt -> src/ui/icons.c / icons.h (generated, committed; docs/LAYOUT.md).
 assets:
@@ -104,7 +124,7 @@ flashimg: ufw
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
 check:
 	$(PYTHON) tools/mkassets.py --check
-	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
+	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(VARIANT_FLAGS) $(SRC)
 
 clean:
 	rm -rf $(BUILD)

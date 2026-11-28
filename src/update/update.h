@@ -19,6 +19,7 @@
 #define APP_UPDATE_H
 
 #include <stdint.h>
+#include "variant.h"
 
 #define UPDATE_BAUD_DEFAULT   9600u
 #define UPDATE_MAX_LOADER     0x4000u       /* the pinned loaders are 15,648 and 15,848 bytes packed */
@@ -29,14 +30,15 @@
 #define UPDATE_PIN_RX         61u           /* USB D+ */
 #define UPDATE_PIN_TX         62u           /* USB D- */
 
-/* Where the loader goes on an nrf-v0.27 radio (VM area 0x94000 + 0x6A000, settings banks 0x94000..0xA4000).
+/* Where the loader goes (src/variant.h). NRF V0.27: VM area 0x94000 + 0x6A000, settings banks 0x94000..0xA4000;
+ * NRFB V0.04: VM 0x95000 + 0x68000, banks 0x95000..0xA5000, loader header 0xF91BC, record 0xFCF00 (the same rule).
  * Learnt by running the stock allocator sub_01E42AF2 in the emulator (emu/loader_store.py, docs/UPDATE-MODE.md):
  * the loader sits at the top of the VM area, its 32-byte LOADER.BIN header 4 bytes below it, and a flash copy of
  * the hand-over record in the last 256 bytes before BTIF (0xFE000). */
-#define UPDATE_VM_END         0xFE000u
-#define UPDATE_REC_FLASH      (UPDATE_VM_END - 0x100u)               /* 0xFDF00 */
-#define UPDATE_STORE_LO       0xFA000u      /* erased before the store: free top of the VM area */
-#define UPDATE_SETTINGS_END   0xA4000u      /* the settings banks end here: never touched */
+#define UPDATE_VM_END         VARIANT_VM_END
+#define UPDATE_REC_FLASH      (UPDATE_VM_END - 0x100u)               /* 0xFDF00 on NRF */
+#define UPDATE_STORE_LO       (UPDATE_VM_END - 0x4000u)   /* erased before the store: free top of VM (0xFA000 on NRF) */
+#define UPDATE_SETTINGS_END   (VARIANT_VM_ADDR + 0x10000u) /* the settings banks end here: never touched */
 
 enum {
 	UPDATE_CMD_RATE   = 1,

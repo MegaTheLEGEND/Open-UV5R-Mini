@@ -1,6 +1,6 @@
 /* Open-UV5R-Mini: BT INFO (ENABLE_APP_BTINFO), after Flipper Zero's Bluetooth settings page: MENU -> APPS -> BT INFO.
  * What the linked Bluetooth backend can do (bt/bt.h BT_Caps), whether a link is up, the radio's own address if the
- * backend knows it, and the first bytes of the stock firmware's Bluetooth info area (BTIF, flash 0xFE000 on NRF),
+ * backend knows it, and the first bytes of the stock firmware's Bluetooth info area (BTIF, flash 0xFE000 on both kinds),
  * read only, raw, as stored. Refreshed every second; any key goes back.
  * Its state is in .ram2 (the stock app's RAM, free under our firmware): .bss is full. */
 #include "app/apps.h"
@@ -13,7 +13,7 @@
 #endif
 #include "ui/screen_apps.h"
 
-#define BTIF_ADDR 0xFE000u               /* NRF (docs/FIRMWARE.md); this firmware is built for NRF only */
+#define BTIF_ADDR 0xFE000u               /* NRF and NRFB alike (their app-area directories) */
 
 static struct {
 	UiInfo_t p;

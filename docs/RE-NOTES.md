@@ -509,6 +509,18 @@ Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`)
   `KEYBOARD_Poll` gains a constant 0x309.
 - **Never flash one kind's file on the other.** The update refuses it (MM9PDY), and the settings and the end of the
   protected area sit 4 KB apart: a cross-flashed radio could lose its settings or its calibration.
+- **Our NRFB build (2026-11-28, `make RADIO=nrfb`, `src/variant.h`).** The internal VM area from NRFB's own
+  app-area directory: `VM` 0x95000 len 0x68000 (ends 0xFD000, 4 KB short of BTIF, which stays at 0xFE000 as on
+  NRF). The stock V0.04 loader allocator (NRF `sub_01E42AF2` = NRFB `sub_01E42AC0`; ioctl `sub_01E42232`, VM
+  init `0x01E56BA2`; the VM state block is at 0x198C0 in both) run in the emulator with V0.04's VM and the
+  15,648-byte L1-v2 loader put the `LOADER.BIN` header at **0xF91BC** (`00 00 FF FF BC 91 0F 00 40 3D 00 00 …`)
+  and the record at **0xFCF00** (ota_addr 0xF91BC at +72): the NRF rule, counted from VM's end. Calibration,
+  channels and settings are at the same external-flash addresses (Codeplug Studio traced its maps on V0.04; the
+  settings immediates 0x8010, 0x9010, 0x9000, 0xF230 appear as often in both apps). REG_37 is 0x9D1F at all three
+  stock writes (`0x01E40D20`, `0x01E470E2`, `0x01E4F804`). The mic sensitivity byte (0xF210) has 6 bits on V0.04
+  (Codeplug Studio). Not used yet: the V0.04-only audio filter selectors at 0xF21B-0xF21E, and `KEYBOARD_Poll`'s
+  extra constant 0x309. MM9PDY's NRFB to-stock patch 1.0.0 gives the flashable base (his L1-v2 loader, which
+  refuses a radio of the other layout with 0x8F).
 - **Version numbers are two separate lines**, not one sequence: there's no evidence which is newer, and neither
   image holds a build date.
 

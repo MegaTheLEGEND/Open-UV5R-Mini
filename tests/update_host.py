@@ -2,6 +2,7 @@
 """Run the C update mode (src/update/update.c) on the PC against the real flasher host (tools/uv5r_flasher.py).
 
     python tests/update_host.py [--firmware build/open-uv5r-mini-nrf-v0.27.patch.json]
+    python tests/update_host.py --radio nrfb      # an NRFB (V0.04) build: build/open-uv5r-mini-nrfb.ufw (make RADIO=nrfb)
 
 The C code is built into a DLL with the host gcc and driven through UPDATE_Port callbacks. The other end of the
 emulated cable is flash_radio(), the same code that flashes real radios. When the C code hands over, the loader
@@ -39,18 +40,27 @@ class Port(ctypes.Structure):
                 ('flash_erase_4k', FERASE), ('flash_program', FPROG), ('handover', HANDOVER)]
 
 
-def build_dll():
+def build_dll(nrfb):
     out = os.path.join(ROOT, 'build', 'host')
     os.makedirs(out, exist_ok=True)
-    dll = os.path.join(out, 'update.dll')
-    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-shared', '-I', os.path.join(ROOT, 'src'),
-                    os.path.join(ROOT, 'src', 'update', 'update.c'), '-o', dll], check=True)
+    dll = os.path.join(out, 'update_nrfb.dll' if nrfb else 'update.dll')
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-shared', '-I', os.path.join(ROOT, 'src')]
+                   + (['-DRADIO_NRFB=1'] if nrfb else [])
+                   + [os.path.join(ROOT, 'src', 'update', 'update.c'), '-o', dll], check=True)
     return ctypes.CDLL(dll)
 
 
-LOADER_HDR = 0xFA0F4   # where the stock allocator puts the L2 loader's header (emu/loader_store.py)
-# What the stock allocator wrote, read out of the emulator: the LOADER.BIN header and the record's first page
-STOCK_HDR = bytes.fromhex('0000fffff4a00f00083e000000ffffff4c4f414445522e42494e000000000000')
+# Each kind's layout (src/variant.h): its VM area, where the stock allocator puts the loader's header, and the
+# LOADER.BIN header it writes, read out of the emulator (emu/loader_store.py; NRFB with V0.04's addresses).
+LAYOUT = {
+    'nrf': {'vm': 0x94000, 'vm_end': 0xFE000, 'hdr': 0xFA0F4,
+            'stock_hdr': '0000fffff4a00f00083e000000ffffff4c4f414445522e42494e000000000000'},
+    'nrfb': {'vm': 0x95000, 'vm_end': 0xFD000, 'hdr': 0xF91BC,
+             'stock_hdr': '0000ffffbc910f00403d000000ffffff4c4f414445522e42494e000000000000'},
+}
+L = LAYOUT['nrf']
+LOADER_HDR = L['hdr']
+STOCK_HDR = bytes.fromhex(L['stock_hdr'])
 
 
 def internal_flash(stock):
@@ -60,8 +70,8 @@ def internal_flash(stock):
     _, f = F.ufw_files(stock)
     o, n, _ = f['flash.bin']
     nor[0x1000:0x1000 + n] = stock[o:o + n]
-    nor[0x94000:0x94100] = bytes(range(256))          # settings
-    nor[0xFA0F4:0xFB000] = b'Z' * (0xFB000 - 0xFA0F4)   # an old loader
+    nor[L['vm']:L['vm'] + 0x100] = bytes(range(256))   # settings
+    nor[LOADER_HDR:LOADER_HDR + 0xF0C] = b'Z' * 0xF0C     # an old loader
     nor[0xFE000:0xFE040] = b'B' * 0x40              # BTIF
     return nor
 
@@ -137,10 +147,28 @@ def run_case(lib, stock, image, expect_ok):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--stock', default=os.path.join(ROOT, 'firmware', 'stock-nrf-v0.27.ufw'))
-    ap.add_argument('--firmware', default=os.path.join(ROOT, 'build', 'open-uv5r-mini-nrf-v0.27.patch.json'))
+    ap.add_argument('--radio', choices=('nrf', 'nrfb'), default='nrf')
+    ap.add_argument('--stock')
+    ap.add_argument('--firmware')
     a = ap.parse_args()
-    lib = build_dll()
+    global L, LOADER_HDR, STOCK_HDR
+    L = LAYOUT[a.radio]
+    LOADER_HDR, STOCK_HDR = L['hdr'], bytes.fromhex(L['stock_hdr'])
+    no_loader = None
+    if a.radio == 'nrfb':
+        a.stock = a.stock or os.path.join(ROOT, 'firmware', 'stock-nrfb-v0.04.ufw')
+        a.firmware = a.firmware or os.path.join(ROOT, 'build', 'open-uv5r-mini-nrfb.ufw')
+        # Only inside this test: the PC flasher (tools/uv5r_flasher.py) stays NRF-only. NRFB's stock file and
+        # MM9PDY's NRFB layout loader (L1-v2, from his NRFB to-stock patch 1.0.0; Codeplug Studio's pin).
+        F.STOCK_SHA = '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e'
+        F.PINNED_L2 = {'b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd': 'L1-v2 (NRFB)'}
+        # NRFB's stock file carries a loader; the file without one is NRF's as shipped (only its ota.bin matters here)
+        p = os.path.join(ROOT, 'firmware', 'stock-nrf-v0.27.ufw')
+        no_loader = open(p, 'rb').read() if os.path.exists(p) else None
+    else:
+        a.stock = a.stock or os.path.join(ROOT, 'firmware', 'stock-nrf-v0.27.ufw')
+        a.firmware = a.firmware or os.path.join(ROOT, 'build', 'open-uv5r-mini-nrf-v0.27.patch.json')
+    lib = build_dll(a.radio == 'nrfb')
     lib.UPDATE_Run.argtypes = [ctypes.POINTER(Port)]
     stock = open(a.stock, 'rb').read()
     image, name, _ = F.load_firmware(a.stock, a.firmware)
@@ -164,9 +192,10 @@ def main():
           and hashlib.sha256(loader).hexdigest() in F.PINNED_L2)
     check('LOADER.BIN header = what the stock allocator writes', bytes(nor[LOADER_HDR:LOADER_HDR + 32]) == STOCK_HDR)
     changed = [i for i in range(len(nor)) if nor[i] != before[i]]
-    check('only 0xFA000..0xFE000 changed (settings, BTIF kept)', changed and min(changed) >= 0xFA000
-          and max(changed) < 0xFE000, '%#x..%#x' % (min(changed), max(changed)) if changed else '')
-    check('record in flash at 0xFDF00 = record in RAM', bytes(nor[0xFDF00:0xFDF00 + 80]) == (st['record'] or b'')[:80])
+    lo_, hi_, rf = L['vm_end'] - 0x4000, L['vm_end'], L['vm_end'] - 0x100
+    check('only 0x%X..0x%X changed (settings, BTIF kept)' % (lo_, hi_), changed and min(changed) >= lo_
+          and max(changed) < hi_, '%#x..%#x' % (min(changed), max(changed)) if changed else '')
+    check('record in flash at 0x%X = record in RAM' % rf, bytes(nor[rf:rf + 80]) == (st['record'] or b'')[:80])
     rec = st['record'] or bytes(112)
     want = bytearray(112)
     struct.pack_into('<HHH', want, 2, 0x5A04, 0x5A01, 0x5441)
@@ -180,7 +209,7 @@ def main():
     check('emulated flash equals the image, boots', same and bok, str(F.boot_info(app)) if app else '')
 
     # 2. an image whose ota.bin holds no loader (the stock .ufw as shipped): refused, nothing handed over
-    ok2, msg2, st2, _, _ = run_case(lib, stock, stock, False)
+    ok2, msg2, st2, _, _ = run_case(lib, stock, no_loader if a.radio == 'nrfb' else stock, False)
     check('file without a loader refused (0x83)', not ok2 and st2['result'] == 0x83 and st2['record'] is None,
           msg2)
     print('ALL OK' if not bad else '%d FAILED' % bad)

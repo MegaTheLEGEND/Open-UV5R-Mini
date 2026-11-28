@@ -74,8 +74,10 @@ RESCUE_WARNING = (
 CONFIRM_PHRASE = 'I CAN OPEN THE CASE'
 
 
-def update_mode_status(app, stock_app):
-    """('stock' | 'ours' | 'none', detail). 'ours' still needs the rescue warning: not proven on a radio."""
+def update_mode_status(app, stock_app, allowed=None):
+    """('stock' | 'ours' | 'none', detail). 'ours' still needs the rescue warning: not proven on a radio.
+    allowed: the windows our marker may name (default ALLOWED_WRITES, NRF's; tools/mkufw.py passes NRFB's for an
+    NRFB base). This flasher itself always uses NRF's."""
     if not app:
         return 'none', 'no app'
     if stock_app and all(hi - APP_BASE <= len(app)
@@ -90,7 +92,7 @@ def update_mode_status(app, stock_app):
             wins = [tuple(int(x, 16) for x in w.split('-')) for w in spec.split(',') if w]
         except ValueError:
             return 'none', 'our marker is unreadable'
-        bad = [w for w in wins if len(w) != 2 or not any(lo <= w[0] < w[1] <= hi for lo, hi in ALLOWED_WRITES)]
+        bad = [w for w in wins if len(w) != 2 or not any(lo <= w[0] < w[1] <= hi for lo, hi in allowed or ALLOWED_WRITES)]
         if not wins or bad:
             return 'none', 'its update mode may write outside the app and loader slot: %s' % spec
         return 'ours', 'Open-UV5R update mode (writes %s); not proven on a radio' % spec

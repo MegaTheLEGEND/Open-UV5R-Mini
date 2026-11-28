@@ -38,6 +38,15 @@ def main():
     spec = marker.split(b'=', 1)[1].rstrip(b';').decode() if marker else ''
     mwins = sorted(tuple(int(x, 16) for x in s.split('-')) for s in spec.split(',') if s)
     check(wins and wins == mwins, 'marker windows = src/driver/flash.c WRITABLE %s' % wins)
+    # the NRFB build's pair (src/variant.h, make RADIO=nrfb): the second marker and WRITABLE, which must agree too
+    ms = re.findall(r'"OPENUV5R-UPDATE-MODE/1 writes=([^";]*);"', src)
+    ws = re.findall(r'#define WRITABLE\(a, n\) \((.*)\)\s*$', flash, re.M)
+    if len(ms) > 1 or len(ws) > 1:
+        bw = sorted((int(lo, 16), int(hi, 16)) for lo, hi in
+                    re.findall(r'IN_AREA\(a, n, 0x([0-9A-Fa-f]+)u, 0x([0-9A-Fa-f]+)u\)', ws[1] if len(ws) > 1 else ''))
+        bm = sorted(tuple(int(x, 16) for x in s.split('-')) for s in (ms[1] if len(ms) > 1 else '').split(',') if s)
+        check(bw and bw == bm and bw[0] == (0x1000, 0x7C000) and bw[1] == (0xF9000, 0xFD000),
+              'NRFB marker windows = its WRITABLE %s' % bw)
 
     app = b'\0' * 64 + marker + b'\0' * 64
     kind, detail = F.update_mode_status(app, None)
