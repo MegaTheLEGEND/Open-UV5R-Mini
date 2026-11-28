@@ -54,6 +54,14 @@
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
 #endif
+#if APP_FMTX_ENABLE
+#include "platform/jl_sdk/fmtx.h"
+#define POWER_SWITCH_OFF() (FMTX_IsOpen() ? FMTX_PowerSense() : GPIO_CheckBit(PIN_POWER_SENSE))
+#else
+#define POWER_SWITCH_OFF() GPIO_CheckBit(PIN_POWER_SENSE)
+#endif
+#if APP_FM_ENABLE
+#endif
 
 
 typedef enum { SCREEN_MAIN, SCREEN_MENU, SCREEN_ABOUT, SCREEN_APP, SCREEN_HELP } Screen_t;
@@ -3010,7 +3018,7 @@ void APP_Tick(void)
 	}
 
 	/* power switch: PB11 high = off (stock sub_01E4C978); act after 0.2 s */
-	if (GPIO_CheckBit(PIN_POWER_SENSE)) {
+	if (POWER_SWITCH_OFF()) {             /* the FM transmitter drives PB11: read it as an input for a moment */
 		if ((s_off_ticks = (uint16_t)(s_off_ticks + APP_TICK_MS)) >= 200u) {
 			RADIO_EndTx();
 			if (s_app) {                 /* its leave puts back what it changed (the APRS app's VFO) */

@@ -81,6 +81,13 @@ $(warning ENABLE_APP_FM: build/sdk/cpu.a and media.a not found (tools/sdk/fm_lib
 override ENABLE_APP_FM := 0
 endif
 endif
+# FM broadcast TRANSMIT in the FM RADIO app (0 there): carrier, tone or a Morse ID on 87.5-108 MHz from the MCU's own
+# FM block (src/platform/jl_sdk/fmtx.c, JieLi's fm_emitter). Its only output pin on this board is PB11 (the power
+# switch sense) with no antenna: a few metres. Not tried on a radio. Needs ENABLE_APP_FM.
+ENABLE_APP_FMTX     ?= 0
+ifneq ($(ENABLE_APP_FM),1)
+override ENABLE_APP_FMTX := 0
+endif
 
 # The BLE backend: Bluetooth Low Energy scanning and advertising on JieLi's own controller library, run from our
 # main loop (src/platform/jl_sdk/bt_le.c, bt_glue.c), only while a Bluetooth app uses it. Needs build/sdk/btctrler.a
@@ -110,7 +117,7 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DKEYTEST_ENABLE=$(ENABLE_KEYTEST) \
                  -DAPP_SPECTRUM_ENABLE=$(ENABLE_APP_SPECTRUM) -DAPP_METER_ENABLE=$(ENABLE_APP_METER) \
                  -DAPP_CHANNELS_ENABLE=$(ENABLE_APP_CHANNELS) -DAPP_SYSINFO_ENABLE=$(ENABLE_APP_SYSINFO) \
-                 -DAPP_SNAKE_ENABLE=$(ENABLE_APP_SNAKE) -DAPP_FM_ENABLE=$(ENABLE_APP_FM) \
+                 -DAPP_SNAKE_ENABLE=$(ENABLE_APP_SNAKE) -DAPP_FM_ENABLE=$(ENABLE_APP_FM) -DAPP_FMTX_ENABLE=$(ENABLE_APP_FMTX) \
                  -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \

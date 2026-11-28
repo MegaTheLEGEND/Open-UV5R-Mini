@@ -12,13 +12,21 @@
  *
  * Once running, the three dim lines are (Sean, 2026-11-24): S = how far the start got (9 = all),
  * CK = the clock registers 0x1E0008 / 0x1E000C, H = heap bytes, A = library asserts; IRQ/s should be about 1302 and
- * OUT/s about 48000 when the CPU keeps up. Not tried on a radio yet. */
+ * OUT/s about 48000 when the CPU keeps up. Not tried on a radio yet.
+ *
+ * Transmit (ENABLE_APP_FMTX, off by default; platform/jl_sdk/fmtx.h): 0 (before any digit) switches the FM block from
+ * receiving to transmitting on the same frequency (87.5-108 MHz) and back. While on air: = picks the sound (carrier,
+ * 1 kHz tone, a Morse ID), * and # the power (0-3), tuning as when listening; it stops by itself after 15 minutes.
+ * The output is the MCU's PB11 with no antenna: range of a few metres, the low-power unlicensed kind. */
 #include "app/apps.h"
 #if APP_FM_ENABLE
 #include "app/app.h"
 #include "app/bcast.h"
 #include "app/keys.h"
 #include "platform/jl_sdk/fmrx.h"
+#if APP_FMTX_ENABLE
+#include "platform/jl_sdk/fmtx.h"
+#endif
 #include "radio/radio.h"
 #include "radio/rds.h"
 #include "ui/screen_apps.h"
@@ -27,6 +35,17 @@
 #include "ui/theme.h"
 
 #define FM_SEEK_STEP 100u                /* kHz */
+#if APP_FMTX_ENABLE
+#define APP_FMTX_HELP "0       TRANSMIT\n"
+#else
+#define APP_FMTX_HELP ""
+#endif
+#if APP_FMTX_ENABLE
+static bool s_tx;                        /* on air (fmtx.h) */
+#define APP_FMTX_ON() s_tx
+#else
+#define APP_FMTX_ON() false
+#endif
 
 static UiFm_t   s_f;
 static uint32_t s_khz = 100700u;         /* kept while the radio is on; 100.7 has a station where Sean is */
@@ -61,6 +80,14 @@ static void copy(char *d, const char *s, unsigned n)
 	while (n-- > 1 && *s)
 		*d++ = *s++;
 	*d = 0;
+}
+
+static char *copy_to(char *d, const char *s)
+{
+	while (*s)
+		*d++ = *s++;
+	*d = 0;
+	return d;
 }
 
 static void freq_text(void)
@@ -269,6 +296,16 @@ static void tune(uint32_t khz)
 	s_khz = khz;
 	freq_text();
 	draw(false);              /* the new number first: tuning takes a moment */
+#if APP_FMTX_ENABLE
+	if (s_tx) {
+		if (khz < FMTX_MIN_KHZ || khz > FMTX_MAX_KHZ) {
+			s_khz = khz < FMTX_MIN_KHZ ? FMTX_MAX_KHZ : FMTX_MIN_KHZ;
+			freq_text();
+		}
+		(void)FMTX_Tune(s_khz);
+		return;
+	}
+#endif
 	(void)FMRX_Tune(khz);
 }
 
@@ -510,6 +547,112 @@ static void start(uint32_t mode)
 	draw(false);
 }
 
+#if APP_FMTX_ENABLE
+#define TX_LIMIT_S 900u                  /* on air at most 15 minutes, then back to listening */
+static uint8_t  s_tx_pwr, s_tx_what = FMTX_TONE;
+static uint16_t s_tx_s, s_tx_ms;
+static uint16_t s_mo_ms;                 /* Morse: time left in this element */
+static uint8_t  s_mo_ch, s_mo_el;        /* the character, the element in it */
+static bool     s_mo_on;
+static const char MORSE_TEXT[] = "VVV DE OPEN UV5R MINI   ";
+#define DOT_MS 80u                       /* 15 words a minute */
+/* letters and digits as dots (1) and dashes (3), most significant first, ended by a 1 bit above them */
+static uint8_t morse_code(char c)
+{
+	static const uint8_t L[26] = { 0x06, 0x11, 0x15, 0x09, 0x02, 0x14, 0x0B, 0x10, 0x04, 0x1E, 0x0D, 0x12, 0x07,
+		0x05, 0x0F, 0x16, 0x1B, 0x0A, 0x08, 0x03, 0x0C, 0x18, 0x0E, 0x19, 0x1D, 0x13 };
+	static const uint8_t D[10] = { 0x3F, 0x2F, 0x27, 0x23, 0x21, 0x20, 0x30, 0x38, 0x3C, 0x3E };
+	if (c >= 'A' && c <= 'Z')
+		return L[c - 'A'];
+	if (c >= '0' && c <= '9')
+		return D[c - '0'];
+	return 0;                            /* a space */
+}
+static uint8_t code_len(uint8_t c) { uint8_t n = 0; while (c > 1u) { c >>= 1; n++; } return n; }
+
+static void morse_tick(void)
+{
+	if (s_mo_ms > APP_TICK_MS) {
+		s_mo_ms = (uint16_t)(s_mo_ms - APP_TICK_MS);
+		return;
+	}
+	if (s_mo_on) {                       /* an element ends: a gap of one dot, or three at the character's end */
+		uint8_t c = morse_code(MORSE_TEXT[s_mo_ch]);
+		s_mo_on = false;
+		FMTX_Key(false);
+		if (++s_mo_el >= code_len(c)) {
+			s_mo_el = 0;
+			s_mo_ch = (uint8_t)((s_mo_ch + 1u) % (sizeof MORSE_TEXT - 1u));
+			s_mo_ms = 3u * DOT_MS;
+		} else
+			s_mo_ms = DOT_MS;
+		return;
+	}
+	uint8_t c = morse_code(MORSE_TEXT[s_mo_ch]);
+	if (!c) {                            /* a space: seven dots in all (three already) */
+		s_mo_ch = (uint8_t)((s_mo_ch + 1u) % (sizeof MORSE_TEXT - 1u));
+		s_mo_ms = 4u * DOT_MS;
+		return;
+	}
+	uint8_t n = code_len(c);
+	bool dash = (c >> (n - 1u - s_mo_el)) & 1u;
+	s_mo_on = true;
+	FMTX_Key(true);
+	s_mo_ms = (uint16_t)((dash ? 3u : 1u) * DOT_MS);
+}
+
+static void tx_text(void)
+{
+	static const char *const WHAT[] = { "CARRIER", "1KHZ TONE", "MORSE ID" };
+	char *p = s_f.diag[0];
+	p = APPS_PutInt((char *)copy_to(p, "ON AIR  PWR "), s_tx_pwr);
+	*p = 0;
+	copy(s_f.diag[1], WHAT[s_tx_what], sizeof s_f.diag[1]);
+	p = (char *)copy_to(s_f.diag[2], "RATE ");
+	p = APPS_PutInt(p, (int)FMTX_RateHz());
+	p = (char *)copy_to(p, "  T ");
+	p = APPS_PutInt(p, s_tx_s);
+	*p = 0;
+	copy(s_f.bottom, "0 RX = SOUND * # PWR", sizeof s_f.bottom);
+	s_f.bottom_warn = true;
+	s_f.ps[0] = s_f.rt[0] = 0;
+}
+
+static void tx_on(bool on)
+{
+	if (on) {
+		if (s_khz < FMTX_MIN_KHZ || s_khz > FMTX_MAX_KHZ) {
+			say("TX 87.5-108 MHZ ONLY", true);
+			return;
+		}
+		FMRX_Close();
+		s_ok = false;
+		s_seek = false;
+		s_rds_view = false;
+		s_tx_s = s_tx_ms = 0;
+		s_mo_ch = s_mo_el = 0;
+		s_mo_ms = 0;
+		s_mo_on = false;
+		FMTX_SetAudio(s_tx_what, 1000);
+		if (!FMTX_Open(s_khz, s_tx_pwr)) {
+			say("FM TX DID NOT START", true);
+			start(FMRX_DAC | FMRX_RX | FMRX_FAST);
+			return;
+		}
+		s_tx = true;
+		tx_text();
+		draw(true);
+	} else {
+		FMTX_Close();
+		s_tx = false;
+		for (int i = 0; i < 3; i++)
+			s_f.diag[i][0] = 0;
+		start(FMRX_DAC | FMRX_RX | FMRX_FAST);
+		draw(true);
+	}
+}
+#endif
+
 static void level(void)
 {
 	int r = FMRX_Rssi();
@@ -545,6 +688,12 @@ static void leave(void)
 	APP_SetFm(s_khz, s_vol);
 	gSystemIdle = 0;
 	SYSTEM_SetTicksPerSec(0);
+#if APP_FMTX_ENABLE
+	if (s_tx) {
+		FMTX_Close();
+		s_tx = false;
+	}
+#endif
 	FMRX_Close();
 	FMRX_BeepPrepare();                  /* the DAC back to the key beeps */
 	RADIO_ProbeEnd();
@@ -565,12 +714,38 @@ static AppsResult_t key(KEY_Code_t k)
 			start(FMRX_DAC);
 		return APPS_STAY;
 	}
+#if APP_FMTX_ENABLE
+	if (k == KEY_0 && !s_typed) {        /* transmit / listen */
+		tx_on(!s_tx);
+		return APPS_STAY;
+	}
+	if (s_tx) {
+		if (d >= 0 || (s_typed && (k == KEY_ACT_MENU || k == KEY_ACT_EXIT)) || k == KEY_ACT_UP || k == KEY_ACT_DOWN)
+			;                            /* tuning, below */
+		else if (k == KEY_ACT_EXIT)
+			return APPS_EXIT;
+		else {
+			if (k == KEY_EQUALS) {
+				s_tx_what = (uint8_t)((s_tx_what + 1u) % 3u);
+				FMTX_SetAudio(s_tx_what, 0);
+				FMTX_Key(false);
+			} else if (k == KEY_STAR && s_tx_pwr > 0)
+				s_tx_pwr--;
+			else if (k == KEY_HASH && s_tx_pwr < FMTX_POWER_MAX)
+				s_tx_pwr++;
+			FMTX_SetPower(s_tx_pwr);
+			tx_text();
+			draw(false);
+			return APPS_STAY;
+		}
+	}
+#endif
 	if (k == KEY_ACT_AB && (s_mode & FMRX_RX)) {   /* all of RDS, or the FM screen */
 		s_rds_view = !s_rds_view;
 		draw(true);
 		return APPS_STAY;
 	}
-	if (!(s_mode & FMRX_RX) && d >= 0)
+	if (!(s_mode & FMRX_RX) && d >= 0 && !APP_FMTX_ON())
 		d = -1;                          /* tone test: no tuning */
 	if (d >= 0) {
 		s_seek = false;
@@ -625,6 +800,28 @@ static AppsResult_t tick(bool full)
 		start(FMRX_DAC | FMRX_RX | FMRX_FAST);
 		return APPS_STAY;
 	}
+#if APP_FMTX_ENABLE
+	if (s_tx) {
+		if (s_tx_what == FMTX_MORSE)
+			morse_tick();
+		if ((s_tx_ms = (uint16_t)(s_tx_ms + APP_TICK_MS)) >= 1000u) {
+			s_tx_ms = 0;
+			FMTX_Second();
+			if (++s_tx_s >= TX_LIMIT_S) {
+				tx_on(false);
+				say("TX TIME LIMIT", true);
+				return APPS_STAY;
+			}
+			tx_text();
+			draw(false);
+		}
+		if (s_msg_ms && (s_msg_ms = s_msg_ms > APP_TICK_MS ? (uint16_t)(s_msg_ms - APP_TICK_MS) : 0) == 0)
+			tx_text();
+		if (full)
+			draw(true);
+		return APPS_STAY;
+	}
+#endif
 	if (s_ok && !(s_mode & FMRX_RX))
 		FMRX_ToneFill();
 	if (s_ok && s_seek) {                /* one step a tick, stop on a station or after the whole band */
@@ -671,5 +868,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_FM = { "FM RADIO", enter, key, tick, leave, false, false, "UP/DN   TUNE\n0-9     FREQUENCY\n=       SEEK ON/OFF\n* F+DN  VOLUME -\nF+UP    VOLUME +\nA/B     RDS PAGE\nEXIT    LEAVE" };
+const AppDef_t APP_FM = { "FM RADIO", enter, key, tick, leave, false, false, "UP/DN   TUNE\n0-9     FREQUENCY\n=       SEEK ON/OFF\n" APP_FMTX_HELP "* F+DN  VOLUME -\nF+UP    VOLUME +\nA/B     RDS PAGE\nEXIT    LEAVE" };
 #endif

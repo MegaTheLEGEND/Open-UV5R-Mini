@@ -58,6 +58,9 @@ endif
 ifeq ($(ENABLE_BT_LE),1)
 FW_SRC := $(filter-out src/bt/bt_none.c,$(FW_SRC)) src/platform/jl_sdk/bt_le.c src/platform/jl_sdk/bt_glue.c src/bt/gatt.c src/bt/smp.c
 endif
+ifeq ($(ENABLE_APP_FMTX),1)
+FW_SRC += src/platform/jl_sdk/fmtx.c
+endif
 # FM: our FM files only with ENABLE_APP_FM
 ifeq ($(ENABLE_APP_FM),0)
 FW_SRC := $(filter-out src/app/fmradio.c src/app/bcast.c src/platform/jl_sdk/fmrx.c src/platform/jl_sdk/fm_glue.c src/radio/rds.c,$(FW_SRC))
