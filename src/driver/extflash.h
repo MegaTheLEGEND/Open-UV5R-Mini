@@ -3,8 +3,9 @@
  * It holds the channels (0x0000), settings (0x9000), the radio's own calibration (0xF000) and the fonts and pictures
  * (RE-NOTES, "External SPI flash"). The calibration exists nowhere else. The erase and program commands are compiled
  * in only with SETTINGS_ENABLE_SAVE 1 (store/settings.h), and refuse anything outside 0x0000-0xAFFF
- * (EXTFLASH_WRITE_LO/HI: channels, the two stock settings logs, the DTMF block at 0xA000, all that CHIRP writes), so
- * the calibration at 0xF000 and the fonts can never be erased. Every program is read back. Bit-banged on CS PA3, SCK PB0, MOSI PB1, MISO PB2 (SPI1 port A, shared with the LCD, whose CS PB5 stays high),
+ * (EXTFLASH_WRITE_LO/HI: channels, the two stock settings logs, the DTMF block at 0xA000, all that CHIRP writes) and
+ * the power-on picture 0x0C0000-0x0C7FFF (EXTFLASH_PIC_LO/HI, 128x128 RGB565, uploaded from the web page), so the
+ * calibration at 0xF000 and the fonts can never be erased. Every program is read back. Bit-banged on CS PA3, SCK PB0, MOSI PB1, MISO PB2 (SPI1 port A, shared with the LCD, whose CS PB5 stays high),
  * the same way as tools/jl_extflash, which read a whole radio's flash in rescue mode.
  */
 #ifndef DRIVER_EXTFLASH_H
@@ -20,6 +21,8 @@ void     EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len);
 
 #define EXTFLASH_WRITE_LO 0x0000u      /* the only area that may be erased or programmed */
 #define EXTFLASH_WRITE_HI 0xB000u
+#define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture: the only other area that may be written */
+#define EXTFLASH_PIC_HI   0x0C8000u
 
 /* 0 = done; -1 = refused (outside the fence, wrong chip) or failed (busy too long, read-back differs).
  * Program may cross 256-byte pages; it is split as stock does (sub_01E40526). Erase is one 4 KB sector. */

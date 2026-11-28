@@ -157,6 +157,31 @@ def run(drv, link):
     check('unchanged upload erases nothing', lib.test_count(0) == e0, '%d erases' % (lib.test_count(0) - e0))
     if link == 'bt':
         check('nothing sent on the cable', lib.test_count(4) == 0, '%d UART sends' % lib.test_count(4))
+
+    # the power-on picture ("P"/"Q", ours: the web page's upload, web/lib/radio.js)
+    pipe = Pipe(lib, link == 'bt')
+    pipe.write(b'PROGRAMCOLORPROU')
+    check('picture: hello acked', pipe.read(1) == b'\x06')
+    pic = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(128 * 128 * 2))
+    acks = b''
+    for off in range(0, len(pic), 0x80):
+        pipe.write(b'P' + bytes([off >> 8, off & 0xFF, 0x80]) + pic[off:off + 0x80])
+        acks += pipe.read(1)
+    back = b''
+    for off in range(0, len(pic), 0x80):
+        pipe.write(b'Q' + bytes([off >> 8, off & 0xFF, 0x80]))
+        r = pipe.read(4 + 0x80)
+        back += r[4:]
+    pipe.write(b'P' + bytes([0x7F, 0xC0, 0x80]) + bytes(0x80))   # past the picture's end: refused
+    late = pipe.read(1)
+    pipe.write(b'E')
+    wait_session(5)
+    check('picture: every block acked', acks == b'\x06' * (len(pic) // 0x80))
+    check('picture: in flash at 0x0C0000', bytes(flash)[0xC0000:0xC8000] == pic)
+    check('picture: read back the same', back == pic)
+    check('picture: a block past its end refused', late != b'\x06', repr(late))
+    check('picture: nothing else changed', bytes(flash)[0xC8000:] == before[0xC8000:]
+          and bytes(flash)[0xB000:0xC0000] == before[0xB000:0xC0000])
     stop.set()
     return ['%s: %s' % (link, f) for f in fails]
 

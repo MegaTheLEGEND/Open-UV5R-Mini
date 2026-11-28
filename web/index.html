@@ -132,6 +132,21 @@
   <section class="step" aria-labelledby="h-flash">
     <h2 id="h-flash" class="label"><span class="n">4</span> Flash</h2>
     <div class="body">
+      <div class="choice src" role="radiogroup" aria-label="What to flash">
+        <label class="opt"><input type="radio" name="source" value="build" checked autocomplete="off">
+          <span class="lcd">BUILD</span><span class="sub">the firmware built in step 3</span></label>
+        <label class="opt"><input type="radio" name="source" value="file" autocomplete="off">
+          <span class="lcd">MY FILE</span><span class="sub">your own .ufw or firmware.bin</span></label>
+        <label class="opt"><input type="radio" name="source" value="stock" autocomplete="off">
+          <span class="lcd">STOCK</span><span class="sub">back to Baofeng's V0.27</span></label>
+      </div>
+      <div id="own" class="file-row" hidden>
+        <label for="f-own">Your file<span class="fname">open-uv5r-mini.ufw or build/fw/firmware.bin</span></label>
+        <input type="file" id="f-own" accept=".ufw,.bin">
+        <span id="m-own" class="msg"></span>
+      </div>
+      <p id="src-msg" class="msg small"></p>
+      <ul id="src-checks" class="checks"></ul>
       <p id="serial-msg" class="msg"></p>
       <ol class="howto">
         <li>Plug the K1 cable into the radio and the computer.</li>
@@ -152,6 +167,39 @@
       </div>
       <progress id="progress" max="1" value="0"></progress>
       <pre id="flash-log" class="log"></pre>
+    </div>
+  </section>
+
+  <section class="step" aria-labelledby="h-tools">
+    <h2 id="h-tools" class="label"><span class="n">5</span> Radio tools</h2>
+    <div class="body">
+      <p>For a radio that already runs Open-UV5R-Mini: switch it on normally (no keys held), leave it on its main
+        screen, and plug in the cable. These use the programming link at 115200, as CHIRP does.</p>
+      <h3 class="sub-h">Power-on picture</h3>
+      <p class="small">Any picture, cropped to the 128 × 128 screen. It shows for a moment at each power-on. It goes
+        to the radio's external flash at 0x0C0000; nothing else there is touched. Needs a build with saving on.</p>
+      <div class="pic-row">
+        <canvas id="pic" width="128" height="128" class="pic" aria-label="Picture preview"></canvas>
+        <div>
+          <div class="file-row">
+            <label for="f-pic">Picture<span class="fname">PNG, JPEG, GIF, WebP…</span></label>
+            <input type="file" id="f-pic" accept="image/*">
+          </div>
+          <label class="ack"><input type="checkbox" id="pic-fit" autocomplete="off"> Fit the whole picture (black bars)
+            instead of filling the screen</label>
+          <div class="actions">
+            <button id="b-pic-up" type="button" class="primary" disabled>Upload picture</button>
+            <button id="b-pic-read" type="button">Read from radio</button>
+            <button id="b-pic-off" type="button">No picture</button>
+            <button id="b-pic-dl" type="button" disabled>Download .bin</button>
+          </div>
+          <progress id="pic-progress" max="1" value="0"></progress>
+          <p id="pic-msg" class="msg"></p>
+        </div>
+      </div>
+      <h3 class="sub-h">Remote control</h3>
+      <p class="small">See the screen and press the keys from here, over the cable or Bluetooth (BT SERIAL).
+        <a href="remote.html">Open the remote control</a>.</p>
     </div>
   </section>
 </main>

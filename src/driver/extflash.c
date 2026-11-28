@@ -93,7 +93,9 @@ static int fail(uint8_t why)
 
 static int fenced(uint32_t addr, uint32_t len)
 {
-	return len && addr + 1u > EXTFLASH_WRITE_LO && addr < EXTFLASH_WRITE_HI && len <= EXTFLASH_WRITE_HI - addr;
+	if (len && addr + 1u > EXTFLASH_WRITE_LO && addr < EXTFLASH_WRITE_HI && len <= EXTFLASH_WRITE_HI - addr)
+		return 1;
+	return len && addr >= EXTFLASH_PIC_LO && addr < EXTFLASH_PIC_HI && len <= EXTFLASH_PIC_HI - addr;
 }
 
 static void command(uint8_t c)

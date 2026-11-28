@@ -1,5 +1,6 @@
 // The page: pick the radio and files, the switches, build, check, flash. See docs/WEB-FLASHER.md.
-import { STOCK_SHA, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck } from './lib/ufw.js';
+import { STOCK_SHA, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
+import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
 import { buildFirmware } from './lib/build.js';
 import { fetchStock, fetchPatch } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
@@ -8,7 +9,7 @@ import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
 const state = { variant: null, stock: null, patch: null, bin: null, img: null, checks: null, building: false,
-  flashing: false, cancel: false, trace: [] };
+  flashing: false, cancel: false, trace: [], source: 'build', own: null, ownName: '', appCheck: null };
 let meta, index, version = null, feats = [];   // feats: this version's switches (features.mk)
 
 function msg(el, text, kind = '') { el.textContent = text; el.className = 'msg ' + kind; }
@@ -263,21 +264,69 @@ $('b-build').addEventListener('click', async () => {
   state.building = false; refresh();
 });
 
+// What step 4 flashes (state.source): the page's build, the user's own .ufw or firmware.bin, or stock V0.27 with
+// the loader added (the to-stock patch alone). Each gets the same checks; every one needs the user's stock file,
+// which is what proves the radio kind (NRF) and that only the app window differs.
 async function combine(log = logTo($('build-log'))) {
-  state.img = null; state.checks = null;
-  if (!state.bin || !state.stock || !state.patch) { showChecks(); return; }
+  state.img = null; state.checks = null; state.appCheck = null;
+  const srcLog = s => { log(s); msg($('src-msg'), s); };
+  if (!state.stock || !state.patch) { showChecks(); return; }
   try {
-    const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, state.bin);
-    state.img = img; state.checks = checks; state.crcs = crcs; state.slot = slot;
-    log(`Combined with your stock file and loader: ${img.length} bytes, every CRC checked.`);
+    if (state.source === 'build') {
+      if (!state.bin) { showChecks(); return; }
+      const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, state.bin);
+      state.img = img; state.checks = checks; state.crcs = crcs; state.slot = slot; state.appCheck = state.bin;
+      log(`Combined with your stock file and loader: ${img.length} bytes, every CRC checked.`);
+      msg($('src-msg'), '');
+    } else if (state.source === 'stock') {
+      const img = await applyPatch(state.patch, state.stock);
+      state.img = img; state.crcs = ufwcheck(img); state.checks = await checkImage(img, state.stock);
+      state.build = 'stock-nrf-v0.27-with-loader';
+      srcLog(`Stock V0.27 with the update loader added: ${img.length} bytes. It puts Baofeng's firmware back; ` +
+        'your channels, settings and calibration stay as they are.');
+    } else if (state.own) {
+      const b = state.own;
+      if (/\.bin$/i.test(state.ownName)) {
+        const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, b);
+        state.img = img; state.checks = checks; state.crcs = crcs; state.slot = slot; state.appCheck = b;
+        state.build = state.ownName.replace(/\.bin$/i, '');
+        srcLog(`${state.ownName}: ${b.length} bytes, combined with your stock file and loader.`);
+      } else {
+        state.crcs = ufwcheck(b); state.checks = await checkImage(b, state.stock); state.img = b;
+        state.build = state.ownName.replace(/\.ufw$/i, '');
+        srcLog(`${state.ownName}: ${b.length} bytes, checked against your stock file.`);
+      }
+    } else {
+      msg($('src-msg'), 'Load your file above.');
+    }
   } catch (e) {
-    log('Not flashable: ' + e.message);
+    state.img = null; state.checks = null;
+    srcLog('Not flashable: ' + e.message);
+    if (state.source !== 'build') msg($('src-msg'), 'Not flashable: ' + e.message, 'bad');
   }
   showChecks();
 }
 
+document.querySelectorAll('input[name=source]').forEach(r => r.addEventListener('change', async () => {
+  state.source = r.value;
+  $('own').hidden = r.value !== 'file';
+  await combine(); refresh();
+}));
+$('f-own').addEventListener('change', async e => {
+  state.own = null; state.ownName = '';
+  const f = e.target.files[0];
+  if (f) {
+    const b = new Uint8Array(await f.arrayBuffer());
+    if (!/\.(ufw|bin)$/i.test(f.name)) msg($('m-own'), 'Pick a .ufw or a .bin file.', 'bad');
+    else if (/\.bin$/i.test(f.name) && b.length > 0x80000) msg($('m-own'), 'Too big for a firmware.bin: is this a whole flash dump? Those are not flashed from here.', 'bad');
+    else { state.own = b; state.ownName = f.name; msg($('m-own'), `${f.name}: ${b.length.toLocaleString('en')} bytes`, 'good'); }
+  }
+  await combine(); refresh();
+});
+
 function showChecks() {
-  const t = $('checks'); t.textContent = '';
+  $('checks').textContent = ''; $('src-checks').textContent = '';
+  const t = state.source === 'build' ? $('checks') : $('src-checks');
   $('slot').hidden = !state.bin;
   if (state.bin) {
     const slot = state.slot, n = state.bin.length;
@@ -306,7 +355,7 @@ $('b-dl-ufw').addEventListener('click', () => download(state.img, `open-uv5r-min
 // --- 4. flash
 function flashAllowed() {
   if (!state.img || state.variant !== 'nrf' || state.flashing || !('serial' in navigator)) return false;
-  if (!state.checks.every(c => c[1]) || !state.crcs.ok || !ufwcheck(state.img, state.bin).ok) return false;
+  if (!state.checks.every(c => c[1]) || !state.crcs.ok || !ufwcheck(state.img, state.appCheck).ok) return false;
   if (needsRescueWarning(state.checks) && !$('confirm').checked) return false;
   return $('ack').checked;
 }
@@ -338,20 +387,63 @@ $('b-flash').addEventListener('click', async () => {
 $('b-cancel').addEventListener('click', () => { state.cancel = true; });
 $('b-dl-trace').addEventListener('click', () => download(state.trace.join('\n') + '\n', 'flash-log.txt', 'text/plain'));
 
+// --- 5. radio tools: the power-on picture (lib/radio.js, program.c "P"/"Q")
+let pic = null;
+async function withProgLink(job) {
+  if (!('serial' in navigator)) throw new Error('This browser has no Web Serial (use Chrome or Edge on a computer).');
+  const port = await navigator.serial.requestPort();
+  const link = new WebSerialLink(port);
+  await link.open(PROG_BAUD);
+  try { return await job(link); } finally { await link.close(); }
+}
+async function showPic() {
+  const f = $('f-pic').files[0];
+  pic = f ? await pictureFrom(f, $('pic-fit').checked ? 'contain' : 'cover') : null;
+  if (pic) drawRgb565($('pic'), pic);
+  $('b-pic-up').disabled = !pic; $('b-pic-dl').disabled = !pic;
+}
+$('f-pic').addEventListener('change', () => showPic().catch(e => msg($('pic-msg'), 'Not a picture: ' + e.message, 'bad')));
+$('pic-fit').addEventListener('change', () => showPic().catch(() => {}));
+async function picJob(what, job) {
+  for (const b of ['b-pic-up', 'b-pic-read', 'b-pic-off']) $(b).disabled = true;
+  msg($('pic-msg'), what + '...');
+  try { await withProgLink(job); }
+  catch (e) { msg($('pic-msg'), e.message, 'bad'); }
+  $('b-pic-up').disabled = !pic; $('b-pic-read').disabled = false; $('b-pic-off').disabled = false;
+}
+const picProgress = p => { $('pic-progress').value = p; };
+$('b-pic-up').addEventListener('click', () => picJob('Uploading', async link => {
+  await writePicture(link, pic, { progress: picProgress });
+  msg($('pic-msg'), 'Done and read back. Switch the radio off and on to see it.', 'good');
+}));
+$('b-pic-off').addEventListener('click', () => picJob('Removing the picture', async link => {
+  if (!confirm('Remove the power-on picture from the radio? Its own boot picture is gone after this unless you have a copy (Read from radio first).')) return;
+  await writePicture(link, BLANK_PICTURE(), { progress: picProgress });
+  msg($('pic-msg'), 'Removed: the radio starts straight on its main screen.', 'good');
+}));
+$('b-pic-read').addEventListener('click', () => picJob('Reading', async link => {
+  pic = await readPicture(link, { progress: picProgress });
+  drawRgb565($('pic'), pic);
+  $('b-pic-dl').disabled = false; $('b-pic-up').disabled = false;
+  msg($('pic-msg'), pic.every(x => x === 0xFF) ? 'The radio has no picture.' : 'Read the picture from the radio.', 'good');
+}));
+$('b-pic-dl').addEventListener('click', () => download(pic, 'power-on-picture-128x128-rgb565.bin'));
+
 function refresh() {
   if (!meta) return;
   featureHints();
   $('b-build').disabled = state.building || !version;
   $('ver').disabled = state.building;
   $('b-dl-bin').disabled = !state.bin;
-  $('b-dl-ufw').disabled = !state.img;
+  $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
   $('b-flash').disabled = !flashAllowed();
   $('b-cancel').disabled = !state.flashing;
   $('b-dl-trace').disabled = !state.trace.length;
   const s = $('serial-msg');
   if (!('serial' in navigator)) msg(s, 'This browser has no Web Serial: flashing needs Chrome or Edge on a desktop computer. You can still build and download the .ufw.', 'bad');
   else if (state.variant === 'nrfb') msg(s, 'NRFB radios cannot be flashed from this page.', 'bad');
-  else if (!state.img) msg(s, 'Flash unlocks once there is a build combined with your stock files (steps 1 and 3).');
+  else if (!state.img) msg(s, state.source === 'build' ? 'Flash unlocks once there is a build combined with your stock files (steps 1 and 3).'
+    : 'Flash unlocks once your stock files (step 1) and the file to flash are loaded and pass every check.');
   else if (!state.checks.every(c => c[1])) msg(s, 'A check failed: this image will not be flashed.', 'bad');
   else msg(s, '');
   status();

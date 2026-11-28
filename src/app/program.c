@@ -10,6 +10,10 @@
  *   PC "R" addr16 len8              radio "R" addr16 len8 + len bytes, scrambled
  *   PC "W" addr16 len8 + len bytes  radio 06 (anything else: CHIRP stops with "bad ack")
  *   PC "E"                          end (stock); CHIRP just stops, so 3 s of quiet ends the session too.
+ * Ours, not stock's (the web page's picture upload, web/lib/radio.js; CHIRP never sends them):
+ *   PC "P" off16 len8 + len bytes   radio 06: write the power-on picture at external 0x0C0000 + off (plain bytes,
+ *                                   len <= 0x80; through the same 4 KB sector buffer, so only changed sectors erase)
+ *   PC "Q" off16 len8               radio "Q" off16 len8 + len bytes: read it back (plain)
  * Scrambling: XOR with "CO 7" (CHIRP _crypt, symbol 1), byte by byte cycling the 4 key bytes, except where the key
  * byte is a space or the data byte is 00, FF, the key byte or its inverse. It is its own inverse.
  *
@@ -84,6 +88,8 @@ void program_test_wait_ms(uint32_t ms);
 #define CH_END      0x8000u          /* channels, written in place */
 #define VFO_ADDR    0x8000u          /* 64 bytes: VFO A, B (the VFO log's current slot) */
 #define SET_ADDR    0x9000u          /* 64 bytes: settings (the settings log's current slot) */
+#define PIC_ADDR    EXTFLASH_PIC_LO  /* the power-on picture, 128 x 128 RGB565 low byte first ("P"/"Q", ours) */
+#define PIC_END     EXTFLASH_PIC_HI
 #define DTMF_ADDR   0xA000u          /* written in place, up to the end of its sector */
 #define DTMF_END    0xB000u
 #define BAND_ADDR   0xF230u          /* band limits for the F reply (read only) */
@@ -325,6 +331,30 @@ static bool write_block(uint32_t a, const uint8_t *d, uint32_t n)
 #endif
 }
 
+/* The power-on picture (app.c splash): written in place like the channels, so a sector is erased only if it changed.
+ * The whole picture written as FF (blank) turns it off. */
+static bool write_picture(uint32_t off, const uint8_t *d, uint32_t n)
+{
+#if !SETTINGS_ENABLE_SAVE
+	(void)off; (void)d; (void)n;
+	return false;
+#else
+	if (PIC_ADDR + off + n > PIC_END)
+		return false;
+	for (uint32_t i = 0; i < n; i++) {
+		if (load_sector(PIC_ADDR + off + i))
+			return false;
+		uint8_t *p = &s_sec[(PIC_ADDR + off + i) & (SECTOR - 1u)];
+		if (*p != d[i]) {
+			*p = d[i];
+			s_sec_dirty = true;
+		}
+	}
+	s_written = true;
+	return true;
+#endif
+}
+
 /* ------------------------------------------------------------------------------------------- the two links */
 #if PROGRAM_BT
 /* Bytes from Bluetooth, queued by PROGRAM_BtReceive (the Bluetooth stack's task) and taken here (the radio task):
@@ -418,9 +448,9 @@ static uint32_t needed(void)
 		return 1;
 	case 'S':
 		return SEND_LEN;
-	case 'R':
+	case 'R': case 'Q':
 		return 4;
-	case 'W':
+	case 'W': case 'P':
 		return s_in_n >= 4 ? 4u + s_in[3] : 4u;
 	default:
 		return 0;
@@ -462,6 +492,24 @@ static bool command(void)
 		scramble(s_in + 4, n);
 		ack(!s_failed && write_block(a, s_in + 4, n));
 		break;
+	case 'P':
+		ack(!s_failed && write_picture(a, s_in + 4, n));
+		break;
+	case 'Q':
+		if (n > 0x80u)
+			n = 0x80u;
+		flush();                         /* what was just written, from the flash itself */
+		out[0] = 'Q';
+		out[1] = s_in[1];
+		out[2] = s_in[2];
+		out[3] = (uint8_t)n;
+		if (PIC_ADDR + a + n <= PIC_END)
+			EXTFLASH_Read(PIC_ADDR + a, out + 4, n);
+		else
+			for (uint32_t i = 0; i < n; i++)
+				out[4 + i] = 0xFF;
+		send(out, 4 + n);
+		break;
 	case 'E':
 		return false;
 	}
@@ -495,7 +543,7 @@ static int session(void)
 				s_in_n = 0;              /* not a command: skip it */
 				continue;
 			}
-			if (s_in[0] == 'W' && s_in_n >= 4 && s_in[3] > 0x80u) {
+			if ((s_in[0] == 'W' || s_in[0] == 'P') && s_in_n >= 4 && s_in[3] > 0x80u) {
 				s_in_n = 0;              /* longer than we take: drop it */
 				continue;
 			}
