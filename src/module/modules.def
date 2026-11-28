@@ -132,6 +132,10 @@ fn UI_TitleRight
 fn VERSION_Build
 fn RADIO_StepAt
 fn RADIO_StepN
+fn FSKRX_Inverted
+fn FSKRX_Raw
+fn FSKRX_SetSync
+fn BTLE_Reports
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -159,7 +163,7 @@ module spectrum   3 1      192   SPECTRUM   radio  -
 module meter      4 1      256   METER      radio  -
 module chbook     5 1      0     CHANNELS   radio  -
 module aprs       6 3      1216  APRS       radio  src/radio/aprs.c
-module subghz     7 1      160   SUBGHZ     radio  src/radio/ook.c
+module subghz     7 2      160   SUBGHZ     radio  src/radio/ook.c
 module morseapp   8 2      320   MORSE      radio  -
 module breakout   9 1      64    BREAKOUT   radio  -
 module cwbeacon  10 1      256   CWBEACON   radio  -

@@ -60,6 +60,8 @@ export function link(module, fs0, plan, objs) {
   for (const [p, d] of Object.entries(objs)) fs.write('/' + p, d);
   const log = [];
   for (const st of plan.after) {
+    const o = st.args.indexOf('-o'), to = o >= 0 ? st.args[o + 1] : st.args[st.args.length - 1];
+    if (to.includes('/')) fs.mkdirp('/' + to.split('/').slice(0, -1).join('/'));   // the Makefile's mkdir -p
     const r = run(module, fs, st.tool, st.args);
     log.push(...r.log);
     if (r.code) return { code: r.code, log };

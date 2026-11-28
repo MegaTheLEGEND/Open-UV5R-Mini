@@ -50,7 +50,7 @@ def main():
     nor = m.bus.nor
     n = 0x100 + len(image) + 31 & ~31
     nor[APP:APP + n] = crypt(APP, bytes(xip[:n]))
-    nor[APP + n:APP_END] = b'ÿ' * (APP_END - APP - n)          # the rest is erased, as stored
+    nor[APP + n:APP_END] = b'\xFF' * (APP_END - APP - n)          # the rest is erased, as stored
     xip[n:] = crypt(APP + n, bytes(nor[APP + n:APP_END]))
     old = P.system_of(image)
     want = old

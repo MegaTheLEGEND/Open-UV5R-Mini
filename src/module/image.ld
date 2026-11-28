@@ -9,17 +9,17 @@ SECTIONS {
   .m_chbook 0x01E3D000 : { *mod/chbook.bin(.data) }
   .m_aprs 0x01E3E000 : { *mod/aprs.bin(.data) }
   .m_subghz 0x01E41000 : { *mod/subghz.bin(.data) }
-  .m_morseapp 0x01E42000 : { *mod/morseapp.bin(.data) }
-  .m_breakout 0x01E44000 : { *mod/breakout.bin(.data) }
-  .m_cwbeacon 0x01E45000 : { *mod/cwbeacon.bin(.data) }
-  .m_fcopy 0x01E46000 : { *mod/fcopy.bin(.data) }
-  .m_snake 0x01E47000 : { *mod/snake.bin(.data) }
-  .m_btscan 0x01E48000 : { *mod/btscan.bin(.data) }
-  .m_btbeacon 0x01E4A000 : { *mod/btbeacon.bin(.data) }
-  .m_btserial 0x01E4B000 : { *mod/btserial.bin(.data) }
-  .m_btchirp 0x01E4C000 : { *mod/btchirp.bin(.data) }
-  .m_btinfo 0x01E4D000 : { *mod/btinfo.bin(.data) }
-  .m_sysinfo 0x01E4E000 : { *mod/sysinfo.bin(.data) }
+  .m_morseapp 0x01E43000 : { *mod/morseapp.bin(.data) }
+  .m_breakout 0x01E45000 : { *mod/breakout.bin(.data) }
+  .m_cwbeacon 0x01E46000 : { *mod/cwbeacon.bin(.data) }
+  .m_fcopy 0x01E47000 : { *mod/fcopy.bin(.data) }
+  .m_snake 0x01E48000 : { *mod/snake.bin(.data) }
+  .m_btscan 0x01E49000 : { *mod/btscan.bin(.data) }
+  .m_btbeacon 0x01E4B000 : { *mod/btbeacon.bin(.data) }
+  .m_btserial 0x01E4C000 : { *mod/btserial.bin(.data) }
+  .m_btchirp 0x01E4D000 : { *mod/btchirp.bin(.data) }
+  .m_btinfo 0x01E4E000 : { *mod/btinfo.bin(.data) }
+  .m_sysinfo 0x01E4F000 : { *mod/sysinfo.bin(.data) }
   ASSERT(SIZEOF(.core) <= 0x5F00, "the core is too big")
   ASSERT(SIZEOF(.system) <= 0x33000, "the system is too big: leave something out (features.mk)")
 }

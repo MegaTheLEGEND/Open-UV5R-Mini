@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 125;
+API_COUNT = 129;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -126,6 +126,10 @@ UI_TitleRight = 0x01E06264;
 VERSION_Build = 0x01E06268;
 RADIO_StepAt = 0x01E0626C;
 RADIO_StepN = 0x01E06270;
+FSKRX_Inverted = 0x01E06274;
+FSKRX_Raw = 0x01E06278;
+FSKRX_SetSync = 0x01E0627C;
+BTLE_Reports = 0x01E06280;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;

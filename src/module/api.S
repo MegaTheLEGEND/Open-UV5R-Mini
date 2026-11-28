@@ -250,6 +250,14 @@
 	goto RADIO_StepAt
 	.balign 4
 	goto RADIO_StepN
+	.balign 4
+	goto FSKRX_Inverted
+	.balign 4
+	goto FSKRX_Raw
+	.balign 4
+	goto FSKRX_SetSync
+	.balign 4
+	goto BTLE_Reports
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -498,5 +506,13 @@ VERSION_Build:
 RADIO_StepAt:
 	.weak RADIO_StepN
 RADIO_StepN:
+	.weak FSKRX_Inverted
+FSKRX_Inverted:
+	.weak FSKRX_Raw
+FSKRX_Raw:
+	.weak FSKRX_SetSync
+FSKRX_SetSync:
+	.weak BTLE_Reports
+BTLE_Reports:
 	r0 = 0
 	rts
