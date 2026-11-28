@@ -12,6 +12,7 @@ FW_SRC := src/main.c src/board.c src/app/app.c src/radio/radio.c src/radio/txloc
        src/ui/screen_apps.c src/ui/status.c \
        src/app/monitor.c src/app/aprs.c src/radio/ax25.c src/radio/aprs.c src/radio/fskrx.c \
        src/app/subghz.c src/radio/ook.c \
+       src/app/fcopy.c \
        src/bt/le_adv.c src/app/btscan.c src/app/btinfo.c src/app/btbeacon.c src/app/btserial.c src/app/btchirp.c src/app/btpair.c
 FW_ASM := src/start.S src/update/handover.S
 
@@ -32,6 +33,9 @@ FW_SRC := $(filter-out src/app/sysinfo.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_APRS),0)
 FW_SRC := $(filter-out src/app/aprs.c src/radio/aprs.c src/radio/fskrx.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_FCOPY),0)
+FW_SRC := $(filter-out src/app/fcopy.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_SUBGHZ),0)
 FW_SRC := $(filter-out src/app/subghz.c src/radio/ook.c,$(FW_SRC))

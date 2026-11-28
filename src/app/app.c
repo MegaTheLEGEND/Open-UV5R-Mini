@@ -604,7 +604,7 @@ static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), M_BATT, M_BSAVE, M_SLEEP
 /* APPS and BLUETOOTH: one row per app built in (features.mk ENABLE_APP_*); menu ids M_APP0 + n, the radio apps first,
  * then the Bluetooth ones, which have their own top-level section (Sean, 2026-11-27) */
 #define RAPPS_COUNT (APP_SPECTRUM_ENABLE + APP_METER_ENABLE + APP_CHANNELS_ENABLE + APP_SNAKE_ENABLE \
-                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE)
+                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE + APP_FCOPY_ENABLE)
 #define BTAPPS_COUNT (APP_BTSCAN_ENABLE + APP_BTINFO_ENABLE + APP_BTBEACON_ENABLE + APP_BTSERIAL_ENABLE \
                       + APP_BTCHIRP_ENABLE)
 #define APPS_COUNT (RAPPS_COUNT + BTAPPS_COUNT)
@@ -628,6 +628,9 @@ static const AppDef_t *const APPS[APPS_COUNT] = {
 #endif
 #if APP_SUBGHZ_ENABLE
 	&APP_SUBGHZ,
+#endif
+#if APP_FCOPY_ENABLE
+	&APP_FCOPY,
 #endif
 #if APP_SNAKE_ENABLE
 	&APP_SNAKE,

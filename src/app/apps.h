@@ -46,6 +46,9 @@
 #ifndef APP_SUBGHZ_ENABLE
 #define APP_SUBGHZ_ENABLE 1
 #endif
+#ifndef APP_FCOPY_ENABLE
+#define APP_FCOPY_ENABLE 1
+#endif
 #ifndef APP_BTSCAN_ENABLE
 #define APP_BTSCAN_ENABLE 1
 #endif
@@ -140,6 +143,9 @@ extern const AppDef_t APP_APRS;
 #endif
 #if APP_SUBGHZ_ENABLE
 extern const AppDef_t APP_SUBGHZ;
+#endif
+#if APP_FCOPY_ENABLE
+extern const AppDef_t APP_FCOPY;
 #endif
 #if APP_SNAKE_ENABLE
 extern const AppDef_t APP_SNAKE;
