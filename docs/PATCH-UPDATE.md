@@ -46,7 +46,7 @@ again from the start. No journal is needed.
 flash 0x3100  +---------------------+  app.bin (490,240 B)
               | core (~24 KB)       |  never patched; start, cable update mode, UART, flash, copier
               +---------------------+
-              | body (up to 232 KB) |  radio, screens, apps; runs from here
+              | body (up to 228 KB) |  radio, screens, apps; runs from here
               +---------------------+
               | new body            |  built and checked here, then copied up
               +---------------------+
@@ -132,10 +132,10 @@ flash or limit what can change, and the patch above is already small.
 | Power cut while copying | the core copies again at the next power-on |
 | Flash worn or a write fails | verify each sector, try again, then stop and say so |
 | Calibration and settings | the core can write only the body, the copy and the records, all inside the slot; `PRCT` and `VM` are outside its window. Full update rules don't change |
-| Body over the limit (232 KB) | `make` fails with the number; use a full update |
+| Body over the limit (228 KB) | `make` fails with the number; use a full update |
 | The core itself is damaged | only a full cable update could touch it; last resort is the case-open rescue, as today |
 
-Room: the image is 214.5 KB of 490 KB. With a 24 KB core, the body can grow about 40 KB before the copy no longer
+Room: the image is 214.5 KB of 490 KB. With a 24 KB core, the body can grow only about 15 to 25 KB before the copy no longer
 fits. After that: keep the copy compressed, or leave features out.
 
 Signing: not planned. Anyone with the cable can already flash the radio.
