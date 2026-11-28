@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""OUR image's whole power-on in the emulator: the core, a system patch that waits (--patch: a made-up change of the
+running system, put in the stage and the journal as the updater does), the system's start, then the main loop.
+
+    python emu/boot_chain.py --isa ../pi32v2-isa [--patch] [--ticks 3] [--held]
+
+Keys up (--held: PTT-A + = down, so the update mode must start). The flash functions, which drive the flash controller
+the emulator lacks, are Python here: the same calls, on a raw flash image with the stored bytes encrypted.
+"""
+import argparse
+import os
+import struct
+import sys
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import uv5r_emu as E  # noqa: E402
+import mkpatch as P  # noqa: E402
+from fm_cost import symbols  # noqa: E402
+from jl_ufw_unpack import jl_crypt  # noqa: E402
+
+APP, APP_END = 0x3000, 0x7B000
+
+
+def crypt(at, b):
+    return b''.join(jl_crypt(b[o:o + 32], 0xB50F ^ ((at + o - APP >> 2) & 0xFFFF)) for o in range(0, len(b), 32))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--isa', default=os.path.join(os.path.dirname(ROOT), 'pi32v2-isa'))
+    ap.add_argument('--dir', default=os.path.join(ROOT, 'build', 'fw'))
+    ap.add_argument('--tools', default='E:/toolchains/pi32v2-llvm/bin')
+    ap.add_argument('--patch', action='store_true')
+    ap.add_argument('--held', action='store_true')
+    ap.add_argument('--ticks', type=int, default=3)
+    ap.add_argument('--limit', type=int, default=120_000_000)
+    a = ap.parse_args()
+    nm = os.path.join(a.tools, 'llvm-nm')
+    binf = os.path.join(a.dir, 'firmware.bin')
+    core, sysm = symbols(nm, os.path.join(a.dir, 'core', 'core.elf')), symbols(nm, os.path.join(a.dir, 'firmware.elf'))
+    image = open(binf, 'rb').read()
+    m = E.Machine(a.isa, binf, log=lambda s: None)
+    xip = bytearray(b'\xFF' * 0x100 + image)
+    xip += b'\xFF' * (APP_END - APP - len(xip))
+    m.bus.flash = xip
+    nor = m.bus.nor
+    n = 0x100 + len(image) + 31 & ~31
+    nor[APP:APP + n] = crypt(APP, bytes(xip[:n]))
+    nor[APP + n:APP_END] = b'ÿ' * (APP_END - APP - n)          # the rest is erased, as stored
+    xip[n:] = crypt(APP + n, bytes(nor[APP + n:APP_END]))
+    old = P.system_of(image)
+    want = old
+    if a.patch:
+        new = bytearray(old)
+        new[0x2E000:0x2E000] = b'PATCHED!' * 8
+        want = bytes(new[:P.SYS_LEN])
+        data, i = P.make(old, want)
+        fl = lambda x: x - 0x01E00000 + APP
+        h = struct.pack('<8I', 0x314A554F, i['layout'], i['kind'], i['steps'], i['len'], i['crc'], i['old'], i['new']) + bytes(28)
+        h += struct.pack('<I', zlib.crc32(h))
+        nor[fl(0x01E54000):fl(0x01E54000) + len(data)] = data
+        nor[fl(0x01E52000):fl(0x01E52000) + 64] = h
+        print('a patch of %d bytes, %d sectors, waits' % (len(data), i['steps']))
+    state = {'sym': core, 'ticks': 0, 'what': ''}
+    cpu, bus, p = m.cpu, m.bus, m.periph
+    region = bus._region
+    bus._region = lambda x: (bus.ram, x - 0x02000000) if state['sym']['__ramfunc_start'] <= x < state['sym']['__ramfunc_end'] else region(x)
+    outside = []
+
+    def ret(v=0):
+        cpu.R[0] = v
+        cpu.pc = cpu.rets
+
+    def sync(at, n):                             # the window shows the new bytes
+        s = at & ~31
+        e = (at + n + 31) & ~31
+        if APP <= s and e <= APP_END:
+            xip[s - APP:e - APP] = crypt(s, bytes(nor[s:e]))
+
+    def allowed(at, n):
+        ok = (0x9000 <= at and at + n <= 0x7A000) if state['sym'] is core else (0x3C000 <= at and at + n <= 0x7A000)
+        if not ok:
+            outside.append((at, n))
+        return ok
+
+    def flash(c):
+        s, R = state['sym'], cpu.R
+        if c.pc == s['FLASH_Read']:
+            bus.write(R[1], bytes(nor[R[0]:R[0] + R[2]]))
+        elif c.pc == s['FLASH_Erase4K']:
+            if allowed(R[0], 0x1000):
+                nor[R[0]:R[0] + 0x1000] = b'\xFF' * 0x1000
+                sync(R[0], 0x1000)
+        else:
+            d = bus.read(R[1], R[2])
+            if allowed(R[0], R[2]):
+                for k, v in enumerate(d):
+                    nor[R[0] + k] &= v
+                sync(R[0], R[2])
+        ret()
+    rom_call = m.rom.call
+
+    def ram(c):
+        s = state['sym']
+        if c.pc in (s['FLASH_Read'], s['FLASH_Erase4K'], s['FLASH_Program']):
+            flash(c)
+        elif s['__ramfunc_start'] <= c.pc < s['__ramfunc_end']:
+            c.step()
+        else:
+            rom_call(c)
+    m.rom.call = ram
+    low = ()
+    for at in (0x1E5004, 0x1E5044, 0x1E5084, 0x1E50C4):      # the ports' inputs: nothing pressed
+        p.read_hooks[at] = lambda base: 0xFFFF
+    p.read_hooks[0x1E3100] = lambda base: p.regs[base] | 0x80
+    if a.held:
+        low = ('UPDATE_Requested',)
+
+    for s in (core, sysm):
+        for n in ('SYSTEM_DelayMs', 'SYSTEM_DelayUs', 'delay', 'delay_us', 'udelay'):
+            if n in s:
+                m.observe[s[n]] = lambda c: ret(c.R[0])
+    clock = [0]                                  # every look at the clock: a millisecond later
+
+    def ms(c):
+        clock[0] += 1
+        ret(clock[0])
+    m.observe[sysm['SYSTEM_Ms']] = ms
+    if 'SYSTEM_WaitUntil' in sysm:
+        m.observe[sysm['SYSTEM_WaitUntil']] = lambda c: ret()
+    if low:
+        m.observe[core['UPDATE_Requested']] = lambda c: ret(1)
+    lcd_text = []
+
+    def note(what, stop=False):
+        def f(c):
+            print('%-28s after %9d steps' % (what, cpu.steps), flush=True)
+            state['what'] = what
+            if stop:
+                raise StopIteration
+        return f
+
+    def entered(c):
+        note('the system starts')(c)
+        state['sym'] = sysm
+    m.observe[core['CORE_Main']] = note('the core')
+    m.observe[core['UPDATE_Mode']] = note('the update mode', True)
+    m.observe[sysm['_start']] = entered
+
+    def tick(c):
+        state['ticks'] += 1
+        if state['ticks'] > a.ticks:
+            note('the main loop ran %d times' % a.ticks, True)(c)
+    m.observe[sysm['APP_Init']] = note('APP_Init')
+    m.observe[sysm['APP_Tick']] = tick
+    # the system's own addresses may be another function's in the core's eyes: only the system area is observed there
+    err = None
+    try:
+        while cpu.steps < a.limit:
+            m.step()
+        err = 'too many steps'
+    except StopIteration:
+        pass
+    except Exception as e:      # noqa: BLE001
+        err = repr(e)
+    if err:
+        s = state['sym']
+        near = min(((n, cpu.pc - v) for n, v in s.items() if 0 <= cpu.pc - v < 0x4000), key=lambda t: t[1], default=('?', 0))
+        print('stopped at pc %x (%s+%#x): %s' % (cpu.pc, near[0], near[1], err))
+    ok = err is None and not outside
+    if outside:
+        print('writes outside: ' + str(outside[:4]))
+    if a.patch and not a.held:
+        have = bytes(xip[0x6000:0x39000])
+        print('the system in flash is the %s one' % ('new' if have == want else 'old' if have == old else 'DAMAGED'))
+        ok &= have == want
+    ok &= bytes(xip[0x100:0x6000]) == image[:0x5F00]
+    ok &= state['what'] == ('the update mode' if a.held else 'the main loop ran %d times' % a.ticks)
+    print('ok' if ok else 'FAIL')
+    return 0 if ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
