@@ -11,8 +11,9 @@ Bluetooth radio. JieLi only ships its Bluetooth controller and stack as closed, 
 | **SDK edition** (not finished) | classic SPP serial port | yes, JieLi's libraries | the radio app built as a task inside JieLi's AC695N SDK |
 
 **On the radio:** MENU → BLUETOOTH has BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP and BT INFO. Bluetooth is on only
-while one of them is open. BLE SCAN, BT BEACON and BT INFO work on Sean's radio (2026-11-27); BT SERIAL and BT CHIRP
-over BLE are written and emulator-tested, not yet tried on a radio.
+while one of them is open. BLE SCAN, BT BEACON and BT INFO work on Sean's radio (2026-11-27). BT SERIAL: a phone
+finds the radio and connects, and data goes both ways, but the link then drops (2026-11-27, [below](#connecting-from-a-phone-2026-11-27));
+the fix for that (1.0.1) is not tried on a radio yet. BT CHIRP: not tried on a radio.
 
 **Update 2026-11-23: where the SDK comes from.** JieLi publishes an SDK for this chip family under Apache-2.0:
 [fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK) has `cpu/br23/` (BR23 = the AC695N's family) with
@@ -121,11 +122,11 @@ to flash.
 | Part | State |
 | --- | --- |
 | `src/bt/bt.h` interface, open stubs | done (`BT_WaitMs` added 2026-11-25) |
-| BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`, `ENABLE_BT_LE`) | **scanning and advertising work on Sean's radio** (2026-11-27); one connection for the serial link: emulator-tested |
+| BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`, `ENABLE_BT_LE`) | **scanning and advertising work on Sean's radio** (2026-11-27); one connection for the serial link: **a phone connected** and 7 packets went each way, then the link dropped at the phone's 7.5 ms interval; the 1.0.1 fix (ask for 30-50 ms) is not tried on a radio |
 | GATT server with the Nordic UART Service (`src/bt/gatt.c`) | done, PC-tested (`tests/btle_host.py`) |
 | Pairing: LE legacy pairing, passkey on the radio, keys made again instead of stored (`src/bt/smp.c`) | done, PC-tested (the spec's own c1/s1 examples, AES FIPS-197, whole pairings); not tried with a phone |
 | Apps BLE SCAN, BT BEACON, BT INFO | work on Sean's radio |
-| Apps BT SERIAL, BT CHIRP; PC bridge `tools/ble_serial.py` | written; not tried on a radio |
+| Apps BT SERIAL, BT CHIRP; PC bridge `tools/ble_serial.py` | BT SERIAL: found and connected by a phone (nRF Connect), link not yet stable; BT CHIRP and the bridge: not tried on a radio |
 | SPP glue (`src/platform/jl_sdk/bt_spp.c`) | Wireless CPS: SPP data to `program.c`, replies with `USER_CTRL_SPP_SEND_DATA`; compiles and links in the SDK build (2026-11-25); not run |
 | OS task glue (`src/platform/jl_sdk/radio_task.c`) | compiles and links; priority 1; not run |
 | Key-test app | shows the Bluetooth state and echoes received bytes back (loopback test) |
@@ -225,7 +226,7 @@ heard (16, strongest first, aged out after 30 s). Pure C, tested on the PC: `pyt
 | BT info: backend, links, address, the stock BTIF bytes | yes | nothing more | **app `BT INFO`** (`ENABLE_APP_BTINFO`) |
 | BLE scanner: devices nearby, name, RSSI, kind, raw data | yes | LE scanning on the controller (the BLE backend below) | **app `BLE SCAN`** (`ENABLE_APP_BTSCAN`); **works on Sean's radio** (2026-11-27). Debug builds also take made-up reports on the cable (`!app adv`) |
 | The radio's own beacon (its name, an iBeacon or an Eddystone URL) | yes | LE advertising (the BLE backend) | **app `BT BEACON`** (`ENABLE_APP_BTBEACON`); **works on Sean's radio** (2026-11-27) |
-| Serial link to a PC or phone | yes | BLE: our own small GATT server with the Nordic UART Service (`src/bt/gatt.c`). Classic SPP: the SDK edition | **app `BT SERIAL`** (`ENABLE_APP_BTSERIAL`): a terminal, MENU types a line; emulator-tested, not on a radio |
+| Serial link to a PC or phone | yes | BLE: our own small GATT server with the Nordic UART Service (`src/bt/gatt.c`). Classic SPP: the SDK edition | **app `BT SERIAL`** (`ENABLE_APP_BTSERIAL`): a terminal, MENU types a line; a phone connects on Sean's radio, link not yet stable ([above](#connecting-from-a-phone-2026-11-27)) |
 | CHIRP programming over Bluetooth (stock's Wireless CPS, done our way) | yes | the serial link, and a PC bridge (`tools/ble_serial.py`) | **app `BT CHIRP`** (`ENABLE_APP_BTCHIRP`); CHIRP side PC-tested, link not on a radio |
 | BLE remote / keyboard for your own phone (media keys, camera shutter) | yes, later | HID over GATT: a host stack (`btstack.a` has it; the SDK's `hid` app) | todo |
 | Classic device discovery (inquiry) | probably | the controller has inquiry; needs the classic HCI commands | todo |
@@ -373,6 +374,26 @@ radio's ER changes only if its BTIF or calibration bytes change. Random numbers 
 the time and the radio's own Bluetooth events. `python tests/btle_host.py` runs whole pairings (passkey, wrong
 passkey, Just Works, a reconnect with the kept key) against the module.
 
-**Not yet:** none of this has run on a radio. The CHIRP protocol is tested on the PC (`tests/chirp_host.py`) and the
-link's start in the emulator, but no phone or PC has connected yet. The BLE remote (HID over GATT) is the next one the
+### Connecting from a phone (2026-11-27)
+
+Tried on Sean's radio with nRF Connect on an Android phone, in BT SERIAL, step by step over debug builds. The cable
+monitor reads `gBtLe` (`bt_le.h`), which since 1.0.1 keeps the last 8 Bluetooth events (`log`, not the advertising
+reports).
+
+| Try | What the phone saw | What the radio logged | Change made |
+| --- | --- | --- | --- |
+| 1 | the radio's name and an iBeacon; "connect" failed, no scan response | nothing on the connect | — (this PC's Windows scanner never hears the radio at all, beacon included, so it is no help here) |
+| 2 | failed | LE Connection Complete, then Disconnection Complete reason **0x3E** (connection failed to be established), twice | the controller's interrupt must answer 150 us after the phone's packet; at 48 MHz, with code fetched from the flash at that rate, it seems to miss that. 1.0.1 runs Bluetooth at the FM radio's 160 MHz clock (`FMRX_ClockFast`, flash divider / 1) and puts it back when Bluetooth stops |
+| 3 | "GATT status 8" (supervision timeout) | connected; **7 packets in and 7 out**; LE Connection Update Complete to **7.5 ms**; 2.4 s later reason **0x08** (supervision timeout). The cable monitor went quiet while connected and came back after EXIT | 1.0.1 asks the phone for 30-50 ms at once (L2CAP Connection Parameter Update Request, again if the phone goes faster): Android goes to 7.5 ms during service discovery, and the radio's CPU seems swamped by the controller's interrupts at that rate |
+
+Also in 1.0.1: `get_syscfg_btif_ops` returns a real table (every item "not there") instead of NULL, since the
+controller calls through it (`ops->check_id(110)` in `get_bt_osc_offset_flag`, from `ll_slave.c` and `lmp.c`).
+
+Ruled out on the radio by switching them over the cable: the LE_SLAVE role and the LE encryption feature (no change
+with either off); the message loop (ours does what JieLi's `btctrler_task` does: LL events, HCI commands, then
+`hci_controller_run_loop`; type 255 posts only wake it); the frequency offset (`rf.fre_offset` stepped from -150 to
+150, no change).
+
+**Not yet:** a connection that stays up, BT CHIRP over Bluetooth (the CHIRP protocol is tested on the PC,
+`tests/chirp_host.py`), pairing with a phone. The BLE remote (HID over GATT) is the next one the
 same GATT server could carry; classic device discovery stays off (classic is switched off to save 260 KB).

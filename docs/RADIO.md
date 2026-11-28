@@ -32,7 +32,7 @@ here is PC-tested only until someone tries it; [ROADMAP.md](ROADMAP.md) has each
 | Stock settings | `src/store/settings.c` | the stock VFO A/B and settings logs (external flash `0x8010`, `0x9010`), read only: start-up squelch, key beep, VFO and channel mode as stock left them |
 | Channels | `src/store/channels.c` | the stock channel memory (external flash `0x0000`, 999 × 32 bytes), read only |
 | External flash | `src/driver/extflash.c` | read only: no erase or write code exists |
-| About | `src/app/version.h`, `src/app/version.c` | MENU → ABOUT: name, version, git build id, the kind of radio the build is for |
+| About | `src/app/version.h`, `src/app/version.c` | MENU → ABOUT: name, version, git build id, the kind of radio the build is for; `1` SYSTEM INFO; `*` restarts into the boot ROM's USB rescue mode (every build since 1.0.1; the PC must be on the radio's USB lines; the next power-on boots normally; [RE-NOTES](RE-NOTES.md#boot-rom-entering-the-usb-download-rescue-mode-from-software-2026-11-27); not yet seen to work) |
 | Key test | `src/app/keytest.c` | the old test screen, now the menu item KEY TEST (runs until switched off) |
 | Typing | `src/ui/textentry.c` | one keypad typing service for every text field ([below](#typing-text)) |
 | CHIRP | `src/app/program.c` | CHIRP's UV-5R Mini driver over the cable at 115200 (any screen), or over Bluetooth with BT CHIRP |

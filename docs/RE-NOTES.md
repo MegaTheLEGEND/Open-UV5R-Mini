@@ -704,4 +704,7 @@ From the boot ROM dumped from Sean's radio (0x110000, 64 KB; read in the rescue 
 | USB keys | ROM `0x00112002` loop | `0x16EF` (the usual key, as jl-uboot-tool's docs say) and `0x6B7C` (another mode) |
 | Soft reset | ROM `0x001102DE` | P33 register `0xA0` (`P3_PR_PWR`, public BR23 SDK) written with `0x10`, then a loop |
 
-Our DEBUGGING builds use it: MENU → ABOUT, `*` twice (`src/app/app.c`). Not run on a radio yet.
+Every build uses it since 1.0.1 (before, only DEBUGGING builds): MENU → ABOUT, `*` (`src/app/app.c`
+`reboot_to_rescue`): the cable UART gives the USB pins back, 1 s for the PC to see the line let go, then the tag and the
+soft reset. On Sean's radio a first try (debug build) restarted but the PC found nothing; the USB pins are given
+back since. Not yet seen to work, and not tried in a release build.
