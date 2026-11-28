@@ -598,11 +598,11 @@ static void draw_main(void)
 
 /* ------------------------------------------------------------------------------------------- menu */
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
-       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SET0 };
+       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_SET0 };
 static const char *const MENU_NAMES[M_SET0] = {
 	"A/B", "DUAL WATCH", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
-	"CH NAME", "FREQUENCY",
+	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO",
 };
 
 /* Stock setting bytes with a menu row each. Values as stock and CHIRP's UV-5R Mini driver have them (settings_obj in
@@ -618,6 +618,7 @@ typedef struct {
 static const char *const L_ONOFF[] = { "OFF", "ON" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
+static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
@@ -637,6 +638,8 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "DTMF HOLD",  0x39,          8,  0,           1,   3,   "S",  false },
 	{ "AUTO LOCK",  SET_AUTO_LOCK, 2,  L_ONOFF,     0,   0,   0,    false },
 	{ "MENU EXIT",  0x21,          11, L_MENU_EXIT, 0,   0,   0,    false },
+	{ "SHOW A AS",  SET_DISP_A,    3,  L_DISP,      0,   0,   0,    false },   /* a channel's name, frequency, number */
+	{ "SHOW B AS",  SET_DISP_B,    3,  L_DISP,      0,   0,   0,    false },
 };
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
 #define M_SETEND   (M_SET0 + SET_COUNT)  /* first item after the setting bytes */
@@ -659,10 +662,11 @@ static const SetItem_t SET_ITEMS[] = {
 /* = key actions (K5 features 1.13 monitor, 4.18 assignable keys). MONITOR held: open while = is held; MONITOR on a
  * press: on until pressed again. While transmitting, = held always sends 1750 Hz. */
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SPECTRUM, KA_METER,
-       KA_SQL_UP, KA_SQL_DOWN, KA_FCOPY, KA_COUNT };   /* saved by number: new ones at the end */
+       KA_SQL_UP, KA_SQL_DOWN, KA_FCOPY, KA_REVERSE, KA_TOVFO, KA_WEATHER, KA_COUNT };   /* saved by number: new ones at the end */
 static const char *const L_KEYACT[KA_COUNT] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
                                                 "LAMP", "DUAL WATCH", "KEY LOCK", "SPECTRUM", "SIG METER",
-                                                "SQUELCH +", "SQUELCH -", "FREQ COPY" };
+                                                "SQUELCH +", "SQUELCH -", "FREQ COPY",
+                                                "REVERSE", "CH TO VFO", "WEATHER" };
 static uint8_t s_eq_act[3] = { KA_NONE, KA_NONE, KA_MONITOR };   /* press, double press, hold */
 static const char *const L_BATT[] = { "ICON", "PERCENT", "VOLTS" };
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
@@ -694,9 +698,9 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
 #define SI(n) (M_SET0 + (n))             /* SET_ITEMS row n */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
-static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_TSCAN, M_TSCANSAVE };
+static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT,
+static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT,
                                    SI(14), M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -707,7 +711,7 @@ static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), M_BATT, M_BSAVE, M_SLEEP
 /* APPS and BLUETOOTH: one row per app built in (features.mk ENABLE_APP_*); menu ids M_APP0 + n, the radio apps first,
  * then the Bluetooth ones, which have their own top-level section (Sean, 2026-11-27) */
 #define RAPPS_COUNT (APP_SPECTRUM_ENABLE + APP_METER_ENABLE + APP_CHANNELS_ENABLE + APP_SNAKE_ENABLE \
-                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE + APP_MORSE_ENABLE + APP_BREAKOUT_ENABLE + APP_CWBEACON_ENABLE + APP_FCOPY_ENABLE)
+                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE + APP_MORSE_ENABLE + APP_BREAKOUT_ENABLE + APP_CWBEACON_ENABLE + APP_FCOPY_ENABLE + APP_WEATHER_ENABLE + APP_HEARD_ENABLE)
 #define BTAPPS_COUNT (APP_BTSCAN_ENABLE + APP_BTINFO_ENABLE + APP_BTBEACON_ENABLE + APP_BTSERIAL_ENABLE \
                       + APP_BTCHIRP_ENABLE)
 #define APPS_COUNT (RAPPS_COUNT + BTAPPS_COUNT)
@@ -716,6 +720,12 @@ static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), M_BATT, M_BSAVE, M_SLEEP
 static const AppDef_t *const APPS[APPS_COUNT] = {
 #if APP_FM_ENABLE
 	&APP_FM,
+#endif
+#if APP_WEATHER_ENABLE
+	&APP_WEATHER,
+#endif
+#if APP_HEARD_ENABLE
+	&APP_HEARD,
 #endif
 #if APP_SPECTRUM_ENABLE
 	&APP_SPECTRUM,
@@ -916,6 +926,9 @@ static TextEntry_t s_name_te;            /* the channel name being typed (ui/tex
 static uint32_t s_freq_khz;
 static uint8_t  s_freq_n;
 
+static void scan_range(uint32_t *lo, uint32_t *hi);
+static void scan_range_set(bool low, uint32_t mhz);
+
 static const char *menu_value(int i, char *b)
 {
 	static const char *const MOD[] = { "AUTO", "FM", "AM" };
@@ -929,6 +942,12 @@ static const char *menu_value(int i, char *b)
 	case M_DW:      return gStock.raw[SET_DUAL_WATCH] ? "ON" : "OFF";
 	case M_MEM:     return s_mr ? "CHANNELS" : "VFO";
 	case M_SCAN:    return "START";
+	case M_SCANLO: case M_SCANHI: {
+		uint32_t lo, hi;
+		scan_range(&lo, &hi);
+		copy_text(put_num(b, (unsigned)((i == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
+		return b;
+	}
 	case M_TSCAN:   return "START";
 	case M_TSCANSAVE: {
 		static const char *const TS[] = { "RX+TX", "RX", "TX" };
@@ -1130,6 +1149,12 @@ static void menu_change(int i, int dir)
 	case M_TSCANSAVE:
 		gStock.raw[0x2B] = (uint8_t)(((gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0) + 3 + dir) % 3);
 		break;
+	case M_SCANLO: case M_SCANHI: {      /* 1 MHz a step */
+		uint32_t lo, hi;
+		scan_range(&lo, &hi);
+		scan_range_set(i == M_SCANLO, (i == M_SCANLO ? lo : hi) / 100000u + (uint32_t)dir);
+		return;
+	}
 	case M_SCANMODE:
 		gStock.raw[SET_SCAN_MODE] = (uint8_t)(((gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1)
 		                                       + 3 + dir) % 3);
@@ -1416,6 +1441,28 @@ static void scan_range(uint32_t *lo, uint32_t *hi)
 	*hi = h * 100000u;
 }
 
+/* one end of it, whole MHz; refused (a low beep) where it would cross the other end or leave the receiver's range */
+static void scan_range_set(bool low, uint32_t mhz)
+{
+	uint32_t lo, hi;
+
+	scan_range(&lo, &hi);
+	lo /= 100000u;
+	hi /= 100000u;
+	if (low)
+		lo = mhz;
+	else
+		hi = mhz;
+	if (lo < FREQ_MIN / 100000u || hi > FREQ_MAX / 100000u || lo >= hi) {
+		RADIO_Beep(400, 80);
+		return;
+	}
+	gStock.raw[0x2C] = (uint8_t)lo;
+	gStock.raw[0x2D] = (uint8_t)(lo >> 8);
+	gStock.raw[0x2E] = (uint8_t)hi;
+	gStock.raw[0x2F] = (uint8_t)(hi >> 8);
+}
+
 /* Fast scanning (ENABLE_FAST_SCAN; the idea is OneOfEleven's on the UV-K5, Sean, 2026-11-28): the frequencies are
  * only looked at for their level (RADIO_Probe*, about 4 ms each, SWEEP_N a tick) until one reaches the squelch's
  * level; there the receiver is set up in full and the squelch and tone decide as ever. The channels with the scan
@@ -1427,6 +1474,42 @@ static void scan_range(uint32_t *lo, uint32_t *hi)
 static bool    s_sweep;                  /* looking from one to the next, the receiver held by RADIO_Probe* */
 static uint8_t s_scan_map[CHANNEL_COUNT / 8u + 1u] __attribute__((section(".ram2.scanmap")));
 static uint16_t s_scan_wait;             /* ms waited for a tone on a carrier */
+/* skipped while scanning (0; 1 takes them all back), until the radio is switched off */
+#define SKIP_F 16u
+static struct {
+	uint8_t  map[CHANNEL_COUNT / 8u + 1u];
+	uint32_t f[SKIP_F];
+	uint8_t  n;
+} s_skip __attribute__((section(".ram2.scanskip")));
+
+static void skip_clear(void)
+{
+	for (unsigned i = 0; i < sizeof s_skip.map; i++)
+		s_skip.map[i] = 0;
+	s_skip.n = 0;
+}
+
+static bool skipped(uint32_t f)
+{
+	for (unsigned i = 0; i < s_skip.n; i++)
+		if (s_skip.f[i] == f)
+			return true;
+	return false;
+}
+
+static void skip_this(void)
+{
+	if (s_mr && s_ch >= 0)
+		s_skip.map[s_ch >> 3] |= (uint8_t)(1u << (s_ch & 7));
+	else if (!s_mr && !skipped(gVfo.freq)) {
+		if (s_skip.n == SKIP_F) {        /* full: the oldest comes back */
+			for (unsigned i = 0; i + 1u < SKIP_F; i++)
+				s_skip.f[i] = s_skip.f[i + 1u];
+			s_skip.n--;
+		}
+		s_skip.f[s_skip.n++] = gVfo.freq;
+	}
+}
 
 static void sweep_end(void)
 {
@@ -1456,7 +1539,7 @@ static bool scan_next(void)
 		int n = s_ch;
 		for (unsigned i = 0; i < CHANNEL_COUNT; i++) {
 			n = (n + (int)CHANNEL_COUNT + SCAN_Dir()) % (int)CHANNEL_COUNT;
-			if ((s_scan_map[n >> 3] >> (n & 7) & 1u) && channel_set(n))
+			if ((s_scan_map[n >> 3] & ~s_skip.map[n >> 3]) >> (n & 7) & 1u && channel_set(n))
 				return true;
 		}
 		SCAN_Stop();                     /* no channel to scan */
@@ -1469,6 +1552,11 @@ static bool scan_next(void)
 	f = SCAN_Dir() > 0 ? f + st : f - st;
 	if (f < lo || f > hi || gVfo.freq < lo || gVfo.freq > hi)
 		f = SCAN_Dir() > 0 ? lo : hi;
+	for (unsigned i = 0; i < SKIP_F && skipped(f); i++) {
+		f = SCAN_Dir() > 0 ? f + st : f - st;
+		if (f < lo || f > hi)
+			f = SCAN_Dir() > 0 ? lo : hi;
+	}
 	vfo_retune(f);
 	return true;
 }
@@ -1582,6 +1670,8 @@ static bool key_fn(KEY_Code_t k, bool held)
 		else if (!s_mr)
 			tscan_start();
 		return true;
+	case KEY_ACT_AB: key_action(KA_REVERSE); return true;
+	case KEY_ACT_VM: key_action(KA_TOVFO); return true;
 	case KEY_ACT_UP: key_action(KA_SQL_UP); return true;
 	case KEY_ACT_DOWN: key_action(KA_SQL_DOWN); return true;
 	case KEY_ACT_EXIT: return true;      /* F off, nothing else */
@@ -1612,7 +1702,17 @@ static void key_main(KEY_Code_t k)
 	if (SCAN_Active()) {                 /* any key ends the scan; UP/DOWN turn it round */
 		if (k == KEY_ACT_UP || k == KEY_ACT_DOWN)
 			scan_start(k == KEY_ACT_UP ? +1 : -1);
-		else {
+		else if (k == KEY_0) {           /* stopped on one: not this one again */
+			if (SCAN_Holding()) {
+				skip_this();
+				SCAN_Skip();
+				scan_hop();
+				note("SKIPPED (1 UNDOES)", COLOR_INFO);
+			}
+		} else if (k == KEY_1) {
+			skip_clear();
+			note("SKIPS CLEARED", COLOR_INFO);
+		} else {
 			SCAN_Stop();
 			if (k == KEY_ACT_EXIT) {         /* EXIT: back where the scan started; any other key keeps the find */
 				if (s_mr && s_scan_from_ch >= 0)
@@ -1809,6 +1909,54 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 const char *APP_TxRefused(void) { return s_tx_refused ? (s_tx_why ? s_tx_why : "NO TX HERE") : 0; }
 static Screen_t s_app_from;              /* the menu or ABOUT (SYSTEM INFO): EXIT goes back there, else to the main screen */
 static bool s_ptt_here;                  /* this PTT press transmits on the selected side (it left the spectrum) */
+
+/* ---- receptions, for HEARD */
+static struct {
+	Reception_t h[HEARD_MAX];
+	uint8_t n;
+} s_heard __attribute__((section(".ram2.heard")));
+
+void APP_HeardClear(void) { s_heard.n = 0; }
+
+bool APP_Heard(int i, Reception_t *h)
+{
+	if (i < 0 || i >= s_heard.n)
+		return false;
+	*h = s_heard.h[i];
+	return true;
+}
+
+static void heard_tick(void)
+{
+	static uint32_t ms;
+	const Side_t *o = &s_side[s_active ^ 1u];
+	int16_t ch = (int16_t)(s_peek ? (o->mr ? o->ch : -1) : s_mr ? s_ch : -1);
+	Reception_t *h = &s_heard.h[0];
+
+	if (RADIO_State() != RADIO_RX_OPEN || RADIO_MonitorOn() || !gVfo.squelch) {
+		ms = 0;
+		return;
+	}
+	ms += APP_TICK_MS;
+	if (ms < 500u)
+		return;
+	if (ms - APP_TICK_MS < 500u) {       /* long enough: a new one, unless it goes on within 5 s of the last */
+		bool same = s_heard.n && h->freq == gVfo.freq && gAppsUptimeMs - h->end < 5000u;
+		if (!same) {
+			for (unsigned i = HEARD_MAX - 1u; i; i--)
+				s_heard.h[i] = s_heard.h[i - 1u];
+			if (s_heard.n < HEARD_MAX)
+				s_heard.n++;
+			h->freq = gVfo.freq;
+			h->len_ms = 0;
+		}
+		h->len_ms += 500u;
+		h->ch = ch;
+		h->side = (uint8_t)(s_active ^ (s_peek ? 1u : 0u));
+	} else if (h->freq == gVfo.freq)
+		h->len_ms += APP_TICK_MS;
+	h->end = gAppsUptimeMs;
+}
 
 /* ---- an app a call interrupted: opened again once the call is over (Sean, 2026-11-28). One that left the receiver
  * on gVfo just stops being ticked meanwhile (a game goes on where it was); one that had the receiver is left and
@@ -2018,6 +2166,7 @@ static void menu_enter(void)
 #endif
 	default:
 		s_menu_edit = !s_menu_edit;
+		s_freq_n = 0;
 		s_ch_typed = false;
 		return;
 	}
@@ -2122,6 +2271,13 @@ static void key_menu(KEY_Code_t k)
 				RADIO_Apply();
 			} else
 				RADIO_Beep(400, 120);
+		}
+	} else if (d >= 0 && s_menu_edit && (s_menu_sel == M_SCANLO || s_menu_sel == M_SCANHI)) {
+		/* three digits: MHz */
+		s_freq_khz = s_freq_n ? s_freq_khz * 10u + (uint32_t)d : (uint32_t)d;
+		if (++s_freq_n == 3) {
+			s_freq_n = 0;
+			scan_range_set(s_menu_sel == M_SCANLO, s_freq_khz);
 		}
 	} else if (d >= 0 && s_menu_edit && s_menu_sel == M_OFFSET) {
 		/* typed in kHz: 6 0 0 = 600 kHz, 5 0 0 0 = 5 MHz */
@@ -2274,8 +2430,9 @@ static const char *const HELP_MAIN[] = {
 	"* SCAN     F * TONES",
 	"F UP/DN    SQUELCH",
 	"TAP: # F   * W/N",
+	"SCAN: 0 SKIP 1 UNSKIP",
+	"F A/B REV F V/M >VFO",
 	"HOLD # KEY LOCK",
-	"= AS SET IN MENU",
 	0
 };
 
@@ -2713,6 +2870,8 @@ static void save_soon(void)
 
 void APP_Init(void)
 {
+	skip_clear();                       /* .ram2 is not cleared at start-up */
+	APP_HeardClear();
 	BOARD_Init();
 	ST7735S_KeepDark(true);             /* lit once, with the picture or the main screen (below) */
 	ST7735S_Init();
@@ -2905,6 +3064,40 @@ static void key_action(uint8_t a)
 	case KA_METER:
 #if APP_METER_ENABLE
 		app_open(&APP_METER);
+		return;
+#else
+		RADIO_Beep(400, 120);
+		return;
+#endif
+	case KA_REVERSE:                     /* listen on a repeater's input, send on its output; again: back */
+		if (gVfo.rx_only || !gVfo.tx_freq || gVfo.tx_freq == gVfo.freq) {
+			note("NO SHIFT HERE", COLOR_WARN);
+			RADIO_Beep(400, 120);
+			return;
+		} else {
+			uint32_t f = gVfo.freq;
+			uint16_t t = gVfo.rx_tone;
+			gVfo.freq = gVfo.tx_freq;
+			gVfo.tx_freq = f;
+			gVfo.rx_tone = gVfo.tx_tone;
+			gVfo.tx_tone = t;
+			RADIO_Apply();
+			note("REVERSE", COLOR_INFO);
+		}
+		break;
+	case KA_TOVFO:                       /* the channel as a VFO that can be tuned and changed */
+		if (!s_mr) {
+			RADIO_Beep(400, 120);
+			return;
+		}
+		s_mr = false;
+		s_ch = -1;
+		s_ch_name[0] = 0;
+		note("CHANNEL TO VFO", COLOR_INFO);
+		break;
+	case KA_WEATHER:
+#if APP_WEATHER_ENABLE
+		app_open(&APP_WEATHER);
 		return;
 #else
 		RADIO_Beep(400, 120);
@@ -3565,6 +3758,7 @@ void APP_Tick(void)
 	}
 	tot_tick();
 	tscan_tick();
+	heard_tick();
 	dtmf_tick();
 	cw_tick();
 #if RADIO_ENABLE_TX

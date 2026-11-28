@@ -48,8 +48,8 @@ this radio (reason given). ROADMAP rows in brackets.
 | 2.1 | Full Watch: VFO A, VFO B and two priority channels (`RxMode`) | partial | dual watch A/B [3.8]; priority channels todo |
 | 2.2 | Respond on the channel that opened, or always TX on the main VFO | todo | |
 | 2.3 | 24 named scan lists + ALL + MIX, chosen while scanning (`00`-`25`) | partial | one scan flag per channel (stock); lists need room in our channel bytes |
-| 2.4 | Long-press MENU while scanning excludes the channel; up to 64 frequency exclusions | todo | |
-| 2.5 | Fast scan, about 150 frequencies per second | todo | ours hops about every 60 ms |
+| 2.4 | Long-press MENU while scanning excludes the channel; up to 64 frequency exclusions | have | scan stopped on a signal: `0` skips it (any channel, 16 frequencies), `1` takes all back; until power-off. PC-checked only |
+| 2.5 | Fast scan, about 150 frequencies per second | have | `ENABLE_FAST_SCAN`: about 4 ms a step until a level is heard; PC-checked only |
 | 2.6 | Scan display: progress, RSSI, CTCSS/DCS heard | partial | SCAN icon and frequency; the rest todo |
 | 2.7 | Scan resume modes (`SetScn`, `ScnRev`) | have | TIME, CARRIER, SEARCH (stock setting) |
 | 2.8 | Scan state restored at start-up | todo | |
@@ -87,7 +87,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 4.17 | Key lock: keys only, or keys and PTT (`SetLck`) | have | # held locks keys; MENU → SYSTEM → LOCK PTT makes the lock hold PTT too; PC-checked only |
 | 4.18 | F-key layer and long-press actions, assignable short/long actions per key | partial | `#` is F (tap; indicator on every top bar), held 1 s locks; digits and `*` held, or F then the key, as the K5 layout (docs/RADIO.md, Keys); `=` has a press, double-press and hold action from the menu (monitor, scan, A/B, VFO/MR, W/N, power, lamp, dual watch, key lock); not assignable per key yet; PC-checked only [4.3] |
 | 4.19 | F+UP / F+DOWN squelch, saved; F+F1 / F+F2 step | partial | F then UP/DOWN: squelch; also SQUELCH + and SQUELCH - as `=` key actions; F then 1 (or 1 held): next step; PC-checked only |
-| 4.20 | Quick actions: RX mode, main VFO only, wide/narrow, 1750, mute, audio profile, max power, offset removal | partial | `*` toggles wide/narrow; the rest todo |
+| 4.20 | Quick actions: RX mode, main VFO only, wide/narrow, 1750, mute, audio profile, max power, offset removal | partial | `*` toggles wide/narrow; F A/B reverse, F V/M channel to VFO; the rest todo |
 | 4.21 | Long-press EXIT restores the full VFO state | todo | |
 | 4.22 | PTT modes: Classic or OnePush (`SetPTT`) | todo | |
 | 4.23 | Time-out and end-of-transmission alerts: sound, visual, both (`SetTOT`, `SetEOT`) | partial | the last 10 s before the TX time-out: "TX ENDS IN 9S" and the red LED blinking (no beep: it would go on the air); EOT alert todo; PC-checked only |
@@ -102,7 +102,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 5.1 | Multiconfig: banks of channels and settings, switched with `SetCfg` | todo | external flash has room; must not break stock's layout [5.1, 5.2] |
 | 5.2 | Multiboot: firmware slots in external flash, restored at power-on | todo / risky | needs our own boot step before the app; rule 3 and the update mode come first |
 | 5.3 | Overlay apps run from external flash in a RAM overlay | todo | AC695N has more RAM; an app slot format of our own |
-| 5.4 | RF Log: RX/TX history (frequency, channel, length, S-meter, battery) in external flash | todo | needs a clock for times (ROADMAP 4.7) |
+| 5.4 | RF Log: RX/TX history (frequency, channel, length, S-meter, battery) in external flash | partial | MENU → APPS → HEARD: the last 7 receptions, how long and how long ago, in RAM; PC-checked only |
 | 5.5 | Persisted VFO state and squelch | have | saved at once [5.1] |
 
 ## Connectivity

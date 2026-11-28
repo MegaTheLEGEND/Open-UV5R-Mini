@@ -13,7 +13,7 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/radio/radio
        src/ui/screen_apps.c src/ui/status.c \
        src/app/monitor.c src/app/monpic.c src/app/aprs.c src/radio/ax25.c src/radio/aprs.c src/radio/fskrx.c \
        src/app/subghz.c src/radio/ook.c \
-       src/app/morseapp.c \
+       src/app/weather.c src/app/heard.c src/app/morseapp.c \
        src/app/breakout.c \
        src/app/cwbeacon.c \
        src/app/fcopy.c \
@@ -46,6 +46,12 @@ FW_SRC := $(filter-out src/app/cwbeacon.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_BREAKOUT),0)
 FW_SRC := $(filter-out src/app/breakout.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_WEATHER),0)
+FW_SRC := $(filter-out src/app/weather.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_HEARD),0)
+FW_SRC := $(filter-out src/app/heard.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_MORSE),0)
 FW_SRC := $(filter-out src/app/morseapp.c,$(FW_SRC))

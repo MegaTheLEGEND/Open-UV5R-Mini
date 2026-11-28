@@ -60,6 +60,12 @@
 #ifndef APP_FCOPY_ENABLE
 #define APP_FCOPY_ENABLE 1
 #endif
+#ifndef APP_WEATHER_ENABLE
+#define APP_WEATHER_ENABLE 1
+#endif
+#ifndef APP_HEARD_ENABLE
+#define APP_HEARD_ENABLE 1
+#endif
 #ifndef APP_BTSCAN_ENABLE
 #define APP_BTSCAN_ENABLE 1
 #endif
@@ -119,6 +125,16 @@ const Vfo_t *APP_Vfo(void);                 /* its VFO (gVfo is the other side's
 void        APP_OwnSide(void);              /* back on the selected side: before an app transmits by itself */
 bool        APP_CopySave(uint32_t f, uint16_t tone, int ch);   /* FREQ COPY: into the VFO (ch -1) or channel ch */
 
+/* receptions of half a second and more, newest first (HEARD) */
+#define HEARD_MAX 7
+typedef struct {
+	uint32_t freq, end, len_ms;             /* 10 Hz; gAppsUptimeMs when it ended; how long */
+	int16_t  ch;                            /* 0-based, -1 = a frequency */
+	uint8_t  side;                          /* 0 A, 1 B */
+} Reception_t;
+bool        APP_Heard(int i, Reception_t *h);   /* false: no such one */
+void        APP_HeardClear(void);
+
 /* Set by app.c for the apps to read */
 extern bool     gAppsFlashOk;            /* the external flash answered (channels can be read) */
 extern uint32_t gAppsUptimeMs;           /* since power-on */
@@ -171,6 +187,12 @@ extern const AppDef_t APP_CWBEACON;
 #endif
 #if APP_FCOPY_ENABLE
 extern const AppDef_t APP_FCOPY;
+#endif
+#if APP_WEATHER_ENABLE
+extern const AppDef_t APP_WEATHER;
+#endif
+#if APP_HEARD_ENABLE
+extern const AppDef_t APP_HEARD;
 #endif
 #if APP_SNAKE_ENABLE
 extern const AppDef_t APP_SNAKE;

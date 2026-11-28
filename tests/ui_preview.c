@@ -9,6 +9,10 @@
 #include "ui/theme.h"
 #include "ui/status.h"
 #include "ui/helper.h"
+#include "app/apps.h"
+#include "app/app.h"
+#include "app/keys.h"
+#include "driver/system.h"
 
 bool test_pins[128];
 static uint16_t fb[LCD_HEIGHT][LCD_WIDTH];
@@ -48,6 +52,31 @@ void ST7735S_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t c)
 	for (unsigned n = (unsigned)w * h; n; n--)
 		ST7735S_PushPixel(c);
 }
+
+/* the WEATHER and HEARD apps (the real files) with a made-up receiver and list */
+uint16_t gAppTickMs = 10;
+uint32_t gAppsUptimeMs = 400000u, gAppsTune;
+int      gAppsChannel;
+static uint32_t listening;
+void     RADIO_ProbeBegin(void) {}
+void     RADIO_ProbeEnd(void) {}
+void     RADIO_ProbeListen(uint32_t f) { listening = f; }
+uint16_t RADIO_ProbeLevel(void) { return 150; }
+uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t us) { (void)us; return f == 16247500u ? 150 : 60; }
+void     SYSTEM_WatchdogClear(void) {}
+char *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
+char *APPS_FormatMhz(char *b, uint32_t f) { return b + sprintf(b, "%u.%03u", (unsigned)(f / 100000u), (unsigned)(f / 100u % 1000u)); }
+static int n_heard = 4;
+bool APP_Heard(int i, Reception_t *h)
+{
+	static const Reception_t H[4] = { { 46256250u, 395000u, 4000u, -1, 0 }, { 14652000u, 370000u, 63000u, -1, 1 },
+	                                  { 46271250u, 200000u, 12000u, 21, 0 }, { 14694000u, 20000u, 125000u, 998, 1 } };
+	if (i < 0 || i >= n_heard)
+		return false;
+	*h = H[i];
+	return true;
+}
+void APP_HeardClear(void) { n_heard = 0; }
 
 static void dump(const char *path)
 {
@@ -413,6 +442,32 @@ int main(int argc, char **argv)
 			UI_PrintPadded("CARRIER 172       KEY", 2, 53, COLOR_RX, COLOR_BG, 21);
 			snprintf(path, sizeof path, "%s/app_morse%s.ppm", dir, typing ? "_type" : "");
 			dump(path);
+		}
+
+		APP_WEATHER.enter();
+		APP_WEATHER.tick(true);
+		if (listening != 16247500u) {
+			printf("WEATHER did not choose the strongest\n");
+			bad++;
+		}
+		snprintf(path, sizeof path, "%s/app_weather.ppm", dir);
+		dump(path);
+		APP_WEATHER.key(KEY_ACT_DOWN);       /* WX2, then past the ends */
+		if (listening != 16240000u || (APP_WEATHER.key(KEY_7), listening != 16252500u)
+		    || (APP_WEATHER.key(KEY_ACT_UP), listening != 16255000u)) {
+			printf("WEATHER keys\n");
+			bad++;
+		}
+		APP_HEARD.enter();
+		APP_HEARD.tick(true);
+		APP_HEARD.key(KEY_ACT_DOWN);
+		APP_HEARD.key(KEY_ACT_DOWN);
+		snprintf(path, sizeof path, "%s/app_heard.ppm", dir);
+		dump(path);
+		if (APP_HEARD.key(KEY_ACT_MENU) != APPS_CHANNEL || gAppsChannel != 21 || (APP_HEARD.key(KEY_ACT_UP), APP_HEARD.key(KEY_ACT_MENU)) != APPS_TUNE
+		    || gAppsTune != 14652000u || (APP_HEARD.key(KEY_0), APP_HEARD.key(KEY_ACT_MENU)) != APPS_STAY) {
+			printf("HEARD keys\n");
+			bad++;
 		}
 
 		/* the main screen reading Morse on the bottom line */

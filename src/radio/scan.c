@@ -22,6 +22,7 @@ void SCAN_Stop(void) { s_on = s_hold = false; }
 bool SCAN_Active(void) { return s_on; }
 bool SCAN_Holding(void) { return s_on && s_hold; }
 int  SCAN_Dir(void) { return s_dir; }
+void SCAN_Skip(void) { s_hold = false; s_ms = 0; }
 void SCAN_Found(void) { s_ms = 0; }
 
 ScanAction_t SCAN_Tick(bool open)
