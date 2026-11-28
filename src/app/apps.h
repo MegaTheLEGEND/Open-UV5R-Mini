@@ -46,6 +46,12 @@
 #ifndef APP_SUBGHZ_ENABLE
 #define APP_SUBGHZ_ENABLE 1
 #endif
+#ifndef APP_BREAKOUT_ENABLE
+#define APP_BREAKOUT_ENABLE 1
+#endif
+#ifndef APP_CWBEACON_ENABLE
+#define APP_CWBEACON_ENABLE 1
+#endif
 #ifndef APP_FCOPY_ENABLE
 #define APP_FCOPY_ENABLE 1
 #endif
@@ -143,6 +149,12 @@ extern const AppDef_t APP_APRS;
 #endif
 #if APP_SUBGHZ_ENABLE
 extern const AppDef_t APP_SUBGHZ;
+#endif
+#if APP_BREAKOUT_ENABLE
+extern const AppDef_t APP_BREAKOUT;
+#endif
+#if APP_CWBEACON_ENABLE
+extern const AppDef_t APP_CWBEACON;
 #endif
 #if APP_FCOPY_ENABLE
 extern const AppDef_t APP_FCOPY;

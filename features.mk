@@ -72,6 +72,11 @@ ENABLE_APP_BTCHIRP  ?= 1
 # FREQ COPY: find a nearby radio's frequency and tone with the BK4819's frequency counter, then save them to the
 # VFO, as the UV-5R's frequency copy (src/app/fcopy.c). Receive only.
 ENABLE_APP_FCOPY    ?= 1
+# CW BEACON: a line of Morse (MENU edits it) sent on the selected side once or every 1-30 min, through every
+# transmit check (src/app/cwbeacon.c), after F4HWN's Beacon app.
+ENABLE_APP_CWBEACON ?= 1
+# BREAKOUT: a brick-breaking game (src/app/breakout.c), after the UV-K5 firmwares' Breakout.
+ENABLE_APP_BREAKOUT ?= 1
 # A snake game (src/app/snake.c).
 ENABLE_APP_SNAKE    ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's
@@ -128,7 +133,7 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_SPECTRUM_ENABLE=$(ENABLE_APP_SPECTRUM) -DAPP_METER_ENABLE=$(ENABLE_APP_METER) \
                  -DAPP_CHANNELS_ENABLE=$(ENABLE_APP_CHANNELS) -DAPP_SYSINFO_ENABLE=$(ENABLE_APP_SYSINFO) \
                  -DAPP_SNAKE_ENABLE=$(ENABLE_APP_SNAKE) -DAPP_FM_ENABLE=$(ENABLE_APP_FM) -DAPP_FMTX_ENABLE=$(ENABLE_APP_FMTX) \
-                 -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) \
+                 -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_BREAKOUT_ENABLE=$(ENABLE_APP_BREAKOUT) -DAPP_CWBEACON_ENABLE=$(ENABLE_APP_CWBEACON) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
