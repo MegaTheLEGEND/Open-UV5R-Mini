@@ -92,3 +92,15 @@ CHIRP, `uv5r_flasher.py`): close it first.
   line), and recipes other than clang, ld.lld and llvm-objcopy are skipped. A Makefile that needs more (a generator
   step, say) makes `tests/web_make_host.py` fail.
 - A commit fetched from GitHub uses two API requests; GitHub allows 60 an hour for each visitor without a login.
+
+## More than a build (2026-11-28)
+
+- **What to flash** (step 4): the page's build, **your own file** (a `.ufw`, or a `firmware.bin` that the page puts
+  into your stock file), or **stock** V0.27 (your stock file with the update loader added, to go back to Baofeng's).
+  Each gets the same checks against your stock file, so an NRFB file or a changed stock area is refused.
+- **Power-on picture** (step 5): any picture, cropped to 128 × 128, sent over the cable to a radio running our firmware
+  (normal mode, 115200, the programming link: our own `P`/`Q` commands next to CHIRP's). Read it back first to keep
+  a copy; "No picture" removes it.
+- **Remote control**: `remote.html` shows the radio's screen text and state and presses its keys, over the cable
+  (Web Serial) or Bluetooth (Web Bluetooth, BT SERIAL open on the radio, 9 there keeps the link after leaving).
+None of these has been tried with a radio yet.
