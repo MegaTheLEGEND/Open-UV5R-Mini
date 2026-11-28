@@ -105,6 +105,7 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_CW_DECODE` | 1 | Morse heard on receive read live on the main screen's bottom line, as DTMF is ("CW ..."; `src/radio/morse.c`, ROADMAP 3.18) |
 | `ENABLE_APP_CWBEACON` | 1 | MENU → APPS → CW BEACON: a line of Morse, once or repeated, through every transmit check (`src/app/cwbeacon.c`) |
 | `ENABLE_APP_BREAKOUT` | 1 | MENU → APPS → BREAKOUT, a game (`src/app/breakout.c`) |
+| `ENABLE_FAST_SCAN` | 1 | scanning looks only at the level (about 4 ms a frequency or channel) until something reaches the squelch's level (ROADMAP 3.8) |
 | `ENABLE_RX_PRIORITY` | 1 | a call on the selected side closes any open app and plays on the main screen; never during cable programming or transmitting (ROADMAP 3.17) |
 | `ENABLE_REMOTE` | 1 | remote control: screen text, state and keys over the cable and over Bluetooth (BT SERIAL, 9 = REMOTE), for `web/remote.html`, `tools/radiomon.py` and `tools/radio_mcp.py`. Reads and key presses only; memory and register writes need `ENABLE_DEBUGGING` |
 | `ENABLE_BT_LE` | 1 | the BLE backend: Bluetooth Low Energy on JieLi's controller library, run from our main loop (`src/platform/jl_sdk/bt_le.c`, [BLUETOOTH.md](BLUETOOTH.md)). Needs `build/sdk/btctrler.a` (`sh tools/sdk/fm_libs.sh <clone>` copies it with the FM libraries) and `ENABLE_APP_FM`; without them the build has no Bluetooth (`src/bt/bt_none.c`) and the Bluetooth apps say so. About 40 KB of code; on only while a Bluetooth app is open |

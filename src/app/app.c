@@ -174,6 +174,7 @@ static Side_t   s_side[2];
 static uint8_t  s_active;                /* 0 = A, 1 = B */
 static bool     s_peek;                  /* dual watch: tuned to the other side for a moment */
 static bool     s_peek_held;             /* ... and it opened */
+static bool     s_dw_runs;               /* dual watch is on and really watching both sides now */
 static void side_save(void);
 
 static char *put_num(char *p, unsigned n)          /* decimal, no padding; returns the end */
@@ -508,7 +509,7 @@ static void main_view(UiMain_t *v)
 	}
 
 	v->squelch = gVfo.squelch;
-	v->dual_watch = gStock.raw[SET_DUAL_WATCH] != 0;
+	v->dual_watch = s_dw_runs;           /* gone while it is paused (Sean, 2026-11-28) */
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
 	v->lamp = s_lamp_mode != 0;
@@ -1294,13 +1295,14 @@ static void freq_step(int dir)
 }
 
 /* Show channel slot n (0-based): its frequencies, tones, power and width go into the VFO. */
-static void channel_show(int n)
+/* channel n into gVfo, the receiver not tuned yet */
+static bool channel_set(int n)
 {
 	Channel_t ch;
 
 	if (n < 0 || !CHANNEL_Load((uint16_t)n, &ch)) {
 		RADIO_Beep(400, 120);
-		return;
+		return false;
 	}
 	s_ch = n;
 	for (int i = 0; i < 13; i++)
@@ -1313,7 +1315,13 @@ static void channel_show(int n)
 	gVfo.power = ch.low_power ? POWER_LOW : POWER_HIGH;
 	gVfo.ptt_id = ch.ptt_id;
 	gVfo.narrow = ch.narrow;
-	RADIO_Apply();
+	return true;
+}
+
+static void channel_show(int n)
+{
+	if (channel_set(n))
+		RADIO_Apply();
 }
 
 static void entry_finish(void)
@@ -1408,23 +1416,52 @@ static void scan_range(uint32_t *lo, uint32_t *hi)
 	*hi = h * 100000u;
 }
 
-static void scan_hop(void)
+/* Fast scanning (ENABLE_FAST_SCAN; the idea is OneOfEleven's on the UV-K5, Sean, 2026-11-28): the frequencies are
+ * only looked at for their level (RADIO_Probe*, about 4 ms each, SWEEP_N a tick) until one reaches the squelch's
+ * level; there the receiver is set up in full and the squelch and tone decide as ever. The channels with the scan
+ * flag are noted once when the scan starts, so the empty ones cost nothing. */
+#ifndef FAST_SCAN
+#define FAST_SCAN 1
+#endif
+#define SWEEP_N 4
+static bool    s_sweep;                  /* looking from one to the next, the receiver held by RADIO_Probe* */
+static uint8_t s_scan_map[CHANNEL_COUNT / 8u + 1u] __attribute__((section(".ram2.scanmap")));
+static uint16_t s_scan_wait;             /* ms waited for a tone on a carrier */
+
+static void sweep_end(void)
+{
+	if (!s_sweep)
+		return;
+	s_sweep = false;
+	if (RADIO_State() != RADIO_TX)
+		RADIO_ProbeEnd();                /* on gVfo */
+}
+
+static void scan_map(void)
+{
+	for (unsigned n = 0; n < CHANNEL_COUNT; n++) {
+		Channel_t ch;
+		uint8_t bit = (uint8_t)(1u << (n & 7u));
+		if (CHANNEL_Load((uint16_t)n, &ch) && ch.scan)
+			s_scan_map[n >> 3] |= bit;
+		else
+			s_scan_map[n >> 3] = (uint8_t)(s_scan_map[n >> 3] & ~bit);
+	}
+}
+
+/* the next frequency or channel into gVfo; false: there is none (the scan is over) */
+static bool scan_next(void)
 {
 	if (s_mr) {
 		int n = s_ch;
 		for (unsigned i = 0; i < CHANNEL_COUNT; i++) {
-			Channel_t ch;
-			n = CHANNEL_Next(n, SCAN_Dir());
-			if (n < 0)
-				break;
-			if (CHANNEL_Load((uint16_t)n, &ch) && ch.scan) {
-				channel_show(n);
-				return;
-			}
+			n = (n + (int)CHANNEL_COUNT + SCAN_Dir()) % (int)CHANNEL_COUNT;
+			if ((s_scan_map[n >> 3] >> (n & 7) & 1u) && channel_set(n))
+				return true;
 		}
 		SCAN_Stop();                     /* no channel to scan */
 		RADIO_Beep(400, 150);
-		return;
+		return false;
 	}
 	uint32_t lo, hi, st = RADIO_Steps[gVfo.step], f;
 	scan_range(&lo, &hi);
@@ -1433,7 +1470,27 @@ static void scan_hop(void)
 	if (f < lo || f > hi || gVfo.freq < lo || gVfo.freq > hi)
 		f = SCAN_Dir() > 0 ? lo : hi;
 	vfo_retune(f);
-	RADIO_Apply();
+	return true;
+}
+
+static void scan_hop(void)
+{
+	s_scan_wait = 0;
+	if (!FAST_SCAN || !gVfo.squelch) {   /* squelch 0 is always open: nothing to look for */
+		if (scan_next())
+			RADIO_Apply();
+		return;
+	}
+	if (!s_sweep) {
+		RADIO_ProbeBegin();
+		s_sweep = true;
+	}
+	for (int i = 0; i < SWEEP_N && s_sweep; i++) {
+		if (!scan_next() || bc_mode(&gVfo) || RADIO_ProbeHit()) {
+			sweep_end();                 /* tuned in full: the squelch decides */
+			SCAN_Found();
+		}
+	}
 }
 
 static uint32_t s_scan_from;             /* where the scan started: frequency, and channel (-1 in VFO mode) */
@@ -1444,6 +1501,8 @@ static void scan_start(int dir)
 	uint8_t m = gStock.raw[SET_SCAN_MODE];
 
 	if (!SCAN_Active()) {
+		if (s_mr)
+			scan_map();
 		s_scan_from = gVfo.freq;
 		s_scan_from_ch = s_mr ? s_ch : -1;
 	}
@@ -1772,6 +1831,7 @@ static void held_drop(void)
 static void app_open(const AppDef_t *a)
 {
 	held_drop();
+	sweep_end();                         /* before the app takes the receiver */
 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
 	dw_end();
 	SCAN_Stop();
@@ -2541,6 +2601,8 @@ static void dw_end(void)
 
 static void dw_tick(bool busy)
 {
+	if (RADIO_State() == RADIO_TX)
+		DW_Pause();                      /* a reply comes on the same side */
 	switch (DW_Tick(gStock.raw[SET_DUAL_WATCH] != 0, busy, RADIO_Carrier(), APP_TICK_MS)) {
 	case DW_BEGIN:
 		dw_begin();
@@ -3471,6 +3533,11 @@ void APP_Tick(void)
 	if (s_tx_swapped && !ptt && !s_tail_ms && !s_eot && RADIO_State() != RADIO_TX) {
 		side_switch();                     /* the transmission on the other side is over: back to the selected one */
 		s_tx_swapped = false;
+		if (gStock.raw[SET_DUAL_WATCH] && s_screen == SCREEN_MAIN) {   /* the reply comes there: listen 2 s more */
+			dw_begin();
+			s_peek_held = true;
+			DW_HoldOther();
+		}
 	}
 	{
 		/* radio.c counts in 10 ms steps (beep length, squelch open / close, tone checks): one step each 10 ms of real
@@ -3516,6 +3583,11 @@ void APP_Tick(void)
 	}
 #endif
 	bc_tick();
+	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
+	 * sides in turn by itself) */
+	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
+	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
+	            || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
 		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
@@ -3526,8 +3598,15 @@ void APP_Tick(void)
 		light_tick();
 	if (ptt)
 		SCAN_Stop();
+	else if (SCAN_Active() && s_sweep)
+		scan_hop();
+	else if (SCAN_Active() && !SCAN_Holding() && RADIO_State() == RADIO_RX && gVfo.rx_tone && s_scan_wait < 400u
+	         && RADIO_Carrier())
+		s_scan_wait = (uint16_t)(s_scan_wait + APP_TICK_MS);   /* a carrier: time for its tone to be heard */
 	else if ((SCAN_SetTick(APP_TICK_MS), SCAN_Tick(RADIO_State() == RADIO_RX_OPEN)) == SCAN_HOP)
 		scan_hop();
+	if (!SCAN_Active())
+		sweep_end();
 
 	/* battery about once a second, never while transmitting (the voltage sags) */
 	if ((s_batt_ticks = (uint16_t)(s_batt_ticks + APP_TICK_MS)) >= 1000u && RADIO_State() != RADIO_TX) {
@@ -3611,6 +3690,7 @@ void APP_Tick(void)
 	}
 	if (k != KEY_INVALID) {
 		dw_end();                          /* keys act on the active side */
+		sweep_end();                       /* and find the receiver tuned, scanning or not */
 		if (k != KEY_ACT_LAMP)
 			held_drop();                   /* a key on the main screen: stay there, not back to the app */
 	}
@@ -3702,7 +3782,11 @@ void APP_Tick(void)
 	} else if (s_asleep)
 		;                                  /* the panel is off: nothing drawn */
 	else if (s_screen == SCREEN_MAIN) {
-		draw_main();
+		static uint16_t drawn_ms;        /* while sweeping, the screen only now and then: it takes longer than a look */
+		if (!s_sweep || s_redraw || (drawn_ms = (uint16_t)(drawn_ms + APP_TICK_MS)) >= 80u) {
+			drawn_ms = 0;
+			draw_main();
+		}
 	} else if (s_redraw && s_screen == SCREEN_ABOUT)
 		draw_about();
 	else if (s_redraw && s_screen == SCREEN_HELP)

@@ -369,6 +369,14 @@ bool RADIO_ProbePeek(void)
 	return r >= o;
 }
 
+bool RADIO_ProbeHit(void)
+{
+	uint8_t o, c;
+
+	sq_levels(&o, &c);
+	return RADIO_ProbeRssi(gVfo.freq, 3200) + 4u >= o;
+}
+
 void RADIO_ProbeEnd(void)
 {
 	if (!s_probe)

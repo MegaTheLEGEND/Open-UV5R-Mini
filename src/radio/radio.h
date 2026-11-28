@@ -76,6 +76,7 @@ void         RADIO_ProbeEnd(void);
 /* While an app probes: a short look at gVfo (tuned there, read, tuned back where the app was, listening again if it
  * was), true if its signal is above the squelch's open level. For the receive priority (app.c). */
 bool         RADIO_ProbePeek(void);
+bool         RADIO_ProbeHit(void);       /* probing: is gVfo.freq within 2 dB of the squelch's open level? */
 bool         RADIO_Probing(void);
 /* Spectrum listening: the receiver parked on f with the audio on (wide, no sub-audio, squelch open), gVfo left
  * alone; 0 mutes it again. RADIO_ProbeLevel reads the RSSI there (raw, as RADIO_Rssi). */

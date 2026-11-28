@@ -27,6 +27,7 @@ void         SCAN_Stop(void);
 bool         SCAN_Active(void);
 bool         SCAN_Holding(void);          /* stopped on a signal */
 int          SCAN_Dir(void);
+void         SCAN_Found(void);            /* a fast scan's level hit: a whole dwell on it from now */
 /* Every tick, with the squelch state after the last hop: SCAN_HOP = move to the next frequency or channel now;
  * SCAN_IDLE = not scanning (also right after a SEARCH stop). */
 ScanAction_t SCAN_Tick(bool open);

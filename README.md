@@ -22,8 +22,8 @@ which one you have:
 
 | Suffix | Firmware | Stock file | Status here |
 | --- | --- | --- | --- |
-| `5RMINI NRF` | `V0.27` | [stock-nrf-v0.27.ufw](https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ) | the only kind our firmware is built for |
-| `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04.ufw](https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0) | studied (unpacked, disassembled, lifted to C); no build for it |
+| `5RMINI NRF` | `V0.27` | [stock-nrf-v0.27.ufw](https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ) | the kind our firmware is tried on |
+| `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04.ufw](https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0) | builds (`make ufw-nrfb`), PC-tested only: never run on one |
 
 NRFB's settings area sits 4 KB further on, so **never flash a file made for one kind onto the other**. The web
 flasher and `tools/setup.py` accept only the stock file whose SHA-256 they know.
@@ -52,7 +52,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Bluetooth (BLE): scanner, beacon, info | **work on a radio** (2026-11-27) |
 | Bluetooth (BLE): serial link, CHIRP over Bluetooth, pairing | a phone connects to BT SERIAL and data goes both ways, but the link drops after a few seconds (2026-11-27); 1.0.1's fix not yet tried. CHIRP over Bluetooth and pairing: PC- and emulator-tested only |
 | Remote control from the PC over the cable (debug builds only) | works (screen text, keys, registers; also as MCP tools) |
-| Clock on the screen, voice prompts, digital voice, FM transmit, NRFB builds | to do |
+| Clock on the screen, voice prompts, digital voice, FM transmit | to do |
 
 What was tried on a radio was tried on one radio, by one person. Details and the order of work:
 **[docs/ROADMAP.md](docs/ROADMAP.md)**.
@@ -62,7 +62,7 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | Menu | What |
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
-| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE |
+| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, BREAKOUT, MORSE, CW BEACON, FREQ COPY |
 | BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 

@@ -340,23 +340,33 @@ int main(void)
 		for (i = 0; i < 100; i++)
 			begins += DW_Tick(true, false, true, 10) == DW_BEGIN;
 		CHECK(!begins, "never peeks while the active side has a signal");
-		for (i = 0; i < 30; i++)
+		for (i = 0; i < 199; i++)
 			DW_Tick(true, false, false, 10);
-		CHECK(DW_Peeking(), "peeking again");
+		CHECK(!DW_Peeking() && DW_Waiting(), "paused 1.99 s after a signal");
+		DW_Tick(true, false, false, 10);
+		CHECK(DW_Peeking() && !DW_Waiting(), "peeking again after 2 s");
 		for (i = 0; i < 3; i++)
 			a = DW_Tick(true, false, true, 10);
 		CHECK(a == DW_NONE && !DW_Held(), "a signal in the first 40 ms after the retune is ignored (old side)");
 		CHECK(DW_Tick(true, false, true, 10) == DW_HELD && DW_Held(), "the other side has a signal: held");
 		for (i = 0; i < 300; i++)
 			ends += DW_Tick(true, false, true, 10) == DW_END;
-		for (i = 0; i < 99; i++)
+		for (i = 0; i < 199; i++)
 			ends += DW_Tick(true, false, false, 10) == DW_END;
-		CHECK(!ends && DW_Held(), "held while open and for 0.99 s after");
-		CHECK(DW_Tick(true, false, false, 10) == DW_END, "back 1 s after it goes");
+		CHECK(!ends && DW_Held(), "held while open and for 1.99 s after");
+		CHECK(DW_Tick(true, false, false, 10) == DW_END, "back 2 s after it goes");
 		for (i = 0; i < 30; i++)
 			DW_Tick(true, false, false, 10);
 		a = DW_Tick(true, true, false, 10);
 		CHECK(a == DW_END && !DW_Peeking(), "busy (PTT, key): back at once");
+		DW_Pause();
+		for (i = 0, begins = 0; i < 199; i++)
+			begins += DW_Tick(true, false, false, 10) == DW_BEGIN;
+		CHECK(!begins && DW_Tick(true, false, false, 10) == DW_BEGIN, "2 s after a transmission");
+		DW_HoldOther();
+		for (i = 0, ends = 0; i < 199; i++)
+			ends += DW_Tick(true, false, false, 10) == DW_END;
+		CHECK(!ends && DW_Held() && DW_Tick(true, false, false, 10) == DW_END, "2 s on the other side after sending there");
 		CHECK(DW_Tick(false, false, false, 10) == DW_NONE, "off");
 	}
 
