@@ -10,6 +10,9 @@ radio running an app without it can never be flashed again.
 | `src/driver/uart.c` | The cable UART at 0x1E2100, polled with DMA receive |
 | `tests/update_host.py` | Runs `src/update/update.c` on the PC against the real flasher host |
 
+Since 2026-11-28 it is in the **core** ([PATCH-UPDATE](PATCH-UPDATE.md)), linked apart from the rest and out of reach of
+patches.
+
 ## Status (2026-11-19)
 
 **Protocol: done and tested on the PC.** `python tests/update_host.py` builds `src/update/update.c` with the host gcc and

@@ -16,6 +16,9 @@ Everything that runs on the radio is under `src/`. Everything else is a tool, a 
 | `src/store/` | Data kept in the radio's flash, read the stock way: calibration, channels, settings |
 | `src/app/` | The application: `app.c` (keys, screens, the main loop), `keys.h`, the key test, battery; the apps (`apps.h`, one file each, each behind an `ENABLE_APP_*` switch) |
 | `src/ui/` | Drawing: font, text and icon helpers, colours (`theme.h`), one file per screen (`screen_main.c`), and the generated `icons.c` / `icons.h` |
+| `src/core/` | What runs first at power-on and is never patched: the update mode's start, the patch copier's use, the hand-over to the system (linked alone, `core.ld`) |
+| `src/module/` | The parts of the image (`map.h`), the app modules' loader, and the interface between system and apps: `modules.def` makes `api.S`, `api.ld`, `vars.ld`, `sysapi.ld`, `modules.mk`, `image.ld`, `modules.h` (`python tools/mkapi.py`; never edit those) |
+| `src/patch/` | System patches: check and copy ([PATCH-UPDATE](PATCH-UPDATE.md)) |
 | `src/update/` | The cable update mode. Safety-critical (AGENTS.md rule 3): change it only with `tests/update_host.py` and `tests/flasher_guard.py` passing |
 | `src/bt/`, `src/platform/` | Bluetooth interface (stub by default) and the JieLi SDK glue for the Bluetooth edition |
 | `assets/` | Source pictures for the firmware (below). Turned into C by `tools/mkassets.py` |

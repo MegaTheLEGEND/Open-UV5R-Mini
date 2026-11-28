@@ -18,6 +18,8 @@
   .cmd-row { display: flex; gap: .5rem; margin-top: .6rem; }
   #a-rows button { padding: .2rem .6rem; }
   #a-panel progress { width: 100%; }
+  #a-panel label { min-width: 0; max-width: 100%; }
+  #a-version { max-width: 100%; }
   .cmd-row input { flex: 1; min-width: 0; font-family: var(--f-mono); }
 </style>
 </head>
@@ -71,7 +73,8 @@
     <h3 class="sub-h">Apps and updates</h3>
     <p>Connect first, by cable or Bluetooth. Each app in the radio is its own small piece, so you can add, update or
       remove one without flashing everything again. The system updates the same way. The radio asks before anything
-      is written: press MENU on it to agree.</p>
+      is written: press MENU on it to agree.
+      Over Bluetooth, press 9 in BT SERIAL first so the link stays open while the radio asks.</p>
     <p class="small">Updates from here cannot write to the part of the radio that starts the update mode (PTT-A and = at
       power-on), so you can still reflash with the cable if a new system won't run. This has not been tried on a radio
       yet. Charge the battery first.</p>

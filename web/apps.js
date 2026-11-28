@@ -15,7 +15,7 @@ export const updating = () => busy;
 function msg(t, kind = '') { $('amsg').textContent = t; $('amsg').className = 'msg ' + kind; }
 function log(t) { const l = $('alog'); l.textContent += t + '\n'; l.scrollTop = l.scrollHeight; }
 function bar(a, b) { $('abar').hidden = false; $('abar').max = b; $('abar').value = a; }
-const split = v => 'src/module/modules.def' in v.files;
+const split = v => 'src/module/map.h' in v.files;
 
 // --- versions
 async function versions() {
@@ -134,7 +134,7 @@ async function offer() {
     return;
   }
   const v = await loadVersion(BASE, index, sha);
-  if (!split(v)) return;
+  if (!split(v)) { msg('Connected.'); return; }
   const name = buildName(index, v).replace(/-web$/, '');
   let later = {};
   try { later = JSON.parse(localStorage.getItem('uv5r-later') || '{}'); } catch { /* */ }

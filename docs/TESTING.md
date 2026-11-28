@@ -9,6 +9,8 @@ and the MM9PDY firmware project's guides
 ([pskillen/mm9pdy-firmware](https://github.com/pskillen/mm9pdy-firmware/tree/main/docs/baofeng-uv5rmini)),
 whose flasher and to-stock image have been used on real radios. This project's own images have not been flashed yet.
 
+What has not been tried on a radio yet is listed in [testing.md](../testing.md).
+
 ## Which radios
 
 Base **nrf-v0.27** only: Radio Info shows `Firmware:V0.27`, `Hardware:V1.7`, and holding **8** while switching on shows

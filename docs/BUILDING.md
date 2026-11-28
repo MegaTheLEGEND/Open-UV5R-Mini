@@ -50,6 +50,12 @@ That's the one command you need. It compiles the firmware (`build/fw/firmware.bi
 loader once (`build/stock-flashable-reference.ufw`), and writes **`build/open-uv5r-mini.ufw`**, then checks it. It
 should end with `ALL OK`.
 
+`firmware.bin` is put together from parts: the core, the system and one module per app
+([PATCH-UPDATE](PATCH-UPDATE.md)). A change to an app alone can go into a running radio without a full update:
+`python tools/radio_update.py apps --port COM5 --image build/fw/firmware.bin --only SNAKE`. Keep the `firmware.bin`
+the radio runs: with `--from` a system update is a few KB. A new app needs a line in `src/module/modules.def`
+(then `python tools/mkapi.py`); so does a function an app uses for the first time.
+
 On Windows, `build.bat` in the repo folder does the same in one step (double-click it, or run it from a terminal;
 extra arguments go to make, e.g. `build.bat ENABLE_CHIRP=0`). It expects MSYS2 at `C:\msys64` and the toolchain at
 `E:/toolchains/pi32v2-llvm/bin`; set `MSYS_BIN` or `TOOLCHAIN` first if yours are elsewhere.

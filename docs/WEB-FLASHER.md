@@ -103,4 +103,10 @@ CHIRP, `uv5r_flasher.py`): close it first.
   a copy; "No picture" removes it.
 - **Remote control**: `remote.html` shows the radio's screen text and state and presses its keys, over the cable
   (Web Serial) or Bluetooth (Web Bluetooth, BT SERIAL open on the radio, 9 there keeps the link after leaving).
+- **Apps and updates** (`remote.html`, `apps.js`, `lib/updater.js`, `lib/patch.js`): what is in the radio and in the
+  chosen version, one app or everything, over the cable or Bluetooth ([PATCH-UPDATE](PATCH-UPDATE.md)). It builds the
+  version in the browser, with the switches of the radio's own system if this browser built that one
+  (`lib/buildcache.js`). On connecting to an older build it makes the radio show UPDATE AVAILABLE. Tested on the PC:
+  `tests/updater_host.py` (with node), and in Edge's engine against a made-up radio.
+
 None of these has been tried with a radio yet.

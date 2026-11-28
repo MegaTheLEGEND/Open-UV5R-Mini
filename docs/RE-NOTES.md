@@ -720,3 +720,13 @@ Every build uses it since 1.0.1 (before, only DEBUGGING builds): MENU → ABOUT,
 `reboot_to_rescue`): the cable UART gives the USB pins back, 1 s for the PC to see the line let go, then the tag and the
 soft reset. On Sean's radio a first try (debug build) restarted but the PC found nothing; the USB pins are given
 back since. Not yet seen to work, and not tried in a release build.
+
+## Bootloader: what it checks before it starts the app (2026-11-28)
+
+Stock V0.27's `uboot.boot` (ENC key `0xFFFF`; 16-byte bank header, one bank of 8152 bytes loaded at `0x4000`, data CRC
+`0xC5A1` matches), read from its code, not tried on a radio:
+
+| What | Fact |
+| --- | --- |
+| `sub_00004D8A` | finds the app: CRC16 of the flash header, of the `app_dir_head` entry (and `app_dir_head2`), and of the 30-byte `app_area_head` entry at flash `0x3000`; takes the run address `0x01E00100` from it |
+| The app's data CRC | never checked: the app slot's bytes may differ from the entry's CRC |

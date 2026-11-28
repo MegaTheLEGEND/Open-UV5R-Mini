@@ -69,13 +69,13 @@ then `tools/lift/lift.py --variant nrfb`.
 
 | Path | What |
 | --- | --- |
-| `src/` | All radio firmware. `driver/` chips; `radio/` radio core (`radio.c`), tones, scan, dual watch; `store/` calibration, channels, settings; `app/` keys and main loop (`app.c`); `ui/` screens (`screen_main.c`), font, generated icons, the typing service (`textentry.c`); `variant/` the two kinds of radio (`nrf.c` or `nrfb.c`, chosen at link time: no `#if` for the kind elsewhere); `update/` the cable update mode (safety-critical); `bsp/`, `bt/` (Bluetooth API, BLE advertising parser, GATT server, pairing); `platform/jl_sdk/` (glue for JieLi's FM and Bluetooth libraries); start-up `main.c`, `board.c`, `start.S`, `firmware.ld`. Rules and naming: [docs/LAYOUT.md](docs/LAYOUT.md) |
+| `src/` | All radio firmware. `driver/` chips; `radio/` radio core (`radio.c`), tones, scan, dual watch; `store/` calibration, channels, settings; `app/` keys and main loop (`app.c`); `ui/` screens (`screen_main.c`), font, generated icons, the typing service (`textentry.c`); `variant/` the two kinds of radio (`nrf.c` or `nrfb.c`, chosen at link time: no `#if` for the kind elsewhere); `core/` what runs first and is never patched, with `update/`, the cable update mode (both safety-critical); `module/` the parts of the image, the app modules and their interface (`modules.def`); `patch/` system patches; `bsp/`, `bt/` (Bluetooth API, BLE advertising parser, GATT server, pairing); `platform/jl_sdk/` (glue for JieLi's FM and Bluetooth libraries); start-up `main.c`, `board.c`, `start.S`, `firmware.ld`. Rules and naming: [docs/LAYOUT.md](docs/LAYOUT.md) |
 | `assets/` | Icons as pixel-art text (`assets/icons/<group>_<name>.txt`); `python tools/mkassets.py` makes `src/ui/icons.c`. Never edit the generated C |
-| `tools/` | `setup.py`, `jl_ufw_unpack.py`, `disasm.py`, `mkufw.py`, `ufwcheck.py`, `flashcheck.py`, `uv5r_flasher.py` (has an emulated radio), `ufwpatch.py`, `build_matching.py`, `variant_diff.py`, `symbols.txt` (names for stock addresses); radio at run time: `radiomon.py` + `radio_mcp.py` (remote control, debug builds), `ble_serial.py` (BLE serial link to TCP, for CHIRP), `subget.py`, `sdr_ook.py`; `sdk/` (JieLi libraries into `build/sdk/`) |
+| `tools/` | `setup.py`, `jl_ufw_unpack.py`, `disasm.py`, `mkufw.py`, `ufwcheck.py`, `flashcheck.py`, `uv5r_flasher.py` (has an emulated radio), `ufwpatch.py`, `build_matching.py`, `variant_diff.py`, `symbols.txt` (names for stock addresses); radio at run time: `radiomon.py` + `radio_mcp.py` (remote control, debug builds), `radio_update.py` (apps and system patches into a running radio), `mkpatch.py`, `mkapi.py` (from `src/module/modules.def`), `ble_serial.py` (BLE serial link to TCP, for CHIRP), `subget.py`, `sdr_ook.py`; `sdk/` (JieLi libraries into `build/sdk/`) |
 | `tools/lift/` | Lifter (stock → C), `insn_test.py`, `func_test.py` (checks against the stock code), `local_rewrite.py` (readable C with a local model) |
 | `emu/` | CPU and hardware emulator running the real stock app |
 | `tests/` | PC tests, e.g. `update_host.py` runs our update mode against the real flasher host |
-| `docs/` | Read [ROADMAP](docs/ROADMAP.md) first, then [RE-NOTES](docs/RE-NOTES.md) (pins, chips, findings), [LIFTER](docs/LIFTER.md), [EMULATOR](docs/EMULATOR.md), [UPDATE-MODE](docs/UPDATE-MODE.md), [TESTING](docs/TESTING.md), [FIRMWARE](docs/FIRMWARE.md) |
+| `docs/` | Read [ROADMAP](docs/ROADMAP.md) first, then [RE-NOTES](docs/RE-NOTES.md) (pins, chips, findings), [LIFTER](docs/LIFTER.md), [EMULATOR](docs/EMULATOR.md), [UPDATE-MODE](docs/UPDATE-MODE.md), [PATCH-UPDATE](docs/PATCH-UPDATE.md), [TESTING](docs/TESTING.md), [FIRMWARE](docs/FIRMWARE.md) |
 
 ## Key facts you'll need
 
@@ -91,7 +91,7 @@ then `tools/lift/lift.py --variant nrfb`.
 
   | Area | Where |
   | --- | --- |
-  | App | flash `0x3100`, ~479 KB, full |
+  | App | flash `0x3100`, ~479 KB, full; ours is in parts: core, system, apps, patch stage (`src/module/map.h`) |
   | `PRCT` (protected, includes calibration) | to `0x94000` |
   | `VM` (settings) | `0x94000`–`0xFE000` |
   | `BTIF` | `0xFE000` |
@@ -114,6 +114,8 @@ then `tools/lift/lift.py --variant nrfb`.
 
 - `make check` (also checks the generated icons are up to date), and `make TOOLCHAIN=…` if you touched firmware code.
 - Screen or icons changed: `python tests/ui_preview.py`, then look at `build/ui/*.png`; `--screenshots` also refreshes `docs/screenshots/` (the README pictures).
+- Patch code, the updater, the loader or `web/lib/updater.js`, `patch.js` changed: `python tests/patch_host.py`, `python tests/updater_host.py` (Windows), `python emu/boot_chain.py --isa ../pi32v2-isa` (also `--patch`, `--held`). An app uses a system function for the first time: add it at the end of its list in `src/module/modules.def`, run `python tools/mkapi.py`.
+- Nothing but the full cable update may write the core (`src/core/`, `src/update/`): keep `tests/flasher_guard.py` passing.
 - Update mode or flasher changed: `python tests/update_host.py` (and `--radio nrfb` after `make ufw-nrfb`); UART driver changed: `python tests/uart_host.py`; radio core changed: `python tests/radio_host.py`; stock settings reader or writer changed: `python tests/settings_host.py`; RDS decoder (`src/radio/rds.c`) changed: `python tests/rds_host.py`; AX.25, APRS or the AFSK demodulator (`src/radio/ax25.c`, `aprs.c`, `afsk.c`) changed: `python tests/aprs_host.py`; OOK decoder (`src/radio/ook.c`) changed: `python tests/ook_host.py`; Morse code (`src/radio/morse.c`) changed: `python tests/morse_host.py`; FREQ COPY (`src/app/fcopy.c`) changed: `python tests/fcopy_host.py`; the remote's picture (`src/app/monpic.c`, `web/lib/remote.js`) changed: `python tests/monpic_host.py` (needs node); BLE advertising parser, device list, GATT server or pairing (`src/bt/le_adv.c`, `gatt.c`, `smp.c`) changed: `python tests/btle_host.py`; BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`) changed: `python emu/bt_ours.py --isa ../pi32v2-isa --quiet --adv --serial` (the start must reach step 6); typing service (`src/ui/textentry.c`) changed: `python tests/textentry_host.py`; CHIRP programming (`src/app/program.c`) changed: `python tests/chirp_host.py` (needs a CHIRP checkout); flasher guard or update-mode marker changed: `python tests/flasher_guard.py`; SDK build's C library (`tools/sdk/libc`) changed: `python tests/sdk_libc_host.py` (runs in WSL on Windows).
 - Web builder (`web/`), the Makefile or `features.mk` changed: `python tests/web_make_host.py`; `web/lib/ufw.js`: `python tests/web_ufw_host.py`; `web/lib/flasher.js`: `python tests/web_flasher_host.py`; the WebAssembly toolchain: `python tests/web_build_host.py` ([docs/WEB-FLASHER.md](docs/WEB-FLASHER.md)).
 - Lifter changed: `python tools/lift/insn_test.py` (0 must disagree) and
