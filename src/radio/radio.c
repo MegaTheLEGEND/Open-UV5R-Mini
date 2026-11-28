@@ -96,6 +96,8 @@ static uint16_t s_mute_ms;     /* receive audio held off after transmit (repeate
 static bool     s_monitor;     /* squelch held open (RADIO_Monitor) */
 static bool     s_parked;      /* RADIO_Park: the BK4819 asleep while the MCU's FM receiver has the VFO */
 static bool     s_rx_asleep;   /* the BK4819 is asleep (RADIO_RxSleep) until RADIO_Apply or transmit */
+static uint16_t s_cw_wait_ms;            /* just retuned or woken: the level is still settling */
+static uint16_t s_cw_sig_ms;             /* left of the time the chip's squelch counts as open */
 static void beep_end(void);
 static bool     s_probe;       /* the spectrum has the receiver (RADIO_ProbeBegin) */
 
@@ -117,6 +119,8 @@ void RADIO_Apply(void)
 	if (s_state == RADIO_TX || s_parked)   /* parked: gVfo is kept, the chip stays asleep until RADIO_Park(false) */
 		return;
 	s_rx_asleep = false;               /* BK4819_RxOn below wakes the chip (REG_37) */
+	s_cw_wait_ms = 100;
+	s_cw_sig_ms = 0;
 	if (s_beep_ms) {                   /* retuning puts receive back on, which would leave the beep half set up */
 		s_beep_ms = 0;
 		BK4819_Beep(0);
@@ -302,6 +306,23 @@ static void sq_levels(uint8_t *o, uint8_t *c)
 /* CW as the receiver hears it (radio/morse.h), every tick: tone = the BK4819's audio level (REG_64) over level;
  * otherwise the carrier: the RSSI at the squelch's open level turns it on, under its close level off. False while
  * transmitting, probing, parked or asleep. *raw: the value compared (for the MORSE app's meter). */
+static uint16_t s_floor;                 /* the level with no signal, 8ths of an RSSI unit; 0 = not known */
+
+/* every 10 ms with the receiver on */
+static void cw_level(bool open)
+{
+	if (s_cw_wait_ms) {
+		s_cw_wait_ms = (uint16_t)(s_cw_wait_ms - 10u);
+		return;
+	}
+	if (open)
+		s_cw_sig_ms = 1500u;
+	else if (s_cw_sig_ms)
+		s_cw_sig_ms = (uint16_t)(s_cw_sig_ms - 10u);
+	else                                 /* quiet a while: the noise */
+		s_floor = s_floor ? (uint16_t)(s_floor - s_floor / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
+}
+
 bool RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw)
 {
 	static bool on;
@@ -309,19 +330,25 @@ bool RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw)
 
 	if (raw)
 		*raw = 0;
-	if (s_state == RADIO_TX || s_probe || s_parked || s_rx_asleep || s_beep_ms)
+	if (s_state == RADIO_TX || s_probe || s_parked || s_rx_asleep || s_beep_ms || s_cw_wait_ms)
 		return on = false;
 	if (tone) {
 		uint16_t v = BK4819_GetVoiceLevel();
 		if (raw)
 			*raw = v;
-		return on = v >= level;
+		return on = v >= level && s_cw_sig_ms;
 	}
 	if (raw)
 		*raw = s_rssi;
 	sq_levels(&o, &c);
 	if (c >= o)
 		c = (uint8_t)(o - 4u);
+	if (s_floor / 8u + 12u > o && s_floor / 8u + 12u < 250u) {   /* at least 6 dB over the noise */
+		o = (uint8_t)(s_floor / 8u + 12u);
+		c = (uint8_t)(o - 4u);
+	}
+	if (!s_cw_sig_ms)                    /* the chip's own squelch (RSSI, noise and glitches) hears no signal */
+		return on = false;
 	on = on ? s_rssi >= c : s_rssi >= o;
 	return on;
 }
@@ -415,6 +442,8 @@ static void beep_end(void)
 
 void RADIO_Tick(void)
 {
+	bool sq;
+
 	if (s_mute_ms && (s_mute_ms = s_mute_ms > 10u ? (uint16_t)(s_mute_ms - 10u) : 0) == 0 && s_state == RADIO_RX_OPEN)
 		audio(true);
 	if (s_beep_ms) {
@@ -426,6 +455,8 @@ void RADIO_Tick(void)
 	if (s_state == RADIO_TX || s_beep_ms || s_rx_asleep || s_probe)   /* off while a beep plays, asleep, probing */
 		return;
 	s_rssi = BK4819_GetRSSI();
+	sq = BK4819_SquelchOpen();
+	cw_level(sq);
 	if (gVfo.squelch == 0 || s_monitor) {
 		if (s_state != RADIO_RX_OPEN) {
 			s_state = RADIO_RX_OPEN;
@@ -446,7 +477,6 @@ void RADIO_Tick(void)
 				s_tone_heard = false;
 		}
 	}
-	bool sq = BK4819_SquelchOpen();
 	if (s_state == RADIO_RX) {
 		s_open_count = sq ? s_open_count + 1 : 0;
 		if (s_open_count >= 3 && s_tone_heard) {

@@ -182,6 +182,10 @@ void ST7735S_SetWindow(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 {
 	static uint8_t caset[4], raset[4];       /* static: DMA reads them after we return */
 
+#if MON_ENABLE
+	if (gPicOn)
+		PIC_Window(x, y, w, h);
+#endif
 	caset[0] = 0; caset[1] = (uint8_t)(COL_OFFSET + x); caset[2] = 0; caset[3] = (uint8_t)(COL_OFFSET + x + w - 1);
 	raset[0] = 0; raset[1] = y; raset[2] = 0; raset[3] = (uint8_t)(y + h - 1);
 	LCD_Command(0x2A);
@@ -198,6 +202,10 @@ void ST7735S_PushPixel(uint16_t color)
 {
 	uint8_t *b = s_buf[s_cur];
 
+#if MON_ENABLE
+	if (gPicOn)
+		PIC_Push(color);
+#endif
 	b[s_n++] = (uint8_t)(color >> 8);
 	b[s_n++] = (uint8_t)color;
 	if (s_n >= BUF_LEN)
@@ -217,6 +225,8 @@ void ST7735S_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color
 
 #if MON_ENABLE
 	MON_Clear(x, y, w, h);
+	if (gPicOn)
+		PIC_Fill(x, y, w, h, color);
 #endif
 
 	ST7735S_SetWindow(x, y, w, h);

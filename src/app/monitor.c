@@ -12,6 +12,7 @@ typedef struct { char line[120]; uint8_t n; } Link_t;
 static Link_t  s_cable, s_bt;
 static bool    s_on_bt;                  /* the command being run came over Bluetooth: its replies go back there */
 static bool    s_events = true;
+static uint32_t s_pic_ms;                /* when !pic last came */
 bool           gMonBt;
 
 /* the LCD text shadow: 21 columns of 6 px, 32 rows of 4 px */
@@ -170,6 +171,28 @@ static bool run(const char *s)
 		}
 		return true;
 	}
+	if (is(s, "pic")) {                  /* a line at most a couple of 100 ms long in all: the main loop waits for it */
+		unsigned tiles = s_on_bt ? 8u : 24u;
+		bool all = *after(s) == '1';
+
+		s_pic_ms = gAppsUptimeMs;
+		if (!gPicOn) {
+			PIC_Start();
+			APP_MonRedraw();             /* the screen draws everything again in this same tick */
+			MON_Line("@more");
+			return true;
+		}
+		if (all)
+			PIC_All();
+		b[0] = '@';
+		PIC_PaletteLine(b + 1);
+		MON_Line(b);
+		for (n = s_on_bt ? 4u : 12u; n && tiles && PIC_TileLine(b + 1, sizeof b - 2u, &tiles); n--)
+			MON_Line(b);
+		if (PIC_Dirty())
+			MON_Line("@more");
+		return true;
+	}
 	if (is(s, "events")) {
 		s = after(s);
 		s_events = *s != '0';
@@ -262,8 +285,8 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 				bool ok;
 				s_on_bt = bt;
 				ok = run(l);
-				MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen r w rb bk bkdump key app events)"
-				                                : "@err ? (ping state screen bk bkdump key app events)");
+				MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events)"
+				                                : "@err ? (ping state screen pic bk bkdump key app events)");
 				s_on_bt = false;
 			}
 			k->n = 0;
@@ -275,6 +298,11 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 	}
 }
 
-void MON_Feed(const uint8_t *in, int got) { feed(&s_cable, false, in, got); }
+void MON_Feed(const uint8_t *in, int got)
+{
+	if (gPicOn && gAppsUptimeMs - s_pic_ms > 5000u)
+		PIC_Stop();                      /* nobody watches any more */
+	feed(&s_cable, false, in, got);
+}
 void MON_BtReceive(const uint8_t *in, uint16_t got) { feed(&s_bt, true, in, (int)got); }
 #endif

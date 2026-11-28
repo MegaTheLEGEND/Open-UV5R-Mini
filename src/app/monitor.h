@@ -10,6 +10,8 @@
  *   !ping                     @pong <build>
  *   !state                    screen, app, frequency, receiver state, RSSI, squelch, uptime
  *   !screen                   the text on the LCD as drawn (a shadow of every character drawn, rows of 4 px)
+ *   !pic [1]                  the picture: the palette and the tiles changed since the last one (app/monpic.h), a
+ *                             few a reply; 1 = all of them. @more: there are more. Kept while asked for (5 s)
  *   !r A [N]                  N 32-bit words of memory from A (hex; N up to 64)
  *   !w A V                    write a 32-bit word
  *   !rb A N                   N bytes (up to 256)
@@ -26,6 +28,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "app/apps.h"
+#include "app/monpic.h"
 
 #ifndef REMOTE_ENABLE
 #define REMOTE_ENABLE 0
@@ -45,6 +48,7 @@ void MON_Clear(uint8_t x, uint8_t y, uint8_t w, uint8_t h);
 extern bool (*gMonApp)(const char *args);
 /* from app.c */
 void APP_MonState(char *out, unsigned max);
+void APP_MonRedraw(void);
 void APP_MonKey(KEY_Code_t k, uint16_t ms);
 #else
 #define MON_Event(k, t) ((void)0)

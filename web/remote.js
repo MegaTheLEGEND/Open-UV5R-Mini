@@ -1,8 +1,9 @@
 // The remote-control page (remote.html): lib/remote.js does the link and protocol.
-import { SerialRemote, BleRemote, parseScreen } from './lib/remote.js';
+import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 
 const $ = id => document.getElementById(id);
 let link = null, timer = null, polling = false, connecting = false;
+let pic = null, noPic = false, stateAt = 0;   // noPic: the radio's firmware only knows the text screen
 
 function msg(t, kind = '') { $('rmsg').textContent = t; $('rmsg').className = 'msg ' + kind; }
 function log(t) { const l = $('rlog'); l.textContent += t + '\n'; if (l.textContent.length > 20000) l.textContent = l.textContent.slice(-15000); l.scrollTop = l.scrollHeight; }
@@ -10,6 +11,7 @@ function log(t) { const l = $('rlog'); l.textContent += t + '\n'; if (l.textCont
 // the screen: the radio's text shadow (21 columns of 6 px, rows by pixel), drawn at 2x like its 5x7 font
 function draw(rows) {
   const c = $('lcd'), g = c.getContext('2d');
+  if (c.width !== 256) c.width = c.height = 256;
   const css = getComputedStyle(document.documentElement);
   g.fillStyle = '#05080a'; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = css.getPropertyValue('--lcd-ink').trim() || '#c8e0bb';
@@ -22,10 +24,26 @@ async function poll() {
   if (!link || polling) return;
   polling = true;
   try {
-    if ($('live').checked) draw(parseScreen(await link.cmd('screen')));
-    const st = await link.cmd('state');
-    $('state').textContent = st.join(' ');
-  } catch (e) { msg('No reply: ' + e.message + '. Is the radio on its normal screens, built with ENABLE_REMOTE?', 'bad'); }
+    if ($('live').checked && !noPic) {
+      try {
+        for (let i = 0, more = true; more && link && i < 60; i++) {
+          const l = await link.cmd(pic ? 'pic' : 'pic 1');
+          more = l[l.length - 1] === 'more';
+          if (!pic && l.length > 1) pic = new Picture();     // the first answer only starts it
+          if (pic && pic.feed(l)) pic.draw($('lcd'));
+        }
+      } catch (e) {
+        if (!e.message.startsWith('err')) throw e;
+        noPic = true;
+        log('# this firmware sends the screen as text only');
+      }
+    } else if ($('live').checked) draw(parseScreen(await link.cmd('screen')));
+    else pic = null;
+    if (link && performance.now() - stateAt > 1000) {
+      stateAt = performance.now();
+      $('state').textContent = (await link.cmd('state')).join(' ');
+    }
+  } catch (e) { pic = null; if (link) msg('No reply: ' + e.message + '. Is the radio on its normal screens, built with ENABLE_REMOTE?', 'bad'); }
   polling = false;
 }
 
@@ -47,7 +65,8 @@ async function connect(kind) {
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
-    timer = setInterval(poll, kind === 'ble' ? 1500 : 800);
+    pic = null; noPic = false; stateAt = 0;
+    timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
   } catch (e) {
     if (l) await l.close();

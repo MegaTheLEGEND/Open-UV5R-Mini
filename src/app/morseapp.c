@@ -335,7 +335,7 @@ static AppsResult_t tick(bool full)
 		M.redraw = M.full = true;
 	if (M.mode)
 		send_tick();
-	k = RADIO_CwKey(gMorseSource == MORSE_SRC_TONE, gMorseToneLevel, &M.raw);
+	k = APP_Vfo() == &gVfo && RADIO_CwKey(gMorseSource == MORSE_SRC_TONE, gMorseToneLevel, &M.raw);
 	c = MORSE_DecTick(&M.dec, k, APP_TICK_MS);
 	if (c)
 		heard(c);

@@ -295,33 +295,41 @@ static void look_freq(void)
 	look();
 }
 
+/* The scan goes on until it has a result, and only then starts again, as the K5: it can need more than one look to
+ * hear a tone (restarted at every look it found none: Sean on a radio, 2026-11-28). A DCS word that is no code (a
+ * CTCSS tone can look like one) doesn't hide the CTCSS result. */
 static void look_tone(void)
 {
-	uint32_t v;
-	uint16_t t;
+	uint32_t v = 0;
+	uint16_t t = 0, r;
 
 	switch (BK4819_CssScanRead(&v)) {
 	case BK4819_TONE_DCS_N:
-		t = TONE_FromDcsWord(v);
-		if (t) {
-			C.tone = t;
+		C.tone = TONE_FromDcsWord(v);
+		if (C.tone) {
 			C.st = ST_FOUND;
+			return;
 		}
+		r = BK4819_ReadRegister(0x68);
+		if (!(r & 0x8000u))
+			t = TONE_FromCtcss((r & 0x1FFFu) * 100000u / 206489u);
 		break;
 	case BK4819_TONE_CTCSS:
 		t = TONE_FromCtcss(v);
-		C.same = t && t == C.tone_last ? (uint8_t)(C.same + 1u) : 0;
+		break;
+	default:
+		return;                          /* still listening */
+	}
+	if (t) {
+		C.same = t == C.tone_last ? (uint8_t)(C.same + 1u) : 0;
 		C.tone_last = t;
 		if (C.same >= 2u) {
 			C.tone = t;
 			C.st = ST_FOUND;
+			return;
 		}
-		break;
-	default:
-		break;
 	}
-	if (C.st == ST_TONE)
-		BK4819_CssScanStart();           /* once more */
+	BK4819_CssScanStart();               /* once more */
 }
 
 static AppsResult_t tick(bool full)

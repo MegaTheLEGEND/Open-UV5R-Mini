@@ -1,0 +1,28 @@
+/* Open-UV5R-Mini: the picture on the LCD, for the remote control ("!pic", app/monitor.h; Sean, 2026-11-28). The panel
+ * can't be read back, so while someone watches, everything drawn (driver/st7735s.c) is also kept here: 8x8 tiles of
+ * four colours each out of 16, 4.6 KB. A fifth colour in one tile becomes the nearest of its four. Pure C
+ * (tests/monpic_host.py). */
+#ifndef APP_MONPIC_H
+#define APP_MONPIC_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+extern bool gPicOn;                      /* someone watches */
+
+void PIC_Start(void);                    /* all black; the caller has the screen drawn again */
+void PIC_Stop(void);
+void PIC_Window(uint8_t x, uint8_t y, uint8_t w, uint8_t h);
+void PIC_Push(uint16_t color);           /* the next pixel of the window */
+void PIC_Fill(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
+
+void PIC_All(void);                      /* send every tile again */
+bool PIC_Dirty(void);
+/* "p" and the palette as 4 hex digits (RGB565) each */
+void PIC_PaletteLine(char *out);
+/* "t" and up to *tiles changed tiles, each " II C" without spaces: tile number (2 hex), one colour (1 hex) when all
+ * its pixels are that; else 4 hex (colours of pixel values 3 2 1 0) and 22 base64 characters (16 bytes: rows of two
+ * bytes, two bits a pixel, the left pixel in the low bits). Fits max bytes; counts *tiles down; false: none changed. */
+bool PIC_TileLine(char *out, unsigned max, unsigned *tiles);
+
+#endif

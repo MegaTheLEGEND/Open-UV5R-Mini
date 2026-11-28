@@ -101,6 +101,44 @@ export class BleRemote extends LineLink {
   async close() { this.closed = true; try { this.dev.gatt.disconnect(); } catch { /* */ } }
 }
 
+// The picture from "!pic" lines (src/app/monpic.h): "pRRRRGGGG..." the palette (RGB565), "t IIC ..." / "t IIPPPP<base64>"
+// 8x8 tiles. Keeps the tiles; draw() paints the whole 128x128.
+export class Picture {
+  constructor() { this.pal = [0]; this.tiles = Array.from({ length: 256 }, () => ({ p: [0, 0, 0, 0], b: new Uint8Array(16) })); }
+  feed(lines) {
+    let seen = false;
+    for (const l of lines) {
+      if (l[0] === 'p') this.pal = (l.slice(1).match(/.{4}/g) || []).map(h => parseInt(h, 16));
+      else if (l[0] === 't') for (const w of l.split(' ').slice(1)) {
+        const t = this.tiles[parseInt(w.slice(0, 2), 16)];
+        if (!t) continue;
+        seen = true;
+        if (w.length === 3) { t.p = Array(4).fill(parseInt(w[2], 16)); t.b = new Uint8Array(16); }
+        else if (w.length === 28) {
+          const v = parseInt(w.slice(2, 6), 16);
+          t.p = [v & 15, v >> 4 & 15, v >> 8 & 15, v >> 12];
+          t.b = Uint8Array.from(atob(w.slice(6)), c => c.charCodeAt(0));
+        }
+      }
+    }
+    return seen;
+  }
+  pixel(x, y) {
+    const t = this.tiles[(y >> 3) * 16 + (x >> 3)];
+    return this.pal[t.p[t.b[(y & 7) * 2 + (x >> 2 & 1)] >> (x & 3) * 2 & 3]] || 0;
+  }
+  draw(canvas) {
+    const g = canvas.getContext('2d'), img = g.createImageData(128, 128);
+    for (let y = 0, o = 0; y < 128; y++) for (let x = 0; x < 128; x++, o += 4) {
+      const v = this.pixel(x, y);
+      img.data[o] = (v >> 11) * 255 / 31; img.data[o + 1] = (v >> 5 & 63) * 255 / 63; img.data[o + 2] = (v & 31) * 255 / 31;
+      img.data[o + 3] = 255;
+    }
+    if (canvas.width !== 128) canvas.width = canvas.height = 128;
+    g.putImageData(img, 0, 0);
+  }
+}
+
 // "!screen" lines: "RR|text of 21 columns|" with RR the pixel row in hex
 export function parseScreen(lines) {
   const rows = [];

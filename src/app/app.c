@@ -251,7 +251,8 @@ static struct {
 	MorseDec_t d;
 	char       text[17];                 /* shown */
 	char       pend[8];                  /* a new run, until it has 3 characters */
-	uint8_t    len, np, nletters;
+	uint8_t    len, np, nletters, shorts;
+	bool       real;                     /* a letter of three or more elements was in it */
 	uint32_t   ms;                       /* since the last character */
 	uint16_t   magic;                    /* .ram2 is not cleared at start-up */
 } s_cw __attribute__((section(".ram2.cwdec")));
@@ -274,22 +275,46 @@ static void cw_tick(void)
 
 	if (s_cw.magic != 0x4357u) {
 		MORSE_DecReset(&s_cw.d);
+		s_cw.shorts = 0;
+		s_cw.real = false;
 		s_cw.len = s_cw.np = s_cw.nletters = 0;
 		s_cw.text[0] = 0;
 		s_cw.ms = 0;
 		s_cw.magic = 0x4357u;
 	}
 	if (s_screen == SCREEN_MAIN && RADIO_State() != RADIO_TX)
-		c = MORSE_DecTick(&s_cw.d, RADIO_CwKey(gMorseSource == MORSE_SRC_TONE, gMorseToneLevel, 0), APP_TICK_MS);
+		/* not what dual watch hears on the other side */
+		c = MORSE_DecTick(&s_cw.d, !s_peek && RADIO_CwKey(gMorseSource == MORSE_SRC_TONE, gMorseToneLevel, 0),
+		                  APP_TICK_MS);
 	else
 		MORSE_DecReset(&s_cw.d);
 	if (c) {
+		/* Noise and fading come out as E, T and I (one or two elements; Sean, 2026-11-28: "cw keeps saying
+		 * eeeeee"): a run shows once it has a longer letter, and ends after six short ones in a row. */
+		bool real = c != ' ' && c != '*' && MORSE_Len(MORSE_Code(c)) >= 3u;
+
 		s_cw.ms = 0;
+		if (real)
+			s_cw.shorts = 0;
+		else if (c != ' ' && ++s_cw.shorts >= 6u) {
+			s_cw.len = s_cw.np = s_cw.nletters = s_cw.shorts = 0;
+			s_cw.real = false;
+			s_cw.text[0] = 0;
+			c = ' ';
+		}
+		s_cw.real = s_cw.real || real;
 		if (s_cw.len)
 			cw_put(c);
-		else if (s_cw.np < sizeof s_cw.pend) {
+		else if (c != ' ' || s_cw.np) {
+			if (s_cw.np >= sizeof s_cw.pend) {   /* full: the oldest goes */
+				for (uint8_t i = 0; i + 1u < sizeof s_cw.pend; i++)
+					s_cw.pend[i] = s_cw.pend[i + 1u];
+				s_cw.np--;
+			}
 			s_cw.pend[s_cw.np++] = c;
-			if (c != ' ' && ++s_cw.nletters >= 3u) {
+			if (c != ' ' && s_cw.nletters < 3u)
+				s_cw.nletters++;
+			if (s_cw.nletters >= 3u && s_cw.real) {
 				for (uint8_t i = 0; i < s_cw.np; i++)
 					if (s_cw.pend[i] != ' ' || s_cw.len)
 						cw_put(s_cw.pend[i]);
@@ -297,7 +322,8 @@ static void cw_tick(void)
 			}
 		}
 	} else if ((s_cw.len || s_cw.np) && (s_cw.ms += APP_TICK_MS) >= (hang + 3u) * 1000u) {
-		s_cw.len = s_cw.np = s_cw.nletters = 0;
+		s_cw.len = s_cw.np = s_cw.nletters = s_cw.shorts = 0;
+		s_cw.real = false;
 		s_cw.text[0] = 0;
 	}
 }
@@ -3493,7 +3519,7 @@ void APP_Tick(void)
 	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
 		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
-		        || RADIO_State() == RADIO_TX || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
+		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (RADIO_State() == RADIO_RX_OPEN)
 		light_wake();
 	else
@@ -3689,6 +3715,8 @@ void APP_Tick(void)
 }
 
 #if MON_ENABLE
+void APP_MonRedraw(void) { s_redraw = true; }
+
 /* !state on the cable (app/monitor.h) */
 void APP_MonState(char *out, unsigned max)
 {
