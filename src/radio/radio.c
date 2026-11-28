@@ -287,6 +287,45 @@ uint16_t RADIO_ProbeLevel(void)
 
 bool RADIO_Probing(void) { return s_probe; }
 
+/* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
+static void sq_levels(uint8_t *o, uint8_t *c)
+{
+	uint8_t sq = gVfo.squelch ? gVfo.squelch : 1u;
+	if (CALIB_Present())
+		CALIB_Squelch(gVfo.freq, sq, o, c);
+	else {
+		*o = (uint8_t)((-127 + 5 * sq + 160) * 2);
+		*c = (uint8_t)(*o - 6u);
+	}
+}
+
+/* CW as the receiver hears it (radio/morse.h), every tick: tone = the BK4819's audio level (REG_64) over level;
+ * otherwise the carrier: the RSSI at the squelch's open level turns it on, under its close level off. False while
+ * transmitting, probing, parked or asleep. *raw: the value compared (for the MORSE app's meter). */
+bool RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw)
+{
+	static bool on;
+	uint8_t o, c;
+
+	if (raw)
+		*raw = 0;
+	if (s_state == RADIO_TX || s_probe || s_parked || s_rx_asleep || s_beep_ms)
+		return on = false;
+	if (tone) {
+		uint16_t v = BK4819_GetVoiceLevel();
+		if (raw)
+			*raw = v;
+		return on = v >= level;
+	}
+	if (raw)
+		*raw = s_rssi;
+	sq_levels(&o, &c);
+	if (c >= o)
+		c = (uint8_t)(o - 4u);
+	on = on ? s_rssi >= c : s_rssi >= o;
+	return on;
+}
+
 bool RADIO_ProbePeek(void)
 {
 	uint8_t o, c;
@@ -296,10 +335,7 @@ bool RADIO_ProbePeek(void)
 
 	if (!s_probe || !gVfo.squelch || s_state == RADIO_TX)
 		return false;                    /* squelch 0 (always open) would always take over */
-	if (CALIB_Present())
-		CALIB_Squelch(gVfo.freq, gVfo.squelch, &o, &c);
-	else
-		o = (uint8_t)((-127 + 5 * gVfo.squelch + 160) * 2);
+	sq_levels(&o, &c);
 	r = RADIO_ProbeRssi(gVfo.freq, 3200);
 	if (was_listening)
 		RADIO_ProbeListen(back);         /* the app's own frequency again; a sweeping app tunes on its next step */

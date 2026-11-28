@@ -24,6 +24,7 @@
 #include "radio/radio.h"
 #include "radio/dualwatch.h"
 #include "radio/dtmfseq.h"
+#include "radio/morse.h"
 #include "radio/scan.h"
 #include "radio/vox.h"
 #include "store/settings.h"
@@ -237,6 +238,74 @@ static void dtmf_tick(void)
 		s_dtmf[0] = 0;
 	}
 }
+
+/* Morse heard on receive (ENABLE_CW_DECODE): read live on the main screen and shown on the bottom line as DTMF is,
+ * "CW " and the last 16 characters, for the same hang time. The key is the carrier, or the audio level when the
+ * MORSE app is set to TONE (radio/morse.h). A run shows from its third character, so a kerchunk ("E", "T") or
+ * noise doesn't; a voice call's carrier is held too long to be Morse. Its state is in .ram2 (.bss is full). */
+#ifndef CW_DECODE
+#define CW_DECODE 1
+#endif
+#if CW_DECODE
+static struct {
+	MorseDec_t d;
+	char       text[17];                 /* shown */
+	char       pend[8];                  /* a new run, until it has 3 characters */
+	uint8_t    len, np, nletters;
+	uint32_t   ms;                       /* since the last character */
+	uint16_t   magic;                    /* .ram2 is not cleared at start-up */
+} s_cw __attribute__((section(".ram2.cwdec")));
+
+static void cw_put(char c)
+{
+	if (s_cw.len >= 16u) {               /* full: the line moves left */
+		for (uint8_t i = 0; i < 15u; i++)
+			s_cw.text[i] = s_cw.text[i + 1];
+		s_cw.len = 15;
+	}
+	s_cw.text[s_cw.len++] = c;
+	s_cw.text[s_cw.len] = 0;
+}
+
+static void cw_tick(void)
+{
+	uint8_t hang = gStock.raw[0x39] > 7 ? 7 : gStock.raw[0x39];
+	char c = 0;
+
+	if (s_cw.magic != 0x4357u) {
+		MORSE_DecReset(&s_cw.d);
+		s_cw.len = s_cw.np = s_cw.nletters = 0;
+		s_cw.text[0] = 0;
+		s_cw.ms = 0;
+		s_cw.magic = 0x4357u;
+	}
+	if (s_screen == SCREEN_MAIN && RADIO_State() != RADIO_TX)
+		c = MORSE_DecTick(&s_cw.d, RADIO_CwKey(gMorseSource == MORSE_SRC_TONE, gMorseToneLevel, 0), APP_TICK_MS);
+	else
+		MORSE_DecReset(&s_cw.d);
+	if (c) {
+		s_cw.ms = 0;
+		if (s_cw.len)
+			cw_put(c);
+		else if (s_cw.np < sizeof s_cw.pend) {
+			s_cw.pend[s_cw.np++] = c;
+			if (c != ' ' && ++s_cw.nletters >= 3u) {
+				for (uint8_t i = 0; i < s_cw.np; i++)
+					if (s_cw.pend[i] != ' ' || s_cw.len)
+						cw_put(s_cw.pend[i]);
+				s_cw.np = s_cw.nletters = 0;
+			}
+		}
+	} else if ((s_cw.len || s_cw.np) && (s_cw.ms += APP_TICK_MS) >= (hang + 3u) * 1000u) {
+		s_cw.len = s_cw.np = s_cw.nletters = 0;
+		s_cw.text[0] = 0;
+	}
+}
+static bool cw_shown(void) { return s_cw.len != 0; }
+#else
+static void cw_tick(void) {}
+static bool cw_shown(void) { return false; }
+#endif
 
 /* ------------------------------------------------------------------------------------------- main screen
  * Both sides at once (src/ui/screen_main.h): this fills the screen's snapshot from the radio state, and the screen
@@ -461,7 +530,7 @@ static void main_view(UiMain_t *v)
 		*p++ = 'S';
 		*p = 0;
 		v->bottom_color = COLOR_TX;
-	} else if ((RADIO_State() == RADIO_TX || RADIO_State() == RADIO_RX_OPEN) && s_trx_ms >= 1000u && !s_dtmf_len) {
+	} else if ((RADIO_State() == RADIO_TX || RADIO_State() == RADIO_RX_OPEN) && s_trx_ms >= 1000u && !s_dtmf_len && !cw_shown()) {
 		/* how long this transmission or reception has gone on: "TX 0:42" */
 		uint32_t t = s_trx_ms / 1000u;
 		char *p = v->bottom;
@@ -479,6 +548,13 @@ static void main_view(UiMain_t *v)
 		*p++ = 'D'; *p++ = 'T'; *p++ = 'M'; *p++ = 'F'; *p++ = ' ';
 		copy_text(p, s_dtmf, 17);
 		v->bottom_color = COLOR_WARN;
+#if CW_DECODE
+	} else if (s_cw.len) {
+		char *p = v->bottom;
+		*p++ = 'C'; *p++ = 'W'; *p++ = ' ';
+		copy_text(p, s_cw.text, 17);
+		v->bottom_color = COLOR_ACCENT;
+#endif
 	} else if (gStock.raw[0x3A] == 1u) {
 		/* VOX keys the radio on any sound (a key beep, a breath): always in sight while on (Sean, 2026-11-27) */
 		copy_text(v->bottom, "VOX ON", sizeof v->bottom);
@@ -604,7 +680,7 @@ static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), M_BATT, M_BSAVE, M_SLEEP
 /* APPS and BLUETOOTH: one row per app built in (features.mk ENABLE_APP_*); menu ids M_APP0 + n, the radio apps first,
  * then the Bluetooth ones, which have their own top-level section (Sean, 2026-11-27) */
 #define RAPPS_COUNT (APP_SPECTRUM_ENABLE + APP_METER_ENABLE + APP_CHANNELS_ENABLE + APP_SNAKE_ENABLE \
-                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE + APP_BREAKOUT_ENABLE + APP_CWBEACON_ENABLE + APP_FCOPY_ENABLE)
+                     + APP_FM_ENABLE + APP_APRS_ENABLE + APP_SUBGHZ_ENABLE + APP_MORSE_ENABLE + APP_BREAKOUT_ENABLE + APP_CWBEACON_ENABLE + APP_FCOPY_ENABLE)
 #define BTAPPS_COUNT (APP_BTSCAN_ENABLE + APP_BTINFO_ENABLE + APP_BTBEACON_ENABLE + APP_BTSERIAL_ENABLE \
                       + APP_BTCHIRP_ENABLE)
 #define APPS_COUNT (RAPPS_COUNT + BTAPPS_COUNT)
@@ -628,6 +704,9 @@ static const AppDef_t *const APPS[APPS_COUNT] = {
 #endif
 #if APP_SUBGHZ_ENABLE
 	&APP_SUBGHZ,
+#endif
+#if APP_MORSE_ENABLE
+	&APP_MORSE,
 #endif
 #if APP_BREAKOUT_ENABLE
 	&APP_BREAKOUT,
@@ -2999,9 +3078,19 @@ static void bc_tick(void)
 static uint16_t s_peek_ms;
 static uint8_t  s_peek_hits;
 
+/* an app that listens to the selected side itself (MORSE): left open */
+static bool hears(void)
+{
+#if APP_MORSE_ENABLE
+	return s_app == &APP_MORSE;
+#else
+	return false;
+#endif
+}
+
 static bool incoming(void)
 {
-	if (!RX_PRIORITY || RADIO_State() == RADIO_TX || s_ptt_here)
+	if (!RX_PRIORITY || RADIO_State() == RADIO_TX || s_ptt_here || hears())
 		return false;
 	if (!RADIO_Probing())
 		return RADIO_State() == RADIO_RX_OPEN;
@@ -3200,6 +3289,7 @@ void APP_Tick(void)
 	tot_tick();
 	tscan_tick();
 	dtmf_tick();
+	cw_tick();
 #if RADIO_ENABLE_TX
 	/* VOX (stock setting 0x3A), not while PTT is held, scanning or in a menu, nor before PTT is armed at start-up */
 	if (gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN) {

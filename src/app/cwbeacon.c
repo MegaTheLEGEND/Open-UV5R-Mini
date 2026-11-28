@@ -12,6 +12,7 @@
 #if APP_CWBEACON_ENABLE
 #include "app/app.h"
 #include "app/keys.h"
+#include "radio/morse.h"
 #include "radio/radio.h"
 #include "ui/screen_apps.h"
 #include "ui/textentry.h"
@@ -25,33 +26,10 @@ static struct {
 	TextEntry_t  te;
 	bool         typing, sending, repeat, inited;
 	uint8_t      wpm, every_min;
-	uint8_t      ch, el;                  /* the character being sent, its element */
-	bool         on;                      /* tone on now */
-	uint16_t     el_ms;                   /* time left in this element or gap */
+	MorseSend_t  ms;                      /* the keying (radio/morse.h) */
 	uint32_t     next_ms;                 /* repeat: when the next one starts (gAppsUptimeMs) */
 	const char  *why;                     /* the last refusal */
 } C __attribute__((section(".ram2.cwbeacon")));
-
-/* letters and digits as dots (0) and dashes (1), most significant first, under a leading 1 */
-static uint8_t code(char c)
-{
-	static const uint8_t L[26] = { 0x06, 0x11, 0x15, 0x09, 0x02, 0x14, 0x0B, 0x10, 0x04, 0x1E, 0x0D, 0x12, 0x07,
-		0x05, 0x0F, 0x16, 0x1B, 0x0A, 0x08, 0x03, 0x0C, 0x18, 0x0E, 0x19, 0x1D, 0x13 };
-	static const uint8_t D[10] = { 0x3F, 0x2F, 0x27, 0x23, 0x21, 0x20, 0x30, 0x38, 0x3C, 0x3E };
-	if (c >= 'a' && c <= 'z')
-		c = (char)(c - 32);
-	if (c >= 'A' && c <= 'Z')
-		return L[c - 'A'];
-	if (c >= '0' && c <= '9')
-		return D[c - '0'];
-	if (c == '/')
-		return 0x32;                     /* -..-. */
-	if (c == '?')
-		return 0x4C;                     /* ..--.. */
-	return 0;                            /* space and anything else: a word gap */
-}
-static uint8_t code_len(uint8_t c) { uint8_t n = 0; while (c > 1u) { c >>= 1; n++; } return n; }
-static uint16_t dot(void) { return (uint16_t)(1200u / C.wpm); }
 
 static char *put(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
 
@@ -67,7 +45,7 @@ static void show(void)
 		put(C.rep_s, "OFF");
 	if (C.sending) {
 		o = put(C.st_s, "ON AIR ");
-		APPS_PutInt(o, C.ch);
+		APPS_PutInt(o, C.ms.ch);
 	} else if (C.why)
 		put(C.st_s, C.why);
 	else if (C.repeat) {
@@ -91,7 +69,6 @@ static void stop(void)
 	if (!C.sending)
 		return;
 	C.sending = false;
-	C.on = false;
 	RADIO_TxToneOff();
 	RADIO_EndTx();
 }
@@ -109,9 +86,7 @@ static void begin(void)
 		return;
 	}
 	C.sending = true;
-	C.ch = C.el = 0;
-	C.on = false;
-	C.el_ms = 300;                       /* a moment of carrier before the first element */
+	MORSE_SendStart(&C.ms, C.text, C.wpm, 300);   /* a moment of carrier before the first element */
 	(void)RADIO_TxTone(17, true);        /* the generator on, then silent until an element */
 	RADIO_TxToneSilence();
 }
@@ -121,43 +96,24 @@ static void key_tick(void)
 {
 	if (RADIO_State() != RADIO_TX) {     /* the time-out timer (or anything else) ended it */
 		C.sending = false;
-		C.on = false;
 		C.why = "TX ENDED";
 		return;
 	}
-	if (C.el_ms > APP_TICK_MS) {
-		C.el_ms = (uint16_t)(C.el_ms - APP_TICK_MS);
-		return;
-	}
-	if (C.on) {                          /* an element ends: one dot of gap, three after a character */
-		uint8_t c = code(C.text[C.ch]);
-		C.on = false;
+	switch (MORSE_SendTick(&C.ms, APP_TICK_MS)) {
+	case MORSE_ON:
+		(void)RADIO_TxTone(17, true);
+		break;
+	case MORSE_OFF:
 		RADIO_TxToneSilence();
-		if (++C.el >= code_len(c)) {
-			C.el = 0;
-			C.ch++;
-			C.el_ms = (uint16_t)(3u * dot());
-		} else
-			C.el_ms = dot();
-		return;
-	}
-	if (!C.text[C.ch]) {                 /* the end */
+		break;
+	case MORSE_DONE:
 		stop();
 		if (C.repeat)
 			C.next_ms = gAppsUptimeMs + (uint32_t)C.every_min * 60000u;
-		return;
+		break;
+	default:
+		break;
 	}
-	uint8_t c = code(C.text[C.ch]);
-	if (!c) {                            /* a space: seven dots in all, three already */
-		C.ch++;
-		C.el_ms = (uint16_t)(4u * dot());
-		return;
-	}
-	uint8_t n = code_len(c);
-	bool dash = (c >> (n - 1u - C.el)) & 1u;
-	C.on = true;
-	(void)RADIO_TxTone(17, true);
-	C.el_ms = (uint16_t)((dash ? 3u : 1u) * dot());
 }
 
 static void enter(void)

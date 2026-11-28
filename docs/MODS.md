@@ -23,6 +23,8 @@ page lists the mods outside it and what was added for them. Read 2026-11-28; ide
 | Spectrum to VFO (PTT tunes the peak) | have (`ptt_tunes`) | `ENABLE_APP_SPECTRUM` |
 | Fox hunt / signal meter | have (on a radio) | `ENABLE_APP_METER` |
 | Frequency copy | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_FCOPY` |
+| Morse decoder, live on the main screen | **new 2026-11-28**, not tried on a radio: the carrier keying (RSSI) only; tone keying reads REG_64, unproven | `ENABLE_CW_DECODE` |
+| Morse app: read, send, practice | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_MORSE` |
 | Beacon: Morse ID, timed | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_CWBEACON` |
 | Games: Breakout | **new 2026-11-28** | `ENABLE_APP_BREAKOUT` |
 | Games: Snake | have | `ENABLE_APP_SNAKE` |
@@ -35,7 +37,7 @@ page lists the mods outside it and what was added for them. Read 2026-11-28; ide
 | SSB | todo (K5-FEATURES 1.9) | – |
 | AM AGC fix | todo (K5-FEATURES 1.10) | – |
 | Squelch tail tones, VOX delay | partial: tail elimination as stock; VOX delay todo | – |
-| CW keyer, decoder; POCSAG; SSTV | todo: receive audio does not reach the MCU on this board (RE-NOTES), so decoders need the BK4819's own modems | – |
+| POCSAG; SSTV | todo: receive audio does not reach the MCU on this board (RE-NOTES), so decoders need the BK4819's own modems or levels (as the Morse decoder uses) | – |
 
 ## Next
 

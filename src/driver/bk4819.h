@@ -93,6 +93,7 @@ void     BK4819_SetMicGain(uint8_t gain);           /* 0..31 */
 void     BK4819_TxOn(void);
 void     BK4819_Beep(uint16_t hz);
 uint8_t  BK4819_GetNoise(void);
+uint16_t BK4819_GetVoiceLevel(void);         /* REG_64 */
 bool     BK4819_SquelchOpen(void);   /* REG_0C bit 1: the chip's squelch is open */
 
 #endif

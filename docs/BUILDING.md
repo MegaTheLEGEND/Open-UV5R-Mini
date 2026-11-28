@@ -88,6 +88,8 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_APP_SUBGHZ` | 1 | MENU → APPS → SUB-GHZ: 315/433 MHz remote controls, receive only (`src/app/subghz.c`, ROADMAP 3.15) |
 | `ENABLE_APP_FMTX` | 0 | FM RADIO's 0 key: broadcast transmit, 87.5-108 MHz, carrier / tone / Morse ID (`src/platform/jl_sdk/fmtx.c`, ROADMAP 3.11). Its output pin is PB11 (the power switch sense) with no antenna. Not run anywhere yet |
 | `ENABLE_APP_FCOPY` | 1 | MENU → APPS → FREQ COPY: a nearby radio's frequency and tone into the VFO (`src/app/fcopy.c`, ROADMAP 3.16) |
+| `ENABLE_APP_MORSE` | 1 | MENU → APPS → MORSE: Morse heard on the selected side as text, the typed text sent on the air or played on the speaker, practice groups (`src/app/morseapp.c`, ROADMAP 3.18) |
+| `ENABLE_CW_DECODE` | 1 | Morse heard on receive read live on the main screen's bottom line, as DTMF is ("CW ..."; `src/radio/morse.c`, ROADMAP 3.18) |
 | `ENABLE_APP_CWBEACON` | 1 | MENU → APPS → CW BEACON: a line of Morse, once or repeated, through every transmit check (`src/app/cwbeacon.c`) |
 | `ENABLE_APP_BREAKOUT` | 1 | MENU → APPS → BREAKOUT, a game (`src/app/breakout.c`) |
 | `ENABLE_RX_PRIORITY` | 1 | a call on the selected side closes any open app and plays on the main screen; never during cable programming or transmitting (ROADMAP 3.17) |

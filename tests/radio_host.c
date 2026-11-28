@@ -23,6 +23,7 @@ static int amp, led_rx, led_tx;
 static BK4819_AF_t af;
 
 uint16_t BK4819_GetRSSI(void) { return rssi; }
+uint16_t BK4819_GetVoiceLevel(void) { return 0; }
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
 static bool chip_sq;

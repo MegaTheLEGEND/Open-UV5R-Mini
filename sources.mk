@@ -2,7 +2,7 @@
 # Bluetooth edition built inside JieLi's SDK (tools/sdk/open_uv5r.mk, which leaves out src/main.c, src/start.S and
 # src/bt/bt_none.c and adds src/platform/jl_sdk/). Include features.mk first: the ENABLE_ switches leave files out.
 
-FW_SRC := src/main.c src/board.c src/app/app.c src/radio/radio.c src/radio/txlock.c src/store/calib.c src/store/channels.c src/radio/tones.c src/store/settings.c src/app/battery.c src/radio/scan.c src/radio/dualwatch.c src/radio/vox.c src/radio/dtmfseq.c src/app/keytest.c src/app/program.c src/app/version.c src/update/update.c src/update/update_radio.c \
+FW_SRC := src/main.c src/board.c src/app/app.c src/radio/radio.c src/radio/txlock.c src/store/calib.c src/store/channels.c src/radio/tones.c src/store/settings.c src/app/battery.c src/radio/scan.c src/radio/dualwatch.c src/radio/vox.c src/radio/dtmfseq.c src/radio/morse.c src/app/keytest.c src/app/program.c src/app/version.c src/update/update.c src/update/update_radio.c \
        src/driver/uart.c src/bt/bt_none.c src/driver/gpio.c src/driver/system.c src/driver/bk4819.c src/driver/st7735s.c src/driver/keyboard.c \
        src/driver/flash.c src/driver/io.c src/driver/adc.c src/driver/mem.c src/driver/extflash.c src/driver/spi1.c \
        src/driver/irq.c src/driver/crash.c \
@@ -12,6 +12,7 @@ FW_SRC := src/main.c src/board.c src/app/app.c src/radio/radio.c src/radio/txloc
        src/ui/screen_apps.c src/ui/status.c \
        src/app/monitor.c src/app/aprs.c src/radio/ax25.c src/radio/aprs.c src/radio/fskrx.c \
        src/app/subghz.c src/radio/ook.c \
+       src/app/morseapp.c \
        src/app/breakout.c \
        src/app/cwbeacon.c \
        src/app/fcopy.c \
@@ -44,6 +45,9 @@ FW_SRC := $(filter-out src/app/cwbeacon.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_BREAKOUT),0)
 FW_SRC := $(filter-out src/app/breakout.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_MORSE),0)
+FW_SRC := $(filter-out src/app/morseapp.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_SUBGHZ),0)
 FW_SRC := $(filter-out src/app/subghz.c src/radio/ook.c,$(FW_SRC))

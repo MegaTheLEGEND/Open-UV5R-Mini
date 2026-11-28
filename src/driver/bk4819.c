@@ -524,3 +524,10 @@ uint8_t BK4819_GetNoise(void)
 {
 	return (uint8_t)(BK4819_ReadRegister(BK4819_REG_65) & 0x7F);
 }
+
+/* REG_64: the voice amplitude (the UV-K5 firmware reads it for VOX, on the mic). What it shows on receive is not
+ * known yet: the MORSE app shows it live so it can be checked on a radio. */
+uint16_t BK4819_GetVoiceLevel(void)
+{
+	return (uint16_t)(BK4819_ReadRegister(0x64) & 0x7FFF);
+}

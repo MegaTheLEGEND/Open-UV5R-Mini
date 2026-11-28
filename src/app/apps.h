@@ -9,6 +9,7 @@
  *   ENABLE_APP_APRS      app/aprs.c      APRS: heard stations, our position beacon
  *   ENABLE_APP_SUBGHZ    app/subghz.c    315/433 MHz remote controls, receive only
  *   ENABLE_APP_SNAKE     app/snake.c     a snake game
+ *   ENABLE_APP_MORSE     app/morseapp.c  Morse: read what is heard, send typed text, practice
  *   ENABLE_APP_FM        app/fmradio.c   FM broadcast radio (needs JieLi's libraries, features.mk)
  *   ENABLE_APP_BTSCAN    app/btscan.c    BLE devices nearby (needs a Bluetooth backend that scans; bt/bt.h)
  *   ENABLE_APP_BTINFO    app/btinfo.c    what the Bluetooth backend can do, the radio's BT address, BTIF
@@ -45,6 +46,9 @@
 #endif
 #ifndef APP_SUBGHZ_ENABLE
 #define APP_SUBGHZ_ENABLE 1
+#endif
+#ifndef APP_MORSE_ENABLE
+#define APP_MORSE_ENABLE 1
 #endif
 #ifndef APP_BREAKOUT_ENABLE
 #define APP_BREAKOUT_ENABLE 1
@@ -149,6 +153,9 @@ extern const AppDef_t APP_APRS;
 #endif
 #if APP_SUBGHZ_ENABLE
 extern const AppDef_t APP_SUBGHZ;
+#endif
+#if APP_MORSE_ENABLE
+extern const AppDef_t APP_MORSE;
 #endif
 #if APP_BREAKOUT_ENABLE
 extern const AppDef_t APP_BREAKOUT;

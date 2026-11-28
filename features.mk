@@ -77,6 +77,9 @@ ENABLE_APP_FCOPY    ?= 1
 ENABLE_APP_CWBEACON ?= 1
 # BREAKOUT: a brick-breaking game (src/app/breakout.c), after the UV-K5 firmwares' Breakout.
 ENABLE_APP_BREAKOUT ?= 1
+# MORSE app: Morse heard on the selected side as text (carrier or tone keyed), the typed text sent
+# on the air or played here, practice groups (src/app/morseapp.c, src/radio/morse.c).
+ENABLE_APP_MORSE    ?= 1
 # A snake game (src/app/snake.c).
 ENABLE_APP_SNAKE    ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's
@@ -125,6 +128,8 @@ ENABLE_REMOTE       ?= 1
 # Receive priority: a call on the selected side closes any open app and plays on the main screen (an app that has the
 # receiver checks the side once a second, a few ms each). Never during cable programming or transmitting.
 ENABLE_RX_PRIORITY  ?= 1
+# Morse heard on receive read live on the main screen, on the bottom line as DTMF ("CW ..."; src/radio/morse.c).
+ENABLE_CW_DECODE    ?= 1
 
 FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
                  -DSETTINGS_ENABLE_SAVE=$(ENABLE_SAVE) -DRADIO_ENABLE_TX=$(ENABLE_TX) -DLCD_HW_SPI=$(ENABLE_LCD_SPI) \
@@ -133,11 +138,11 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_SPECTRUM_ENABLE=$(ENABLE_APP_SPECTRUM) -DAPP_METER_ENABLE=$(ENABLE_APP_METER) \
                  -DAPP_CHANNELS_ENABLE=$(ENABLE_APP_CHANNELS) -DAPP_SYSINFO_ENABLE=$(ENABLE_APP_SYSINFO) \
                  -DAPP_SNAKE_ENABLE=$(ENABLE_APP_SNAKE) -DAPP_FM_ENABLE=$(ENABLE_APP_FM) -DAPP_FMTX_ENABLE=$(ENABLE_APP_FMTX) \
-                 -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_BREAKOUT_ENABLE=$(ENABLE_APP_BREAKOUT) -DAPP_CWBEACON_ENABLE=$(ENABLE_APP_CWBEACON) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) \
+                 -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_MORSE_ENABLE=$(ENABLE_APP_MORSE) -DAPP_BREAKOUT_ENABLE=$(ENABLE_APP_BREAKOUT) -DAPP_CWBEACON_ENABLE=$(ENABLE_APP_CWBEACON) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
-                 -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DREMOTE_ENABLE=$(ENABLE_REMOTE)
+                 -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DCW_DECODE=$(ENABLE_CW_DECODE) -DREMOTE_ENABLE=$(ENABLE_REMOTE)
 # CHIRP over the BLE serial link: the BT CHIRP app with the BLE backend and CHIRP programming
 ifeq ($(ENABLE_BT_LE)$(ENABLE_APP_BTCHIRP)$(ENABLE_CHIRP),111)
 FEATURE_FLAGS += -DPROGRAM_BT=1
