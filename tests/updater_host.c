@@ -1,0 +1,126 @@
+/* Open-UV5R-Mini: the real updater (src/app/updater.c, src/module/loader.c, src/patch/patch.c) on the PC, as a program
+ * that talks like the radio: lines in on stdin, replies on stdout (tests/updater_host.py).
+ *
+ *   updater_host IMAGE FLASHOUT
+ * IMAGE: firmware.bin, mapped where the radio has it (0x01E00100). Lines: "!up ..." as the cable sends them;
+ * "KEY MENU" / "KEY EXIT" a press on the radio, "FAKE MENU" one over the link (no key is down), "TICK n" n ms of the
+ * main loop, "BATT n", "QUIT" (the flash is written to FLASHOUT, 1 MB raw). */
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "app/app.h"
+#include "app/battery.h"
+#include "app/keys.h"
+#include "app/monitor.h"
+#include "app/updater.h"
+#include "driver/flash.h"
+#include "module/loader.h"
+#include "patch/patch.h"
+#include "variant.h"
+
+static uint8_t flash[0x100000];
+static int batt = 90, key_down, restarted;
+uint16_t gAppTickMs = 10;
+uint32_t gAppsUptimeMs = 5000;
+uint32_t gAppsTune; int gAppsChannel; bool gAppsFlashOk;
+bool gDebug, gMonBt, gPicOn;
+const uint32_t gVariantKind = SYS_KIND_NRF;
+
+/* what the system may write (driver/flash.c WRITABLE): checked here again */
+static int may(uint32_t a, uint32_t n) { return a >= MAP_FL(MAP_MODULES) && a + n <= MAP_FL(MAP_STAGE_END); }
+uint32_t FLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { memcpy(b, flash + a, n); return FLASH_OK; }
+uint32_t FLASH_Erase4K(uint32_t a)
+{
+	if (!may(a, 0x1000)) { printf("BAD ERASE %X\n", a); return FLASH_ERR_ADDR; }
+	memset(flash + a, 0xFF, 0x1000);
+	return FLASH_OK;
+}
+uint32_t FLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
+{
+	if (!may(a, n)) { printf("BAD PROGRAM %X\n", a); return FLASH_ERR_ADDR; }
+	for (uint32_t i = 0; i < n; i++) flash[a + i] &= b[i];
+	return FLASH_OK;
+}
+void MON_Line(const char *s) { printf("%s\n", s); }
+uint8_t BATTERY_Percent(void) { return (uint8_t)batt; }
+uint8_t BATTERY_Raw(void) { return 100; }
+const char *VERSION_Build(void) { return "host"; }
+void SYSTEM_WatchdogClear(void) {}
+void CRASH_CleanOff(void) {}
+void IRQ_GlobalOff(void) {}
+KEY_Code_t KEYBOARD_Poll(void) { return key_down ? KEY_MENU : KEY_INVALID; }
+char *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
+void ST7735S_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t c) { (void)x; (void)y; (void)w; (void)h; (void)c; }
+uint8_t UI_PrintString(const char *s, uint8_t x, uint8_t y, uint16_t f, uint16_t b, uint8_t k) { (void)s; (void)x; (void)y; (void)f; (void)b; (void)k; return 0; }
+uint8_t UI_PrintPadded(const char *s, uint8_t x, uint8_t y, uint16_t f, uint16_t b, uint8_t k) { (void)s; (void)x; (void)y; (void)f; (void)b; (void)k; return 0; }
+void UI_TitleBar(const char *a, const char *b) { (void)a; (void)b; }
+void HOST_Restart(void);
+void HOST_Restart(void) { restarted = 1; }
+
+static bool open_;
+static void ticks(int n)
+{
+	for (; n > 0; n -= 10) {
+		gAppsUptimeMs += 10;
+		if (UPD_WantsScreen() && !open_) {
+			APP_UPDATE.enter();
+			open_ = true;
+		}
+		if (open_ && APP_UPDATE.tick(false) != APPS_STAY) {
+			APP_UPDATE.leave();
+			open_ = false;
+		}
+		if (restarted) {
+			printf("RESTART\n");
+			return;
+		}
+	}
+}
+
+int main(int c, char **v)
+{
+	static char l[400];
+	uint8_t *xip = VirtualAlloc((void *)(uintptr_t)MAP_XIP, 0x80000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+	uint8_t *ram = VirtualAlloc((void *)(uintptr_t)0x20000u, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+	FILE *f;
+
+	if (c != 3 || !xip || xip != (void *)(uintptr_t)MAP_XIP || !ram) {
+		printf("no memory at the radio's addresses\n");
+		return 3;
+	}
+	setvbuf(stdout, 0, _IONBF, 0);
+	memset(flash, 0xFF, sizeof flash);
+	memset(xip, 0xFF, 0x80000);
+	f = fopen(v[1], "rb");
+	fread(xip + 0x100, 1, 0x77000, f);
+	fclose(f);
+	memcpy(flash + MAP_FLASH, xip, 0x78000);
+	PATCH_Crypt(MAP_FLASH, flash + MAP_FLASH, 0x78000);
+	MODULES_Init();
+	printf("READY\n");
+	while (fgets(l, sizeof l, stdin)) {
+		l[strcspn(l, "\r\n")] = 0;
+		if (!strncmp(l, "!up ", 4))
+			printf(UPD_Command(l + 4) ? "@ok\n" : "@err\n");
+		else if (!strncmp(l, "TICK ", 5))
+			ticks(atoi(l + 5));
+		else if (!strncmp(l, "BATT ", 5))
+			batt = atoi(l + 5);
+		else if (!strncmp(l, "KEY ", 4) || !strncmp(l, "FAKE ", 5)) {
+			key_down = l[0] == 'K';
+			if (open_ && APP_UPDATE.key(strstr(l, "MENU") ? KEY_ACT_MENU : KEY_ACT_EXIT) != APPS_STAY) {
+				APP_UPDATE.leave();
+				open_ = false;
+			}
+			key_down = 0;
+		} else if (!strcmp(l, "QUIT"))
+			break;
+		printf(".\n");
+	}
+	f = fopen(v[2], "wb");
+	fwrite(flash, 1, sizeof flash, f);
+	fclose(f);
+	return 0;
+}

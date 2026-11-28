@@ -1,5 +1,6 @@
 // The remote-control page (remote.html): lib/remote.js does the link and protocol.
 import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
+import { connected, disconnected, updating } from './apps.js';
 
 const $ = id => document.getElementById(id);
 let link = null, timer = null, polling = false, connecting = false;
@@ -21,12 +22,12 @@ function draw(rows) {
 }
 
 async function poll() {
-  if (!link || polling) return;
+  if (!link || polling || updating()) return;
   polling = true;
   try {
     if ($('live').checked && !noPic) {
       try {
-        for (let i = 0, more = true; more && link && i < 60; i++) {
+        for (let i = 0, more = true; more && link && !updating() && i < 60; i++) {
           const l = await link.cmd(pic ? 'pic' : 'pic 1');
           more = l[l.length - 1] === 'more';
           if (!pic && l.length > 1) pic = new Picture();     // the first answer only starts it
@@ -68,6 +69,7 @@ async function connect(kind) {
     pic = null; noPic = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
+    connected(l, disconnect);
   } catch (e) {
     if (l) await l.close();
     link = null;
@@ -80,6 +82,7 @@ async function connect(kind) {
 async function disconnect() {
   clearInterval(timer); timer = null;
   const l = link; link = null;
+  disconnected();
   if (l) await l.close();
   $('b-off').disabled = true;
   msg('Disconnected.');

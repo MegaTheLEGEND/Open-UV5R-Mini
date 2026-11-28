@@ -167,6 +167,11 @@ const AppDef_t *MODULES_Find(uint8_t id)
 	return 0;
 }
 
+const char *MODULES_Name(const ModHead_t *h)     /* the AppDef_t's first field */
+{
+	return (const char *)(uintptr_t)*(const uint32_t *)(uintptr_t)h->def;
+}
+
 const ModHead_t *MODULES_Head(int i)
 {
 	int n = 0;

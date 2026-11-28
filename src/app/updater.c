@@ -160,7 +160,6 @@ static void info(void)
 	put(put(o, " build="), VERSION_Build());
 	MON_Line(b);
 	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {
-		const AppDef_t *d = (const AppDef_t *)(uintptr_t)h->def;
 		o = phex(put(b, "@mod "), (uint32_t)(uintptr_t)h, 8);
 		*o++ = ' ';
 		o = phex(o, h->id, 2);
@@ -169,7 +168,7 @@ static void info(void)
 		*o++ = ' ';
 		o = phex(o, PATCH_Crc32(0, (const uint8_t *)h, h->size), 8);
 		*o++ = ' ';
-		put(o, d->name);
+		put(o, MODULES_Name(h));
 		MON_Line(b);
 		SYSTEM_WatchdogClear();
 	}
@@ -203,6 +202,13 @@ static const char *mod_write(void)
 		return "not for this system";
 	if (!mod_room(s_at, h->sectors) || s_len > h->sectors * MAP_SECTOR)
 		return "no room";
+	{                                        /* nor into another one's RAM; those that share take turns */
+		const ModHead_t *o;
+		for (int i = 0; (o = MODULES_Head(i)) != 0; i++)
+			if ((uint32_t)(uintptr_t)o != s_at && !(o->flags & h->flags & MOD_F_SHARED) && h->data_start < o->bss_end
+			    && o->data_start < h->bss_end)
+				return "no room";
+	}
 	{
 		uint32_t sectors = h->sectors;
 		for (uint32_t i = s_len; i < n; i++)
@@ -415,6 +421,10 @@ bool UPD_Command(const char *s)
 	return false;
 }
 
+#ifdef UPD_HOST
+void HOST_Restart(void);
+#define restart() HOST_Restart()
+#else
 static void restart(void)
 {
 	CRASH_CleanOff();
@@ -423,6 +433,7 @@ static void restart(void)
 	for (;;)
 		;
 }
+#endif
 #else
 bool UPD_Command(const char *s) { (void)s; return false; }
 #define restart() ((void)0)
@@ -488,6 +499,9 @@ static void leave(void)                      /* a transfer under way is dropped:
 		s_state = NO;
 	if (s_state == GO)
 		s_state = IDLE;
+	s_patch = false;                         /* a patch is put in by `done` only */
+	if (s_changed)
+		restart();                           /* an app may be gone or new: the list is made at power-on */
 }
 
 static AppsResult_t key(KEY_Code_t k)

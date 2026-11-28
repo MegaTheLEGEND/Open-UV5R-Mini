@@ -166,7 +166,7 @@ static void apps(void)
 			line(r, r == 0 ? "NO APPS" : "", COLOR_DIM);
 			continue;
 		}
-		o = put(b, ((const AppDef_t *)(uintptr_t)h->def)->name);
+		o = put(b, MODULES_Name(h));
 		while (o < b + 15)
 			*o++ = ' ';
 		kb(o, h->size);

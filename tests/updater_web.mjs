@@ -1,0 +1,45 @@
+// The web page's updater (web/lib/updater.js over lib/remote.js's line protocol) against the real updater on the PC
+// (tests/updater_host.c), over a link that loses and damages lines. Run by tests/updater_host.py.
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { LineLink } from '../web/lib/remote.js';
+import { radioInfo, askRadio, waitMenu, compare, install, commitOf } from '../web/lib/updater.js';
+import { systemOf } from '../web/lib/patch.js';
+
+const [, , exe, image, out, next] = process.argv;
+const p = spawn(exe, [image, out]);
+const lines = createInterface({ input: p.stdout });
+let ready; const started = new Promise(r => { ready = r; });
+let n = 0, restarted = false;
+
+class Link extends LineLink {
+  async write(b) {
+    let l = new TextDecoder().decode(b).trim();
+    p.stdin.write('TICK 20\n');
+    if (l.startsWith('!up d')) { n++; if (n === 5) return; if (n === 9) l = l.slice(0, 40) + '~' + l.slice(41); }
+    p.stdin.write(l + '\n');
+    if (l.startsWith('!up state')) p.stdin.write('KEY MENU\n');
+    if (l.startsWith('!up done')) p.stdin.write('TICK 1500\n');
+  }
+}
+const link = new Link();
+lines.on('line', l => { l = l.trim(); if (l === 'READY') ready(); else if (l === 'RESTART') restarted = true; else if (l[0] === '@') link.gotText(l + '\r\n'); else if (l.startsWith('BAD')) { console.log(l); process.exit(1); } });
+await started;
+const have = await radioInfo(link), img = readFileSync(next);
+const c = compare(have, new Uint8Array(img));
+if (!c.system || c.changed.length !== 1 || c.absent.length) throw new Error('compare: ' + c.system + ' ' + c.changed.map(m => m.name));
+let refused = '';
+try { await install(link, have, c, { system: false, mods: c.changed }); } catch (e) { refused = e.message; }
+if (!refused.includes('ask first')) throw new Error('went without MENU: ' + refused);
+await askRadio(link, true, 1, 'TEST');
+if (await waitMenu(link) !== 'go') throw new Error('no go');
+await install(link, have, c, { system: true, mods: c.changed, old: systemOf(new Uint8Array(readFileSync(image))), log: s => console.log('  ' + s) });
+await new Promise(r => setTimeout(r, 500));
+if (!restarted) throw new Error('no restart');
+const ix = { releases: [{ tag: 'v1.1.0', sha: 'aaaa' + '0'.repeat(36) }], commits: [{ sha: 'aaaa' + '0'.repeat(36) }, { sha: 'ce74105' + '1'.repeat(33) }] };
+for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['ce74105-dirty', 'ce74'], ['v1.0.1-15-gce74105-dirty', 'ce74'], ['dev', undefined]])
+  if (commitOf(ix, b)?.sha.slice(0, 4) !== want) throw new Error('commitOf ' + b);
+p.stdin.write('QUIT\n');
+await new Promise(r => p.on('exit', r));
+console.log('  web updater: ok');

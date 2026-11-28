@@ -8,8 +8,8 @@ const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // we write
 const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // the radio notifies
 const enc = new TextEncoder(), dec = new TextDecoder();
 
-class LineLink {
-  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.busy = Promise.resolve(); }
+export class LineLink {
+  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.onReply = () => {}; this.busy = Promise.resolve(); }
   gotText(t) {
     this.buf += t;
     let i;
@@ -18,10 +18,11 @@ class LineLink {
       if (!line) continue;
       this.onLine(line);
       if (line[0] === '#') { this.onEvent(line.slice(1)); continue; }
-      if (line[0] !== '@' || !this.waiting) continue;
+      if (line[0] !== '@') continue;
+      if (!this.waiting) { this.onReply(line.slice(1)); continue; }
       if (line === '@ok' || line.startsWith('@err')) {
         const w = this.waiting; this.waiting = null; clearTimeout(w.t);
-        line === '@ok' ? w.res(w.lines) : w.rej(new Error(line.slice(1)));
+        line === '@ok' ? w.res(w.lines) : w.rej(Object.assign(new Error(line.slice(1)), { lines: w.lines }));
       } else this.waiting.lines.push(line.slice(1));
     }
   }
@@ -41,10 +42,15 @@ class LineLink {
         } catch (e) { if (tryN || e.message !== 'no reply') throw e; }
       }
     };
-    const p = this.busy.then(run, run);
+    return this.exclusive(run);
+  }
+  // fn alone on the link; inside it, send() lines and take the answers with onReply
+  exclusive(fn) {
+    const p = this.busy.then(fn, fn);
     this.busy = p.catch(() => {});
     return p;
   }
+  send(c) { return this.write(enc.encode('!' + c + '\r\n')); }
 }
 
 export class SerialRemote extends LineLink {
@@ -93,6 +99,8 @@ export class BleRemote extends LineLink {
     this.tx = await svc.getCharacteristic(NUS_TX);
     this.tx.addEventListener('characteristicvaluechanged', e => this.gotText(dec.decode(e.target.value)));
     await this.tx.startNotifications();
+    this.dev.addEventListener('gattserverdisconnected', () => { this.closed = true; this.onEvent('Bluetooth link closed'); });
+    this.window = 1;
     this.name = this.dev.name || 'Bluetooth';
   }
   async write(b) {                      // 20 bytes a write (the default ATT MTU)

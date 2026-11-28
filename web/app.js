@@ -4,6 +4,7 @@ import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PI
 import { buildFirmware } from './lib/build.js';
 import { fetchStock, fetchPatch } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
+import { remember } from './lib/buildcache.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
 
 const $ = id => document.getElementById(id);
@@ -257,6 +258,7 @@ $('b-build').addEventListener('click', async () => {
     const r = await buildFirmware(BASE, v, changed(), buildName(index, v), log);
     if (v !== version) throw new Error('the version changed during the build; build again');
     state.bin = r.bin; state.build = r.build;
+    remember(r.bin, changed(), v.sha);               // a later update then sends only what changed (remote.html)
     await combine(log);
   } catch (e) {
     log('FAILED: ' + e.message);

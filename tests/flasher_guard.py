@@ -29,9 +29,15 @@ def main():
     # the windows flash.c allows: the app area and the loader slot of the kind linked in (update.h: vm_end - 0x4000)
     flash = open(os.path.join(ROOT, 'src', 'driver', 'flash.c'), encoding='utf-8').read()
     upd = open(os.path.join(ROOT, 'src', 'update', 'update.h'), encoding='utf-8').read()
-    w = re.findall(r'#define WRITABLE\(a, n\) \((.*)\)\s*$', flash, re.M)
-    check(w == ['IN_AREA(a, n, 0x1000u, 0x7C000u) || IN_AREA(a, n, UPDATE_STORE_LO, UPDATE_VM_END)'],
-          'src/driver/flash.c WRITABLE: the app area and the loader slot')
+    w = re.findall(r'#define WRITABLE\(a, n\) (.*?)\s*$', flash, re.M)
+    check(w == ['(IN_AREA(a, n, MAP_FL(MAP_SYSTEM), MAP_FL(MAP_STAGE_END)) || IN_AREA(a, n, UPDATE_STORE_LO, UPDATE_VM_END))',
+                'IN_AREA(a, n, MAP_FL(MAP_MODULES), MAP_FL(MAP_STAGE_END))'],
+          'src/driver/flash.c WRITABLE: the core never itself, the system never the core')
+    m = open(os.path.join(ROOT, 'src', 'module', 'map.h'), encoding='utf-8').read()
+    mp = {k: int(v, 16) for k, v in re.findall(r'#define (MAP_\w+)\s+0x([0-9A-Fa-f]+)u', m)}
+    core = (mp['MAP_SYSTEM'] - mp['MAP_XIP'] + mp['MAP_FLASH'], mp['MAP_STAGE_END'] - mp['MAP_XIP'] + mp['MAP_FLASH'])
+    check(core == (0x9000, 0x7A000) and mp['MAP_CORE'] < mp['MAP_SYSTEM'] < mp['MAP_MODULES'] < mp['MAP_STAGE_END'],
+          'src/module/map.h: the core is below everything that may be written')
     check(re.search(r'#define UPDATE_VM_END\s+\(gVariant\.vm_end\)', upd) is not None
           and re.search(r'#define UPDATE_STORE_LO\s+\(UPDATE_VM_END - 0x4000u\)', upd) is not None,
           'src/update/update.h: the slot is the last 16 KB of VM')
@@ -45,7 +51,7 @@ def main():
         markers[kind_] = ms[0].encode() if ms else b''
         spec = ms[0].split('=', 1)[1].rstrip(';') if ms else ''
         mwins = sorted(tuple(int(x, 16) for x in s.split('-')) for s in spec.split(',') if s)
-        check(mwins == [(0x1000, 0x7C000), (want[1] - 0x4000, want[1])], '%s: marker windows = WRITABLE: %s' % (kind_, spec))
+        check(mwins == [core, (want[1] - 0x4000, want[1])], '%s: marker windows = WRITABLE: %s' % (kind_, spec))
     marker = markers['nrf']
     check(F.update_mode_status(markers['nrfb'], None)[0] == 'none', "this (NRF) flasher refuses NRFB's marker")
 

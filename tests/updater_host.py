@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Updates while the radio runs, on the PC: the real updater (src/app/updater.c) with a model flash, driven by the real
+PC side (tools/radio_update.py) and, with node, by the web page's (web/lib/updater.js).
+
+    python tests/updater_host.py [--image build/fw/firmware.bin]
+
+Windows only (the image is mapped at the radio's own addresses). Needs a host gcc and a built firmware.bin.
+"""
+import argparse
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import mkpatch as P  # noqa: E402
+import radio_update as U  # noqa: E402
+
+fails = 0
+
+
+def check(cond, what):
+    global fails
+    fails += not cond
+    print('%-74s %s' % (what, 'ok' if cond else 'FAIL'))
+
+
+class Radio:
+    """The program as a Link. Every send lets the radio's main loop run a little; mangle(line) may change or drop it."""
+
+    def __init__(self, exe, image, out):
+        self.out = out
+        self.p = subprocess.Popen([exe, image, out], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.q = queue.Queue()
+        self.lines = []
+        self.mangle = lambda l: l
+        self.answer = None                 # a key to press when the radio asks
+        threading.Thread(target=self._read, daemon=True).start()
+        assert self._get(5) == 'READY', 'start'
+
+    def _read(self):
+        for l in self.p.stdout:
+            self.q.put(l.strip())
+
+    def _get(self, t):
+        try:
+            return self.q.get(timeout=t)
+        except queue.Empty:
+            return None
+
+    def raw(self, line):
+        self.p.stdin.write(line + '\n')
+        self.p.stdin.flush()
+        while True:
+            l = self._get(20)
+            if l is None or l == '.':
+                return
+            self.lines.append(l)
+
+    def send(self, line):
+        line = self.mangle(line)
+        if line is None:
+            return
+        self.raw('TICK 20')
+        self.raw(line)
+        if line.startswith('!up state') and self.answer:
+            self.raw('KEY ' + self.answer)
+
+    def recv(self, timeout):
+        while self.lines:
+            l = self.lines.pop(0)
+            if l.startswith('@'):
+                return l
+            if l.startswith('BAD'):
+                check(False, l)
+        return None
+
+    def quit(self):
+        self.p.stdin.write('QUIT\n')
+        self.p.stdin.flush()
+        self.p.wait(10)
+        return open(self.out, 'rb').read()
+
+
+def plain(flash, at, n):
+    from jl_ufw_unpack import jl_crypt
+    fl = at - 0x01E00000 + 0x3000
+    out = b''
+    for a in range(fl & ~31, fl + n, 32):
+        out += jl_crypt(flash[a:a + 32], 0xB50F ^ (((a - 0x3000) >> 2) & 0xFFFF))
+    return out[fl % 32:fl % 32 + n]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--image', default=os.path.join(ROOT, 'build', 'fw', 'firmware.bin'))
+    a = ap.parse_args()
+    if os.name != 'nt':
+        print('Windows only')
+        return 0
+    d = tempfile.mkdtemp(prefix='upd-')
+    exe = os.path.join(d, 'u.exe')
+    src = lambda *p: os.path.join(ROOT, 'src', *p)
+    subprocess.run(['gcc', '-std=gnu11', '-O1', '-Wall', '-Wextra', '-Wno-int-to-pointer-cast', '-Wno-attributes', '-DSPLIT_IMAGE=1',
+                    '-DUPD_HOST=1', '-DREMOTE_ENABLE=1', '-DAPP_FM_ENABLE=0', '-I', os.path.join(ROOT, 'src'),
+                    os.path.join(ROOT, 'tests', 'updater_host.c'), src('app', 'updater.c'), src('app', 'scratch.c'),
+                    src('module', 'loader.c'), src('patch', 'patch.c'), '-o', exe], check=True)
+    image = open(a.image, 'rb').read()
+    mods = P.modules_of(image)
+    old = P.system_of(image)
+    out = os.path.join(d, 'flash.bin')
+    new_radio = lambda: Radio(exe, a.image, out)
+    quiet = lambda *x: None
+
+    r = new_radio()
+    h = U.info(r)
+    check(h['sum'] == P.sector_sum(old) and h['kind'] == P.head_of(old)['kind'], 'info: the system')
+    check([(m['at'], m['crc'], m['name']) for m in h['mods']] == sorted([(m['at'], m['crc'], m['name']) for m in mods],
+          key=lambda t: next(x['id'] for x in mods if x['at'] == t[0])), 'info: all %d modules' % len(mods))
+    check(U.update(r, image, out=quiet) is False, 'the same image: nothing to do')
+
+    # without a press on the radio nothing goes
+    m = mods[0]
+    for line in ('mod %X %X %X' % (m['at'], m['size'], m['crc']), 'rm %X' % m['at'],
+                 'sys 100 1 %X 2 1 1 1' % h['sum']):
+        try:
+            U.cmd(r, line)
+            check(False, 'refused before MENU: ' + line.split()[0])
+        except U.Refused as e:
+            check('ask' in str(e), 'refused before MENU: ' + line.split()[0])
+    U.cmd(r, 'ask 0 1 TEST')
+    r.raw('TICK 50')
+    r.raw('FAKE MENU')
+    check(U.cmd(r, 'state')[-1] == '@up ask', 'a key sent over the link does not count')
+    r.raw('KEY EXIT')
+    check(U.cmd(r, 'state')[-1] == '@up no', 'EXIT: later')
+    before = r.quit()
+
+    # a changed app, put in place; lost and damaged lines on the way
+    new = bytearray(image)
+    snake = next(x for x in mods if x['name'] == 'SNAKE')
+    o = snake['at'] - P.BASE
+    new[o + 80] ^= 0x55
+    n = [0]
+
+    def mangle(l):
+        if l.startswith('!up d'):
+            n[0] += 1
+            if n[0] % 7 == 3:
+                return None
+            if n[0] % 11 == 5:
+                return l[:-3] + '\x7f'
+        return l
+    r = new_radio()
+    r.answer = 'MENU'
+    r.mangle = mangle
+    ok = U.update(r, bytes(new), want_system=False, out=quiet)
+    check(ok is True, 'one changed app sent over a bad link')
+    for _ in range(3):
+        r.raw('TICK 400')
+    check('RESTART' in r.lines, 'the radio restarts')
+    after = r.quit()
+    check(plain(after, snake['at'], snake['size']) == bytes(new[o:o + snake['size']]), 'its bytes are in flash')
+    lo = snake['at'] - 0x01E00000 + 0x3000
+    check(after[:lo] == before[:lo] and after[lo + 0x1000:] == before[lo + 0x1000:], 'nothing else changed')
+
+    # removed
+    r = new_radio()
+    r.answer = 'MENU'
+    U.ask(r, False, [snake], 'REMOVE', out=quiet)
+    U.cmd(r, 'rm %X' % snake['at'])
+    f = r.quit()
+    check(f[lo:lo + 0x1000] == b'\xFF' * 0x1000 and f[:lo] == before[:lo], 'an app removed')
+
+    # what must be refused
+    r = new_radio()
+    r.answer = 'MENU'
+    U.ask(r, True, [snake], 'X', out=quiet)
+    bad = [('outside the modules', 'mod 1E06000 400 0'), ('in the core', 'mod 1E00100 400 0'), ('in the stage', 'mod 1E54000 400 0'),
+           ('not on a sector', 'mod 1E39100 400 0'), ('too big', 'mod 1E39000 4001 0'),
+           ('over another app', 'mod %X 2800 0' % (mods[0]['at'])), ('remove outside', 'rm 1E06000'),
+           ('for the other kind', 'sys 100 1 %X 2 1 2 1' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 2' % h['sum']),
+           ('for another system', 'sys 100 1 1234 2 1 1 1'), ('a patch too big', 'sys 24000 1 %X 2 1 1 1' % h['sum']),
+           ('end of nothing', 'end')]
+    for what, line in bad:
+        try:
+            U.cmd(r, line)
+            check(False, 'refused: ' + what)
+        except U.Refused:
+            check(True, 'refused: ' + what)
+    for what, data, crc in (('a module with a wrong CRC', snake['data'], snake['crc'] ^ 1),
+                            ('a module that is none', b'\0' * 200, P.zlib.crc32(b'\0' * 200)),
+                            ('a module for a newer system', snake['data'][:6] + b'\xFF\x0F' + snake['data'][8:], None)):
+        try:
+            U.put_module(r, {'at': snake['at'], 'size': len(data), 'crc': P.zlib.crc32(data) if crc is None else crc, 'data': data})
+            check(False, 'refused: ' + what)
+        except U.Refused:
+            check(True, 'refused: ' + what)
+    r.raw('BATT 10')
+    try:
+        U.cmd(r, 'mod %X %X %X' % (snake['at'], snake['size'], snake['crc']))
+        check(False, 'refused: battery low')
+    except U.Refused as e:
+        check('battery' in str(e), 'refused: battery low')
+    f = r.quit()
+    check(f == before, 'nothing was written by any of it')
+
+    # the system: a patch and the whole thing, checked by the copier's own check, the journal written at the end only
+    nsys = bytearray(old)
+    nsys[0x400:0x400] = bytes(range(48))
+    nsys = bytes(nsys[:P.SYS_LEN])
+    img2 = bytearray(image)
+    img2[P.SYSTEM - P.BASE:P.SYSTEM_END - P.BASE] = nsys
+    for what, frm in (('a patch', image), ('the whole system', None)):
+        r = new_radio()
+        r.answer = 'MENU'
+        got = []
+        U.update(r, bytes(img2), frm, only=set(), out=got.append)
+        f = r.quit()
+        j = 0x01E52000 - 0x01E00000 + 0x3000
+        check(f[j:j + 4] == b'OUJ1', 'system, %s (%s): journal ready' % (what, got[1]))
+        check(f[:j] == before[:j], '  the running system and the core untouched')
+    r = new_radio()
+    r.answer = 'MENU'
+    U.ask(r, True, [], 'X', out=quiet)
+    data, i = P.make(old, nsys)
+    try:
+        U.put_system(r, data, {**i, 'new': i['new'] ^ 1})
+        check(False, 'refused: a patch with another result')
+    except U.Refused as e:
+        check('wrong result' in str(e), 'refused: a patch with another result')
+    f = r.quit()
+    j = 0x01E52000 - 0x01E00000 + 0x3000
+    check(f[j:j + 0x1000] == b'\xFF' * 0x1000, '  no journal')
+
+    node = shutil.which('node')
+    js = os.path.join(ROOT, 'web', 'lib', 'updater.js')
+    if node and os.path.exists(js):
+        n2 = os.path.join(d, 'new.bin')
+        open(n2, 'wb').write(bytes(img2[:o]) + bytes(new[o:o + snake['size']]) + bytes(img2[o + snake['size']:]))
+        e = subprocess.run([node, os.path.join(ROOT, 'tests', 'updater_web.mjs'), exe, a.image, out, n2], capture_output=True, text=True)
+        print(e.stdout, e.stderr[-1500:])
+        check(e.returncode == 0, "the web page's side")
+        f = open(out, 'rb').read()
+        check(f[j:j + 4] == b'OUJ1' and plain(f, snake['at'], snake['size']) == bytes(new[o:o + snake['size']]), '  system patch and app are there')
+    shutil.rmtree(d, ignore_errors=True)
+    print('FAIL' if fails else 'all ok')
+    return fails != 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

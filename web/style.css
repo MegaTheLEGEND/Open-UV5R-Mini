@@ -210,6 +210,9 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .shot.big img { width: 256px; max-width: 100%; border-width: 10px; border-radius: 10px; }
 .shot figcaption { margin-top: .35rem; font-size: .8rem; color: var(--muted); }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 1rem .9rem; margin-top: .8rem; }
+.app-table { width: 100%; border-collapse: collapse; font-size: .88rem; margin: .4rem 0; }
+.app-table th { text-align: left; font: 600 .7rem/1.3 var(--f-label); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.app-table td { padding: .35rem .6rem .35rem 0; border-bottom: 1px solid var(--rule); }
 .status-table { width: 100%; border-collapse: collapse; font-size: .88rem; margin: .4rem 0; }
 .status-table th { text-align: left; font: 600 .7rem/1.3 var(--f-label); letter-spacing: .1em; text-transform: uppercase;
   color: var(--muted); padding: .3rem .6rem .3rem 0; border-bottom: 1px solid var(--rule); }
