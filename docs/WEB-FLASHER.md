@@ -6,7 +6,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 
 ## Use it
 
-1. Open the page in **Chrome or Edge** on a desktop computer (other browsers can build but not flash).
+1. Open the page (`flash.html` on the site; the front page, `index.html`, is the about page) in **Chrome or Edge** on a desktop computer (other browsers can build but not flash).
 2. **Your radio**: hold `8` while switching on. Only `5RMINI NRF` (stock V0.27) is supported; the page refuses NRFB.
 3. The page downloads the two outside files into your browser by itself: `stock-nrf-v0.27.ufw` from its MEGA link
    (decrypted in the page with the link's key) and MM9PDY's to-stock patch (it adds the update loader the stock

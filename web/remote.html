@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Radio Remote</title>
+<title>Open UV-5R Mini Remote</title>
 <link rel="stylesheet" href="style.css">
 <style>
   .remote { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
@@ -26,14 +26,19 @@
       <p class="brand">Open UV-5R Mini</p>
       <h1>Remote control</h1>
     </div>
-    <p class="build-id"><a href="index.html">Build and flash</a></p>
+    <nav class="site-nav" aria-label="Pages">
+      <a href="index.html">About</a>
+      <a href="flash.html">Build and flash</a>
+      <a href="remote.html" aria-current="page">Remote control</a>
+      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
+    </nav>
   </div>
 </header>
 <main class="wrap">
-  <p class="intro">See the radio's screen and press its keys from here. The radio must run Open-UV5R-Mini built with
-    <code>ENABLE_REMOTE</code> (on by default). <b>Cable</b>: plug in the K1 cable with the radio on (not in the
-    update mode). <b>Bluetooth</b>: open MENU → BLUETOOTH → BT SERIAL on the radio. Press 9 there to keep the link
-    after you leave the app. Needs Chrome or Edge.</p>
+  <p class="intro">Watch the radio's screen and press its keys from here. It works with any Open-UV5R-Mini build that
+    has <code>ENABLE_REMOTE</code> on, which is the default, in Chrome or Edge.</p>
+  <p>By cable, just plug in the K1 cable while the radio is on (normally, not in the update mode). For Bluetooth, open
+    MENU → BLUETOOTH → BT SERIAL on the radio first; pressing 9 in there keeps the link open after you leave the app.</p>
   <div class="actions">
     <button id="b-cable" type="button" class="primary">Connect by cable</button>
     <button id="b-ble" type="button">Connect by Bluetooth</button>

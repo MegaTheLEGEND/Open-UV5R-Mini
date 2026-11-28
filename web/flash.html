@@ -13,6 +13,12 @@
       <p class="brand">Open UV-5R Mini</p>
       <h1>Build and flash</h1>
     </div>
+    <nav class="site-nav" aria-label="Pages">
+      <a href="index.html">About</a>
+      <a href="flash.html" aria-current="page">Build and flash</a>
+      <a href="remote.html">Remote control</a>
+      <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
+    </nav>
     <p class="build-id">site <code id="build-id">…</code></p>
   </div>
 </header>
@@ -29,20 +35,22 @@
 </nav>
 
 <main class="wrap">
-  <p class="intro">Pick the features you want, build the firmware in this browser, and flash it over the K1 cable.
-    The compiler runs on this page. Your stock file never leaves your computer.</p>
+  <p class="intro">Pick the features you want, build the firmware right here in the browser, and flash it to the radio
+    over a K1 programming cable. The compiler runs on this page, so nothing is uploaded anywhere and your stock file
+    stays on your computer. New here? The <a href="index.html">about page</a> explains what this is.</p>
 
   <section class="step risk" aria-labelledby="h-risk">
     <h2 id="h-risk" class="label">Before you start</h2>
     <div class="body">
-      <p><b>No build is known to be safe to flash.</b> This firmware is in development. It has run on a few radios in
-        debug builds, and that is all.</p>
-      <p><b>The cable update mode lives in the app.</b> The radio checks PTT-A + <kbd>=</kbd> at power-on inside the
-        app itself. If an app crashes before that check, the radio can't be flashed over the cable again. The way
-        back is then to open the case and use the chip's ROM mode: wires on the G, M and P pads, an ESP32 key sender,
-        and a full flash backup made beforehand
-        (<a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">TESTING.md</a>).</p>
-      <p><b>Transmit</b> stays inside the amateur bands by default (TX LOCK = HAM). Transmit only where you are licensed.</p>
+      <p><b>No build is known to be safe to flash.</b> This firmware is still being written, and so far it has run on
+        exactly one radio.</p>
+      <p>The cable update mode lives in the app: it's our code that looks for PTT-A + <kbd>=</kbd> at power-on, not a
+        boot loader. So if a build crashes before it gets that far, you can't flash the radio over the cable any more.
+        Getting it back then means opening the case and using the chip's ROM mode, with wires on the G, M and P pads,
+        an ESP32 sending the keys, and a full flash backup you made beforehand
+        (<a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">TESTING.md</a> walks
+        through it).</p>
+      <p>Transmit stays inside the amateur bands unless you change TX LOCK. Only transmit where you're licensed to.</p>
     </div>
   </section>
 
@@ -102,7 +110,7 @@
       <p>The switches from this version's <code>features.mk</code>. Ticked means built in.
         <button id="b-defaults" type="button" class="link">Reset to the defaults</button></p>
       <p class="small">Switches marked <span class="exp">experimental</span> (Bluetooth, SUB-GHZ, APRS) don't work
-        reliably on a radio yet, so they start off here. Tick them to try them.</p>
+        reliably on a radio yet, so they start off here. Tick them if you want to try them anyway.</p>
       <div id="features"></div>
       <p class="small">The same build on a PC: <code id="make-cmd"></code></p>
     </div>
@@ -173,11 +181,12 @@
   <section class="step" aria-labelledby="h-tools">
     <h2 id="h-tools" class="label"><span class="n">5</span> Radio tools</h2>
     <div class="body">
-      <p>For a radio that already runs Open-UV5R-Mini: switch it on normally (no keys held), leave it on its main
-        screen, and plug in the cable. These use the programming link at 115200, as CHIRP does.</p>
+      <p>These are for a radio that already runs Open-UV5R-Mini. Switch it on normally (no keys held), leave it on the
+        main screen and plug in the cable. They talk to it the same way CHIRP does, at 115200 baud.</p>
       <h3 class="sub-h">Power-on picture</h3>
-      <p class="small">Any picture, cropped to the 128 × 128 screen. It shows for a moment at each power-on. It goes
-        to the radio's external flash at 0x0C0000; nothing else there is touched. Needs a build with saving on.</p>
+      <p class="small">Any picture you like, cropped to the 128 × 128 screen, shown for a moment each time the radio
+        powers on. It's written to the external flash at 0x0C0000 and nothing else in there is touched. The build on
+        the radio needs saving switched on.</p>
       <div class="pic-row">
         <canvas id="pic" width="128" height="128" class="pic" aria-label="Picture preview"></canvas>
         <div>
@@ -198,14 +207,14 @@
         </div>
       </div>
       <h3 class="sub-h">Remote control</h3>
-      <p class="small">See the screen and press the keys from here, over the cable or Bluetooth (BT SERIAL).
-        <a href="remote.html">Open the remote control</a>.</p>
+      <p class="small">You can watch the screen and press the keys from a computer, over the cable or Bluetooth (BT
+        SERIAL): <a href="remote.html">open the remote control</a>.</p>
     </div>
   </section>
 </main>
 
 <footer class="wrap">
-  <p>Open UV-5R Mini is an independent project, not made or supported by Baofeng. The compiler is
+  <p>Open UV-5R Mini is an independent project. Baofeng didn't make it and doesn't support it. The compiler is
     <a href="https://github.com/jvitkauskas/pi32v2-llvm">pi32v2-llvm</a> (Apache-2.0 with LLVM Exceptions) built
     for WebAssembly. The FM and Bluetooth parts link JieLi's libraries from their public SDK
     (<a href="sdk/LICENSE.jieli">Apache-2.0</a>). Source:

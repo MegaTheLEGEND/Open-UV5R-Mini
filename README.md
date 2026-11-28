@@ -92,7 +92,8 @@ Drawn on a PC by the firmware's own screen code (`python tests/ui_preview.py --s
 Read [docs/TESTING.md](docs/TESTING.md) first: back up your radio's flash (it holds your calibration) and know the
 rescue route. Then either:
 
-- **The web flasher** (Chrome or Edge on a desktop): <https://megathelegend.github.io/Open-UV5R-Mini/>. It builds
+- **The web flasher** (Chrome or Edge on a desktop): <https://megathelegend.github.io/Open-UV5R-Mini/flash.html>
+  (the site's front page, <https://megathelegend.github.io/Open-UV5R-Mini/>, says what the project is). It builds
   the firmware in your browser with the switches you pick, fetches the stock file and MM9PDY's loader patch itself,
   checks everything and flashes over the K1 cable. How it works: [docs/WEB-FLASHER.md](docs/WEB-FLASHER.md).
 - **Your own build**: [docs/BUILDING.md](docs/BUILDING.md) has every step, from the tools to a file on the radio. In
