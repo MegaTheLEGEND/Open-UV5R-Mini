@@ -82,6 +82,7 @@ static void copy(char *d, const char *s, unsigned n)
 	*d = 0;
 }
 
+#if APP_FMTX_ENABLE
 static char *copy_to(char *d, const char *s)
 {
 	while (*s)
@@ -89,6 +90,7 @@ static char *copy_to(char *d, const char *s)
 	*d = 0;
 	return d;
 }
+#endif
 
 static void freq_text(void)
 {

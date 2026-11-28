@@ -219,8 +219,9 @@ void RADIO_ProbeBegin(void)
 	s_probe = true;
 }
 
-static Band_t s_probe_band = (Band_t)0xFF;   /* the front end ProbeRssi last set */
-static bool   s_listen;                      /* RADIO_ProbeListen: parked with the audio on */
+static Band_t   s_probe_band = (Band_t)0xFF;   /* the front end ProbeRssi last set */
+static bool     s_listen;                      /* RADIO_ProbeListen: parked with the audio on */
+static uint32_t s_listen_f;                    /* where */
 
 uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
 {
@@ -273,6 +274,7 @@ void RADIO_ProbeListen(uint32_t f)
 	BK4819_RxOn();
 	s_rx_asleep = false;
 	s_listen = true;
+	s_listen_f = f;
 	BK4819_SetAF(am ? BK4819_AF_AM : BK4819_AF_FM);
 	IO_Amp(AUDIO_RX, true);
 	IO_LedRx(true);
@@ -281,6 +283,27 @@ void RADIO_ProbeListen(uint32_t f)
 uint16_t RADIO_ProbeLevel(void)
 {
 	return s_listen ? BK4819_GetRSSI() : 0;
+}
+
+bool RADIO_Probing(void) { return s_probe; }
+
+bool RADIO_ProbePeek(void)
+{
+	uint8_t o, c;
+	bool was_listening = s_listen;
+	uint32_t back = s_listen_f;
+	uint16_t r;
+
+	if (!s_probe || !gVfo.squelch || s_state == RADIO_TX)
+		return false;                    /* squelch 0 (always open) would always take over */
+	if (CALIB_Present())
+		CALIB_Squelch(gVfo.freq, gVfo.squelch, &o, &c);
+	else
+		o = (uint8_t)((-127 + 5 * gVfo.squelch + 160) * 2);
+	r = RADIO_ProbeRssi(gVfo.freq, 3200);
+	if (was_listening)
+		RADIO_ProbeListen(back);         /* the app's own frequency again; a sweeping app tunes on its next step */
+	return r >= o;
 }
 
 void RADIO_ProbeEnd(void)

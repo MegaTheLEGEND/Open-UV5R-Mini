@@ -2979,6 +2979,30 @@ static void bc_tick(void)
 	BCAST_Tick();
 }
 
+/* Receive priority (ENABLE_RX_PRIORITY): a call on the selected side closes any open app and shows the main screen,
+ * where it plays (Sean, 2026-11-28). An app that leaves the receiver on gVfo: the squelch opening (RADIO_RX_OPEN,
+ * tone included) is enough. An app that has the receiver (spectrum, meter, SUB-GHZ, APRS, FM: RADIO_Probe*): once a
+ * second a few ms back on gVfo (RADIO_ProbePeek), two hits in a row. Programming over the cable is never interrupted
+ * (a CHIRP session runs inside PROGRAM_Poll); neither is transmitting. */
+#ifndef RX_PRIORITY
+#define RX_PRIORITY 1
+#endif
+static uint16_t s_peek_ms;
+static uint8_t  s_peek_hits;
+
+static bool incoming(void)
+{
+	if (!RX_PRIORITY || RADIO_State() == RADIO_TX || s_ptt_here)
+		return false;
+	if (!RADIO_Probing())
+		return RADIO_State() == RADIO_RX_OPEN;
+	if ((s_peek_ms = (uint16_t)(s_peek_ms + APP_TICK_MS)) < 1000u)
+		return false;
+	s_peek_ms = 0;
+	s_peek_hits = RADIO_ProbePeek() ? (uint8_t)(s_peek_hits + 1u) : 0;
+	return s_peek_hits >= 2u;
+}
+
 static void app_result(AppsResult_t r)
 {
 	if (r == APPS_RELOAD) {              /* BT CHIRP wrote new channels and settings: as after a cable upload */
@@ -3354,7 +3378,14 @@ void APP_Tick(void)
 	status_fill();
 	if (s_redraw)
 		UI_StatusHide();                   /* the screen draws its bar again, or has none */
-	if (s_screen == SCREEN_APP) {          /* asleep too: the FM radio plays on */
+	if (s_screen == SCREEN_APP && s_app && incoming()) {   /* a call: the main screen, where it plays */
+		s_peek_hits = 0;
+		app_close(APPS_EXIT);
+		if (s_screen != SCREEN_MAIN)
+			go(SCREEN_MAIN);
+		if (s_asleep)
+			sleep_tick(true);            /* wake the screen for it */
+	} else if (s_screen == SCREEN_APP) {   /* asleep too: the FM radio plays on */
 		AppsResult_t r = s_app ? s_app->tick(s_redraw && !s_asleep) : APPS_EXIT;
 		app_result(r);
 	} else if (s_asleep)
