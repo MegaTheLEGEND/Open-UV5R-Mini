@@ -64,9 +64,9 @@ static void show(void)
 	s_p.title = "FREQ COPY";
 	s_p.label[0] = "BAND";      s_p.value[0] = s_uhf ? "UHF 300-520" : "VHF 136-300";
 	s_p.label[1] = "STEP";      s_p.value[1] = s_st == ST_FREQ ? "FREQUENCY..." : s_st == ST_TONE ? "TONE..." : "DONE";
-	s_p.label[2] = "FREQUENCY"; s_p.value[2] = s_fs;
+	s_p.label[2] = "FREQ";      s_p.value[2] = s_fs;
 	s_p.label[3] = "TONE";      s_p.value[3] = s_ts;
-	s_p.label[4] = "LAST COUNT"; s_p.value[4] = s_raw;
+	s_p.label[4] = "COUNT";     s_p.value[4] = s_raw;
 	s_p.hint = s_st == ST_FREQ ? "KEY THE RADIO  0 BAND" : "MENU SAVE  * AGAIN";
 }
 

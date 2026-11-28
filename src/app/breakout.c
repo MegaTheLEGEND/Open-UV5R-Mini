@@ -28,9 +28,8 @@ static const uint16_t ROW_COLOR[ROWS] = { COLOR_TX, COLOR_WARN, COLOR_ACCENT, CO
 static void score(void)
 {
 	char t[22], *p = t;
-	*p++ = 'S'; *p++ = ' ';
-	p = APPS_PutInt(p, s_score);
-	*p++ = ' '; *p++ = 'B'; *p++ = 'A'; *p++ = 'L'; *p++ = 'L'; *p++ = 'S'; *p++ = ' ';
+	p = APPS_PutInt(p, s_score);         /* "23 B3": the score and the balls left (the title bar has room for 6) */
+	*p++ = ' '; *p++ = 'B';
 	APPS_PutInt(p, s_lives);
 	UI_GameScore(t);
 }

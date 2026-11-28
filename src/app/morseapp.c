@@ -137,7 +137,7 @@ static void draw(void)
 	}
 	UI_PrintPadded(M.buf, 2, 96, COLOR_ACCENT, COLOR_BG, COLS);
 	UI_PrintPadded(M.why ? M.why : "", 2, 107, COLOR_WARN, COLOR_BG, COLS);
-	UI_PrintPadded(M.mode ? "ANY KEY STOPS" : "1 TX 2 PLAY 3 PRACTICE", 2, 118, COLOR_DIM, COLOR_BG, COLS);
+	UI_PrintPadded(M.mode ? "ANY KEY STOPS" : "1 TX 2 PLAY 3 GROUP", 2, 118, COLOR_DIM, COLOR_BG, COLS);
 }
 
 static void stop(void)

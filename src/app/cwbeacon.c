@@ -50,7 +50,7 @@ static void show(void)
 		put(C.st_s, C.why);
 	else if (C.repeat) {
 		uint32_t left = C.next_ms > gAppsUptimeMs ? (C.next_ms - gAppsUptimeMs) / 1000u : 0;
-		o = put(C.st_s, "NEXT IN ");
+		o = put(C.st_s, "NEXT ");
 		o = APPS_PutInt(o, (int)left);
 		put(o, " S");
 	} else
@@ -61,7 +61,7 @@ static void show(void)
 	C.p.label[2] = "REPEAT"; C.p.value[2] = C.rep_s;
 	C.p.label[3] = "STATE";  C.p.value[3] = C.st_s;
 	C.p.label[4] = 0;
-	C.p.hint = C.typing ? "MENU DONE * DEL F 123" : "1 SEND 2 RPT MENU TEXT";
+	C.p.hint = C.typing ? "MENU DONE * DEL F 123" : "1 SEND 2 REPEAT MENU";
 }
 
 static void stop(void)

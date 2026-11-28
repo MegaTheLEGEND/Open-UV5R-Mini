@@ -8,6 +8,7 @@
 #include "ui/screen_apps.h"
 #include "ui/theme.h"
 #include "ui/status.h"
+#include "ui/helper.h"
 
 bool test_pins[128];
 static uint16_t fb[LCD_HEIGHT][LCD_WIDTH];
@@ -348,6 +349,86 @@ int main(int argc, char **argv)
 		UI_GameCell(16, 4, COLOR_TX);
 		snprintf(path, sizeof path, "%s/app_snake.ppm", dir);
 		dump(path);
+
+		/* breakout, a few bricks gone */
+		{
+			static const uint16_t RC[5] = { COLOR_TX, COLOR_WARN, COLOR_ACCENT, COLOR_RX, COLOR_TEXT };
+			UI_GameFrame("BREAKOUT");
+			for (int r = 0; r < 5; r++)
+				for (int x = 0; x < UI_GAME_W; x++)
+					if (!(r >= 3 && x >= 7 && x <= 11) && !(r == 4 && (x == 2 || x == 16)))
+						UI_GameCell((uint8_t)x, (uint8_t)(2 + r), RC[r]);
+			for (int i = 0; i < 4; i++)
+				UI_GameCell((uint8_t)(9 + i), UI_GAME_H - 1, COLOR_TEXT);
+			UI_GameCell(12, 12, COLOR_ACCENT);
+			UI_GameScore("23 B3");
+			snprintf(path, sizeof path, "%s/app_breakout.ppm", dir);
+			dump(path);
+		}
+
+		/* CW BEACON, ready */
+		{
+			UiInfo_t b;
+			memset(&b, 0, sizeof b);
+			b.title = "CW BEACON";
+			b.label[0] = "TEXT";   b.value[0] = "VVV DE W1AW";
+			b.label[1] = "SPEED";  b.value[1] = "15 WPM";
+			b.label[2] = "REPEAT"; b.value[2] = "EVERY 10 MIN";
+			b.label[3] = "STATE";  b.value[3] = "NEXT 412 S";
+			b.hint = "1 SEND 2 REPEAT MENU";
+			UI_InfoDraw(&b, true);
+			snprintf(path, sizeof path, "%s/app_cwbeacon.ppm", dir);
+			dump(path);
+		}
+
+		/* FREQ COPY, a radio caught */
+		{
+			UiInfo_t f;
+			memset(&f, 0, sizeof f);
+			f.title = "FREQ COPY";
+			f.label[0] = "BAND";       f.value[0] = "VHF 136-300";
+			f.label[1] = "STEP";       f.value[1] = "DONE";
+			f.label[2] = "FREQ";       f.value[2] = "146.52000";
+			f.label[3] = "TONE";       f.value[3] = "CTCSS 100.0";
+			f.label[4] = "COUNT";      f.value[4] = "146.5203";
+			f.hint = "MENU SAVE  * AGAIN";
+			UI_InfoDraw(&f, true);
+			snprintf(path, sizeof path, "%s/app_fcopy.ppm", dir);
+			dump(path);
+		}
+
+		/* MORSE, as app/morseapp.c lays it out, reading a CQ */
+		{
+			static const char *const L[6] = { "", "", "", "CQ CQ CQ DE W1AW W1AW", "W1AW K", "" };
+			ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+			UI_TitleBar("MORSE", "");
+			UI_TitleRight("RX", COLOR_RX);
+			for (int r = 0; r < 6; r++)
+				UI_PrintPadded(L[r], 2, (uint8_t)(13 + 10 * r), COLOR_TEXT, COLOR_BG, 21);
+			UI_PrintPadded("CARRIER 172       KEY", 2, 73, COLOR_RX, COLOR_BG, 21);
+			UI_PrintPadded("HEARD 18 SEND 15 WPM", 2, 83, COLOR_DIM, COLOR_BG, 21);
+			UI_PrintPadded("> CQ CQ DE N0CALL K", 2, 96, COLOR_ACCENT, COLOR_BG, 21);
+			UI_PrintPadded("", 2, 107, COLOR_WARN, COLOR_BG, 21);
+			UI_PrintPadded("1 TX 2 PLAY 3 GROUP", 2, 118, COLOR_DIM, COLOR_BG, 21);
+			snprintf(path, sizeof path, "%s/app_morse.ppm", dir);
+			dump(path);
+		}
+
+		/* the main screen reading Morse on the bottom line */
+		{
+			static UiMain_t m;
+			memset(&m, 0, sizeof m);
+			side(&m.side[0], 14405000u, "", UI_TONE_NONE, "");
+			side(&m.side[1], 44600625u, "CH-003 PMR3", UI_TONE_CTCSS, "88.5");
+			m.side[0].state = UI_STATE_RX;
+			m.side[0].meter = 5;
+			m.squelch = 3; m.battery = 3;
+			strcpy(m.bottom, "CW CQ DE W1AW K");
+			m.bottom_color = COLOR_ACCENT;
+			UI_MainDraw(&m, true);
+			snprintf(path, sizeof path, "%s/main_cw.ppm", dir);
+			dump(path);
+		}
 	}
 
 	if (bad) {
