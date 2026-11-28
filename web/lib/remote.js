@@ -9,7 +9,7 @@ const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // the radio notifies
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 class LineLink {
-  constructor() { this.buf = ''; this.waiting = null; this.onEvent = () => {}; this.onLine = () => {}; this.busy = Promise.resolve(); }
+  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.busy = Promise.resolve(); }
   gotText(t) {
     this.buf += t;
     let i;
@@ -29,10 +29,14 @@ class LineLink {
   cmd(c, ms = 3000) {
     const run = async () => {
       for (let tryN = 0; ; tryN++) {
+        if (this.closed) throw new Error('the link was closed');
         try {
           return await new Promise((res, rej) => {
             this.waiting = { res, rej, lines: [], t: setTimeout(() => { this.waiting = null; rej(new Error('no reply')); }, ms) };
-            this.write(enc.encode('!' + c + '\r\n')).catch(rej);
+            this.write(enc.encode('!' + c + '\r\n')).catch(e => {
+              if (this.waiting) { clearTimeout(this.waiting.t); this.waiting = null; }
+              rej(this.closed ? new Error('the link was closed') : e);
+            });
           });
         } catch (e) { if (tryN || e.message !== 'no reply') throw e; }
       }
@@ -51,16 +55,31 @@ export class SerialRemote extends LineLink {
     this.writer = this.port.writable.getWriter();
     this.reader = this.port.readable.getReader();
     this.loop = (async () => {
-      try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; this.gotText(dec.decode(value, { stream: true })); } }
-      catch { /* closed */ }
+      // a noise byte (framing, overrun, break) ends the stream but not the port: read on from its new one
+      while (!this.closed && this.port.readable) {
+        try {
+          if (!this.reader) this.reader = this.port.readable.getReader();
+          for (;;) { const { value, done } = await this.reader.read(); if (done) break; this.gotText(dec.decode(value, { stream: true })); }
+          break;
+        } catch { /* */ }
+        try { this.reader.releaseLock(); } catch { /* */ }
+        this.reader = null;
+      }
     })();
     this.name = 'cable';
   }
-  async write(b) { await this.writer.write(b); }
-  async close() {
-    try { await this.reader.cancel(); } catch { /* */ }
+  async write(b) {
+    if (this.closed) throw new Error('the link was closed');
+    if (!this.port.writable) throw new Error('the cable is gone: plug it in again and connect');
+    await this.writer.write(b);
+  }
+  async close() {                       // each step by itself: one that fails must not leave the port open
+    this.closed = true;
+    try { await this.reader?.cancel(); } catch { /* */ }
     await this.loop;
-    try { this.reader.releaseLock(); this.writer.releaseLock(); await this.port.close(); } catch { /* */ }
+    try { this.reader?.releaseLock(); } catch { /* */ }
+    try { this.writer.releaseLock(); } catch { /* */ }
+    try { await this.port.close(); } catch { /* */ }
   }
 }
 
@@ -79,7 +98,7 @@ export class BleRemote extends LineLink {
   async write(b) {                      // 20 bytes a write (the default ATT MTU)
     for (let i = 0; i < b.length; i += 20) await this.rx.writeValueWithoutResponse(b.subarray(i, i + 20));
   }
-  async close() { try { this.dev.gatt.disconnect(); } catch { /* */ } }
+  async close() { this.closed = true; try { this.dev.gatt.disconnect(); } catch { /* */ } }
 }
 
 // "!screen" lines: "RR|text of 21 columns|" with RR the pixel row in hex

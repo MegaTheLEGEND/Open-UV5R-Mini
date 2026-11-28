@@ -2,7 +2,7 @@
 import { SerialRemote, BleRemote, parseScreen } from './lib/remote.js';
 
 const $ = id => document.getElementById(id);
-let link = null, timer = null, polling = false;
+let link = null, timer = null, polling = false, connecting = false;
 
 function msg(t, kind = '') { $('rmsg').textContent = t; $('rmsg').className = 'msg ' + kind; }
 function log(t) { const l = $('rlog'); l.textContent += t + '\n'; if (l.textContent.length > 20000) l.textContent = l.textContent.slice(-15000); l.scrollTop = l.scrollHeight; }
@@ -30,24 +30,33 @@ async function poll() {
 }
 
 async function connect(kind) {
-  if (link) await disconnect();
+  if (connecting) return;               // a second click while the first still waits for the radio
+  connecting = true;
+  $('b-cable').disabled = $('b-ble').disabled = true;
+  let l = null;
   try {
+    if (link) await disconnect();
     if (kind === 'ble' && !navigator.bluetooth) throw new Error('this browser has no Web Bluetooth');
     if (kind === 'cable' && !navigator.serial) throw new Error('this browser has no Web Serial');
-    const l = kind === 'ble' ? new BleRemote() : new SerialRemote();
+    l = kind === 'ble' ? new BleRemote() : new SerialRemote();
     await l.open();
     l.onEvent = e => log('# ' + e);
+    msg('Waiting for the radio…');
+    const pong = await l.cmd('ping');
     link = l;
-    const pong = await link.cmd('ping');
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
     timer = setInterval(poll, kind === 'ble' ? 1500 : 800);
     poll();
   } catch (e) {
-    msg('Not connected: ' + e.message, 'bad');
-    if (link) await disconnect();
+    if (l) await l.close();
+    link = null;
+    msg('Not connected: ' + (e.message === 'no reply' ? 'the radio did not answer. Turn it on, push the plug all the '
+      + 'way in, and leave the update screen. It needs a build with ENABLE_REMOTE on.' : e.message), 'bad');
   }
+  connecting = false;
+  $('b-cable').disabled = $('b-ble').disabled = false;
 }
 async function disconnect() {
   clearInterval(timer); timer = null;
