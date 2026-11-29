@@ -45,7 +45,11 @@ document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener
   $('n-patch').textContent = SOURCES[r.value].patch;
   $('stock-sub').textContent = `back to Baofeng's ${k.stockName}`;
   fetchBoth();
-  if (version && !buildsKind(version)) pickVersion(index.head);
+  if (version && !buildsKind(version)) {       // and back again for the other kind
+    state.before = version.sha;
+    msg($('variant-msg'), $('variant-msg').textContent + ' The version you had can\'t be built for it, so the newest one is picked below.', 'warn');
+    pickVersion(index.head);
+  } else if (state.before && r.value === 'nrf') { pickVersion(state.before); state.before = null; }
   showChecks(); refresh();
 }));
 const kind = () => KINDS[state.variant];

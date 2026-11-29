@@ -7,14 +7,20 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 ## Use it
 
 1. Open the page (`flash.html` on the site; the front page, `index.html`, is the about page) in **Chrome or Edge** on a desktop computer (other browsers can build but not flash).
-2. **Your radio**: hold `8` while switching on. Only `5RMINI NRF` (stock V0.27) is supported; the page refuses NRFB.
-3. The page downloads the two outside files into your browser by itself: `stock-nrf-v0.27.ufw` from its MEGA link
+2. **Your radio**: hold `8` while switching on. Pick the kind it shows, `5RMINI NRF` (stock V0.27) or
+   `5RMINI NRFB` (stock V0.04). NRFB has never been tried on a radio and asks for one more tick. Picking the other kind
+   throws away the files, the build and the ticks; a file of one kind is refused for the other (stock file, patch,
+   loader, settings address and the update mode's marker are each checked: `KINDS` in `web/lib/ufw.js`).
+3. The page downloads the two outside files into your browser by itself: that kind's stock file from its MEGA link
    (decrypted in the page with the link's key) and MM9PDY's to-stock patch (it adds the update loader the stock
    file lacks) from the site's own unmodified copy, else from his GitHub repo at a pinned commit. Each must match its pinned SHA-256. If a download
    fails, load your own copies (see [BUILDING.md](BUILDING.md) section 2).
-4. **Version and features**: pick a release, a branch's newest commit or a recent commit, or type any commit hash,
+4. **Version, apps and features**: pick a release, a branch's newest commit or a recent commit, or type any commit hash,
    branch or tag. The feature list is that version's own `features.mk` (a switch you set keeps its setting in
    every version that has it). The page shows the same `git checkout` and `make` commands for a PC build.
+   The apps (`ENABLE_APP_*`) are cards to pick from; picking a Bluetooth app switches Bluetooth on. A version
+   without app modules (before 2026-11-28, so release 1.0.1 too) can't change its apps after flashing, and one from
+   before `make nrfb` is not offered for NRFB (the page then goes to the newest commit).
    Bluetooth (`ENABLE_BT_LE` and the BT apps), SUB-GHZ and APRS start **off** on the page and are marked
    experimental, whatever `features.mk` says (`EXPERIMENTAL` in `web/app.js`); tick them to build them in.
 5. **Build**. The first time it downloads the compiler (about 21 MB, kept by the browser); a build takes a few
@@ -30,14 +36,15 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 | --- | --- |
 | The page (`web/`), and the firmware sources (Makefile, `*.mk`, `src/`) of every tag, every branch's newest commit and the 40 newest commits that changed the build (`versions/`) | ours |
 | `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins | Apache-2.0 with LLVM Exceptions |
-| MM9PDY's to-stock patch, unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
+| The apps of the newest commit and of each release that has app modules, built from those sources (`market/`) | ours |
+| MM9PDY's to-stock patches (NRF 1.1.0, NRFB 1.0.0), unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
 | JieLi's `cpu.a`, `media.a`, `btctrler.a` with their `LICENSE` | Apache-2.0 ([THIRD-PARTY.md](THIRD-PARTY.md)) |
 
 Never on the site: the stock `.ufw` or anything made from it. Each visitor's browser fetches
 those from the links the README already gives (`web/lib/fetchstock.js`) and builds the flashable `.ufw` itself, the
 way `make ufw` does.
 
-The page keeps the rules of the Python tools: the stock file must be exactly stock-nrf-v0.27; the app must carry
+The page keeps the rules of the Python tools: the stock file must be exactly the picked kind's; the app must carry
 an update mode (the `mkufw.py` guard); before flashing, the container, CRCs, pinned loader, flash area, stock bytes
 outside the app window and the update mode are checked (`check_image`), and the radio is only sent bytes of that
 image that it asked for. Transmit is limited by the firmware itself (TX LOCK = HAM by default).
@@ -55,7 +62,9 @@ image that it asked for. Transmit is limited by the firmware itself (TX LOCK = H
 | `.ufw` tools: patch, mkufw with its guard, ufwcheck, image checks | `web/lib/ufw.js` (port of `tools/ufwpatch.py`, `mkufw.py`, `ufwcheck.py`, `uv5r_flasher.py`) |
 | The cable update session over Web Serial | `web/lib/flasher.js` (port of `flash_radio` in `tools/uv5r_flasher.py`) |
 | The toolchain as WebAssembly | `web/toolchain/build-wasm.sh`: pi32v2-llvm cross-built with wasi-sdk, with YoWASP's WASI patch and our small fix-ups (`*-fixups.pl`); about an hour on 24 cores |
-| The site | `python web/tools/mksite.py` → `build/site/` |
+| The Apps page: every app, with or without a radio | `web/apps.js`, `lib/appinfo.js` (names, pictures, texts), `lib/market.js` |
+| The ready-built apps | `web/tools/mkmarket.mjs` (Node, the same toolchain: `nodebuild.mjs`) → `market/index.json`, `market/<sha>/<id>.bin` |
+| The site | `python web/tools/mksite.py` → `build/site/` (needs node for the apps; `--no-market` without) |
 | Publishing | `.github/workflows/pages.yml`: on every push to `main`, every tag, or by hand; needs Settings → Pages → Source = GitHub Actions once. The first run builds `llvm.wasm` (about two hours), later runs take it from the cache |
 | Releases | `.github/workflows/release.yml`: push a tag `v*`; makes a draft release with `firmware.bin` for four switch sets and SHA-256 sums (no `.ufw`) |
 
@@ -70,8 +79,8 @@ python -m http.server 8770 -d build/site                   # then open http://12
 | Test | Checks |
 | --- | --- |
 | `python tests/web_make_host.py` | at every commit that changed the Makefile or `features.mk`: make.js's commands equal `make -n -B`'s for 4 switch sets, and features.js reads `features.mk` as `mksite.py` does |
-| `python tests/web_build_host.py --toolchain build/llvm-release/bin --wsl [--commit SHA ...]` | `firmware.bin` built with `llvm.wasm` (in Node) is byte for byte the native build of that commit (a `git archive`), 3 switch sets |
-| `python tests/web_ufw_host.py` | the JS `.ufw` equals `tools/mkufw.py`'s byte for byte, passes `tools/ufwcheck.py`; NRFB stock and an app without update mode are refused |
+| `python tests/web_build_host.py --toolchain build/llvm-release/bin --wsl [--commit SHA ...]` | `firmware.bin` built with `llvm.wasm` (in Node) is byte for byte the native build of that commit (a `git archive`), 3 switch sets, and NRFB |
+| `python tests/web_ufw_host.py` | the JS `.ufw` equals `tools/mkufw.py`'s byte for byte, passes `tools/ufwcheck.py`, for both kinds; the other kind's stock file, patch, app and whole `.ufw`, and an app without update mode, are refused (`make` and `make nrfb` first) |
 | `python tests/web_flasher_host.py` | the JS flasher against the emulated radio of `tools/uv5r_flasher.py`: a whole update, and a power cut at 50 % then resumed |
 
 Tested on the PC (2026-11-27): all four pass (web_make_host: 45 commits, 117 runs, 0 differ; web_build_host at
@@ -84,7 +93,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
 
 ## Limits
 
-- NRF only, like `make ufw`.
+- NRFB: builds and passes the checks on the PC; never on a radio. The emulated radio of `web_flasher_host.py` is NRF.
 - The toolchain version is the one `llvm.wasm` was built from (`LLVM_TAG` in `build-wasm.sh`, now
   pi32v2-23.1.6-2); the native release you build with may differ.
 - Every version is built with the site's toolchain and JieLi libraries, not the ones that commit was made with.
@@ -97,16 +106,18 @@ CHIRP, `uv5r_flasher.py`): close it first.
 
 - **What to flash** (step 4): the page's build, **your own file** (a `.ufw`, or a `firmware.bin` that the page puts
   into your stock file), or **stock** V0.27 (your stock file with the update loader added, to go back to Baofeng's).
-  Each gets the same checks against your stock file, so an NRFB file or a changed stock area is refused.
+  Each gets the same checks against your stock file, so a file of the other kind or a changed stock area is refused.
 - **Power-on picture** (step 5): any picture, cropped to 128 × 128, sent over the cable to a radio running our firmware
   (normal mode, 115200, the programming link: our own `P`/`Q` commands next to CHIRP's). Read it back first to keep
   a copy; "No picture" removes it.
-- **Remote control**: `remote.html` shows the radio's screen text and state and presses its keys, over the cable
+- **Remote control**: `remote.html#remote` shows the radio's screen text and state and presses its keys, over the cable
   (Web Serial) or Bluetooth (Web Bluetooth, BT SERIAL open on the radio, 9 there keeps the link after leaving).
-- **Apps and updates** (`remote.html`, `apps.js`, `lib/updater.js`, `lib/patch.js`): what is in the radio and in the
-  chosen version, one app or everything, over the cable or Bluetooth ([PATCH-UPDATE](PATCH-UPDATE.md)). It builds the
-  version in the browser, with the switches of the radio's own system if this browser built that one
-  (`lib/buildcache.js`). On connecting to an older build it makes the radio show UPDATE AVAILABLE. Tested on the PC:
+- **Apps** (`remote.html#apps`, `apps.js`, `lib/updater.js`, `lib/patch.js`): all apps, also without a radio; with one,
+  which are installed, which have an update, and how much room is left. Installs, updates and deletes are collected
+  and sent together: one MENU press on the radio, one restart ([PATCH-UPDATE](PATCH-UPDATE.md)). Apps come ready-built
+  from the site; an app counts as "update" when its CRC differs. The system is built in the browser, with the switches of the radio's own system if this browser built that one
+  (`lib/buildcache.js`). On connecting to an older build it makes the radio show UPDATE AVAILABLE. By cable the page
+  reconnects after the restart. Tested on the PC:
   `tests/updater_host.py` (with node), and in Edge's engine against a made-up radio.
 
 None of these has been tried with a radio yet.

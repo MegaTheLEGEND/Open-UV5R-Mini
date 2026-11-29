@@ -23,10 +23,10 @@ which one you have:
 | Suffix | Firmware | Stock file | Status here |
 | --- | --- | --- | --- |
 | `5RMINI NRF` | `V0.27` | [stock-nrf-v0.27.ufw](https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ) | the kind our firmware is tried on |
-| `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04.ufw](https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0) | builds (`make ufw-nrfb`), PC-tested only: never run on one |
+| `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04.ufw](https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0) | builds (`make ufw-nrfb`, and on the web page), PC-tested only: never run on one |
 
 NRFB's settings area sits 4 KB further on, so **never flash a file made for one kind onto the other**. The web
-flasher and `tools/setup.py` accept only the stock file whose SHA-256 they know.
+flasher (both kinds) and `tools/setup.py` accept only the stock file whose SHA-256 they know.
 
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.

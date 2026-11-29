@@ -28,7 +28,7 @@ wires and a full backup ready. This build needs one full flash; after that updat
 
 ## 3. Updates in parts (charge the battery first)
 
-On the page: Remote and apps → connect → Apps and updates. Or `python tools/radio_update.py`.
+On the page: Apps → connect. Or `python tools/radio_update.py`.
 
 By cable:
 
@@ -38,6 +38,9 @@ By cable:
 - [ ] Pressing MENU on the **page's** keypad does not start it
 - [ ] Remove SNAKE: gone from the menu after the restart, all else there
 - [ ] Install SNAKE again: it plays
+- [ ] Several installs and deletes in one go: one MENU press, one restart
+- [ ] The page connects again by itself after the restart (cable)
+- [ ] Update all apps
 - [ ] Update one app
 - [ ] Update the system: progress on the screen, then the new build in ABOUT
 - [ ] Settings, channels and calibration are the same after it
@@ -107,5 +110,7 @@ check that first:
 
 - [ ] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - [ ] `ENABLE_DEBUGGING=1` build starts
-- [ ] NRFB radio (stock V0.04): nothing of ours has run on one. Same list from section 1
+- [ ] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list
+      from section 1
+- [ ] NRFB: back to stock V0.04 from the page
 - [ ] Bluetooth edition inside JieLi's SDK, Wireless CPS

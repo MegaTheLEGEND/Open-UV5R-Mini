@@ -95,8 +95,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 
 ## Using it
 
-- **Web page**: remote.html, "Apps and updates" ([WEB-FLASHER](WEB-FLASHER.md)). On connecting, if the site has a newer
-  version than the radio's build, the radio shows the question. The page keeps the systems it built in the browser,
+- **Web page**: the Apps page ([WEB-FLASHER](WEB-FLASHER.md)). On connecting, if the site has a newer
+  version than the radio's build, or updates for its apps, the radio shows the question. The page keeps the systems it built in the browser,
   so a later update from one of them sends only what changed, with the same switches.
 - **PC**: `python tools/radio_update.py info|apps|system|all|remove --port COM5 --image build/fw/firmware.bin
   [--from OLD.bin]`. Over Bluetooth, `tools/ble_serial.py` and `--port socket://localhost:PORT`.
@@ -128,7 +128,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 ## Limits
 
 - The core changes only with a full cable update. So does the layout (`MAP_LAYOUT`).
-- The page builds NRF only. For NRFB use your own `firmware-nrfb.bin`.
+- The apps are the same for both kinds of radio; the system is not.
+- The Apps page builds a system with the radio's own switches only if that browser built the system the radio runs.
 - The Bluetooth edition inside JieLi's SDK is one image without parts.
 - If an app grows into the next one's sectors, single updates of the moved apps are refused; take them out first, or do
   a full update.

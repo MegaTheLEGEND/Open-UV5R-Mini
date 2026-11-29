@@ -80,8 +80,8 @@ power-on: `5RMINI NRFB`). It needs `firmware/stock-nrfb-v0.04.ufw` and MM9PDY's 
 writes `build/open-uv5r-mini-nrfb.ufw` (`make nrfb`: only `build/fw/firmware-nrfb.bin`). There is one codebase,
 compiled once; the linker picks `src/variant/nrf.c` or `src/variant/nrfb.c`, which hold all that differs
 (`src/variant.h`).
-**It has never run on an NRFB radio**, and nobody on this project has one; the web page and
-`tools/uv5r_flasher.py` stay NRF-only and refuse it. Never put an NRFB file on an NRF radio or the other way round.
+**It has never run on an NRFB radio**, and nobody on this project has one. The web page builds and flashes both
+kinds; `tools/uv5r_flasher.py` stays NRF-only and refuses it. Never put an NRFB file on an NRF radio or the other way round.
 
 ## 5. Choose features (optional)
 
