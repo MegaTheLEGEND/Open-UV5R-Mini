@@ -39,6 +39,8 @@ static uint8_t  s_page[256] __attribute__((aligned(4)));
 static const char *s_msg, *s_reason;
 
 bool UPD_Busy(void) { return s_kind != T_NONE || s_restart_ms; }
+/* until 2 minutes after the last word from the PC, so a question nobody answers doesn't stay lit for ever */
+bool UPD_KeepsLight(void) { return s_open && (UPD_Busy() || gAppsUptimeMs - s_last_ms < 120000u); }
 bool UPD_WantsScreen(void) { return s_show && !s_open; }
 
 #if defined SPLIT_IMAGE && MON_ENABLE

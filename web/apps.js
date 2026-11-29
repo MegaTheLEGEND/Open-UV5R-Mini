@@ -172,7 +172,10 @@ function systemLine() {
 async function run(fn) {
   if (busy || !link) return;
   busy = true; render();
+  let awake = null;                      // a phone's screen going off would stop the transfer
+  try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed now */ }
   try { await fn(); } catch (e) { msg(e.message, 'bad'); log(e.message); }
+  try { await awake?.release(); } catch { /* */ }
   busy = false; $('abar').hidden = true; render();
 }
 

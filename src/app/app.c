@@ -3762,6 +3762,8 @@ void APP_Tick(void)
 		light_wake();
 	else
 		light_tick();
+	if (UPD_KeepsLight())
+		light_wake();
 	if (ptt)
 		SCAN_Stop();
 	else if (SCAN_Active() && s_sweep)
@@ -3930,7 +3932,7 @@ void APP_Tick(void)
 		saving = s_save_due;             /* a change still to be written: stay awake until it is */
 #endif
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
-		sleep_tick(ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
+		sleep_tick(UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
 		           || s_entry_len || s_eot || s_tail_ms || saving);
 	}
 	status_fill();
