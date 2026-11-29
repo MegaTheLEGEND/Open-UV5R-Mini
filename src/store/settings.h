@@ -42,6 +42,9 @@
 #define SETTINGS_SET_LOG     0x9010u
 #define SETTINGS_SET_SLOT    0x60u
 #define SETTINGS_SET_MAX     40u
+#define SETTINGS_TAIL        0x9FD0u   /* after the settings log's last slot (41): FIND HUB's (app/findhub.c), kept over an
+                                       * erase: 4 bytes whose cleared bits are counted, two places of 22 for a key */
+#define SETTINGS_TAIL_LEN    48u
 #define SETTINGS_EXT_OFF     0x40u     /* our bytes in the settings slot (StockSettings_t.ext) */
 #define SETTINGS_EXT_LEN     30u       /* up to the CRC at 0x5E; 0x50-0x5D were written 0 before 2026-11-27 */
 

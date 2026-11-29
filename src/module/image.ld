@@ -23,6 +23,7 @@ SECTIONS {
   .m_hamref 0x01E42000 : { *mod/hamref.bin(.data) }
   .m_dodge 0x01E42800 : { *mod/dodge.bin(.data) }
   .m_reflex 0x01E43000 : { *mod/reflex.bin(.data) }
+  .m_findhub 0x01E48000 : { *mod/findhub.bin(.data) }
   .m_btscan 0x01E49000 : { *mod/btscan.bin(.data) }
   .m_fcopy 0x01E4B000 : { *mod/fcopy.bin(.data) }
   .m_morseapp 0x01E4C000 : { *mod/morseapp.bin(.data) }

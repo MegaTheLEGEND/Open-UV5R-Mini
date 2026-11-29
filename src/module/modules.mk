@@ -184,3 +184,10 @@ MODULE_LIST += reflex
 endif
 $(BUILD)/mod/reflex.elf: MOD_ARGS := --defsym=APP_DEF=APP_REFLEX --defsym=APP_AT=0x01E43000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=26 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
 $(BUILD)/mod/reflex.elf: $(BUILD)/src/app/reflex.o
+
+MODULE_SRC += src/app/findhub.c 
+ifneq ($(ENABLE_APP_FINDHUB),0)
+MODULE_LIST += findhub
+endif
+$(BUILD)/mod/findhub.elf: MOD_ARGS := --defsym=APP_DEF=APP_FINDHUB --defsym=APP_AT=0x01E48000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=27 --defsym=APP_FLAGS=5 --defsym=APP_VER=0x0100
+$(BUILD)/mod/findhub.elf: $(BUILD)/src/app/findhub.o

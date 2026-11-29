@@ -2096,6 +2096,18 @@ static void app_leave(const AppDef_t *a)
 	s_paused = false;
 }
 
+/* FIND HUB (app/findhub.c) sends for 5 s every minute in the background: its busy() is that tick, its leave() ends it.
+ * Not while the FM receiver, another Bluetooth app or an app that listens by itself needs the radio block or the time. */
+uint32_t gFindHub[FINDHUB_LEN / 4u];
+
+static void find_free(const AppDef_t *but)
+{
+	const AppDef_t *f = BT_LE_ENABLE ? MODULES_Find(MOD_FINDHUB) : 0;
+
+	if (f && f != but)
+		f->leave();
+}
+
 static void app_open(const AppDef_t *a)
 {
 	if (!a) {                            /* not in this radio */
@@ -2104,6 +2116,7 @@ static void app_open(const AppDef_t *a)
 		return;
 	}
 	s_paused = false;
+	find_free(a);
 	sweep_end();                         /* before the app takes the receiver */
 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
 	dw_end();
@@ -3611,6 +3624,7 @@ static void bc_tick(void)
 		if ((s_bc_wait = (uint16_t)(s_bc_wait + APP_TICK_MS)) < BC_SETTLE_MS)
 			return;
 		s_bc_wait = 0;
+		find_free(0);
 		dw_end();
 		RADIO_Monitor(false);
 		if (!BCAST_Start(gVfo.freq, gVfo.volume)) {
@@ -3816,6 +3830,23 @@ static void call_tick(bool ptt)
 	BCAST_Stop();
 	s_app->enter();
 	s_redraw = true;
+}
+
+static void find_tick(void)
+{
+	const AppDef_t *f = BT_LE_ENABLE ? MODULES_Find(MOD_FINDHUB) : 0;
+	const ModHead_t *h = s_app ? MODULES_HeadOf(s_app) : 0;
+
+	if (!f || s_app == f || s_app == &APP_UPDATE || UPD_Busy())   /* it may be written just now (app_open ended it) */
+		return;
+	if (BCAST_On() || hears()
+#if APP_FM_ENABLE
+	    || s_app == &APP_FM
+#endif
+	    || (h && (h->flags & MOD_F_BT)))
+		f->leave();
+	else
+		f->busy();
 }
 
 static void app_result(AppsResult_t r)
@@ -4174,6 +4205,7 @@ void APP_Tick(void)
 	}
 	if (k != KEY_INVALID || ptt)
 		s_by_signal = false;
+	find_tick();
 	call_tick(ptt);
 	if (timer_tick()) {
 		sleep_wake();

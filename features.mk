@@ -63,6 +63,9 @@ ENABLE_APP_BTINFO   ?= 1
 # BT BEACON: the radio's own BLE beacon (its name, an iBeacon, or an Eddystone URL), non-connectable, only while
 # the app is open (src/app/btbeacon.c). Needs a backend that advertises; the open build has none yet.
 ENABLE_APP_BTBEACON ?= 1
+# FIND HUB: the radio as a tracker in Google's Find Hub network, with a key from the PC; sent for 5 s every minute while it
+# is on, whatever the radio shows (src/app/findhub.c, docs/FINDHUB.md). Needs the BLE backend.
+ENABLE_APP_FINDHUB  ?= 1
 # BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs a serial link (SDK edition).
 ENABLE_APP_BTSERIAL ?= 1
 # BT CHIRP: CHIRP programming over the BLE serial link (src/app/btchirp.c, the cable's protocol from
@@ -164,7 +167,7 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_WATERFALL_ENABLE=$(ENABLE_APP_WATERFALL) -DAPP_FREQLIST_ENABLE=$(ENABLE_APP_FREQLIST) -DAPP_MARINE_ENABLE=$(ENABLE_APP_MARINE) -DAPP_ANTENNA_ENABLE=$(ENABLE_APP_ANTENNA) \
                  -DAPP_TIMER_ENABLE=$(ENABLE_APP_TIMER) -DAPP_HAMREF_ENABLE=$(ENABLE_APP_HAMREF) -DAPP_DODGE_ENABLE=$(ENABLE_APP_DODGE) -DAPP_REFLEX_ENABLE=$(ENABLE_APP_REFLEX) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
-                 -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
+                 -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_FINDHUB_ENABLE=$(ENABLE_APP_FINDHUB) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
                  -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DCW_DECODE=$(ENABLE_CW_DECODE) -DFAST_SCAN=$(ENABLE_FAST_SCAN) -DREMOTE_ENABLE=$(ENABLE_REMOTE)
 # CHIRP over the BLE serial link: the BT CHIRP app with the BLE backend and CHIRP programming

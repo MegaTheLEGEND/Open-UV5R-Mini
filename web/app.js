@@ -163,7 +163,7 @@ const DEPS = {     // shown as hints; the Makefile's own overrides apply in the 
 // Off on this page unless ticked, and marked experimental (not yet working reliably on a radio), whatever
 // features.mk says; the build then passes them as =0, as the shown make command does.
 const EXPERIMENTAL = new Set(['ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY', 'ENABLE_APP_BTSCAN', 'ENABLE_APP_BTINFO',
-  'ENABLE_APP_BTBEACON', 'ENABLE_APP_BTSERIAL', 'ENABLE_APP_BTCHIRP', 'ENABLE_APP_SUBGHZ', 'ENABLE_APP_APRS']);
+  'ENABLE_APP_BTBEACON', 'ENABLE_APP_FINDHUB', 'ENABLE_APP_BTSERIAL', 'ENABLE_APP_BTCHIRP', 'ENABLE_APP_SUBGHZ', 'ENABLE_APP_APRS']);
 const pageDefault = f => (EXPERIMENTAL.has(f.name) ? 0 : f.default);
 const STORE = 'uv5r-features-2';   // new key: settings saved before the experimental defaults are not reused
 // Plain names and groups for the switches; anything new in features.mk lands in "Other" with its own name.
@@ -176,7 +176,7 @@ const NAMES = {
   ENABLE_REMOTE: 'Remote control and updates', ENABLE_RX_PRIORITY: 'Calls come before apps', ENABLE_CW_DECODE: 'Morse on the main screen',
   ENABLE_FAST_SCAN: 'Fast scanning',
   ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
-  ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_BTSERIAL: 'BT serial terminal',
+  ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_FINDHUB: 'Find Hub tracker', ENABLE_APP_BTSERIAL: 'BT serial terminal',
   ENABLE_APP_BTCHIRP: 'CHIRP over Bluetooth',
   ENABLE_LCD_SPI: 'Fast screen and flash (SPI1 hardware)', ENABLE_KEYTEST: 'Key test', ENABLE_DEBUGGING: 'Debug output',
 };

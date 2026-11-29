@@ -65,7 +65,7 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
 | APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, BREAKOUT, MORSE, CW BEACON, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, ANTENNA, TIMER, HAM REF, DODGE, REFLEX |
-| BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)) |
+| BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB ([docs/FINDHUB.md](docs/FINDHUB.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 
 Bandwidth (MENU › BANDWIDTH or the BW key) is WIDE, NARROW, or BROADCAST between 64 and 108 MHz. Text (channel

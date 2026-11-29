@@ -168,7 +168,7 @@ static int log_append(uint32_t header, uint32_t header_len, uint32_t first, uint
 {
 	static const uint8_t CLEAR[8] = { 0xFE, 0xFC, 0xF8, 0xF0, 0xE0, 0xC0, 0x80, 0x00 };
 	unsigned i = current_index(header, header_len);
-	uint8_t cur[SETTINGS_SET_SLOT];
+	uint8_t cur[SETTINGS_SET_SLOT], tail[SETTINGS_TAIL_LEN];
 	uint32_t k;
 
 	if (i <= max) {
@@ -181,7 +181,21 @@ static int log_append(uint32_t header, uint32_t header_len, uint32_t first, uint
 			return -1;
 		return EXTFLASH_Program(header + (i >> 3), &CLEAR[i & 7u], 1);
 	}
+	EXTFLASH_Read(SETTINGS_TAIL, tail, sizeof tail);
+	if (tail[26] == 0xF1u)               /* the newer key in the first place, the second free again */
+		for (k = 0; k < 22u; k++) {
+			tail[4u + k] = tail[26u + k];
+			tail[26u + k] = 0xFF;
+		}
+	for (i = k = 0; k < 4u; k++) {       /* the count as short as it goes: none or one */
+		for (; tail[k] != 0xFFu; tail[k] |= (uint8_t)(tail[k] + 1u))
+			i ^= 1u;
+	}
+	if (i)
+		tail[0] = 0xFE;
 	if (EXTFLASH_Erase4K(header & ~0xFFFu))
+		return -1;
+	if (header == SETTINGS_SET_HDR && EXTFLASH_Program(SETTINGS_TAIL, tail, sizeof tail))
 		return -1;
 	return EXTFLASH_Program(first, slot, size);
 }

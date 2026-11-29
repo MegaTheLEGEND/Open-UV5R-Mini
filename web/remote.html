@@ -173,6 +173,17 @@
         </div>
       </div>
     </div>
+    <div id="fh" hidden>
+      <h3 class="sub-h">Find Hub key</h3>
+      <p class="small">Open FIND HUB on the radio (MENU, BLUETOOTH), paste the 40-digit advertisement key and send it.
+        <a href="https://github.com/Megathelegend/Open-UV5R-Mini/blob/main/docs/FINDHUB.md">How to get a key</a>. It goes
+        straight to the radio and is not kept on this page.</p>
+      <form class="cmd-row" id="fh-form">
+        <input id="fh-key" type="text" spellcheck="false" autocomplete="off" aria-label="Advertisement key" placeholder="40 digits, 0-9 and A-F">
+        <button type="submit">Send key</button>
+      </form>
+      <p id="fmsg" class="msg" aria-live="polite"></p>
+    </div>
     <p class="small">Changes are kept like ones made on the radio. Channels are still <a
       href="https://chirpmyradio.com">CHIRP</a>'s job. None of this page has been tried on a radio yet.</p>
   </section>

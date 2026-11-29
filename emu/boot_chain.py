@@ -225,6 +225,16 @@ def main():
             s = lambda a: bus.read(a, 22).split(b'\0')[0].decode('latin1') if a else ''
             print('#menu %s|%s' % tuple(s(int.from_bytes(bus.read(c.R[0] + o, 4), 'little')) for o in (92, 96)), flush=True)
         m.observe[sysm['UI_MenuDraw']] = menu
+        def adv_start(c):                        # Bluetooth advertising: what it would send, as an event line
+            print('#adv %d %s' % (c.R[2] & 0xFFFF, bus.read(c.R[0], c.R[1] & 0xFF).hex()), flush=True)
+            ret(1)
+
+        def adv_stop(c):
+            print('#adv off', flush=True)
+            ret()
+        for n, f in (('BT_LeAdvStart', adv_start), ('BT_LeAdvStop', adv_stop)):
+            if n in sysm:
+                m.observe[sysm[n]] = f
         bk = {}
         bar = ['']
 

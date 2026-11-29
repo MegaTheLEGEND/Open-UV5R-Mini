@@ -359,6 +359,9 @@ split at 256-byte pages (`sub_01E40526`); erase is `06`, `20` + address, then st
 (`sub_01E40586`). VFO record byte 18 is 4 on every airband record and 0 on all others in one radio's log: not the
 band index; not traced.
 
+Ours: the 48 bytes after the last settings slot, `0x9FD0`–`0x9FFF`, are in neither log's slots. FIND HUB's key is there
+(`SETTINGS_TAIL`, `src/store/settings.h`); our erase of the sector carries them over, stock's doesn't.
+
 The calibration is a plain (unencrypted) table at **external flash `0xF000`–`0xF27F`**, read row by row at
 power-on by `sub_01E48E22` (16-byte rows into RAM `0x6AF8` and on; read with `sub_01E3EAEE(addr, buf, len)`).
 Codeplug Studio has a field-by-field map (its `docs/reference/radios/baofeng/uv-5r-mini/calibration.md`, traced on

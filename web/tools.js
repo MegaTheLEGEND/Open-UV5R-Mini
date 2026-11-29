@@ -211,19 +211,36 @@ $('bt-dl').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
+// --- FIND HUB's key (src/app/findhub.c takes it while it is open)
+function fmsg(t, kind = '') { $('fmsg').textContent = t; $('fmsg').className = 'msg ' + kind; }
+$('fh-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const k = $('fh-key').value.replace(/[\s:]/g, ''), l = link;
+  if (!l || job) return;
+  if (!/^[0-9a-f]{40}$/i.test(k)) return fmsg(`That is not a key: it has to be 40 digits, 0-9 and A-F (this is ${k.length} long).`, 'bad');
+  try {
+    if (!/\bapp FIND_HUB\b/.test((await l.cmd('state')).join(' '))) return fmsg('Open FIND HUB on the radio first.', 'bad');
+    await l.cmd('app key ' + k);
+    $('fh-key').value = '';
+    fmsg('The radio has the key.', 'good');
+  } catch (err) { fmsg('The radio did not take it: ' + err.message, 'bad'); }
+});
+
 $('s-again').addEventListener('click', load);
 
 // --- remote.js
 export const busy = () => job;
-export function connected(l) { link = l; conf = null; load(); }
+export function connected(l) { link = l; conf = null; $('fh').hidden = false; load(); }
 export function disconnected() {
   link = conf = null;
   opts.clear();
   $('s-rows').textContent = '';
-  $('boot').hidden = $('s-old').hidden = $('s-nosave').hidden = true;
+  $('boot').hidden = $('fh').hidden = $('s-old').hidden = $('s-nosave').hidden = true;
   $('s-off').hidden = false;
   $('s-again').disabled = true;
   msg('');
+  fmsg('');
+  $('fh-key').value = '';
   buttons();
 }
 export function shown(on) {

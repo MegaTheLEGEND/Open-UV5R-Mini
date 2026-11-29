@@ -266,6 +266,10 @@
 	goto ST7735S_End
 	.balign 4
 	goto APP_TimerSet
+	.balign 4
+	goto EXTFLASH_Read
+	.balign 4
+	goto EXTFLASH_Program
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -530,5 +534,9 @@ ST7735S_PushPixel:
 ST7735S_End:
 	.weak APP_TimerSet
 APP_TimerSet:
+	.weak EXTFLASH_Read
+EXTFLASH_Read:
+	.weak EXTFLASH_Program
+EXTFLASH_Program:
 	r0 = 0
 	rts

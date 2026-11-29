@@ -140,6 +140,8 @@ fn ST7735S_SetWindow
 fn ST7735S_PushPixel
 fn ST7735S_End
 fn APP_TimerSet
+fn EXTFLASH_Read
+fn EXTFLASH_Program
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -154,6 +156,7 @@ var gMorseToneLevel 4
 var gBtLe 192
 var gMonApp 4
 var gTextActive 4
+var gFindHub 64
 
 
 
@@ -189,3 +192,4 @@ module timer     23 1      64    TIMER      radio  1.1  -
 module hamref    24 1      0     HAMREF     radio  1.0  -
 module dodge     25 1      0     DODGE      radio  1.0  -
 module reflex    26 1      0     REFLEX     radio  1.0  -
+module findhub   27 2      0     FINDHUB    bt     1.0  -

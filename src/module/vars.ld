@@ -11,4 +11,5 @@
 . = __data_start + 0x60; KEEP(*(.data.gBtLe .bss.gBtLe .sdata.gBtLe .sbss.gBtLe))
 . = __data_start + 0x120; KEEP(*(.data.gMonApp .bss.gMonApp .sdata.gMonApp .sbss.gMonApp))
 . = __data_start + 0x124; KEEP(*(.data.gTextActive .bss.gTextActive .sdata.gTextActive .sbss.gTextActive))
+. = __data_start + 0x128; KEEP(*(.data.gFindHub .bss.gFindHub .sdata.gFindHub .sbss.gFindHub))
 . = __data_start + 0x200;

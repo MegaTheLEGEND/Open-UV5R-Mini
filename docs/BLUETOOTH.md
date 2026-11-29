@@ -10,8 +10,8 @@ Bluetooth radio. JieLi only ships its Bluetooth controller and stack as closed, 
 | **Open** (no JieLi libraries) | no | no | `make` without `build/sdk/` (`src/bt/bt_none.c`); the Bluetooth apps say "none" |
 | **SDK edition** (not finished) | classic SPP serial port | yes, JieLi's libraries | the radio app built as a task inside JieLi's AC695N SDK |
 
-**On the radio:** MENU → BLUETOOTH has BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP and BT INFO. Bluetooth is on only
-while one of them is open. BLE SCAN, BT BEACON and BT INFO work on Sean's radio (2026-11-27). BT SERIAL: a phone
+**On the radio:** MENU → BLUETOOTH has BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO and FIND HUB. Bluetooth is
+on only while one of them is open, and 5 s a minute when FIND HUB has a key ([FINDHUB.md](FINDHUB.md)). BLE SCAN, BT BEACON and BT INFO work on Sean's radio (2026-11-27). BT SERIAL: a phone
 finds the radio and connects, and data goes both ways, but the link then drops (2026-11-27, [below](#connecting-from-a-phone-2026-11-27));
 the fix for that (1.0.1) is not tried on a radio yet. BT CHIRP: not tried on a radio.
 
@@ -226,6 +226,7 @@ heard (16, strongest first, aged out after 30 s). Pure C, tested on the PC: `pyt
 | BT info: backend, links, address, the stock BTIF bytes | yes | nothing more | **app `BT INFO`** (`ENABLE_APP_BTINFO`) |
 | BLE scanner: devices nearby, name, RSSI, kind, raw data | yes | LE scanning on the controller (the BLE backend below) | **app `BLE SCAN`** (`ENABLE_APP_BTSCAN`); **works on Sean's radio** (2026-11-27). Debug builds also take made-up reports on the cable (`!app adv`) |
 | The radio's own beacon (its name, an iBeacon or an Eddystone URL) | yes | LE advertising (the BLE backend) | **app `BT BEACON`** (`ENABLE_APP_BTBEACON`); **works on Sean's radio** (2026-11-27) |
+| Find Hub tracker (Google's network, with a key from GoogleFindMyTools) | yes | LE advertising, in the background | **app `FIND HUB`** (`ENABLE_APP_FINDHUB`, [FINDHUB.md](FINDHUB.md)); PC- and emulator-tested only |
 | Serial link to a PC or phone | yes | BLE: our own small GATT server with the Nordic UART Service (`src/bt/gatt.c`). Classic SPP: the SDK edition | **app `BT SERIAL`** (`ENABLE_APP_BTSERIAL`): a terminal, MENU types a line; a phone connects on Sean's radio, link not yet stable ([above](#connecting-from-a-phone-2026-11-27)) |
 | CHIRP programming over Bluetooth (stock's Wireless CPS, done our way) | yes | the serial link, and a PC bridge (`tools/ble_serial.py`) | **app `BT CHIRP`** (`ENABLE_APP_BTCHIRP`); CHIRP side PC-tested, link not on a radio |
 | BLE remote / keyboard for your own phone (media keys, camera shutter) | yes, later | HID over GATT: a host stack (`btstack.a` has it; the SDK's `hid` app) | todo |

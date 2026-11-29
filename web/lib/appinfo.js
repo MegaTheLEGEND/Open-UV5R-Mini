@@ -38,6 +38,8 @@ export const APPS = [
     text: 'Bluetooth LE devices around you, strongest first.' },
   { id: 14, sw: 'ENABLE_APP_BTBEACON', name: 'BT BEACON', title: 'BT beacon', cat: 'Bluetooth', img: null, exp: true, bt: true,
     text: 'Makes the radio a beacon: its name, an iBeacon or a web address.' },
+  { id: 27, sw: 'ENABLE_APP_FINDHUB', name: 'FIND HUB', title: 'Find Hub tracker', cat: 'Bluetooth', img: null, exp: true, bt: true,
+    text: 'Find your radio through Android phones nearby. Needs a key from your PC; not in the Google app.' },
   { id: 15, sw: 'ENABLE_APP_BTSERIAL', name: 'BT SERIAL', title: 'BT serial', cat: 'Bluetooth', img: null, exp: true, bt: true,
     text: 'A terminal over Bluetooth. Remote control and updates over Bluetooth need this one.' },
   { id: 16, sw: 'ENABLE_APP_BTCHIRP', name: 'BT CHIRP', title: 'BT CHIRP', cat: 'Bluetooth', img: null, exp: true, bt: true,

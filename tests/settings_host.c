@@ -198,7 +198,13 @@ int main(int argc, char **argv)
 	/* many saves: the log wraps with one sector erase each, and the last value always reads back */
 	{
 		int bad = 0;
+		uint8_t *tail = flash + SETTINGS_TAIL;
 		erases = 0;
+		tail[0] = 0xF8;                  /* FIND HUB's (app/findhub.c): changed three times, so off; two keys */
+		for (int k = 0; k < 22; k++) {
+			tail[4 + k] = (uint8_t)(k ? k : 0xF1);
+			tail[26 + k] = (uint8_t)(k ? 100 + k : 0xF1);
+		}
 		for (int i = 0; i < 130; i++) {
 			gStock.raw[SET_SQUELCH] = (uint8_t)(i % 10);
 			gStock.vfo[0].freq = 14400000u + (uint32_t)i * 1250u;
@@ -214,6 +220,10 @@ int main(int argc, char **argv)
 			}
 		}
 		CHECK(!bad, "130 saves read back");
+		CHECK(tail[0] == 0xFE && tail[1] == 0xFF && tail[3] == 0xFF, "the count kept over the erases, as short as it goes");
+		for (int k = 0; k < 22; k++)
+			bad += tail[4 + k] != (k ? 100 + k : 0xF1) || tail[26 + k] != 0xFF;
+		CHECK(!bad, "the newer key kept, the second place free again");
 		CHECK(erases == 3 + 2, "erases: settings every 41 slots, VFOs every 60 (%d)", erases);
 	}
 
