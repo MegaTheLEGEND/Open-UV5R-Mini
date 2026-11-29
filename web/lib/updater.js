@@ -103,10 +103,14 @@ export function compare(have, image) {
 }
 
 // After MENU: the system (a patch against old's bytes if they are what the radio runs) and these modules, then a restart.
-export async function install(link, have, c, { system, mods, old = null, log = () => {}, progress = () => {} }) {
+export async function install(link, have, c, { system, mods, removes = [], old = null, log = () => {}, progress = () => {} }) {
   const api = system ? c.head.api : have.api;
   for (const m of mods)
     if (m.api >>> 16 !== api >>> 16 || (m.api & 0xFFFF) > (api & 0xFFFF)) throw new Refused(`${m.name} needs the newer system: update everything`);
+  for (const m of removes) {
+    log(`Deleting ${m.name}`);
+    await cmd(link, 'rm ' + hex(m.at));
+  }
   if (system) {
     const base = old && old.length === SYS_LEN && sectorSum(old) === have.sum ? old : null;
     const p = makePatch(base, c.sys, !base, have.sum);
@@ -117,11 +121,6 @@ export async function install(link, have, c, { system, mods, old = null, log = (
     log(`Sending ${m.name}: ${m.size} bytes`);
     await putModule(link, m, progress);
   }
-  await cmd(link, 'done');
-}
-
-export async function remove(link, m) {
-  await cmd(link, 'rm ' + hex(m.at));
   await cmd(link, 'done');
 }
 

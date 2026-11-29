@@ -6,10 +6,10 @@ import { parseFeatures } from '../web/lib/features.js';
 let input = '';
 process.stdin.on('data', d => { input += d; });
 process.stdin.on('end', () => {
-  const { files, sets, tc } = JSON.parse(input);
+  const { files, sets, tc, goal } = JSON.parse(input);
   const out = sets.map(sw => {
     try {
-      const r = runMake({ files, cmdVars: { ...sw, TOOLCHAIN: tc, FW_BUILD: 'web' } });
+      const r = runMake({ files, cmdVars: { ...sw, TOOLCHAIN: tc, FW_BUILD: 'web' }, ...(goal ? { goal } : {}) });
       return { commands: r.commands, notes: r.notes };
     } catch (e) {
       return { error: e.message };

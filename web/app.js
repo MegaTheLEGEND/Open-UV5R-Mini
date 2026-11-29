@@ -1,10 +1,11 @@
 // The page: pick the radio and files, the switches, build, check, flash. See docs/WEB-FLASHER.md.
-import { STOCK_SHA, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
+import { KINDS, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
 import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
 import { buildFirmware } from './lib/build.js';
-import { fetchStock, fetchPatch } from './lib/fetchstock.js';
+import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { remember } from './lib/buildcache.js';
+import { SECTORS, appBySwitch, appPicture, modulesOfVersion } from './lib/appinfo.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
 
 const $ = id => document.getElementById(id);
@@ -25,34 +26,46 @@ function download(bytes, name, type = 'application/octet-stream') {
 // --- 1. radio and files
 // Browsers put back ticks from the last visit without telling the page. The radio kind and the risk ticks must be
 // chosen on each visit (never NRF by accident, AGENTS rule 4), so clear them all.
-for (const e of document.querySelectorAll('input[name=variant], #ack, #confirm')) e.checked = false;
+for (const e of document.querySelectorAll('input[name=variant], #ack, #ack-nrfb, #confirm')) e.checked = false;
 document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener('change', () => {
-  state.variant = r.value;
-  if (r.value === 'nrfb') {
-    msg($('variant-msg'), 'NRFB radios are not supported yet: their flash layout is different, and an NRF image ' +
-      'would put settings and calibration in the wrong place. Nothing on this page will flash an NRFB radio.', 'bad');
-    $('files').hidden = true;
-  } else {
-    msg($('variant-msg'), 'NRF (V0.27): supported. The stock file you load is checked to be exactly stock-nrf-v0.27.ufw.', 'good');
-    $('files').hidden = false;
-    if (!state.stock || !state.patch) fetchBoth();
+  // nothing of one kind may be left over for the other: files, build and ticks all start again
+  if (state.variant !== r.value) {
+    Object.assign(state, { variant: r.value, stock: null, patch: null, bin: null, img: null, checks: null, own: null, ownName: '', appCheck: null });
+    for (const id of ['f-stock', 'f-patch', 'f-own']) $(id).value = '';
+    for (const id of ['m-stock', 'm-patch', 'm-own', 'src-msg']) msg($(id), '');
+    $('ack').checked = $('confirm').checked = $('ack-nrfb').checked = false;
   }
-  refresh();
+  const k = kind();
+  msg($('variant-msg'), k.label === 'NRF' ? 'NRF (V0.27): the kind our firmware runs on.'
+    : 'NRFB (V0.04): it builds, but nobody has run our firmware on an NRFB radio. You would be the first.', k.label === 'NRF' ? 'good' : 'warn');
+  $('files').hidden = false;
+  $('nrfb-risk').hidden = k.label === 'NRF';
+  $('stock-text').textContent = `Baofeng's ${k.stockName} update file (an unofficial copy on MEGA).`;
+  $('n-stock').textContent = k.stockFile;
+  $('n-patch').textContent = SOURCES[r.value].patch;
+  $('stock-sub').textContent = `back to Baofeng's ${k.stockName}`;
+  fetchBoth();
+  if (version && !buildsKind(version)) pickVersion(index.head);
+  showChecks(); refresh();
 }));
+const kind = () => KINDS[state.variant];
+const buildsKind = v => state.variant !== 'nrfb' || /^nrfb:/m.test(v.files.Makefile);   // the Makefile's nrfb target
 
 // both outside files, fetched by this browser from where the README links them, then checked like loaded ones
 async function fetchBoth() {
+  const v = state.variant, still = () => state.variant === v;   // the other kind may be picked meanwhile
   $('b-fetch').disabled = true;
   const jobs = [];
   if (!state.stock) jobs.push((async () => {
     msg($('m-stock'), 'Downloading from MEGA...');
     try {
-      await setStock(await fetchStock((g, t) => msg($('m-stock'), `Downloading from MEGA... ${Math.floor(100 * g / (t || g))} %`)));
-    } catch (e) { msg($('m-stock'), 'Could not fetch it: ' + e.message + '. Load the file by hand below.', 'bad'); }
+      const b = await fetchStock(v, (g, t) => still() && msg($('m-stock'), `Downloading from MEGA... ${Math.floor(100 * g / (t || g))} %`));
+      if (still()) await setStock(b);
+    } catch (e) { if (still()) msg($('m-stock'), 'Could not fetch it: ' + e.message + '. Load the file by hand below.', 'bad'); }
   })());
   if (!state.patch) jobs.push((async () => {
     msg($('m-patch'), 'Downloading...');
-    try { setPatch(await fetchPatch(BASE)); } catch (e) { msg($('m-patch'), 'Could not fetch it: ' + e.message + '. Load the file by hand below.', 'bad'); }
+    try { const p = await fetchPatch(v, BASE); if (still()) setPatch(p); } catch (e) { if (still()) msg($('m-patch'), 'Could not fetch it: ' + e.message + '. Load the file by hand below.', 'bad'); }
   })());
   await Promise.all(jobs);
   $('b-fetch').disabled = false;
@@ -68,9 +81,10 @@ $('f-stock').addEventListener('change', async e => {
 });
 async function setStock(b) {
   const s = await sha256(b);
-  if (s === STOCK_SHA) { state.stock = b; msg($('m-stock'), 'ok: stock-nrf-v0.27.ufw (SHA-256 matches)', 'good'); }
-  else if (b.length === 520192) msg($('m-stock'), 'This looks like the NRFB stock file (V0.04). This page supports NRF only.', 'bad');
-  else msg($('m-stock'), 'Not stock-nrf-v0.27.ufw (SHA-256 ' + s.slice(0, 16) + '…). Use the unchanged stock file.', 'bad');
+  const k = kind(), o = Object.values(KINDS).find(x => x !== k && x.stockSha === s);
+  if (s === k.stockSha) { state.stock = b; msg($('m-stock'), `ok: ${k.stockFile} (SHA-256 matches)`, 'good'); }
+  else if (o) msg($('m-stock'), `This is the stock file for ${o.label} radios. You picked ${k.label}.`, 'bad');
+  else msg($('m-stock'), `Not ${k.stockFile} (SHA-256 ${s.slice(0, 16)}…). Use the unchanged stock file.`, 'bad');
 }
 
 $('f-patch').addEventListener('change', async e => {
@@ -82,10 +96,11 @@ $('f-patch').addEventListener('change', async e => {
 function setPatch(p) {
   try {
     if (p.name !== 'baofeng-uv5rmini-firmware' || p.format !== 1) throw new Error('not a baofeng-uv5rmini-firmware patch');
-    if (p.base !== 'nrf-v0.27') throw new Error('this patch is for base ' + p.base + ', not nrf-v0.27');
-    if (p.stock?.['.ufw']?.sha256 !== STOCK_SHA) throw new Error('this patch is not made from stock-nrf-v0.27.ufw');
+    const k = kind();
+    if (p.base !== k.base) throw new Error(`this patch is for base ${p.base}, not ${k.base}`);
+    if (p.stock?.['.ufw']?.sha256 !== k.stockSha) throw new Error('this patch is not made from ' + k.stockFile);
     state.patch = p;
-    msg($("m-patch"), `ok: ${p.build?.name || p.version || "patch"} (adds the loader to nrf-v0.27)`, "good");
+    msg($("m-patch"), `ok: ${p.build?.name || p.version || "patch"} (adds the loader to ${k.base})`, "good");
   } catch (err) {
     msg($('m-patch'), err.message, 'bad');
   }
@@ -122,7 +137,7 @@ async function pickVersion(ref) {
     const tips = (index.commits.find(c => c.sha === v.sha)?.tips || []);
     msg($('ver-msg'), [rel ? 'Release ' + rel.tag : tips.length ? 'Newest on ' + tips.join(', ') : 'Commit',
       v.sha.slice(0, 10), v.date, v.subject].filter(Boolean).join(' · ') +
-      (v.from === 'github' ? ' (fetched from GitHub)' : '') +
+      (v.from === 'github' ? ' (fetched from GitHub)' : '') + ('src/module/map.h' in v.files ? '. Apps can be changed later without flashing.' : '') +
       (feats.length ? '' : '. This version has no features.mk: it builds with its Makefile as it is.'), feats.length ? '' : 'warn');
   } catch (e) {
     msg($('ver-msg'), e.message, 'bad');
@@ -153,7 +168,9 @@ const NAMES = {
   ENABLE_CHIRP: 'CHIRP over the cable', ENABLE_SAVE: 'Save channels and settings', ENABLE_SCREEN_TEST: 'Cable set-up test at start-up',
   ENABLE_APP_SPECTRUM: 'Spectrum', ENABLE_APP_METER: 'Signal meter', ENABLE_APP_CHANNELS: 'Channel book',
   ENABLE_APP_SYSINFO: 'System info', ENABLE_APP_APRS: 'APRS', ENABLE_APP_SUBGHZ: 'Sub-GHz receive (315/433 MHz)',
-  ENABLE_APP_FM: 'FM broadcast radio', ENABLE_APP_SNAKE: 'Snake',
+  ENABLE_APP_FM: 'FM broadcast radio', ENABLE_APP_SNAKE: 'Snake', ENABLE_APP_FMTX: 'FM broadcast transmit',
+  ENABLE_REMOTE: 'Remote control and updates', ENABLE_RX_PRIORITY: 'Calls come before apps', ENABLE_CW_DECODE: 'Morse on the main screen',
+  ENABLE_FAST_SCAN: 'Fast scanning',
   ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
   ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_BTSERIAL: 'BT serial terminal',
   ENABLE_APP_BTCHIRP: 'CHIRP over Bluetooth',
@@ -162,10 +179,8 @@ const NAMES = {
 const GROUPS = [
   ['Transmit', ['ENABLE_TX', 'ENABLE_REGIONS', 'REGION', 'ENABLE_TX_UNLOCK']],
   ['Programming and memory', ['ENABLE_CHIRP', 'ENABLE_SAVE', 'ENABLE_SCREEN_TEST']],
-  ['Apps', ['ENABLE_APP_SPECTRUM', 'ENABLE_APP_METER', 'ENABLE_APP_CHANNELS', 'ENABLE_APP_SYSINFO', 'ENABLE_APP_APRS',
-    'ENABLE_APP_SUBGHZ', 'ENABLE_APP_FM', 'ENABLE_APP_SNAKE']],
-  ['Bluetooth', ['ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY', 'ENABLE_APP_BTSCAN', 'ENABLE_APP_BTINFO', 'ENABLE_APP_BTBEACON',
-    'ENABLE_APP_BTSERIAL', 'ENABLE_APP_BTCHIRP']],
+  ['Receive', ['ENABLE_RX_PRIORITY', 'ENABLE_FAST_SCAN', 'ENABLE_CW_DECODE']],
+  ['Remote and Bluetooth', ['ENABLE_REMOTE', 'ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY']],
   ['Hardware and debugging', ['ENABLE_LCD_SPI', 'ENABLE_KEYTEST', 'ENABLE_DEBUGGING']],
 ];
 // one line of help: drop a leading "Name: " and the source file references, keep the first sentence
@@ -190,7 +205,8 @@ function savedFeatures() { try { return JSON.parse(localStorage.getItem(STORE) |
 function renderFeatures() {
   const saved = savedFeatures();
   const byName = Object.fromEntries(feats.map(f => [f.name, f]));
-  const known = new Set(GROUPS.flatMap(g => g[1]));
+  renderApps(saved, byName);
+  const known = new Set([...GROUPS.flatMap(g => g[1]), ...feats.filter(isApp).map(f => f.name)]);
   const groups = [...GROUPS, ['Other', feats.map(f => f.name).filter(n => !known.has(n))]];
   const box = $('features'); box.textContent = '';
   for (const [title, names] of groups) {
@@ -222,6 +238,52 @@ function renderFeatures() {
     box.append(g);
   }
 }
+// the apps: cards to pick from, in the order of the Apps page
+const isApp = f => /^ENABLE_APP_/.test(f.name) && f.name !== 'ENABLE_APP_FMTX' && !f.values;
+function renderApps(saved, byName) {
+  const box = $('app-picker'); box.textContent = '';
+  const mods = version ? modulesOfVersion(version.files) : {};
+  const list = feats.filter(isApp).map(f => ({ f, a: appBySwitch(f.name) || { title: NAMES[f.name] || f.name, cat: 'Other', text: firstSentence(f.help), img: null } }));
+  for (const cat of ['Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other']) {
+    const rows = list.filter(x => x.a.cat === cat);
+    if (!rows.length) continue;
+    box.append(el('h3', 'sub-h', cat));
+    const g = el('div', 'app-grid');
+    for (const { f, a } of rows) {
+      const c = el('article', 'app-card'), b = el('div', 'app-body'), head = el('div', 'app-head');
+      c.id = 'fd-' + f.name;
+      head.append(el('h3', null, a.title));
+      if (EXPERIMENTAL.has(f.name)) head.append(el('span', 'exp', 'experimental'));
+      const lab = el('label', 'add'), i = el('input');
+      i.type = 'checkbox'; i.id = 'ft-' + f.name; i.checked = !!+(f.name in saved ? saved[f.name] : pageDefault(f));
+      lab.append(i, document.createTextNode('In this build'));
+      const acts = el('div', 'app-acts'); acts.append(lab);
+      const m = mods[f.name];
+      b.append(head, el('p', 'app-text', a.text), el('p', 'app-meta', m ? `takes ${4 * m.sectors} KB` : a.builtin ? 'in the system' : ''), el('div', 'needs'), acts);
+      c.append(appPicture(a), b);
+      g.append(c);
+    }
+    box.append(g);
+  }
+  $('apps-h').hidden = !list.length;
+}
+function appRoom() {
+  const f = features(), mods = version ? modulesOfVersion(version.files) : {};
+  const on = feats.filter(x => isApp(x) && f[x.name]);
+  const n = on.reduce((t, x) => t + (mods[x.name]?.sectors || 0), 0);
+  $('app-room').textContent = !Object.keys(mods).length ? `${on.length} apps picked. In this version apps can't be changed after flashing.`
+    : `${on.length} apps picked, ${4 * n} of ${4 * SECTORS} KB. You can add, update and delete apps later on the Apps page, without flashing again.`;
+}
+$('app-picker').addEventListener('change', e => {
+  const sw = e.target.id.replace(/^ft-/, ''), a = appBySwitch(sw);
+  if (a?.bt && e.target.checked) for (const n of ['ENABLE_BT_LE', 'ENABLE_APP_FM']) if ($('ft-' + n)) $('ft-' + n).checked = true;   // they need it
+  saveFeatures(); state.bin = null; state.img = null; state.checks = null; showChecks(); refresh();
+});
+for (const [id, pick] of [['b-apps-all', () => 1], ['b-apps-none', () => 0], ['b-apps-def', f => pageDefault(f)]]) $(id).addEventListener('click', () => {
+  for (const f of feats.filter(isApp)) $('ft-' + f.name).checked = !!pick(f);
+  if (id === 'b-apps-all' && $('ft-ENABLE_BT_LE')) $('ft-ENABLE_BT_LE').checked = true;
+  saveFeatures(); state.bin = null; state.img = null; state.checks = null; showChecks(); refresh();
+});
 $('features').addEventListener('change', () => { saveFeatures(); state.bin = null; state.img = null; state.checks = null; showChecks(); refresh(); });
 // the switches set away from this version's defaults (what `make X=...` gets)
 function changed() {
@@ -233,10 +295,11 @@ function featureHints() {
   for (const x of feats) {
     const blocked = (DEPS[x.name] || []).filter(([dep, want]) => dep in f && f[dep] !== want).map(([dep]) => NAMES[dep] || dep);
     const needs = document.querySelector('#fd-' + x.name + ' .needs');
-    needs.textContent = blocked.length && f[x.name] ? 'Has no effect without ' + blocked.join(' and ') + '.' : '';
+    if (needs) needs.textContent = blocked.length && f[x.name] ? 'Has no effect without ' + blocked.join(' and ') + '.' : '';
   }
+  appRoom();
   $('make-cmd').textContent = (version ? `git checkout ${version.sha.slice(0, 7)} && ` : '') +
-    ['make ufw TOOLCHAIN=…', ...Object.entries(changed()).map(([k, v]) => `${k}=${v}`)].join(' ');
+    [`make ${state.variant === 'nrfb' ? 'ufw-nrfb' : 'ufw'} TOOLCHAIN=…`, ...Object.entries(changed()).map(([k, v]) => `${k}=${v}`)].join(' ');
 }
 $('b-defaults').addEventListener('click', () => {
   const saved = savedFeatures();
@@ -253,9 +316,12 @@ $('b-build').addEventListener('click', async () => {
   state.building = true; state.bin = null; state.img = null; showChecks(); refresh();
   try {
     if (!version) throw new Error('no version loaded');
-    const v = version;
+    if (!state.variant) throw new Error('pick your radio in step 1 first: the two kinds get different builds');
+    const v = version, k = kind();
+    if (!buildsKind(v)) throw new Error('this version cannot be built for NRFB radios; pick a newer one');
     log(`Version ${v.sha.slice(0, 10)} (${v.date}): ${v.subject}`);
-    const r = await buildFirmware(BASE, v, changed(), buildName(index, v), log);
+    const r = await buildFirmware(BASE, v, changed(), buildName(index, v), log, k.goal);
+    if (k !== kind()) throw new Error('the radio kind changed during the build; build again');
     if (v !== version) throw new Error('the version changed during the build; build again');
     state.bin = r.bin; state.build = r.build;
     remember(r.bin, changed(), v.sha);               // a later update then sends only what changed (remote.html)
@@ -268,7 +334,7 @@ $('b-build').addEventListener('click', async () => {
 
 // What step 4 flashes (state.source): the page's build, the user's own .ufw or firmware.bin, or stock V0.27 with
 // the loader added (the to-stock patch alone). Each gets the same checks; every one needs the user's stock file,
-// which is what proves the radio kind (NRF) and that only the app window differs.
+// which is what proves the radio kind and that only the app window differs.
 async function combine(log = logTo($('build-log'))) {
   state.img = null; state.checks = null; state.appCheck = null;
   const srcLog = s => { log(s); msg($('src-msg'), s); };
@@ -276,25 +342,25 @@ async function combine(log = logTo($('build-log'))) {
   try {
     if (state.source === 'build') {
       if (!state.bin) { showChecks(); return; }
-      const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, state.bin);
+      const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, state.bin, state.variant);
       state.img = img; state.checks = checks; state.crcs = crcs; state.slot = slot; state.appCheck = state.bin;
       log(`Combined with your stock file and loader: ${img.length} bytes, every CRC checked.`);
       msg($('src-msg'), '');
     } else if (state.source === 'stock') {
       const img = await applyPatch(state.patch, state.stock);
-      state.img = img; state.crcs = ufwcheck(img); state.checks = await checkImage(img, state.stock);
-      state.build = 'stock-nrf-v0.27-with-loader';
-      srcLog(`Stock V0.27 with the update loader added: ${img.length} bytes. It puts Baofeng's firmware back; ` +
+      state.img = img; state.crcs = ufwcheck(img); state.checks = await checkImage(img, state.stock, state.variant);
+      state.build = `stock-${kind().base}-with-loader`;
+      srcLog(`Stock ${kind().stockName} with the update loader added: ${img.length} bytes. It puts Baofeng's firmware back; ` +
         'your channels, settings and calibration stay as they are.');
     } else if (state.own) {
       const b = state.own;
       if (/\.bin$/i.test(state.ownName)) {
-        const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, b);
+        const { img, crcs, checks, slot } = await prepareImage(state.stock, state.patch, b, state.variant);
         state.img = img; state.checks = checks; state.crcs = crcs; state.slot = slot; state.appCheck = b;
         state.build = state.ownName.replace(/\.bin$/i, '');
         srcLog(`${state.ownName}: ${b.length} bytes, combined with your stock file and loader.`);
       } else {
-        state.crcs = ufwcheck(b); state.checks = await checkImage(b, state.stock); state.img = b;
+        state.crcs = ufwcheck(b); state.checks = await checkImage(b, state.stock, state.variant); state.img = b;
         state.build = state.ownName.replace(/\.ufw$/i, '');
         srcLog(`${state.ownName}: ${b.length} bytes, checked against your stock file.`);
       }
@@ -351,16 +417,19 @@ function showChecks() {
   $('rescue-text').textContent = RESCUE_WARNING;
 }
 
-$('b-dl-bin').addEventListener('click', () => download(state.bin, 'firmware.bin'));
-$('b-dl-ufw').addEventListener('click', () => download(state.img, `open-uv5r-mini-${state.build}.ufw`));
+const suffix = () => (state.variant === 'nrfb' ? '-nrfb' : '');
+$('b-dl-bin').addEventListener('click', () => download(state.bin, `firmware${suffix()}.bin`));
+$('b-dl-ufw').addEventListener('click', () => download(state.img, `open-uv5r-mini${suffix()}-${state.build}.ufw`));
 
 // --- 4. flash
 function flashAllowed() {
-  if (!state.img || state.variant !== 'nrf' || state.flashing || !('serial' in navigator)) return false;
+  if (!state.img || !state.variant || state.flashing || !('serial' in navigator)) return false;
   if (!state.checks.every(c => c[1]) || !state.crcs.ok || !ufwcheck(state.img, state.appCheck).ok) return false;
   if (needsRescueWarning(state.checks) && !$('confirm').checked) return false;
+  if (state.variant === 'nrfb' && !$('ack-nrfb').checked) return false;
   return $('ack').checked;
 }
+$('ack-nrfb').addEventListener('change', refresh);
 $('ack').addEventListener('change', refresh);
 $('confirm').addEventListener('change', refresh);
 
@@ -434,7 +503,8 @@ $('b-pic-dl').addEventListener('click', () => download(pic, 'power-on-picture-12
 function refresh() {
   if (!meta) return;
   featureHints();
-  $('b-build').disabled = state.building || !version;
+  $('b-build').disabled = state.building || !version || !state.variant;
+  for (const e of document.querySelectorAll('input[name=variant]')) e.disabled = state.building || state.flashing;
   $('ver').disabled = state.building;
   $('b-dl-bin').disabled = !state.bin;
   $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
@@ -443,7 +513,6 @@ function refresh() {
   $('b-dl-trace').disabled = !state.trace.length;
   const s = $('serial-msg');
   if (!('serial' in navigator)) msg(s, 'This browser has no Web Serial: flashing needs Chrome or Edge on a desktop computer. You can still build and download the .ufw.', 'bad');
-  else if (state.variant === 'nrfb') msg(s, 'NRFB radios cannot be flashed from this page.', 'bad');
   else if (!state.img) msg(s, state.source === 'build' ? 'Flash unlocks once there is a build combined with your stock files (steps 1 and 3).'
     : 'Flash unlocks once your stock files (step 1) and the file to flash are loaded and pass every check.');
   else if (!state.checks.every(c => c[1])) msg(s, 'A check failed: this image will not be flashed.', 'bad');
@@ -454,10 +523,9 @@ function refresh() {
 // the strip at the top: where each step stands
 function status() {
   const set = (id, text, kind = '') => { $(id).textContent = text; $(id).className = 'v ' + kind; };
-  set('st-radio', state.variant === 'nrf' ? 'NRF V0.27' : state.variant === 'nrfb' ? 'NRFB: not supported' : 'not chosen',
-    state.variant === 'nrf' ? 'ok' : state.variant ? 'bad' : '');
-  set('st-stock', state.stock ? 'V0.27, checked' : 'not loaded', state.stock ? 'ok' : '');
-  set('st-patch', state.patch ? 'L2 1.1.0' : 'not loaded', state.patch ? 'ok' : '');
+  set('st-radio', state.variant ? `${kind().label} ${kind().stockName}` : 'not chosen', state.variant ? 'ok' : '');
+  set('st-stock', state.stock ? kind().stockName + ', checked' : 'not loaded', state.stock ? 'ok' : '');
+  set('st-patch', state.patch ? kind().loaderText : 'not loaded', state.patch ? 'ok' : '');
   const rel = version && index.releases.find(r => r.sha === version.sha);
   set('st-ver', version ? (rel ? rel.tag : version.sha.slice(0, 7)) : 'none', version ? 'ok' : 'bad');
   set('st-fw', state.building ? 'building...' : state.bin ? state.bin.length.toLocaleString('en') + ' B' : 'not built',

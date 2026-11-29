@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { LineLink } from '../web/lib/remote.js';
 import { radioInfo, askRadio, waitMenu, compare, install, commitOf } from '../web/lib/updater.js';
-import { systemOf } from '../web/lib/patch.js';
+import { shelf } from '../web/lib/market.js';
+import { systemOf, modulesOf } from '../web/lib/patch.js';
 
 const [, , exe, image, out, next] = process.argv;
 const p = spawn(exe, [image, out]);
@@ -29,6 +30,15 @@ await started;
 const have = await radioInfo(link), img = readFileSync(next);
 const c = compare(have, new Uint8Array(img));
 if (!c.system || c.changed.length !== 1 || c.absent.length) throw new Error('compare: ' + c.system + ' ' + c.changed.map(m => m.name));
+// the shelf: the same apps with and without a radio
+const all = modulesOf(new Uint8Array(img)), ver = { apps: all };
+const st = l => Object.fromEntries(l.map(x => [x.name, x.state]));
+const bare = st(shelf(ver, null)), full = st(shelf(ver, have));
+if (Object.keys(bare).length !== all.length + 1 || bare.SNAKE !== 'available' || bare['FM RADIO'] !== 'builtin') throw new Error('shelf without a radio');
+if (full.SNAKE !== 'update' || full.APRS !== 'installed') throw new Error('shelf with a radio ' + JSON.stringify(full));
+const part = st(shelf({ apps: all.filter(m => m.name !== 'APRS') }, { ...have, mods: have.mods.filter(m => m.name !== 'SNAKE') }));
+if (part.SNAKE !== 'available' || part.APRS !== 'unknown') throw new Error('shelf, other apps');
+if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, crc: 1 })) }, have)).SNAKE !== 'old') throw new Error('shelf, newer apps');
 let refused = '';
 try { await install(link, have, c, { system: false, mods: c.changed }); } catch (e) { refused = e.message; }
 if (!refused.includes('ask first')) throw new Error('went without MENU: ' + refused);

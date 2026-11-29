@@ -3,14 +3,23 @@
 // MEGA's own page does). The loader patch comes from this site's own copy (web/vendor/mm9pdy, redistributed
 // unmodified under its licence), else from MM9PDY's GitHub repo at a pinned commit. Each is then checked
 // against its pinned SHA-256, so a changed or wrong file is refused like a hand-loaded one.
-import { STOCK_SHA, sha256 } from './ufw.js';
+import { KINDS, sha256 } from './ufw.js';
 
-export const STOCK_LINK = 'https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ';
-export const PATCH_LOCAL = 'vendor/mm9pdy/uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json';
-export const PATCH_URL = 'https://raw.githubusercontent.com/pskillen/mm9pdy-firmware/' +
-  '6f23730a1edbcbce603252edcfa84ebb44760330/releases/baofeng-uv5rmini/to-stock/' +
-  'uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json';
-export const PATCH_SHA = 'dd515ff91cd8372671c531327939cf846751b861f21221d919def91c2d0cdd30';
+const PATCH_LOCAL = 'vendor/mm9pdy/';
+const PATCH_URL = 'https://raw.githubusercontent.com/pskillen/mm9pdy-firmware/' +
+  '6f23730a1edbcbce603252edcfa84ebb44760330/releases/baofeng-uv5rmini/to-stock/';
+export const SOURCES = {
+  nrf: {
+    stock: 'https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ',
+    patch: 'uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json',
+    patchSha: 'dd515ff91cd8372671c531327939cf846751b861f21221d919def91c2d0cdd30',
+  },
+  nrfb: {
+    stock: 'https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0',
+    patch: 'uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json',
+    patchSha: '55de01669b514a17eeee4062024ca5a5dccc8fc625e892b671298fa7e9c3fefe',
+  },
+};
 
 function b64url(s) {
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
@@ -49,21 +58,22 @@ export async function fetchMega(link, progress = () => {}) {
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CTR', counter: ctr, length: 64 }, key, enc));
 }
 
-export async function fetchStock(progress) {
-  const b = await fetchMega(STOCK_LINK, progress);
-  if (await sha256(b) !== STOCK_SHA) throw new Error('the downloaded stock file is not stock-nrf-v0.27.ufw (SHA-256 differs)');
+export async function fetchStock(kind, progress) {
+  const b = await fetchMega(SOURCES[kind].stock, progress);
+  if (await sha256(b) !== KINDS[kind].stockSha) throw new Error(`the downloaded stock file is not ${KINDS[kind].stockFile} (SHA-256 differs)`);
   return b;
 }
 
 // base: the site's address. Tries the site's copy, then MM9PDY's repo; either must match the pinned SHA-256.
-export async function fetchPatch(base = '') {
+export async function fetchPatch(kind, base = '') {
+  const P = SOURCES[kind];
   let last;
-  for (const url of [base + PATCH_LOCAL, PATCH_URL]) {
+  for (const url of [base + PATCH_LOCAL + P.patch, PATCH_URL + P.patch]) {
     try {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       const bytes = new Uint8Array(await r.arrayBuffer());
-      if (await sha256(bytes) !== PATCH_SHA) throw new Error(`${url}: not the pinned 1.1.0 file (SHA-256 differs)`);
+      if (await sha256(bytes) !== P.patchSha) throw new Error(`${url}: not the pinned file (SHA-256 differs)`);
       return JSON.parse(new TextDecoder().decode(bytes));
     } catch (e) { last = e; }
   }

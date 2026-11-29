@@ -54,8 +54,8 @@ export class LineLink {
 }
 
 export class SerialRemote extends LineLink {
-  async open() {
-    this.port = await navigator.serial.requestPort();
+  async open(port = null) {
+    this.port = port || await navigator.serial.requestPort();
     await this.port.open({ baudRate: 115200 });
     try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* */ }
     this.writer = this.port.writable.getWriter();

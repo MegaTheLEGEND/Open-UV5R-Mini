@@ -16,7 +16,8 @@
     <nav class="site-nav" aria-label="Pages">
       <a href="index.html">About</a>
       <a href="flash.html" aria-current="page">Build and flash</a>
-      <a href="remote.html">Remote and apps</a>
+      <a href="remote.html#apps">Apps</a>
+      <a href="remote.html#remote">Remote control</a>
       <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
     </nav>
     <p class="build-id">site <code id="build-id">…</code></p>
@@ -35,7 +36,7 @@
 </nav>
 
 <main class="wrap">
-  <p class="intro">Pick the features you want, build the firmware right here in the browser, and flash it to the radio
+  <p class="intro">Pick your radio, the apps and the features you want, build the firmware right here in the browser, and flash it to the radio
     over a K1 programming cable. The compiler runs on this page, so nothing is uploaded anywhere and your stock file
     stays on your computer. New here? The <a href="index.html">about page</a> explains what this is.</p>
 
@@ -60,9 +61,9 @@
       <p>Switch the radio off, hold <kbd>8</kbd> and switch it on. For a second the screen shows its kind:</p>
       <div class="choice" role="radiogroup" aria-label="Radio kind">
         <label class="opt"><input type="radio" name="variant" value="nrf" autocomplete="off">
-          <span class="lcd">5RMINI NRF</span><span class="sub">stock V0.27 · supported</span></label>
+          <span class="lcd">5RMINI NRF</span><span class="sub">stock V0.27</span></label>
         <label class="opt"><input type="radio" name="variant" value="nrfb" autocomplete="off">
-          <span class="lcd">5RMINI NRFB</span><span class="sub">stock V0.04 · not supported</span></label>
+          <span class="lcd">5RMINI NRFB</span><span class="sub">stock V0.04 · never tried</span></label>
       </div>
       <p id="variant-msg" class="msg"></p>
       <div id="files" hidden>
@@ -72,19 +73,19 @@
           from this site (an unmodified copy, <a href="vendor/mm9pdy/LICENSE.md">MM9PDY's licence</a>). Each is
           checked against its pinned SHA-256.</p>
         <ul class="small">
-          <li><b>Stock file</b>: Baofeng's V0.27 update file (an unofficial copy on MEGA).</li>
+          <li><b>Stock file</b>: <span id="stock-text"></span></li>
           <li><b>Loader patch</b>: from MM9PDY's Codeplug Studio project. The stock file lacks the small update
             loader that writes a new app into flash; the patch adds it back, so the radio can take the update.</li>
         </ul>
         <div class="actions"><button id="b-fetch" type="button">Download both again</button></div>
         <p class="small">Or load your own copies:</p>
         <div class="file-row">
-          <label for="f-stock">Stock file<span class="fname">stock-nrf-v0.27.ufw</span></label>
+          <label for="f-stock">Stock file<span class="fname" id="n-stock"></span></label>
           <input type="file" id="f-stock" accept=".ufw">
           <span id="m-stock" class="msg"></span>
         </div>
         <div class="file-row">
-          <label for="f-patch">Loader patch<span class="fname">uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json</span></label>
+          <label for="f-patch">Loader patch<span class="fname" id="n-patch"></span></label>
           <input type="file" id="f-patch" accept=".json">
           <span id="m-patch" class="msg"></span>
         </div>
@@ -93,7 +94,7 @@
   </section>
 
   <section class="step" aria-labelledby="h-features">
-    <h2 id="h-features" class="label"><span class="n">2</span> Version and features</h2>
+    <h2 id="h-features" class="label"><span class="n">2</span> Version, apps and features</h2>
     <div class="body">
       <div class="version">
         <div class="ver-row">
@@ -106,6 +107,15 @@
           <button type="submit">Load</button>
         </form>
         <p id="ver-msg" class="msg"></p>
+      </div>
+      <div id="apps-h">
+        <h3 class="sub-h">Apps</h3>
+        <p>Which apps go into this build. <button id="b-apps-all" type="button" class="link">All</button>,
+          <button id="b-apps-none" type="button" class="link">none</button> or
+          <button id="b-apps-def" type="button" class="link">the usual ones</button>.</p>
+        <p id="app-room" class="small"></p>
+        <div id="app-picker"></div>
+        <h3 class="sub-h">Features</h3>
       </div>
       <p>The switches from this version's <code>features.mk</code>. Ticked means built in.
         <button id="b-defaults" type="button" class="link">Reset to the defaults</button></p>
@@ -146,7 +156,7 @@
         <label class="opt"><input type="radio" name="source" value="file" autocomplete="off">
           <span class="lcd">MY FILE</span><span class="sub">your own .ufw or firmware.bin</span></label>
         <label class="opt"><input type="radio" name="source" value="stock" autocomplete="off">
-          <span class="lcd">STOCK</span><span class="sub">back to Baofeng's V0.27</span></label>
+          <span class="lcd">STOCK</span><span class="sub" id="stock-sub">back to Baofeng's firmware</span></label>
       </div>
       <div id="own" class="file-row" hidden>
         <label for="f-own">Your file<span class="fname">open-uv5r-mini.ufw or build/fw/firmware.bin</span></label>
@@ -165,6 +175,12 @@
         <p id="rescue-text"></p>
         <label class="ack"><input type="checkbox" id="confirm" autocomplete="off"> I can open the case and recover this radio through
           the ROM rescue mode, and I have a full flash backup of it.</label>
+      </div>
+      <div id="nrfb-risk" class="rescue" hidden>
+        <p><b>NRFB has never been tried.</b> Our firmware has not run on a single NRFB radio. If it doesn't start, or its
+          update mode doesn't work there, the cable can't bring the radio back.</p>
+        <label class="ack"><input type="checkbox" id="ack-nrfb" autocomplete="off"> My radio shows <span class="lcd sm">5RMINI
+          NRFB</span> and I accept that I'm the first to try this.</label>
       </div>
       <label class="ack"><input type="checkbox" id="ack" autocomplete="off"> I have read the risks above. This build is untested and I
         flash it at my own risk.</label>
@@ -206,9 +222,9 @@
           <p id="pic-msg" class="msg"></p>
         </div>
       </div>
-      <h3 class="sub-h">Remote control</h3>
-      <p class="small">You can watch the screen and press the keys from a computer, over the cable or Bluetooth (BT
-        SERIAL): <a href="remote.html">open the remote control</a>.</p>
+      <h3 class="sub-h">Apps and remote control</h3>
+      <p class="small">Add, update and delete apps on the <a href="remote.html#apps">Apps page</a>, or watch the screen and
+        press the keys with the <a href="remote.html#remote">remote control</a>, over the cable or Bluetooth.</p>
     </div>
   </section>
 </main>

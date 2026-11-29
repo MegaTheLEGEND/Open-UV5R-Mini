@@ -6,22 +6,36 @@
 //   tools/uv5r_flasher.py   updateModeStatus, checkImage (what must pass before anything is sent to a radio)
 // Runs in the browser and in Node (tests). Nothing here talks to a radio.
 
-export const STOCK_SHA = '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128'; // stock-nrf-v0.27.ufw
+// The two kinds of radio. Everything that differs between them on the page is in here; no file of one kind passes for
+// the other (its stock file, loader, app window and the update mode's marker are all checked against its own kind).
+export const KINDS = {
+  nrf: {
+    kind: 1, label: 'NRF', stockName: 'V0.27', stockFile: 'stock-nrf-v0.27.ufw', base: 'nrf-v0.27', vm: 0x94000,
+    stockSha: '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128',
+    windows: [[0x4100, 0x7BBC8], [0x4000, 0x4004], [0x4020, 0x4024]],
+    loaders: {
+      '957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372': 'L2 (1.1.0)',
+      '1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e': 'L2-v2',
+    },
+    writes: [[0x1000, 0x7C000], [0xFA000, 0xFE000]], goal: 'all', loaderText: 'L2 1.1.0',
+  },
+  nrfb: {
+    kind: 2, label: 'NRFB', stockName: 'V0.04', stockFile: 'stock-nrfb-v0.04.ufw', base: 'nrfb-v0.04', vm: 0x95000,
+    stockSha: '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e',
+    windows: [[0x4100, 0x7BE1C], [0x4000, 0x4004], [0x4020, 0x4024]],
+    loaders: { 'b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd': 'L1-v2 (1.0.0)' },
+    writes: [[0x1000, 0x7C000], [0xF9000, 0xFD000]], goal: 'nrfb', loaderText: 'L1-v2 1.0.0',
+  },
+};
 export const FLASH_SOC = 0x1000;
 export const AREA_START = 0x4000, AREA_END = 0x7C000;
 export const APP_AREA = 0x3000, CHIP_KEY = 0xB50F, APP_BIN_OFFSET = 0x100, APP_BASE = 0x01E00100;
-const WINDOWS = [[0x4100, 0x7BBC8], [0x4000, 0x4004], [0x4020, 0x4024]];
-const PINNED_L2 = {
-  '957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372': 'L2 (1.1.0)',
-  '1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e': 'L2-v2',
-};
 const STOCK_UPDATE_CODE = [
   [0x01E492C0, 0x01E4948C], [0x01E4917A, 0x01E491C2], [0x01E42AF2, 0x01E42D30], [0x01E42EE4, 0x01E42F6C],
   [0x01E43206, 0x01E432E6], [0x01E431A2, 0x01E431EE], [0x01E433C8, 0x01E43426], [0x01E43590, 0x01E43676],
   [0x01E59374, 0x01E59546], [0x01E68F1A, 0x01E693FC], [0x01E6AAAC, 0x01E6AAAC + 53492],
 ];
 const OUR_MARKER = enc('OPENUV5R-UPDATE-MODE/1 writes=');
-const ALLOWED_WRITES = [[0x1000, 0x7C000], [0xFA000, 0xFE000]];
 export const RESCUE_WARNING =
   "WARNING: this image's cable update mode has not been proven on a radio. If it does not work, this radio can NOT " +
   'be flashed again over the cable. The only way back is to open the case and use the ROM USB rescue mode: wires ' +
@@ -129,9 +143,10 @@ export async function applyPatch(p, stock) {
 }
 
 // --- tools/uv5r_flasher.py update_mode_status: ['stock' | 'ours' | 'none', detail]
-export function updateModeStatus(app, stockApp) {
+export function updateModeStatus(app, stockApp, kind = 'nrf') {
   if (!app || !app.length) return ['none', 'no app'];
-  if (stockApp && STOCK_UPDATE_CODE.every(([lo, hi]) => hi - APP_BASE <= app.length &&
+  if (stockApp && eq(app, stockApp)) return ['stock', 'the stock app, unchanged'];
+  if (kind === 'nrf' && stockApp && STOCK_UPDATE_CODE.every(([lo, hi]) => hi - APP_BASE <= app.length &&
       eq(app.subarray(lo - APP_BASE, hi - APP_BASE), stockApp.subarray(lo - APP_BASE, hi - APP_BASE)))) {
     return ['stock', 'the stock update mode, unchanged'];
   }
@@ -145,7 +160,7 @@ export function updateModeStatus(app, stockApp) {
       if (!parts.every(x => /^[0-9a-fA-F]+$/.test(x))) return ['none', 'our marker is unreadable'];
       wins.push(parts.map(x => parseInt(x, 16)));
     }
-    const bad = wins.filter(w => w.length !== 2 || !ALLOWED_WRITES.some(([lo, hi]) => lo <= w[0] && w[0] < w[1] && w[1] <= hi));
+    const bad = wins.filter(w => w.length !== 2 || !KINDS[kind].writes.some(([lo, hi]) => lo <= w[0] && w[0] < w[1] && w[1] <= hi));
     if (!wins.length || bad.length) return ['none', 'its update mode may write outside the app and loader slot: ' + spec];
     return ['ours', 'Open-UV5R update mode (writes ' + spec + '); not proven on a radio'];
   }
@@ -159,6 +174,17 @@ function hasLoader(ufw, files) {
   return false;
 }
 
+// which kind a base is for: its settings area's address, in the app area's directory (tools/mkufw.py base_vm)
+function baseKind(ufw, fr) {
+  const dir = appAreaCrypt(ufw.subarray(fr.off + APP_AREA, fr.off + APP_AREA + 0x100), 0);
+  for (let o = 0; o < 0x100; o += 32) {
+    if (cstr(dir.subarray(o + 16, o + 32)) !== 'VM') continue;
+    const k = Object.keys(KINDS).find(x => KINDS[x].vm === u32(dir, o + 4));
+    if (k) return k;
+  }
+  throw new UfwError('base .ufw: unknown kind of radio');
+}
+
 // --- tools/mkufw.py build. The guard stays: no app without an update mode on a flashable base.
 export function mkufw(base, app) {
   const ufw = new Uint8Array(base);
@@ -168,11 +194,13 @@ export function mkufw(base, app) {
   const { n: nrec, files } = ufwFiles(ufw);
   const fr = files['flash.bin'];
   if (!fr) throw new UfwError('base .ufw has no flash.bin');
-  const hasStockMode = find(app, enc('UPDATE\0')) >= 0;
-  const ours = updateModeStatus(app, null)[0] === 'ours';
+  // the stock screen's text says nothing about an app of ours (its header, or a marker): that needs its own marker
+  const isOurs = find(app, enc('OUS1')) >= 0 || find(app, OUR_MARKER) >= 0;
+  const hasStockMode = !isOurs && find(app, enc('UPDATE\0')) >= 0;
+  const ours = updateModeStatus(app, null, baseKind(ufw, fr))[0] === 'ours';
   if (hasLoader(ufw, files) && !hasStockMode && !ours) {
     throw new UfwError('refusing: this base is flashable (it carries a loader) but the app has no update mode, ' +
-      'so a radio running it could not be flashed again.');
+      'or one for the other kind of radio, so a radio running it could not be flashed again.');
   }
   const flash = ufw.slice(fr.off, fr.off + fr.len);
   const area = appAreaCrypt(flash.subarray(APP_AREA), 0);
@@ -263,8 +291,8 @@ export function areaReport(flash) {
   }
 }
 
-export async function checkImage(img, stock) {
-  const res = [];
+export async function checkImage(img, stock, kind = 'nrf') {
+  const K = KINDS[kind], res = [];
   let f, fs, hdr;
   try {
     ({ hdr, files: f } = ufwFiles(img));
@@ -286,19 +314,22 @@ export async function checkImage(img, stock) {
   const ota = img.subarray(f['ota.bin'].off, f['ota.bin'].off + f['ota.bin'].len);
   const lo = u32(ota, 4), ll = u32(ota, 8);
   const lsha = await sha256(ota.subarray(lo, lo + ll));
-  res.push(['Loader', latin1(ota.subarray(16, 29)) === 'uart_user.bin' && lsha in PINNED_L2,
-    PINNED_L2[lsha] || 'not a pinned nrf-v0.27 (L2) loader: ' + lsha.slice(0, 16)]);
+  res.push(['Loader', latin1(ota.subarray(16, 29)) === 'uart_user.bin' && lsha in K.loaders,
+    K.loaders[lsha] || `not a pinned ${K.base} loader: ` + lsha.slice(0, 16)]);
   res.push(['Area', FLASH_SOC + fl.length <= AREA_END, `flash.bin SoC 0x${FLASH_SOC.toString(16)}..0x${(FLASH_SOC + fl.length).toString(16)}`]);
   const sfl = stock.subarray(fs['flash.bin'].off, fs['flash.bin'].off + fs['flash.bin'].len);
   let out = -1;
   for (let i = 0; i < Math.min(fl.length, sfl.length); i++) {
-    if (fl[i] !== sfl[i] && !WINDOWS.some(([a, b]) => a <= FLASH_SOC + i && FLASH_SOC + i < b)) { out = i; break; }
+    if (fl[i] !== sfl[i] && !K.windows.some(([a, b]) => a <= FLASH_SOC + i && FLASH_SOC + i < b)) { out = i; break; }
   }
   res.push(['Stock bytes', fl.length === sfl.length && out < 0,
     out < 0 ? 'only the app window differs' : 'differs at SoC 0x' + (FLASH_SOC + out).toString(16)]);
   const [, sapp] = areaReport(sfl);
-  const [kind, detail] = updateModeStatus(app, sapp);
-  res.push(['Update mode', kind !== 'none', detail]);
+  let vmOk = false;
+  try { vmOk = baseKind(img, f['flash.bin']) === kind; } catch { /* */ }
+  res.push(['Kind', vmOk, vmOk ? K.label : 'not an ' + K.label + ' image']);
+  const [mode, detail] = updateModeStatus(app, sapp, kind);
+  res.push(['Update mode', mode !== 'none', detail]);
   return res;
 }
 
@@ -307,19 +338,20 @@ export function needsRescueWarning(checks) {
 }
 
 // The whole local step: user's stock file + to-stock patch + our app -> checked flashable image.
-// Refuses anything but stock nrf-v0.27 (the NRF kind; NRFB has a different layout and is not built yet).
-export async function prepareImage(stock, patch, app) {
-  const s = await sha256(stock);
-  if (s !== STOCK_SHA) {
-    throw new UfwError('This stock file is not stock-nrf-v0.27.ufw (NRF radios, Hardware V1.7). Only that kind is ' +
-      'supported: NRFB radios (stock V0.04) have a different flash layout and must never get an NRF image.');
+// Refuses a stock file, patch or app of the other kind.
+export async function prepareImage(stock, patch, app, kind = 'nrf') {
+  const K = KINDS[kind], s = await sha256(stock);
+  if (s !== K.stockSha) {
+    const o = Object.values(KINDS).find(x => x.stockSha === s);
+    throw new UfwError(`This stock file is not ${K.stockFile}${o ? ' but the one for ' + o.label + ' radios' : ''}. ` +
+      'The two kinds have different flash layouts and must never get each other\'s image.');
   }
-  if (patch.base !== 'nrf-v0.27') throw new UfwError(`the patch is for base ${patch.base}, not nrf-v0.27`);
+  if (patch.base !== K.base) throw new UfwError(`the patch is for base ${patch.base}, not ${K.base}`);
   const base = await applyPatch(patch, stock);
   const img = mkufw(base, app);
   const crcs = ufwcheck(img, app);
   if (!crcs.ok) throw new UfwError('the combined .ufw failed its CRC check');
-  const checks = await checkImage(img, stock);
+  const checks = await checkImage(img, stock, kind);
   // the app slot's size: the stock app area less its 0x100-byte head (what mkufw pads the app to)
   const { files } = ufwFiles(base);
   const fl = base.subarray(files['flash.bin'].off, files['flash.bin'].off + files['flash.bin'].len);

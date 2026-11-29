@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Open UV-5R Mini Remote and Apps</title>
+<title>Open UV-5R Mini Apps and Remote</title>
 <link rel="stylesheet" href="style.css">
 <style>
   .remote { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
@@ -16,10 +16,6 @@
   #state { font-family: var(--f-mono); font-size: .85rem; word-break: break-word; }
   #rlog { max-height: 18rem; }
   .cmd-row { display: flex; gap: .5rem; margin-top: .6rem; }
-  #a-rows button { padding: .2rem .6rem; }
-  #a-panel progress { width: 100%; }
-  #a-panel label { min-width: 0; max-width: 100%; }
-  #a-version { max-width: 100%; }
   .cmd-row input { flex: 1; min-width: 0; font-family: var(--f-mono); }
 </style>
 </head>
@@ -28,28 +24,80 @@
   <div class="wrap top-row">
     <div>
       <p class="brand">Open UV-5R Mini</p>
-      <h1>Remote control and apps</h1>
+      <h1 id="page-h">Apps</h1>
     </div>
     <nav class="site-nav" aria-label="Pages">
       <a href="index.html">About</a>
       <a href="flash.html">Build and flash</a>
-      <a href="remote.html" aria-current="page">Remote and apps</a>
+      <a href="remote.html#apps" id="n-apps">Apps</a>
+      <a href="remote.html#remote" id="n-remote">Remote control</a>
       <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
     </nav>
   </div>
 </header>
 <main class="wrap">
-  <p class="intro">Watch the radio's screen and press its keys from here. It works with any Open-UV5R-Mini build that
-    has <code>ENABLE_REMOTE</code> on, which is the default, in Chrome or Edge.</p>
-  <p>By cable, just plug in the K1 cable while the radio is on (normally, not in the update mode). For Bluetooth, open
-    MENU → BLUETOOTH → BT SERIAL on the radio first; pressing 9 in there keeps the link open after you leave the app.</p>
-  <div class="actions">
+  <nav class="tabs" role="tablist" aria-label="Apps or remote control">
+    <button type="button" role="tab" id="t-apps" aria-controls="p-apps" aria-selected="true">Apps</button>
+    <button type="button" role="tab" id="t-remote" aria-controls="p-remote" aria-selected="false">Remote control</button>
+  </nav>
+  <div class="actions link-row">
     <button id="b-cable" type="button" class="primary">Connect by cable</button>
     <button id="b-ble" type="button">Connect by Bluetooth</button>
     <button id="b-off" type="button" disabled>Disconnect</button>
-    <label class="ack"><input type="checkbox" id="live" checked> Live screen</label>
   </div>
   <p id="rmsg" class="msg"></p>
+  <details class="small"><summary>How to connect</summary>
+    <p>You need Chrome or Edge, and a radio running an Open-UV5R-Mini build with <code>ENABLE_REMOTE</code> on (the
+      default). By cable: plug in the K1 cable while the radio is on normally, not in the update mode. By Bluetooth:
+      open MENU → BLUETOOTH → BT SERIAL on the radio and press 9 there, so the link stays open after you leave the
+      app.</p></details>
+
+  <section id="p-apps" role="tabpanel" aria-labelledby="t-apps">
+    <p id="a-off">Everything you can put on the radio. Connect one to see what it has, add apps, update them or delete
+      them. A radio that has never had our firmware needs a <a href="flash.html">full flash</a> first; you pick its
+      first apps there.</p>
+    <div id="a-on" hidden>
+      <div class="slot-bar"><span id="a-fill"></span></div>
+      <p id="a-space" class="small"></p>
+    </div>
+    <p id="amsg" class="msg" aria-live="polite"></p>
+    <progress id="abar" hidden></progress>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Show">
+        <button type="button" id="f-all">All</button><button type="button" id="f-in">Installed</button><button
+          type="button" id="f-up">Updates</button><button type="button" id="f-out">Not installed</button>
+      </div>
+      <input id="a-search" type="search" placeholder="Search apps" aria-label="Search apps">
+      <button id="a-all" type="button" hidden>Update all apps</button>
+    </div>
+    <label id="a-verrow" class="small" hidden>Apps from version <select id="a-version"></select></label>
+    <div id="a-cards"></div>
+    <div id="a-cart" class="cart" hidden>
+      <span id="a-cart-text"></span>
+      <button id="a-clear" type="button">Clear</button>
+      <button id="a-apply" type="button" class="primary">Apply</button>
+    </div>
+
+    <h3 class="sub-h">System</h3>
+    <p>The system is everything that isn't an app: the radio itself, the screens, the menu and the FM radio. It updates
+      from here too, and only the part that changed is sent when this browser built the version the radio runs.</p>
+    <div class="actions">
+      <label class="pick">Version <select id="a-sysver"></select></label>
+      <button id="a-sys" type="button" disabled>Update the system</button>
+    </div>
+    <p id="a-sysline" class="small"></p>
+    <p class="small"><label>Or a firmware.bin you built yourself: <input id="a-file" type="file" accept=".bin"></label></p>
+    <p class="small">The radio always asks first: nothing is written until you press MENU on it. Updates from here can't
+      write to the part that starts the update mode (PTT-A and = at power-on), so a system that won't run can still be
+      replaced over the cable. None of this has been tried on a radio yet. Charge the battery before a system
+      update.</p>
+    <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
+  </section>
+
+  <section id="p-remote" role="tabpanel" aria-labelledby="t-remote" hidden>
+  <p id="upmsg" class="msg"></p>
+  <p class="intro">Watch the radio's screen and press its keys from here.
+    <label class="ack"><input type="checkbox" id="live" checked> Live screen</label></p>
   <div class="remote">
     <div>
       <div class="lcd-box"><canvas id="lcd" width="256" height="256" aria-label="The radio's screen"></canvas></div>
@@ -69,29 +117,6 @@
         writes are only in debug builds.</p>
     </div>
   </div>
-  <section id="a-panel">
-    <h3 class="sub-h">Apps and updates</h3>
-    <p>Connect first, by cable or Bluetooth. Each app in the radio is its own small piece, so you can add, update or
-      remove one without flashing everything again. The system updates the same way. The radio asks before anything
-      is written: press MENU on it to agree.
-      Over Bluetooth, press 9 in BT SERIAL first so the link stays open while the radio asks.</p>
-    <p class="small">Updates from here cannot write to the part of the radio that starts the update mode (PTT-A and = at
-      power-on), so you can still reflash with the cable if a new system won't run. This has not been tried on a radio
-      yet. Charge the battery first.</p>
-    <p id="amsg" class="msg"></p>
-    <div class="actions">
-      <label>Version <select id="a-version"></select></label>
-      <button id="a-check" type="button" disabled>Check this version</button>
-      <button id="a-all" type="button" class="primary" disabled>Update everything</button>
-    </div>
-    <p class="small"><label>Or use a firmware.bin you built yourself: <input id="a-file" type="file" accept=".bin"></label></p>
-    <progress id="abar" hidden></progress>
-    <p id="a-space" class="small"></p>
-    <table class="app-table">
-      <thead><tr><th>App</th><th>In the radio</th><th>Chosen version</th><th></th></tr></thead>
-      <tbody id="a-rows"></tbody>
-    </table>
-    <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
   </section>
 </main>
 <script type="module" src="remote.js"></script>

@@ -64,9 +64,9 @@ function startWorker(tc, files) {
 }
 
 // version: from versions.js; switches: {ENABLE_x: 0|1, REGION: n}; build: the FW_BUILD name.
-// Returns {bin, plan, seconds, build}
-export async function buildFirmware(base, version, switches, build, log) {
-  const plan = makePlan(version.files, switches, build);   // first: a Makefile this page can't read stops here
+// goal: 'all' (NRF) or 'nrfb': a target of the Makefile (KINDS in ufw.js). Returns {bin, plan, seconds, build}
+export async function buildFirmware(base, version, switches, build, log, goal = 'all') {
+  const plan = makePlan(version.files, switches, build, goal);   // first: a Makefile this page can't read stops here
   for (const n of plan.notes) log('Note: ' + n);
   const tc = await loadToolchain(base, log);
   const t0 = performance.now();

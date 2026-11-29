@@ -54,20 +54,21 @@ def main():
             unpack(sha, d)
             for sw in SETS[:a.sets]:
                 ok &= one(a, make, sha, d, sw)
+            ok &= one(a, make, sha, d, {}, 'nrfb')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('ALL OK' if ok else 'FAILED')
     sys.exit(0 if ok else 1)
 
 
-def one(a, make, sha, d, sw):
+def one(a, make, sha, d, sw, goal='all'):
     fw = sha[:7] + '-web'
     web = os.path.join(d, 'web-test.bin')
-    r = subprocess.run(['node', os.path.join(ROOT, 'tests', 'web_build.mjs'), a.site, sha, json.dumps(sw), fw, web])
+    r = subprocess.run(['node', os.path.join(ROOT, 'tests', 'web_build.mjs'), a.site, sha, json.dumps(sw), fw, web, goal])
     if r.returncode:
         print('BAD  %s %s: the web build failed' % (sha[:7], sw))
         return False
-    args = ['-j8', 'FW_BUILD=' + fw] + ['%s=%s' % kv for kv in sw.items()]
+    args = [goal, '-j8', 'FW_BUILD=' + fw] + ['%s=%s' % kv for kv in sw.items()]
     if a.wsl:
         def wslpath(p):
             return subprocess.run(['wsl', 'wslpath', '-a', os.path.abspath(p).replace(os.sep, '/')],
@@ -83,9 +84,9 @@ def one(a, make, sha, d, sw):
         print('BAD  %s %s: the native build failed' % (sha[:7], sw))
         return False
     a_bin = open(web, 'rb').read()
-    b_bin = open(os.path.join(d, 'build', 'fw', 'firmware.bin'), 'rb').read()
+    b_bin = open(os.path.join(d, 'build', 'fw', 'firmware-nrfb.bin' if goal == 'nrfb' else 'firmware.bin'), 'rb').read()
     same = a_bin == b_bin
-    print('%s %s %s: web %d bytes, native %d bytes, %s' % ('ok  ' if same else 'BAD ', sha[:7], sw or 'defaults',
+    print('%s %s %s: web %d bytes, native %d bytes, %s' % ('ok  ' if same else 'BAD ', sha[:7], sw or ('defaults' if goal == 'all' else goal),
                                                          len(a_bin), len(b_bin), 'identical' if same else 'DIFFERENT'))
     return same
 

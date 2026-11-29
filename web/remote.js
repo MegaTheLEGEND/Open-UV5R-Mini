@@ -1,4 +1,4 @@
-// The remote-control page (remote.html): lib/remote.js does the link and protocol.
+// remote.html: the link to the radio, the Apps tab (apps.js) and the remote control. lib/remote.js does the protocol.
 import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { connected, disconnected, updating } from './apps.js';
 
@@ -22,7 +22,7 @@ function draw(rows) {
 }
 
 async function poll() {
-  if (!link || polling || updating()) return;
+  if (!link || polling || updating() || $('p-remote').hidden) return;
   polling = true;
   try {
     if ($('live').checked && !noPic) {
@@ -48,8 +48,8 @@ async function poll() {
   polling = false;
 }
 
-async function connect(kind) {
-  if (connecting) return;               // a second click while the first still waits for the radio
+async function connect(kind, port = null) {       // port: one this page had open before (no picker, no complaints)
+  if (connecting) return false;               // a second click while the first still waits for the radio
   connecting = true;
   $('b-cable').disabled = $('b-ble').disabled = true;
   let l = null;
@@ -58,9 +58,9 @@ async function connect(kind) {
     if (kind === 'ble' && !navigator.bluetooth) throw new Error('this browser has no Web Bluetooth');
     if (kind === 'cable' && !navigator.serial) throw new Error('this browser has no Web Serial');
     l = kind === 'ble' ? new BleRemote() : new SerialRemote();
-    await l.open();
+    await l.open(port);
     l.onEvent = e => log('# ' + e);
-    msg('Waiting for the radio…');
+    if (!port) msg('Waiting for the radio…');
     const pong = await l.cmd('ping');
     link = l;
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
@@ -69,15 +69,29 @@ async function connect(kind) {
     pic = null; noPic = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
-    connected(l, disconnect);
+    connected(l, restarted);
   } catch (e) {
     if (l) await l.close();
     link = null;
-    msg('Not connected: ' + (e.message === 'no reply' ? 'the radio did not answer. Turn it on, push the plug all the '
+    if (!port) msg('Not connected: ' + (e.message === 'no reply' ? 'the radio did not answer. Turn it on, push the plug all the '
       + 'way in, and leave the update screen. It needs a build with ENABLE_REMOTE on.' : e.message), 'bad');
   }
   connecting = false;
   $('b-cable').disabled = $('b-ble').disabled = false;
+  return !!link;
+}
+// the radio restarts after a change: by cable, the same port again once it answers
+async function restarted(system) {
+  const old = link;
+  await disconnect();
+  if (!(old instanceof SerialRemote)) { msg('The radio is restarting. Open BT SERIAL on it and connect again.'); return; }
+  msg('Waiting for the radio to come back…');
+  for (const end = performance.now() + (system ? 120000 : 30000); performance.now() < end && !link && !connecting;) {
+    await new Promise(r => setTimeout(r, 3000));
+    if (link || connecting) return;
+    if (await connect('cable', old.port)) return;
+  }
+  if (!link) msg('The radio has not come back yet. Connect again when it shows its main screen.');
 }
 async function disconnect() {
   clearInterval(timer); timer = null;
@@ -119,3 +133,17 @@ $('cmd-form').addEventListener('submit', async e => {
   catch (err) { log('  ' + err.message); }
 });
 draw([]);
+
+// the two tabs, by the address: remote.html#apps (the default) and remote.html#remote
+function tab() {
+  const r = location.hash === '#remote';
+  $('p-remote').hidden = !r; $('p-apps').hidden = r;
+  $('t-remote').setAttribute('aria-selected', r); $('t-apps').setAttribute('aria-selected', !r);
+  for (const [id, on] of [['n-remote', r], ['n-apps', !r]]) on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current');
+  $('page-h').textContent = r ? 'Remote control' : 'Apps';
+  if (r) poll();
+}
+$('t-apps').addEventListener('click', () => { location.hash = '#apps'; });
+$('t-remote').addEventListener('click', () => { location.hash = '#remote'; });
+window.addEventListener('hashchange', tab);
+tab();

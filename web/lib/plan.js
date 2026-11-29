@@ -13,11 +13,11 @@ const TOOLS = new Set(['clang', 'ld.lld', 'llvm-objcopy']);
 
 // files: {path: text} of the version; switches: {ENABLE_X: 0|1, ...}
 // -> {steps: [{tool, args}], compile: [{src, obj, args}], after: [{tool, args}], output, notes}
-export function makePlan(files, switches, fwBuild) {
+export function makePlan(files, switches, fwBuild, goal = 'all') {
   const vfiles = { ...files };                      // the libraries only need to exist for $(wildcard)
   for (const l of SDK_LIBS) vfiles[l] = 1;
   vfiles[BUILTINS] = 1;
-  const r = runMake({ files: vfiles, cmdVars: { ...switches, TOOLCHAIN, FW_BUILD: fwBuild } });
+  const r = runMake({ files: vfiles, cmdVars: { ...switches, TOOLCHAIN, FW_BUILD: fwBuild }, goal });
   const steps = [];
   for (const cmd of r.commands) {
     if (/[;&|<>`]/.test(cmd.replace(/'[^']*'|"[^"]*"/g, ''))) { r.notes.push('skipped a shell command: ' + cmd); continue; }

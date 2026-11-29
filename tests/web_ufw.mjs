@@ -1,16 +1,16 @@
 // Node half of tests/web_ufw_host.py: the web flasher's .ufw code (web/lib/ufw.js) on real files.
-// usage: node tests/web_ufw.mjs STOCK_NRF STOCK_NRFB PATCH APP OUT_UFW
+// usage: node tests/web_ufw.mjs KIND STOCK OTHER_STOCK PATCH OTHER_PATCH APP OTHER_APP OUT_UFW   (KIND: nrf or nrfb; OTHER: the other kind's)
 import { readFileSync, writeFileSync } from 'node:fs';
-import { prepareImage, applyPatch, mkufw, ufwcheck, UfwError } from '../web/lib/ufw.js';
+import { prepareImage, applyPatch, mkufw, ufwcheck, checkImage, UfwError } from '../web/lib/ufw.js';
 
-const [stockP, nrfbP, patchP, appP, outP] = process.argv.slice(2);
+const [kind, stockP, otherStockP, patchP, otherPatchP, appP, otherAppP, outP] = process.argv.slice(2);
 const stock = new Uint8Array(readFileSync(stockP));
 const patch = JSON.parse(readFileSync(patchP, 'utf8'));
 const app = new Uint8Array(readFileSync(appP));
 let fails = 0;
 const ok = (what, cond, more = '') => { console.log(`${cond ? 'ok  ' : 'BAD '} ${what} ${more}`); if (!cond) fails++; };
 
-const { img, crcs, checks } = await prepareImage(stock, patch, app);
+const { img, crcs, checks } = await prepareImage(stock, patch, app, kind);
 ok('combined .ufw passes its CRC check', crcs.ok);
 for (const [c, good, d] of checks) ok('image check ' + c, good, d);
 writeFileSync(outP, img);
@@ -21,7 +21,15 @@ writeFileSync(outP + '.base', base);
 async function refuses(what, fn, word) {
   try { await fn(); ok(what, false, '(accepted)'); } catch (e) { ok(what, e instanceof UfwError && e.message.includes(word), e.message.slice(0, 70)); }
 }
-await refuses('NRFB stock file refused', () => prepareImage(new Uint8Array(readFileSync(nrfbP)), patch, app), 'NRFB');
+const other = kind === 'nrf' ? 'nrfb' : 'nrf', rd = p => new Uint8Array(readFileSync(p));
+await refuses("the other kind's stock file refused", () => prepareImage(rd(otherStockP), patch, app, kind), other.toUpperCase() + ' radios');
+await refuses("the other kind's patch refused", () => prepareImage(stock, JSON.parse(readFileSync(otherPatchP, 'utf8')), app, kind), 'patch is for base');
+await refuses("the other kind's app refused", () => prepareImage(stock, patch, rd(otherAppP), kind), 'refusing');
+const oImg = (await prepareImage(rd(otherStockP), JSON.parse(readFileSync(otherPatchP, 'utf8')), rd(otherAppP), other)).img;
+const cross = await checkImage(oImg, stock, kind);
+for (const c of ['Loader', 'Stock bytes', 'Kind', 'Update mode']) ok(`the other kind's whole .ufw fails: ${c}`, cross.some(x => x[0] === c && !x[1]));
+const back = await checkImage(base, stock, kind);
+ok('stock with the loader passes every check', back.every(x => x[1]), back.find(x => x[0] === 'Update mode')[2]);
 const noMode = app.slice();
 for (const m of ['UPDATE\0', 'OPENUV5R-UPDATE-MODE/1 writes=']) {
   const b = new TextEncoder().encode(m);

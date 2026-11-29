@@ -96,9 +96,11 @@ def build(base, app, allow_no_update_mode=False):
     nrfb = base_vm(ufw, flash_rec) == 0x95000
     allowed = [(0x1000, 0x7C000), (0xF9000, 0xFD000)] if nrfb else None
     ours = update_mode_status(bytes(app), None, allowed)[0] == 'ours'
-    if has_loader(ufw, recs) and b'UPDATE\x00' not in app and not ours and not allow_no_update_mode:
-        raise SystemExit('refusing: this base is flashable (it carries a loader) but the app has no stock update\n'
-                         'mode, so a radio running it could not be flashed again. Build on the matching source\n'
+    # the stock screen's text says nothing about an app of ours (its header, or a marker): that needs its own marker
+    stock_mode = b'UPDATE\x00' in app and b'OUS1' not in app and b'OPENUV5R-UPDATE-MODE/1' not in app
+    if has_loader(ufw, recs) and not stock_mode and not ours and not allow_no_update_mode:
+        raise SystemExit('refusing: this base is flashable (it carries a loader) but the app has no update mode, or one\n'
+                         'for the other kind, so a radio running it could not be flashed again. Build on the matching source\n'
                          '(tools/build_matching.py) or pass --allow-no-update-mode if you have a recovery path.')
     _, frec, _ = flash_rec
     f_off, f_len = struct.unpack_from('<II', frec, 8)

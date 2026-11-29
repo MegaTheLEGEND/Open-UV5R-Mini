@@ -9,6 +9,7 @@ What goes in (all of it may be published; nothing from Baofeng):
                           index.json (what there is), <sha>.json (that commit's build files: Makefile, *.mk, src/).
                           Any other commit the page fetches from GitHub itself.
   sdk/                    JieLi's cpu.a, media.a, btctrler.a and their LICENSE (Apache-2.0; docs/THIRD-PARTY.md)
+  market/                 our apps, built from those sources (index.json, <sha>/<id>.bin; web/tools/mkmarket.mjs)
   toolchain/              llvm.wasm (pi32v2-llvm's clang + ld.lld + llvm-objcopy, web/toolchain/build-wasm.sh),
                           the compiler's headers and compiler-rt's builtins, with LLVM's LICENSE.TXT
 The stock .ufw and MM9PDY's to-stock patch are NOT included: the user loads their own in the page.
@@ -183,6 +184,7 @@ def main():
     ap.add_argument('--builtins', help='pi32v2 libclang_rt.builtins.a (default: from --llvm-release)')
     ap.add_argument('--llvm-release', default='E:/toolchains/pi32v2-llvm',
                     help='an unpacked pi32v2-llvm release (for the builtins and LICENSE.TXT)')
+    ap.add_argument('--no-market', action='store_true', help='leave the ready-built apps out (they need node)')
     a = ap.parse_args()
     out = a.out
     if os.path.isdir(out):
@@ -232,6 +234,12 @@ def main():
         sys.exit('no pi32v2 libclang_rt.builtins.a found (--builtins)')
     shutil.copy(bl, os.path.join(tc, 'libclang_rt.builtins.a'))
     shutil.copy(os.path.join(a.llvm_release, 'LICENSE.TXT'), os.path.join(tc, 'LICENSE.TXT'))
+    # the ready-built apps (market/): every app of the newest commit and of each release that has app modules
+    node = shutil.which('node')
+    if a.no_market or not node:
+        print('no market/%s: the Apps page has nothing to install' % ('' if a.no_market else ' (no node)'))
+    else:
+        subprocess.run([node, os.path.join(ROOT, 'web', 'tools', 'mkmarket.mjs'), out], check=True)
     open(os.path.join(out, '.nojekyll'), 'w').close()
     print('site in %s (build %s, %d compiler headers, llvm.wasm.gz %.1f MB)' % (
         out, meta['build'], len(hdrs), os.path.getsize(os.path.join(tc, 'llvm.wasm.gz')) / 1e6))
