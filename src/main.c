@@ -21,7 +21,7 @@ int main(void)
 			from = SYSTEM_Raw();
 			busy = 0;
 		}
-		SYSTEM_WaitUntil(last + APP_TICK_MIN_MS);
+		SYSTEM_WaitUntil(last + (gSystemRest ? SYSTEM_REST_MS : APP_TICK_MIN_MS));
 		now = SYSTEM_Ms();               /* the next tick is told how long this one really was */
 		gAppTickMs = (uint16_t)(now - last > 250u ? 250u : now - last);
 		last = now;

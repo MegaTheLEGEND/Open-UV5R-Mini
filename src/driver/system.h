@@ -2,6 +2,7 @@
 #ifndef DRIVER_SYSTEM_H
 #define DRIVER_SYSTEM_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* The millisecond clock (crystal Timer 2, driver/system.c). SYSTEM_TimeInit once at start-up; until then, or if the
@@ -15,6 +16,12 @@ uint32_t SYSTEM_TicksPerSec(void);       /* SYSTEM_Raw counts a second */
 /* Called over and over while the main loop waits for its next tick (SYSTEM_WaitUntil), when set: work that wants
  * to run more often than every 10 ms (the FM radio's RDS decoding). Not called from SYSTEM_DelayMs. */
 extern void (*gSystemIdle)(void);
+
+/* Set by the main loop while the radio sleeps: SYSTEM_WaitUntil then stops the CPU (the core's idle instruction) until
+ * Timer 3's interrupt, every 10 ms, and the loop runs every SYSTEM_REST_MS. A restart in the middle of it (a watchdog
+ * one, or idle itself) is seen at the next start (SYSTEM_TimeInit) and it isn't used again until power-off. */
+#define SYSTEM_REST_MS 20u
+extern bool gSystemRest;
 
 /* SYSTEM_DelayUs is a CPU loop (long at the boot clock, shorter at the FM clock); SYSTEM_DelayMs counts the timer
  * and clears the watchdog as it waits. */

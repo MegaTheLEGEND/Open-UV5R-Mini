@@ -44,6 +44,18 @@ static Band_t band_of(uint32_t f)
 	return BAND_UHF;
 }
 
+static uint8_t  s_settle;      /* 10 ms steps the squelch isn't believed for: the receiver just woke up */
+
+/* no receive path: stock's idle mode of the same switch (sub_01E41382): PC7 high and GPIO5 set, so neither of the
+ * two front ends is on (VHF needs GPIO5 clear, UHF PC7 low); the UV-K5 turns its receive amplifier off too */
+static void front_end_off(void)
+{
+	BK4819_SetGpio(BK4819_GPIO_TX_VHF, false);
+	BK4819_SetGpio(BK4819_GPIO_TX_UHF, false);
+	GPIO_Write(PIN_RX_FRONT, true);
+	BK4819_SetGpio(BK4819_GPIO_RX_UHF, true);
+}
+
 static void front_end(Band_t band, bool tx)
 {
 	bool uhf_rx = band == BAND_UHF || band == BAND_350;
@@ -120,6 +132,8 @@ void RADIO_Apply(void)
 		gVfo.freq = FREQ_MAX;
 	if (s_state == RADIO_TX || s_parked)   /* parked: gVfo is kept, the chip stays asleep until RADIO_Park(false) */
 		return;
+	if (s_rx_asleep)
+		s_settle = 4;
 	s_rx_asleep = false;               /* BK4819_RxOn below wakes the chip (REG_37) */
 	s_cw_wait_ms = 100;
 	s_cw_sig_ms = 0;
@@ -180,6 +194,7 @@ void RADIO_Park(bool on)
 	if (on) {
 		RADIO_ProbeListen(0);            /* only acts while the spectrum is parked listening */
 		RADIO_RxSleep();
+		front_end(band_of(gVfo.freq), false);   /* as before: broadcast FM may come through it */
 		s_parked = true;
 	} else {
 		s_parked = false;
@@ -201,6 +216,7 @@ void RADIO_RxSleep(void)
 	s_state = RADIO_RX;
 	s_open_count = s_close_count = 0;
 	BK4819_Sleep();
+	front_end_off();
 	s_rx_asleep = true;
 }
 
@@ -290,6 +306,7 @@ uint16_t RADIO_ProbeLevel(void)
 }
 
 bool RADIO_Probing(void) { return s_probe; }
+bool RADIO_ProbeListening(void) { return s_listen; }
 
 /* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
 static void sq_levels(uint8_t *o, uint8_t *c)
@@ -467,7 +484,7 @@ static void squelch_levels(void)
  * side for ever. With squelch 0 the audio is always open, so only the chip's squelch counts. */
 bool RADIO_Carrier(void)
 {
-	if (s_state == RADIO_TX || s_rx_asleep || s_probe)
+	if (s_state == RADIO_TX || s_rx_asleep || s_probe || s_settle)
 		return false;
 	return BK4819_SquelchOpen() || (gVfo.squelch && !s_monitor && s_state == RADIO_RX_OPEN);
 }
@@ -496,6 +513,8 @@ void RADIO_Tick(void)
 		else
 			beep_end();
 	}
+	if (s_settle && --s_settle)
+		return;
 	if (s_state == RADIO_TX || s_beep_ms || s_rx_asleep || s_probe)   /* off while a beep plays, asleep, probing */
 		return;
 	s_rssi = BK4819_GetRSSI();
@@ -598,6 +617,8 @@ bool RADIO_StartTx(void)
 		beep_end();
 	audio(false);
 	BK4819_DtmfRxOff();
+	if (s_rx_asleep)                     /* the receive switches as they always were when transmitting */
+		front_end(band_of(gVfo.freq), false);
 	s_rx_asleep = false;
 	s_probe = s_listen = false;    /* the TX set-up writes REG_37 again (BK4819_TxOn) */
 	s_probe_band = (Band_t)0xFF;

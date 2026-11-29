@@ -66,6 +66,11 @@ all: $(TARGET).bin
 # The build id in MENU -> ABOUT: the git commit, "-dirty" with uncommitted changes. version.o is always rebuilt.
 FW_BUILD := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo dev)
 $(BUILD)/src/app/version.o: CFLAGS += -DFW_BUILD='"$(FW_BUILD)"'
+
+# The system's files where size matters more than speed: a whole system has to fit the patch stage (tools/mkpatch.py)
+SMALL := $(addprefix $(BUILD)/src/,app/app.o app/updater.o app/monitor.o app/remset.o app/program.o app/keytest.o \
+  app/taskman.o app/btpair.o ui/screen_main.o ui/screen_menu.o ui/status.o ui/textentry.o bt/gatt.o bt/smp.o)
+$(SMALL): CFLAGS += -Oz
 $(BUILD)/src/app/version.o: FORCE
 FORCE:
 

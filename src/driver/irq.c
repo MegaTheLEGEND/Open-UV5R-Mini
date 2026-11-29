@@ -29,6 +29,17 @@ void IRQ_Init(void)
 	IRQ_Restore(was);
 }
 
+void IRQ_InitKeep(void)
+{
+	uint32_t v[3];
+
+	for (unsigned i = 0; i < 3u; i++)
+		v[i] = IRQ_TABLE[i];
+	IRQ_Init();
+	for (unsigned i = 0; i < 3u; i++)
+		IRQ_TABLE[i] = v[i];
+}
+
 void IRQ_Request(uint8_t n, uint8_t priority, void (*h)(void))
 {
 	uint32_t was, sh = (uint32_t)(n & 7u) * 4u, v;

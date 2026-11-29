@@ -25,6 +25,8 @@ import sys
 import time
 from collections import Counter, defaultdict
 
+import fastcore
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
@@ -435,7 +437,9 @@ def add_p33_pr(periph, lcd):
 def load_core(isa):
     sys.path.insert(0, os.path.join(isa, 'tools', 'llvm'))
     sys.path.insert(0, isa)
+    fastcore.quick_table()
     import sim  # noqa: E402  pi32v2-isa's simulator
+    fastcore.speed_up(sim)
     return sim
 
 
@@ -446,6 +450,8 @@ def make_core(sim):
         def __init__(self):
             super().__init__()
             self.sr = [0] * 16
+            self.fast = {}                       # pc -> fastcore.compile_one
+            self.fast_mem = None
             self.special = {
                 'li.sr_u32': self._li_sr, 'mov.sr_r': self._mov_sr_r, 'mov.r_sr': self._mov_r_sr,
                 # idle (wait for an interrupt): no interrupts are modelled yet, so it falls straight through
@@ -497,7 +503,7 @@ def make_core(sim):
             for _ in range(count):
                 self.pc = start
                 while self.pc != end:
-                    super().step()
+                    self.step()
                     if not (start <= self.pc <= end):
                         raise RuntimeError('%#x: jump out of a rep body' % self.pc)
             self.pc = end
@@ -505,6 +511,26 @@ def make_core(sim):
             self.check_then()
 
         def step(self):
+            if self.fast_mem is not self.mem:    # another memory (func_test's recorder): made anew for it
+                self.fast_mem = self.mem
+                self.fast = {}
+            e = self.fast.get(self.pc)
+            if e is None:
+                e = self.fast[self.pc] = fastcore.compile_one(self, sim, self.pc)
+            f, seq, call = e
+            if f is None or (call and self.after_then is not None):
+                return self.step_model()
+            if self.after_then is None:
+                f()
+                self.steps += 1
+                return
+            self.after_then[0] -= 1
+            f()
+            self.seq = seq
+            self.steps += 1
+            self.check_then()
+
+        def step_model(self):
             insn, raw, size = self.decode(self.pc)
             if insn.id in ('rep', 'rep.i'):
                 return self._rep(insn, raw, size)
@@ -561,6 +587,24 @@ class Machine:
         if ob:
             ob(cpu)
         cpu.step()
+
+    def run(self, limit):
+        """step() until cpu.steps reaches limit (an observer ends it earlier with StopIteration). Observers are
+        not taken out or added once it runs."""
+        cpu, observe, step, hot = self.cpu, self.observe, self.step, {}
+        get = hot.get
+        while cpu.steps < limit:
+            pc = cpu.pc
+            f = get(pc)
+            if f is not None and cpu.after_then is None:
+                f()
+                cpu.steps += 1
+                continue
+            step()
+            if f is None and pc < ROM_BASE and pc not in observe:
+                e = cpu.fast.get(pc)
+                if e and e[0] is not None:
+                    hot[pc] = e[0]
 
     def call(self, addr, args, limit=20_000_000, stack=None):
         """Call an app function with r0..r3 = args (more go on the stack); returns r0."""

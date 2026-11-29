@@ -121,7 +121,7 @@ Everything else in the SFR space is a plain register file that reads back what w
 5. **Window**: show the LCD live in a Tk window with the keypad, and put it in the flasher app as a "Run in
    emulator" button.
 6. **External flash dump**, from a real radio, for complete screens.
-7. **Speed**: profile first; then a faster core (the Python one manages ~85k instructions/s, slow next to the
+7. **Speed**: done 2026-11-29 (`emu/fastcore.py`: operands and decoding remembered, the common instructions compiled; about 2 million instructions/s, 42 s → 3 s for 40 ticks of our image, `call_emu` 12 min → 24 s; `EMU_CHECK=1` checks each against the model). Before: profile first; then a faster core (the Python one manages ~85k instructions/s, slow next to the
    real chip).
 
 Estimate: steps 1–4 to reach the main screen with working keys are several sessions of work. Step 6 needs a radio.

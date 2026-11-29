@@ -3355,20 +3355,29 @@ static void eq_tick(bool ptt)
  *  - Sleep, after F4HWN's SetOff (MENU -> SLEEP, or SLEEP NOW): after the set time the last 10 s blink the
  *    backlight; then the panel sleeps, the backlight is off, listen SLEEP_LISTEN_MS, off SLEEP_OFF_MS; the green
  *    LED blinks every 5 s (F4HWN blinks its red one every 2 s). A key wakes it (and is not acted on), as does PTT.
- * F4HWN keeps the MCU clock as it is; so do we: the BK4819 and the backlight are the big loads. */
+ *    A signal wakes it too; SLEEP_AGAIN_MS after that signal it sleeps again (2026-11-29: before, it stayed up for the
+ *    whole time set, so with a busy channel it hardly ever slept). An open app that only uses the receiver (SPECTRUM)
+ *    is left and entered again at waking; one that plays or records something (FM RADIO, WEATHER, MARINE, APRS,
+ *    SUB-GHZ, FREQ COPY, MORSE, BT CHIRP) keeps the receiver on, and so does broadcast FM in the VFO.
+ * Asleep, the main loop runs every SLEEP_TICK_MS and the CPU stops in between (SYSTEM_Rest). */
 #define SLEEP_OFF_MS    3000u
 #define SLEEP_LISTEN_MS  200u
 #define SLEEP_WARN_MS  10000u
+#define SLEEP_AGAIN_MS 15000u
 #define BSAVE_IDLE_MS  10000u
 #define BSAVE_LISTEN_MS  100u
 #define DUTY_HOLD_MS    1000u
 
+static uint32_t s_cable_ms;             /* when bytes last came in on the cable */
+static bool     s_cable_used;
 static bool     s_asleep;
 static uint32_t s_idle_sleep_ms;        /* how long nothing has happened (sleep_tick) */
 static uint16_t s_blink_ms;
 static uint16_t s_phase_ms;             /* time in this off or listen phase */
 static bool     s_listening;            /* the receiver is awake for a listen window */
 static bool     s_listen_other;         /* this window is on the other side (dual watch) */
+static bool     s_by_signal;            /* woken by a signal, no key since: asleep again SLEEP_AGAIN_MS after it */
+static bool     s_sleep_paused;         /* the open app was left for the sleep (s_paused) */
 
 /* Back to the active side: end a listen window on the other side first. */
 static void duty_rx_active(void)
@@ -3424,9 +3433,17 @@ static void duty_tick(uint16_t off_ms, uint16_t listen_ms)
 	}
 }
 
+static bool sleep_rx_free(void);         /* below */
+
 static void sleep_enter(void)
 {
 	s_asleep = true;
+	s_by_signal = false;
+	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && sleep_rx_free()) {
+		TEXT_End();
+		s_app->leave();
+		s_paused = s_sleep_paused = true;
+	}
 	s_blink_ms = 0;
 	ST7735S_SetBacklight(false);
 	s_light_on = false;
@@ -3434,7 +3451,7 @@ static void sleep_enter(void)
 #if APP_FM_ENABLE
 	FMRX_BeepOff();                      /* no DAC current while asleep (an open FM radio keeps it) */
 #endif
-	if (s_screen != SCREEN_APP && !BCAST_On())   /* an app, or broadcast FM, has the receiver to itself */
+	if (sleep_rx_free())
 		duty_start();
 }
 
@@ -3445,6 +3462,9 @@ static void sleep_wake(void)
 	if (!s_asleep)
 		return;
 	s_asleep = false;
+	if (s_sleep_paused && s_paused)
+		s_pause_ms = s_by_signal ? 0 : CALL_MS;   /* a key: the app at once; a signal: 5 s after it */
+	s_sleep_paused = false;
 	if (RADIO_State() != RADIO_RX_OPEN)
 		IO_LedRx(false);
 	ST7735S_Sleep(false);
@@ -3462,7 +3482,12 @@ static void sleep_tick(bool busy)
 	uint32_t limit = (uint32_t)SLEEP_S[s_sleep_set < SLEEP_N ? s_sleep_set : SLEEP_DEFAULT] * 1000u;
 	uint8_t bs = s_bsave < 4 ? BSAVE_OFF[s_bsave] : 0;
 
+	gSystemRest = false;
 	if (busy) {
+		if (RADIO_State() == RADIO_RX)
+			s_by_signal = false;         /* a key or the like */
+		else if (s_asleep)
+			s_by_signal = RADIO_State() == RADIO_RX_OPEN;
 		sleep_wake();                    /* SLEEP NOW stays pending until the keys are let go */
 		return;
 	}
@@ -3475,14 +3500,23 @@ static void sleep_tick(bool busy)
 		s_blink_ms = (uint16_t)(((unsigned)s_blink_ms + APP_TICK_MS) % 5000u);
 		if (RADIO_State() != RADIO_RX_OPEN)
 			IO_LedRx(s_blink_ms < 50u);
-		if (s_screen != SCREEN_APP && !BCAST_On())
+		if (sleep_rx_free())
 			duty_tick(SLEEP_OFF_MS, SLEEP_LISTEN_MS);
+		/* the CPU stops between ticks: only with the receiver off, nothing coming in on the cable and no Bluetooth */
+		gSystemRest = RADIO_RxAsleep() && !gSystemIdle && !UPD_Busy()
+		              && !(s_cable_used && gAppsUptimeMs - s_cable_ms < 5000u)
+#if BT_LE_ENABLE
+		              && !BTLE_IsOn()
+#endif
+		              ;
 		return;
 	}
 	if (s_idle_sleep_ms < 0xFFFF0000u)
 		s_idle_sleep_ms += APP_TICK_MS;
+	if (s_by_signal && (!limit || limit > SLEEP_AGAIN_MS))
+		limit = SLEEP_AGAIN_MS;          /* also after SLEEP NOW with SLEEP off */
 	if (limit) {
-		if (s_idle_sleep_ms + SLEEP_WARN_MS >= limit && s_idle_sleep_ms < limit) {
+		if (!s_by_signal && s_idle_sleep_ms + SLEEP_WARN_MS >= limit && s_idle_sleep_ms < limit) {
 			/* the last 10 s: the backlight on for 0.5 s every 2 s (as F4HWN) */
 			ST7735S_SetBacklight((limit - s_idle_sleep_ms) % 2000u >= 1500u);
 			s_light_on = false;          /* a key then lights it again (light_wake) */
@@ -3506,8 +3540,6 @@ static void sleep_tick(bool busy)
 #define PTT_STABLE_MS 40u
 #define PTT_CABLE_MS  150u
 #define PTT_READ_MS   5u
-static uint32_t s_cable_ms;        /* when bytes last came in on the cable */
-static bool     s_cable_used;
 #define PTT_ARM_MS    1000u        /* both PTTs released this long after power-on before either works */
 static bool     s_ptt_armed;
 static bool     s_tx_swapped;      /* the side a PTT transmits on was swapped in; swapped back when TX ends */
@@ -3624,6 +3656,20 @@ static void bc_tick(void)
  * COPY): what it hears is its own business, so it is left open */
 static bool hears(void) { return s_app == &APP_UPDATE || IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY; }
 
+/* the receiver is free for the duty cycle: no app plays or records with it */
+static bool sleep_rx_free(void)
+{
+	if (BCAST_On())
+		return false;
+	if (s_screen != SCREEN_APP || !s_app || s_paused)
+		return true;
+	return !(hears() && !IS_METER) && !IS_BTCHIRP && !RADIO_ProbeListening()
+#if APP_FM_ENABLE
+	       && s_app != &APP_FM
+#endif
+	       ;
+}
+
 /* dual watch in the open app: not in one that has the receiver or its own frequency, nor the signal meter (the level
  * would jump), nor while BT CHIRP reads the settings. MORSE: after 5 s without a signal, so a message isn't cut. */
 static bool dw_in_app(void)
@@ -3687,12 +3733,13 @@ static bool in_app(void) { return s_app && (s_screen == SCREEN_APP || s_screen =
  * receiver itself (MORSE), or the call is being answered */
 static bool app_frozen(void) { return s_paused || s_ptt_call || (IS_MORSE && s_peek_held); }
 
-/* the games and the like: their keys have nothing to do with the sides, so a call on the other one goes on */
+/* the games and the like: their keys have nothing to do with the sides, so a call on the other one goes on, and so does
+ * looking there (in a game keys come faster than DW_ACTIVE_MS: it never got to look) */
 static bool key_keeps_call(KEY_Code_t k)
 {
 	static const uint8_t IDS[] = { MOD_SNAKE, MOD_BREAKOUT, MOD_DODGE, MOD_REFLEX, MOD_TIMER, MOD_HAMREF };
 
-	if (s_screen != SCREEN_APP || !s_app || !s_peek_held || KEY_BASE(k) == KEY_ACT_EXIT)
+	if (s_screen != SCREEN_APP || !s_app || KEY_BASE(k) == KEY_ACT_EXIT)
 		return false;
 	for (unsigned i = 0; i < sizeof IDS; i++)
 		if (s_app == MODULES_Find(IDS[i]))
@@ -3756,7 +3803,7 @@ static void call_tick(bool ptt)
 	}
 	if (!s_call_ms)
 		u->call[0] = 0;
-	if (!s_paused)
+	if (!s_paused || s_asleep)           /* left for a call, or for the sleep (sleep_enter) */
 		return;
 	if (ptt || RADIO_State() != RADIO_RX || s_peek_held || s_tx_swapped || s_tail_ms || s_eot || s_screen != SCREEN_APP) {
 		s_pause_ms = 0;                  /* still talking, or answering */
@@ -3962,7 +4009,7 @@ void APP_Tick(void)
 	if (s_tx_swapped && !ptt && !s_tail_ms && !s_eot && RADIO_State() != RADIO_TX) {
 		side_switch();                     /* the transmission on the other side is over: back to the selected one */
 		s_tx_swapped = false;
-		if (gStock.raw[SET_DUAL_WATCH] && (s_screen == SCREEN_MAIN || s_ptt_call)) {   /* the reply comes there: listen 2 s more */
+		if (gStock.raw[SET_DUAL_WATCH] && (s_screen == SCREEN_MAIN || s_ptt_call)) {   /* the reply comes there: listen a moment more */
 			dw_begin();
 			s_peek_held = true;
 			DW_HoldOther();
@@ -4125,6 +4172,8 @@ void APP_Tick(void)
 			dw_end();                      /* keys act on the active side */
 		sweep_end();                       /* and find the receiver tuned, scanning or not */
 	}
+	if (k != KEY_INVALID || ptt)
+		s_by_signal = false;
 	call_tick(ptt);
 	if (timer_tick()) {
 		sleep_wake();

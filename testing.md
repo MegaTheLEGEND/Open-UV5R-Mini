@@ -98,9 +98,9 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 
 ## 4. Everyday use
 
-- \[ \] Dual watch: 2 s on a side after a signal or a transmission
+- \[ \] Dual watch: 2 s on a side after a signal, half a second after a transmission
 - \[ \] The DW tag goes away while dual watch is paused and comes back
-- \[ \] Dual watch while an app is open
+- \[x\] Dual watch while an app is open
 - \[ \] Fast scan: faster, stops on a signal, doesn't skip weak ones
 - \[ \] Scan: skip a channel while scanning
 - \[ \] Scan from / scan to in the menu
@@ -110,6 +110,14 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] A call while an app is open leaves the app open, with its state (see the green bar boxes in section 3)
 - \[ \] Each VFO keeps its own squelch
 - \[ \] Battery save and sleep; wakes for a call
+- \[ \] Sleep overnight on a full battery: what BATTERY says in the evening and the morning (before 2026-11-29 the battery was empty by morning)
+- \[ \] Asleep, no restart: ABOUT does not say RESTARTED after a night (the CPU now stops between ticks, new)
+- \[ \] Asleep: a key and both PTTs still wake it, the power switch still turns it off, and the cable remote still reaches it
+- \[ \] Woken by a call, it goes back to sleep about 15 s after the call
+- \[ \] Asleep with SPECTRUM or WATERFALL open: it sleeps, and a key brings the app back
+- \[ \] Asleep with FM RADIO or WEATHER open: it plays on
+- \[ \] First call after a sleep on VHF and on UHF: as strong as before (the receive switches are turned off asleep)
+- \[ \] Dual watch in SNAKE or BREAKOUT while pressing keys all the time
 - \[ \] Typing with the keys; `#` switches letters and numbers; caps
 - \[ \] Power-off with the switch
 - \[ \] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this build, change, and stay after off and on (their code was rewritten for the Tools tab)

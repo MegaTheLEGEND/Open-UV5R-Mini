@@ -147,7 +147,9 @@ int main(void)
 	CHECK(RADIO_RxAsleep() && reg30 == 0 && RADIO_State() == RADIO_RX && !amp && !RADIO_Carrier(),
 	      "asleep: receiver off, hears nothing");
 	at(14552000u);
-	ticks(5);
+	ticks(3);
+	CHECK(RADIO_State() == RADIO_RX && !RADIO_Carrier(), "just awake: the squelch isn't believed yet");
+	ticks(6);
 	CHECK(!RADIO_RxAsleep() && reg30 == 0xBFF1 && RADIO_State() == RADIO_RX_OPEN, "awake again, opens on signal");
 	rssi = 60;
 	ticks(30);
@@ -163,7 +165,7 @@ int main(void)
 	RADIO_Monitor(false);
 	RADIO_Park(false);
 	at(14552000u);
-	ticks(5);
+	ticks(9);
 	CHECK(!RADIO_Parked() && !RADIO_RxAsleep() && reg30 == 0xBFF1 && RADIO_State() == RADIO_RX_OPEN,
 	      "unparked: awake on the VFO, opens on signal");
 	rssi = 60;
@@ -363,13 +365,24 @@ int main(void)
 		a = DW_Tick(true, true, false, 10);
 		CHECK(a == DW_END && !DW_Peeking(), "busy (PTT, key): back at once");
 		DW_Pause();
-		for (i = 0, begins = 0; i < 199; i++)
+		for (i = 0, begins = 0; i < 49; i++)
 			begins += DW_Tick(true, false, false, 10) == DW_BEGIN;
-		CHECK(!begins && DW_Tick(true, false, false, 10) == DW_BEGIN, "2 s after a transmission");
+		CHECK(!begins && DW_Tick(true, false, false, 10) == DW_BEGIN, "0.5 s after a transmission");
 		DW_HoldOther();
+		for (i = 0, ends = 0; i < 49; i++)
+			ends += DW_Tick(true, false, false, 10) == DW_END;
+		CHECK(!ends && DW_Held() && DW_Tick(true, false, false, 10) == DW_END, "0.5 s on the other side after sending there");
+		DW_HoldOther();
+		DW_Tick(true, false, true, 10);
 		for (i = 0, ends = 0; i < 199; i++)
 			ends += DW_Tick(true, false, false, 10) == DW_END;
-		CHECK(!ends && DW_Held() && DW_Tick(true, false, false, 10) == DW_END, "2 s on the other side after sending there");
+		CHECK(!ends && DW_Tick(true, false, false, 10) == DW_END, "a reply there: 2 s after it");
+		DW_Pause();
+		DW_Tick(true, false, true, 10);
+		for (i = 0, begins = 0; i < 199; i++)
+			begins += DW_Tick(true, false, false, 10) == DW_BEGIN;
+		CHECK(!begins && DW_Tick(true, false, false, 10) == DW_BEGIN, "a reply on the active side: 2 s after it");
+		DW_Reset();
 		CHECK(DW_Tick(false, false, false, 10) == DW_NONE, "off");
 	}
 

@@ -80,6 +80,7 @@ void         RADIO_ProbeEnd(void);
 bool         RADIO_ProbePeek(void);
 bool         RADIO_ProbeHit(void);       /* probing: is gVfo.freq within 2 dB of the squelch's open level? */
 bool         RADIO_Probing(void);
+bool         RADIO_ProbeListening(void);    /* an app's station is playing (RADIO_ProbeListen) */
 /* Spectrum listening: the receiver parked on f with the audio on (wide, no sub-audio, squelch open), gVfo left
  * alone; 0 mutes it again. RADIO_ProbeLevel reads the RSSI there (raw, as RADIO_Rssi). */
 void         RADIO_ProbeListen(uint32_t freq);

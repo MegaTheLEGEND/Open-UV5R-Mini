@@ -31,6 +31,7 @@
 
 /* Every handler set to a do-nothing one, every interrupt off, IPMASK 0; the global enable stays as it is. */
 void IRQ_Init(void);
+void IRQ_InitKeep(void);                 /* the same, but the core exceptions' handlers (0-2) stay */
 /* Install handler h for interrupt n with priority 0-7 and turn it on. */
 void IRQ_Request(uint8_t n, uint8_t priority, void (*h)(void));
 void IRQ_Free(uint8_t n);

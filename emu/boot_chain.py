@@ -200,8 +200,8 @@ def main():
                 if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
                     held[:] = [int(line[4:]), 60]
                     line = ''
-                if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none
-                    bk[0x0C], bk[0x67] = (2, 180) if line[3] == '1' else (0, 60)
+                if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
+                    signal[0] = int(line[3:])
                     line = ''
                 waiting.extend(line.strip().encode() + bytes([13, 10]) if line.strip() else b'')
             n = min(c.R[1], len(waiting))
@@ -236,7 +236,15 @@ def main():
                 bar[0] = t
                 print('#bar ' + t, flush=True)
         m.observe[sysm['sleep_tick' if 'sleep_tick' in sysm else 'BATTERY_Level']] = status
-        m.observe[sysm['BK4819_ReadRegister']] = lambda c: ret(bk.get(c.R[0], 0))
+        signal = [0]
+
+        def bk_read(c):
+            if c.R[0] in (0x0C, 0x67):
+                f = bk.get(0x38, 0) | bk.get(0x39, 0) << 16
+                heard = bk.get(0x30, 0) and signal[0] in (1, f)
+                return ret({0x0C: 2, 0x67: 180}[c.R[0]] if heard else {0x0C: 0, 0x67: 60}[c.R[0]])
+            return ret(bk.get(c.R[0], 0))
+        m.observe[sysm['BK4819_ReadRegister']] = bk_read
 
         def bk_write(c):
             bk[c.R[0]] = c.R[1]
@@ -260,8 +268,7 @@ def main():
     # the system's own addresses may be another function's in the core's eyes: only the system area is observed there
     err = None
     try:
-        while cpu.steps < a.limit:
-            m.step()
+        m.run(a.limit)
         err = 'too many steps'
     except StopIteration:
         pass
