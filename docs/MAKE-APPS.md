@@ -144,6 +144,25 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 The radio's own small apps are good to read too: [`src/app/reflex.c`](../src/app/reflex.c), [`src/app/dodge.c`](../src/app/dodge.c),
 [`src/app/weather.c`](../src/app/weather.c).
 
+### Extra apps
+
+On the Apps page, and in [`web/extra`](../web/extra): apps of ours that the site builds the same way. Good to read, too. The ideas
+come from other firmwares; the code is our own (what was looked at: their feature lists and protocols only).
+
+| App | What | Idea from |
+| --- | --- | --- |
+| GLASS | hundreds of MHz on one screen, peaks kept; MENU tunes there | PortaPack Mayhem (Looking Glass) |
+| LEVEL | lowest, average and highest level; four readings kept to compare antennas | PortaPack Mayhem (Level) |
+| SAT | FM satellites with the Doppler followed through a pass that starts when you press MENU; receive only | losehu's UV-K5 firmware |
+| MDC ID | unit numbers of MDC1200 radios, with the BK4819's modem; receive only | RT-880 and UV-K5 firmwares |
+| TONECALL | a tone burst of 1000, 1450, 1750 or 2100 Hz for repeaters; the TX lock counts | RT-890 and 1o11 UV-K5 firmwares |
+| CALC | a calculator | PortaPack Mayhem, Flipper Zero |
+| METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
+| MINES | a game | many |
+
+None has been tried on a radio. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
+opens and uses each in the emulator.
+
 ## When something goes wrong
 
 | What you see | What it is |

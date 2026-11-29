@@ -75,6 +75,7 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
 | APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, BREAKOUT, MORSE, CW BEACON, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, ANTENNA, TIMER, HAM REF, DODGE, REFLEX, TEXT, AES TEXT (research only, off by default; both [docs/TEXT.md](docs/TEXT.md)) |
+| Extra apps | GLASS, LEVEL, SAT, MDC ID, TONECALL, CALC, METRONOME, MINES: not in a build, put in from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) ([list](docs/MAKE-APPS.md#extra-apps)) |
 | BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB (experimental, off by default, [docs/FINDHUB.md](docs/FINDHUB.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 

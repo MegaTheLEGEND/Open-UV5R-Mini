@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""The sums in the extra apps (web/extra): MDC ID reads an encoded packet in every bit order and refuses a damaged one; SAT's pass
+length, elevation and Doppler against the same geometry worked out here; then
+each app drawn with a stand-in LCD, screens in build/ui/extra_*.ppm.   python tests/extra_host.py"""
+import math, os, subprocess, sys
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'build', 'extra_host')
+os.makedirs(OUT, exist_ok=True)
+
+def part(name, a, b):
+    t = open(os.path.join(ROOT, 'web', 'extra', name), encoding='utf-8').read()
+    return t[t.index(a):t.index(b)]
+
+open(os.path.join(OUT, 'dec.h'), 'w').write(part('mdcid.c', 'static uint16_t crc', 'static void got'))
+open(os.path.join(OUT, 'sat.h'), 'w').write(part('sat.c', 'static const struct', 'static void listen'))
+exe = os.path.join(OUT, 'extra.exe')
+subprocess.run(['gcc', '-std=c11', '-Wall', '-Wno-unused-variable', '-o', exe, os.path.join(ROOT, 'tests', 'extra_host.c'), '-I' + OUT], check=True)
+r = subprocess.run([exe], stdout=subprocess.PIPE, text=True)
+bad = r.returncode != 0
+for l in r.stdout.splitlines():
+    if not l.startswith('SAT'):
+        print(l)
+        continue
+    _, down, km, el, t, half, got_el, got = l.split()
+    down, km, el, t, half, got_el, got = float(down), float(km), float(el), float(t), float(half), float(got_el), float(got)
+    R, o = 6371.0, 6371.0 + km
+    near = math.acos(R / o * math.cos(math.radians(el))) - math.radians(el)
+    w = math.sqrt(398600 / o ** 3)
+    want_half = math.acos(min(1, R / o / math.cos(near))) / w
+    def rng(x): return math.sqrt(R * R + o * o - 2 * R * o * math.cos(near) * math.cos(w * x))
+    v = (rng(t + .05) - rng(t - .05)) / .1
+    want = -v / 299792.458 * down
+    want_el = math.degrees(math.asin(max(-1, min(1, (o * math.cos(near) * math.cos(w * t) - R) / rng(t)))))
+    ok = abs(half - want_half) < 2 and abs(want - got) < 12 and abs(max(0, want_el) - got_el) < 1.5
+    bad |= not ok
+    if not ok:
+        print('FAIL', l, want_half, want_el, want)
+SRC = os.path.join(ROOT, 'src')
+UI = os.path.join(ROOT, 'build', 'ui')
+os.makedirs(UI, exist_ok=True)
+RUNS = {
+    'glass': ['2', '400t', 'STAR'], 'level': ['200t', '1', 'MENU', '100t', '2'], 'sat': ['HASH', 'MENU', '20000t'], 'mdcid': ['50t'],
+    'tonecall': ['MENU', '50t'], 'metronome': ['MENU', '130t'], 'calc': ['1', '2', 'STAR', '5', 'AB', '8', 'MENU'], 'mines': ['5', '20t', '4', '4', '0'],
+}
+for n, keys in RUNS.items():
+    exe = os.path.join(OUT, n + '.exe')
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(ROOT, 'web', 'extra', n + '.c').replace(os.sep, '/'),
+                    '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC, '-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] +
+                   [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c')], check=True)
+    r = subprocess.run([exe, os.path.join(UI, 'extra_%s.ppm' % n)] + keys, stdout=subprocess.PIPE, text=True)
+    print(n, r.stdout.strip())
+    bad |= r.returncode != 0 or 'on_air 1' in r.stdout
+print('FAILED' if bad else 'ALL OK')
+sys.exit(bad)

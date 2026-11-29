@@ -9,6 +9,8 @@ import { baseFS, compile, link } from '../web/lib/buildcore.js';
 import { SDK_LIBS, BUILTINS } from '../web/lib/plan.js';
 import { buildUser, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
+import { APPS } from '../web/lib/appinfo.js';
+import { EXTRA as LISTED } from '../web/lib/extra.js';
 import { MODULES, UNIT, roomOf, crc32 } from '../web/lib/patch.js';
 
 let bad = 0;
@@ -34,13 +36,19 @@ async function make(code, mods = null, taken = []) {
     return { m, log };
   } catch (e) { return { err: e.message, log }; }
 }
-const ex = n => readFileSync(`web/examples/${n}.c`, 'utf8');
+const EXTRA = readdirSync('web/extra').filter(n => n.endsWith('.c')).map(n => n.slice(0, -2));
+const ex = n => readFileSync(`web/${EXTRA.includes(n) ? 'extra' : 'examples'}/${n}.c`, 'utf8');
 const hello = ex('hello');
 
 const built = {};
 for (const n of ['hello', 'dice', 'watch']) {
   const r = built[n] = await make(ex(n));
   check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
+}
+check([...LISTED].sort().join() === [...EXTRA].sort().join() && new Set(EXTRA.map(n => nameOf(ex(n)))).size === EXTRA.length, 'web/lib/extra.js lists every file of web/extra, names differ');
+for (const n of EXTRA) {
+  const r = built[n] = await make(ex(n), null, APPS.map(a => a.name));
+  check(r.m && !r.log.some(l => /warning:/.test(l)), `${n}: ${r.m ? `${r.m.name}, ${r.m.size} bytes` : r.err}${r.log.length ? ' ' + r.log.join(' | ') : ''}`);
 }
 const slots = siteSlots(files);
 check(slots.length > 25 && built.hello.m && !built.hello.m.over.length, 'HELLO is in no site app\'s place');
@@ -111,8 +119,10 @@ if (process.argv.includes('--emu') && built.hello.m) {
   p.stdin.write('QUIT\n');
   p.kill();
 
-  // after a restart, all three used: the compiled code runs against the system's table of functions
-  for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']]]) {
+  // after a restart, all used: the compiled code runs against the system's table of functions
+  for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
+    ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']],
+    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']]]) {
     const b = (await make(ex(n), have.mods)).m;
     writeFileSync('build/tmp/own.bin', b.data);
     const q = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--add', `${b.at.toString(16)}=build/tmp/own.bin`], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -122,16 +132,17 @@ if (process.argv.includes('--emu') && built.hello.m) {
     const cmd = c => e.cmd(c, 300000), state = async () => (await cmd('state'))[0];
     const key = async k => { await cmd(`key ${k} 70`); for (let i = 0; i < 80; i++) await cmd('ping'); };
     const got = (await radioInfo({ cmd: c => cmd(c) })).mods.find(x => x.id === 30);
-    check(got && got.name === n.toUpperCase() && got.crc === crc32(b.data) && got.ver === 0x100, `${n}: in the radio after a restart`);
+    check(got && got.name === b.name && got.crc === crc32(b.data) && got.ver === 0x100, `${n}: in the radio after a restart`);
     const all = [];                          // as BUTTON MAP knows it: a key opens it
     for (const s of (await readConf({ cmd })).sections) all.push(...await readSection({ cmd }, s.id));
     const row = all.find(x => x.name === 'LAMP PRESS'), opts = await readOptions({ cmd }, row);
-    await putSetting({ cmd }, row.id, opts.indexOf(n.toUpperCase()));
+    await putSetting({ cmd }, row.id, opts.indexOf(b.name));
     await key('LAMP');
-    check((await state()).includes('app ' + n.toUpperCase()), `${n}: opens: ` + await state());
+    check((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' '), `${n}: opens: ` + await state());
     for (const k of presses) await key(k);
-    check((await state()).includes('app ' + n.toUpperCase()), `${n}: keys`);
+    check((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' '), `${n}: keys`);
     await key('EXIT');
+    if ((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' ')) await key('EXIT');          // the first one stopped something
     check((await state()).includes('screen MAIN') || (await state()).includes('screen MENU'), `${n}: EXIT leaves: ` + await state());
     q.kill();
   }

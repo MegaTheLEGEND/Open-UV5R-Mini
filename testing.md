@@ -206,6 +206,13 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Make an app: an app with an endless loop in `tick`: the radio restarts, the app can be deleted
 - \[ \] Apps from other people: add a GitHub repository, install one app and then another, both open; Sync after a version was raised, Update
 - \[ \] Apps from other people: Update for several at once, one MENU press; Delete; a wrong link says what is wrong
+- \[ \] Extra apps: one installs from the Apps page and opens; EXIT leaves each and the radio receives as before
+- \[ \] GLASS: a strong station shows in its place; 1-7 change the band, MENU tunes to the peak
+- \[ \] LEVEL: readings 1 to 4 kept, the difference in dB makes sense with two antennas
+- \[ \] SAT: a real pass heard from rise to set; the Doppler shown goes from + to -
+- \[ \] MDC ID: a radio that sends MDC1200 is shown with its number (HEARD goes up without GOOD: bit order or tone is wrong, say so)
+- \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
+- \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1
