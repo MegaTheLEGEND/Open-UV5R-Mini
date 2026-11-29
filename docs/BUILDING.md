@@ -127,7 +127,7 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_BT_PAIRED_ONLY` | 0 | 1 = only paired phones and PCs may use the Bluetooth serial link (BT SERIAL, BT CHIRP); pairing is in pairing mode (5 in those apps), [BLUETOOTH.md](BLUETOOTH.md#pairing-mode-2026-11-27). 0 = pairing offered, not needed |
 | `ENABLE_APP_BTSCAN` | 1 | MENU → BLUETOOTH → BLE SCAN: BLE devices nearby (`src/app/btscan.c`) |
 | `ENABLE_APP_BTBEACON` | 1 | MENU → BLUETOOTH → BT BEACON: the radio's own beacon, name, iBeacon or Eddystone URL (`src/app/btbeacon.c`) |
-| `ENABLE_APP_FINDHUB` | 1 | MENU → BLUETOOTH → FIND HUB: the radio as a tracker in Google's Find Hub network, 5 s a minute in the background once it has a key ([FINDHUB.md](FINDHUB.md)) |
+| `ENABLE_APP_FINDHUB` | 0 | experimental: MENU → BLUETOOTH → FIND HUB: the radio as a tracker in Google's Find Hub network, 5 s a minute in the background once it has a key ([FINDHUB.md](FINDHUB.md)) |
 | `ENABLE_APP_BTSERIAL` | 1 | MENU → BLUETOOTH → BT SERIAL: a terminal on the BLE serial link (`src/app/btserial.c`) |
 | `ENABLE_APP_BTCHIRP` | 1 | MENU → BLUETOOTH → BT CHIRP: CHIRP over Bluetooth (`src/app/btchirp.c`; needs `ENABLE_CHIRP` and `ENABLE_BT_LE`; PC side `tools/ble_serial.py`) |
 | `ENABLE_APP_BTINFO` | 1 | MENU → BLUETOOTH → BT INFO: backend, address, controller state (`src/app/btinfo.c`). With every Bluetooth app off the BLUETOOTH section goes from the menu |

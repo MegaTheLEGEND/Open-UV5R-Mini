@@ -1,6 +1,6 @@
 // FIND HUB (src/app/findhub.c) in the built image in the emulator: the key over the link, the frame, sent in the background
 // 5 s a minute, off for other Bluetooth apps, on/off, and a key found in the external flash at power-on.
-//   node tests/findhub_emu.mjs
+//   make ufw ENABLE_APP_FINDHUB=1 ...; node tests/findhub_emu.mjs
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdirSync, writeFileSync } from 'node:fs';

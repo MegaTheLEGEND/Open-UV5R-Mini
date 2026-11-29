@@ -64,8 +64,9 @@ ENABLE_APP_BTINFO   ?= 1
 # the app is open (src/app/btbeacon.c). Needs a backend that advertises; the open build has none yet.
 ENABLE_APP_BTBEACON ?= 1
 # FIND HUB: the radio as a tracker in Google's Find Hub network, with a key from the PC; sent for 5 s every minute while it
-# is on, whatever the radio shows (src/app/findhub.c, docs/FINDHUB.md). Needs the BLE backend.
-ENABLE_APP_FINDHUB  ?= 1
+# is on, whatever the radio shows (src/app/findhub.c, docs/FINDHUB.md). Needs the BLE backend. Experimental, off: not
+# tried on a radio, not shown in Google's own app, and the PC tool it needs has to be run every 4 days.
+ENABLE_APP_FINDHUB  ?= 0
 # BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs a serial link (SDK edition).
 ENABLE_APP_BTSERIAL ?= 1
 # BT CHIRP: CHIRP programming over the BLE serial link (src/app/btchirp.c, the cable's protocol from

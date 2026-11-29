@@ -179,17 +179,17 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Power-on picture from the flash page (the older way, cable only): send, read back, remove
 - \[ \] Flash stock V0.27 from the page, and your own `.ufw`
 - \[ \] BT SCAN, BT BEACON, BT INFO after the move to modules
+- \[ \] Pairing with a phone
+- \[ \] Rescue mode: ABOUT, `*`: the PC sees the USB device
+
+## 7. Off by default, or another radio
+
 - \[ \] FIND HUB: the key from the Tools page goes in with the app open (cable); without it open the page says so
 - \[ \] FIND HUB: typing a key on the radio; the key is still there after off and on, and after changing settings many times
 - \[ \] FIND HUB: the radio shows on a BLE scanner app 5 s a minute, with the app closed, asleep too; nothing hangs when Bluetooth goes on and off for hours
 - \[ \] FIND HUB: receive, dual watch, FM RADIO and the other Bluetooth apps work as before while it is on
 - \[ \] FIND HUB: a place shows up in GoogleFindMyTools
 - \[ \] FIND HUB: how much sooner the battery is empty with it on
-- \[ \] Pairing with a phone
-- \[ \] Rescue mode: ABOUT, `*`: the PC sees the USB device
-
-## 7. Off by default, or another radio
-
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1

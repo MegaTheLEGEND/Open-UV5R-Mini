@@ -1,6 +1,7 @@
 # FIND HUB: the radio as a Find Hub tracker
 
-MENU → BLUETOOTH → **FIND HUB** (`src/app/findhub.c`, `ENABLE_APP_FINDHUB`, off with `ENABLE_APP_FINDHUB=0`). The radio
+MENU → BLUETOOTH → **FIND HUB** (`src/app/findhub.c`). **Experimental and not in a build by default**: add it on
+the web page (Apps, or the picker when building), or build with `ENABLE_APP_FINDHUB=1`. The radio
 sends the Bluetooth frame of Google's Find Hub network with a key of yours. Android phones that hear it report where they
 are, encrypted for you. **Tested on the PC and in the emulator only; never on a radio.**
 
@@ -9,6 +10,7 @@ are, encrypted for you. **Tested on the PC and in the emulator only; never on a 
 | | |
 | --- | --- |
 | Show up in Google's own Find Hub app | no: that takes a Fast Pair device Google has certified. You look it up with [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) on a PC |
+| Be added in the app later | not without Google: an uncertified device is refused unless Google has put your account on its allowlist |
 | Work with the radio switched off or the battery flat | no |
 | Work with no Android phone near | no. In a quiet place Google may also hold a report back until several phones have heard it |
 | Ring, or take a key from Google by itself | no, it only sends |
@@ -57,5 +59,5 @@ Over the link, with the app open: `app key HEX40`, `app on`, `app off`.
 | Kept | in the external flash at `0x9FD0`, behind the settings log ([RE-NOTES](RE-NOTES.md)): switching off doesn't lose it. After two new keys in a row the next one may not last over power-off until the settings have been saved some more times |
 | Battery | not measured |
 
-Checked by `node tests/findhub_emu.mjs` (the built image in the emulator) and `tests/settings_host.py` (the key stays when
+Checked by `node tests/findhub_emu.mjs` (an image built with `ENABLE_APP_FINDHUB=1` in the emulator) and `tests/settings_host.py` (the key stays when
 the settings sector is erased).

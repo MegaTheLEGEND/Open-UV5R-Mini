@@ -3,7 +3,7 @@
 // disconnected() and shown().
 import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot, NoSettings } from './lib/settings.js';
 import { PIC_BYTES, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
-import { updating } from './apps.js';
+import { updating, hasApp } from './apps.js';
 
 const $ = id => document.getElementById(id);
 let link = null, conf = null, visible = false, loading = false, pic = null, job = false;
@@ -130,6 +130,7 @@ async function load() {
     }
   }
   loading = false;
+  $('fh').hidden = !link || !hasApp(27);  // FIND HUB
   $('s-again').disabled = !link;
   buttons();
 }
@@ -230,7 +231,7 @@ $('s-again').addEventListener('click', load);
 
 // --- remote.js
 export const busy = () => job;
-export function connected(l) { link = l; conf = null; $('fh').hidden = false; load(); }
+export function connected(l) { link = l; conf = null; load(); }
 export function disconnected() {
   link = conf = null;
   opts.clear();
@@ -245,5 +246,6 @@ export function disconnected() {
 }
 export function shown(on) {
   visible = on;
+  $('fh').hidden = !link || !hasApp(27);
   if (on && link && !conf) load();
 }
