@@ -599,6 +599,18 @@ int main(void)
 		CHECK(!RADIO_StartTx(), "unlocked: no TX path at 223 MHz");
 		at(12000000u);
 		CHECK(!RADIO_StartTx(), "unlocked: no TX on airband");
+		at(91500000u);
+		CHECK(gVfo.freq == 91500000u && !RADIO_StartTx(), "unlocked: no TX at 915 MHz");
+		at(129600000u);
+		CHECK(gVfo.freq == 129600000u && !RADIO_StartTx(), "unlocked: no TX at 1296 MHz");
+		at(44600000u);
+		gVfo.tx_freq = 129600000u;
+		CHECK(!RADIO_StartTx(), "unlocked: no TX there by a shift either");
+		gVfo.tx_freq = 0;
+		at(70000000u);
+		CHECK(gVfo.freq == FREQ_GAP_LO, "in the gap: its nearer end");
+		at(80000000u);
+		CHECK(gVfo.freq == FREQ_GAP_HI, "in the gap: its nearer end");
 		TXLOCK_Set(TXL_LOCKED, REGION_US);
 		at(14552000u);
 		CHECK(!RADIO_StartTx(), "locked: no TX at 145.52 MHz");

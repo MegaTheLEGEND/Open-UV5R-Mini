@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-11-29T20:00:00Z', text: 'Tunes 840 to 1300 MHz too (receive): type 1296, *, 5' },
   { at: '2026-11-29T19:30:00Z', text: 'SYSTEM, BUTTON MAP: more keys to set, and any app on them' },
   { at: '2026-11-29T18:00:00Z', text: 'Sleep uses less battery, also with an app open' },
   { at: '2026-11-29T18:00:00Z', text: 'Dual watch starts sooner after you transmit' },

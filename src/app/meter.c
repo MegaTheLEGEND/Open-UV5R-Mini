@@ -147,7 +147,7 @@ static void typed_tune(void)
 	if (ok)
 		fresh();
 	else
-		say(ch ? "NO SUCH CHANNEL" : "18-660 MHZ ONLY");
+		say(ch ? "NO SUCH CHANNEL" : "NOT RECEIVED");
 }
 
 static void enter(void)

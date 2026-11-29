@@ -94,6 +94,7 @@ static uint16_t s_lamp_ms;
 static bool     s_fkey;
 static char     s_entry[7];              /* digits typed, MHz then kHz */
 static uint8_t  s_entry_len;
+static uint8_t  s_entry_dot;             /* * typed: how many of them are the MHz; 0: three */
 static uint8_t  s_menu_sel, s_menu_edit;
 uint16_t gAppTickMs = 10;               /* app/app.h APP_TICK_MS */
 static uint16_t s_off_ticks, s_batt_ticks;   /* in ms */
@@ -610,8 +611,8 @@ static void main_view(UiMain_t *v)
 			for (int k = 0; k < 3; k++)
 				v->entry[i++] = k < s_entry_len ? s_entry[k] : '-';
 		} else
-			for (int k = 0; k < 6; k++) {
-				if (k == 3)
+			for (int k = 0, m = s_entry_dot ? s_entry_dot : 3; k < m + 3; k++) {
+				if (k == m)
 					v->entry[i++] = '.';
 				v->entry[i++] = k < s_entry_len ? s_entry[k] : '-';
 			}
@@ -1175,6 +1176,8 @@ static int channel_write(int n)
 	Channel_t c, old;
 	bool had = CHANNEL_Load((uint16_t)n, &old);
 
+	if (gVfo.freq > FREQ_SAVED_MAX || (!gVfo.rx_only && gVfo.tx_freq > FREQ_SAVED_MAX))
+		return -1;
 	for (int i = 0; i < 13; i++)
 		c.name[i] = had ? old.name[i] : 0;
 	c.rx = gVfo.freq;
@@ -1438,6 +1441,8 @@ static void freq_step(int dir)
 		f += st;
 	else if (f == gVfo.freq)
 		f -= st;
+	if (f > FREQ_GAP_LO && f < FREQ_GAP_HI)
+		f = dir > 0 ? FREQ_GAP_HI : FREQ_GAP_LO;
 	if (f < FREQ_MIN || f > FREQ_MAX) {
 		RADIO_Beep(400, 80);
 		return;
@@ -1489,10 +1494,10 @@ static void entry_finish(void)
 	}
 	uint32_t khz = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < (s_entry_dot ? s_entry_dot : 3) + 3; i++)
 		khz = khz * 10 + (uint32_t)(i < s_entry_len ? s_entry[i] - '0' : 0);
 	s_entry_len = 0;
-	if (khz * 100u < FREQ_MIN || khz * 100u > FREQ_MAX) {
+	if (!FREQ_OK(khz * 100u)) {
 		RADIO_Beep(400, 120);
 		changed();
 		return;
@@ -1560,7 +1565,7 @@ static void scan_range(uint32_t *lo, uint32_t *hi)
 {
 	uint32_t l = (uint32_t)(gStock.raw[0x2C] | gStock.raw[0x2D] << 8), h = (uint32_t)(gStock.raw[0x2E] | gStock.raw[0x2F] << 8);
 
-	if (!l || h <= l || h > FREQ_MAX / 100000u) {
+	if (!l || h <= l || h > FREQ_GAP_LO / 100000u) {
 		l = 400;
 		h = 470;
 	}
@@ -1580,7 +1585,7 @@ static void scan_range_set(bool low, uint32_t mhz)
 		lo = mhz;
 	else
 		hi = mhz;
-	if (lo < FREQ_MIN / 100000u || hi > FREQ_MAX / 100000u || lo >= hi) {
+	if (lo < FREQ_MIN / 100000u || hi > FREQ_GAP_LO / 100000u || lo >= hi) {
 		RADIO_Beep(400, 80);
 		return;
 	}
@@ -1865,15 +1870,20 @@ static void key_main(KEY_Code_t k)
 	}
 
 	if (d >= 0) {
-		if (s_entry_len < 6)
+		if (!s_entry_len)
+			s_entry_dot = 0;
+		if (s_entry_len < sizeof s_entry)
 			s_entry[s_entry_len++] = (char)('0' + d);
-		if (s_entry_len == (s_mr ? 3 : 6))
+		if (s_entry_len == (s_mr ? 3 : s_entry_dot ? s_entry_dot + 3 : 6))
 			entry_finish();
 		return;
 	}
 	if (s_entry_len) {
 		if (k == KEY_ACT_EXIT) {
 			s_entry_len = 0;
+			changed();
+		} else if (k == KEY_STAR && !s_mr && !s_entry_dot && s_entry_len <= 4) {
+			s_entry_dot = s_entry_len;       /* the point: "1296*5", "70*1" */
 			changed();
 		} else if (k == KEY_ACT_MENU)
 			entry_finish();
@@ -1999,7 +2009,7 @@ bool APP_TuneChannel(int n)              /* 0-based; false if the slot is empty 
 
 bool APP_TuneFreq(uint32_t f)            /* VFO mode; false outside the receiver's range */
 {
-	if (f < FREQ_MIN || f > FREQ_MAX)
+	if (!FREQ_OK(f))
 		return false;
 	if (s_mr)
 		menu_change(M_MEM, 0);
@@ -2018,7 +2028,7 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 {
 	Vfo_t keep = gVfo;
 
-	if (f < FREQ_MIN || f > FREQ_MAX)
+	if (!FREQ_OK(f))
 		return false;
 	gVfo.freq = f;
 	gVfo.tx_freq = 0;
@@ -2280,7 +2290,7 @@ static void menu_enter(void)
 			for (int k = s_freq_n; k < 6; k++)
 				khz *= 10u;
 			s_freq_n = 0;
-			if (khz * 100u >= FREQ_MIN && khz * 100u <= FREQ_MAX) {
+			if (FREQ_OK(khz * 100u)) {
 				vfo_retune(khz * 100u);
 				RADIO_Apply();
 			} else
@@ -2502,7 +2512,7 @@ static void key_menu(KEY_Code_t k)
 		s_freq_khz = s_freq_n ? s_freq_khz * 10u + (uint32_t)d : (uint32_t)d;
 		if (++s_freq_n == 6) {
 			s_freq_n = 0;
-			if (s_freq_khz * 100u >= FREQ_MIN && s_freq_khz * 100u <= FREQ_MAX) {
+			if (FREQ_OK(s_freq_khz * 100u)) {
 				vfo_retune(s_freq_khz * 100u);
 				RADIO_Apply();
 			} else
@@ -3093,7 +3103,7 @@ static void save_now(void)
 		const Vfo_t *v = &s_side[i].vfo;
 		StockVfo_t *sv = &gStock.vfo[i];
 		sv->squelch = v->squelch;        /* kept in channel mode too: it is the side's, not the VFO frequency's */
-		if (s_side[i].mr)
+		if (s_side[i].mr || v->freq > FREQ_SAVED_MAX)
 			continue;
 		sv->freq = v->freq;
 		sv->rx_tone = v->rx_tone;
@@ -4642,7 +4652,7 @@ bool SETLIST_Get(int id, SetRow_t *o)
 		scan_range(&lo, &hi);
 		o->kind = SETK_NUM;
 		o->a = (int)(FREQ_MIN / 100000u);
-		o->b = (int)(FREQ_MAX / 100000u);
+		o->b = (int)(FREQ_GAP_LO / 100000u);
 		copy_text(put_num(o->buf, (unsigned)((id == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
 		break;
 	case M_CHNAME:
@@ -4734,7 +4744,7 @@ static const char *put_other(int id, const char *v)
 
 	switch (id) {
 	case M_FREQ:
-		if (!get_dec(v, &d) || d < (int32_t)FREQ_MIN || d > (int32_t)FREQ_MAX)
+		if (!get_dec(v, &d) || d < 0 || !FREQ_OK((uint32_t)d))
 			return "outside the receiver";
 		vfo_retune((uint32_t)d);
 		RADIO_Apply();

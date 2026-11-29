@@ -130,6 +130,8 @@ void RADIO_Apply(void)
 		gVfo.freq = FREQ_MIN;
 	if (gVfo.freq > FREQ_MAX)
 		gVfo.freq = FREQ_MAX;
+	if (!FREQ_OK(gVfo.freq))
+		gVfo.freq = gVfo.freq - FREQ_GAP_LO < FREQ_GAP_HI - gVfo.freq ? FREQ_GAP_LO : FREQ_GAP_HI;
 	if (s_state == RADIO_TX || s_parked)   /* parked: gVfo is kept, the chip stays asleep until RADIO_Park(false) */
 		return;
 	if (s_rx_asleep)
@@ -596,6 +598,8 @@ const char *RADIO_TxRefusal(void)
 		return "RX ONLY CHANNEL";
 	if (RADIO_IsAm())
 		return "NO TX IN AM";
+	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
+		return "NO TX PATH HERE";
 	if ((why = TXLOCK_Check(f, gVfo.power == POWER_LOW, gVfo.narrow)) != 0)
 		return why;
 	if (b == BAND_AIR || b == BAND_220)

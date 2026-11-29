@@ -75,7 +75,7 @@ Every key was checked on a radio (KEY TEST ROWS readout, then each key pressed, 
 | A/B (3) | side A / B |
 | V/M (2) | VFO / channel mode |
 | flashlight (4) | lamp off, on, strobe (as stock; strobe rate is a guess); on the main screen what BUTTON MAP says; held: the key help page for that screen, EXIT leaves it |
-| 0–9 | frequency entry: six digits, MHz then kHz (`145520` = 145.520 MHz); held, or F then the digit: see below; in a text field, letters ([Typing text](#typing-text)) |
+| 0–9 | frequency entry: six digits, MHz then kHz (`145520` = 145.520 MHz), or `*` as the point after one to four digits of MHz (`1296*5` then MENU = 1296.500); held, or F then the digit: see below; in a text field, letters ([Typing text](#typing-text)) |
 
 Held (half a second), or F then the key, on the main screen (after the UV-K5 open firmware's layout; ours where the
 radio has no such thing): 1 step, 2 A/B, 3 VFO/MR, 4 signal meter, 5 spectrum, 6 power, 7 VOX (F then 7 only; "VOX ON" stays on the bottom line), 8 dual watch,
@@ -86,6 +86,11 @@ MENU → SYSTEM → **BUTTON MAP** sets what these do on the main screen: `=` pr
 pressed, and A/B, V/M and MENU held. The choices are the actions (monitor, scan, key lock, dual watch, squelch, reverse …) and
 every app in the radio. A key held with nothing set works as a press. MONITOR on a hold is open while the key is down.
 With an action on the flashlight key, the keys locked lock it too. An app that was deleted shows as NO SUCH APP.
+
+The receiver tunes 18–660 and 840–1300 MHz, which is what the BK4819 covers; UP / DOWN step over the gap. The UV-K5's wide
+firmwares do the same thing in software only: they lift the limits. Above 660 MHz the 400–520 MHz front end is all there is, so
+only strong signals are heard, and the radio never transmits there, whatever the TX LOCK says. Frequencies from 1000 MHz on
+can't be saved (stock's channel and VFO records hold eight digits), and the VFO scan stays within 18–660 MHz.
 
 Hold A/B, V/M or the flashlight key at power-on (PTT not held) to open KEY TEST.
 

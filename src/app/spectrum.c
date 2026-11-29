@@ -165,7 +165,7 @@ static void leave(void)
 	RADIO_ProbeEnd();
 }
 
-/* the typed digits as the new centre (missing ones 0), if it is a frequency the receiver has (18-660 MHz) */
+/* the typed digits as the new centre (missing ones 0), if it is a frequency the receiver has */
 static bool typed_tune(void)
 {
 	uint32_t khz = s_khz;
@@ -173,7 +173,7 @@ static bool typed_tune(void)
 	for (int k = s_typed; k < 6; k++)
 		khz *= 10u;
 	s_typed = 0;
-	if (khz * 100u < FREQ_MIN || khz * 100u > FREQ_MAX)
+	if (!FREQ_OK(khz * 100u))
 		return false;
 	s_centre = khz * 100u;
 	return true;
@@ -225,7 +225,7 @@ tune:
 	/* a typed frequency: the sweep starts again round it. (Until 2026-11-24 the typed centre was set but the sweep
 	 * and labels were not redrawn, so on a radio it looked as if typing did nothing.) */
 	if (!typed_tune()) {
-		UI_SpectrumPeak("18-660 MHZ ONLY", true);
+		UI_SpectrumPeak("NOT RECEIVED", true);
 		return APPS_STAY;
 	}
 redraw:

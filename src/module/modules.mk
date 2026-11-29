@@ -21,14 +21,14 @@ MODULE_SRC += src/app/spectrum.c
 ifneq ($(ENABLE_APP_SPECTRUM),0)
 MODULE_LIST += spectrum
 endif
-$(BUILD)/mod/spectrum.elf: MOD_ARGS := --defsym=APP_DEF=APP_SPECTRUM --defsym=APP_AT=0x01E3A000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002AF00 --defsym=APP_RAM_LEN=192 --defsym=APP_ID=3 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
+$(BUILD)/mod/spectrum.elf: MOD_ARGS := --defsym=APP_DEF=APP_SPECTRUM --defsym=APP_AT=0x01E3A000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002AF00 --defsym=APP_RAM_LEN=192 --defsym=APP_ID=3 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0102
 $(BUILD)/mod/spectrum.elf: $(BUILD)/src/app/spectrum.o
 
 MODULE_SRC += src/app/meter.c 
 ifneq ($(ENABLE_APP_METER),0)
 MODULE_LIST += meter
 endif
-$(BUILD)/mod/meter.elf: MOD_ARGS := --defsym=APP_DEF=APP_METER --defsym=APP_AT=0x01E3A800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002AFC0 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=4 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/meter.elf: MOD_ARGS := --defsym=APP_DEF=APP_METER --defsym=APP_AT=0x01E3A800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002AFC0 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=4 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/meter.elf: $(BUILD)/src/app/meter.o
 
 MODULE_SRC += src/app/chbook.c 
@@ -133,7 +133,7 @@ MODULE_SRC += src/app/waterfall.c
 ifneq ($(ENABLE_APP_WATERFALL),0)
 MODULE_LIST += waterfall
 endif
-$(BUILD)/mod/waterfall.elf: MOD_ARGS := --defsym=APP_DEF=APP_WATERFALL --defsym=APP_AT=0x01E3F800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=19 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0101
+$(BUILD)/mod/waterfall.elf: MOD_ARGS := --defsym=APP_DEF=APP_WATERFALL --defsym=APP_AT=0x01E3F800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=19 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0102
 $(BUILD)/mod/waterfall.elf: $(BUILD)/src/app/waterfall.o
 
 MODULE_SRC += src/app/freqlist.c 

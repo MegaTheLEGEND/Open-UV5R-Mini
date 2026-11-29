@@ -1,15 +1,15 @@
 # made by tools/mkapi.py: each app's version and the CRC32 of its source
 weather 1.0 BA5BF266
 heard 1.0 00660CB7
-spectrum 1.1 319BD09F
-meter 1.0 3C749AE3
+spectrum 1.2 BBE0DDAB
+meter 1.1 DC2B7D94
 chbook 1.0 EB911FB1
 aprs 1.1 D3345EAD
 subghz 1.0 F263E217
 morseapp 1.1 F5E87944
 breakout 1.0 FDCF250E
 cwbeacon 1.1 4DE1D399
-fcopy 1.0 9D6BE7E8
+fcopy 1.0 E1586399
 snake 1.1 B1A5690D
 btscan 1.0 9D2A7E90
 btbeacon 1.0 88A7F3CD
@@ -17,7 +17,7 @@ btserial 1.0 F3D4007B
 btchirp 1.0 F26B330D
 btinfo 1.1 FD5CD115
 sysinfo 1.1 D03DB211
-waterfall 1.1 D9DE2779
+waterfall 1.2 D9DE2779
 freqlist 1.0 8C8826D2
 marine 1.0 CB55D503
 antenna 1.0 6DE56E4F

@@ -27,11 +27,13 @@ char *UI_FormatFreq(char *b, uint32_t f)
 	uint32_t mhz = f / 100000u, rest = f % 100000u;
 	char *p = b;
 
+	if (mhz >= 1000)                     /* "1296.5000": still 9 characters */
+		*p++ = (char)('0' + mhz / 1000);
 	*p++ = mhz >= 100 ? (char)('0' + mhz / 100 % 10) : ' ';
 	*p++ = (char)('0' + mhz / 10 % 10);
 	*p++ = (char)('0' + mhz % 10);
 	*p++ = '.';
-	for (uint32_t d = 10000u; d; d /= 10)
+	for (uint32_t d = 10000u; d > (mhz >= 1000 ? 1u : 0u); d /= 10)
 		*p++ = (char)('0' + rest / d % 10);
 	*p = 0;
 	return b;

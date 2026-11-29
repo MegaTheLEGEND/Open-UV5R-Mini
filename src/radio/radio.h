@@ -17,7 +17,14 @@
 #endif
 
 #define FREQ_MIN  1800000u    /* 18 MHz, in 10 Hz units */
-#define FREQ_MAX 66000000u    /* 660 MHz */
+#define FREQ_MAX 130000000u   /* 1300 MHz */
+/* The BK4819 tunes 18-660 and 840-1300 MHz (the range the UV-K5 open firmwares' wide receive opens: they only lift the
+ * limits and step over the gap). Above 660 MHz nothing in this radio is made for it: the 400-520 MHz front end is what
+ * there is, so it hears little, and it never transmits there (RADIO_TxRefusal). */
+#define FREQ_GAP_LO 66000000u /* the last of the lower part */
+#define FREQ_GAP_HI 84000000u /* the first of the upper */
+#define FREQ_OK(f) ((f) >= FREQ_MIN && (f) <= FREQ_MAX && ((f) <= FREQ_GAP_LO || (f) >= FREQ_GAP_HI))
+#define FREQ_SAVED_MAX 99999999u   /* stock's records hold 8 digits: from 1000 MHz on nothing can be saved */
 
 typedef enum { MOD_AUTO = 0, MOD_FM, MOD_AM } Modulation_t;
 typedef enum { RADIO_RX = 0, RADIO_RX_OPEN, RADIO_TX } RadioState_t;

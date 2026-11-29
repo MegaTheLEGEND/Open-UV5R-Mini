@@ -270,7 +270,7 @@ static void look_freq(void)
 	if (!(hi & 0x8000u)) {
 		uint32_t f = (uint32_t)(hi & 0x7FFu) << 16 | BK4819_ReadRegister(0x0E);
 		uint32_t d = f > C.last ? f - C.last : C.last - f;
-		bool ok = f >= FREQ_MIN && f <= FREQ_MAX;
+		bool ok = f >= FREQ_MIN && f <= FREQ_GAP_LO;
 
 		near = ok && C.last && d < 100u;
 		C.hits = near ? (uint8_t)(C.hits + 1u) : 0;

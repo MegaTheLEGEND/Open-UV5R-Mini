@@ -156,7 +156,7 @@ void        APP_HoldSaves(bool on);         /* the app has the VFO on its own fr
 void        APP_SetChannelMode(bool mr);
 void        APP_Step(int dir);              /* next / previous channel, or one frequency step */
 bool        APP_TuneChannel(int n);         /* false: an empty slot */
-bool        APP_TuneFreq(uint32_t f);       /* VFO mode; false: outside 18-660 MHz */
+bool        APP_TuneFreq(uint32_t f);       /* VFO mode; false: outside 18-660 and 840-1300 MHz */
 const char *APP_TxRefused(void);            /* why the last PTT was refused, or 0 */
 char        APP_Side(void);                 /* the selected side, 'A' or 'B' */
 const Vfo_t *APP_Vfo(void);                 /* its VFO (gVfo is the other side's while dual watch looks there) */
