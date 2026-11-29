@@ -3,9 +3,18 @@
 Open-source firmware for the **Baofeng UV-5R Mini** (NRF kind, stock V0.27), written in C and built only with open
 tools. The idea is the same as the UV-K5's open firmware: a radio you can change yourself.
 
-**Release 1.0.0 is the first version with a number, not a finished radio.** Our build runs on one radio: screen,
+## Flash it from your browser
+
+**[Open the web flasher](https://megathelegend.github.io/Open-UV5R-Mini/flash.html)** in Chrome or Edge on a computer. Pick the apps
+you want, plug in the K1 cable, and it builds the firmware and puts it on the radio. There is nothing to install. After that,
+[the Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) adds, updates and removes apps over the cable or
+Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
+
+**If you like the project, please star this repo.** It helps other people with this radio find it.
+
+**Release 1.0.3 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
-Much else, including everything new in 1.0.0, is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
+Much else, including nearly everything new in 1.0.3, is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
 ready to open the case and use the ROM rescue route.
 
@@ -31,7 +40,7 @@ flasher (both kinds) and `tools/setup.py` accept only the stock file whose SHA-2
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.0 has
+## What 1.0.3 has
 
 | Part | State |
 | --- | --- |
@@ -102,7 +111,7 @@ rescue route. Then either:
 - **Your own build**: [docs/BUILDING.md](docs/BUILDING.md) has every step, from the tools to a file on the radio. In
   short, after the one-time set-up: `make ufw TOOLCHAIN=<pi32v2-llvm>/bin`.
 
-A release tag (`v1.0.0`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
+A release tag (`v1.0.3`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
 would hold Baofeng's loader); `tools/mkufw.py` or the web flasher combines one with your own stock file.
 
 ## Working on it

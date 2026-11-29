@@ -67,6 +67,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
+            if [ -f ".github/release-notes/$TAG.md" ]; then
+              cat ".github/release-notes/$TAG.md"
+            else
+              echo "**[Open the web flasher](https://megathelegend.github.io/Open-UV5R-Mini/flash.html)** in Chrome or Edge to build this and put it on your radio."
+              echo
+              echo "If you like the project, please star the repo."
+            fi
+            echo
+            echo "## Files"
+            echo
             echo "Open firmware for the Baofeng UV-5R Mini, **NRF radios only** (\`5RMINI NRF\`, stock V0.27), built at ${GITHUB_SHA::7} with $LLVM_TAG."
             echo
             echo "**No build is known to be safe to flash.** The cable update mode lives in the app: if an app crashes before"

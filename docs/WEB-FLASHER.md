@@ -66,7 +66,7 @@ image that it asked for. Transmit is limited by the firmware itself (TX LOCK = H
 | The ready-built apps | `web/tools/mkmarket.mjs` (Node, the same toolchain: `nodebuild.mjs`) → `market/index.json`, `market/<sha>/<id>.bin` |
 | The site | `python web/tools/mksite.py` → `build/site/` (needs node for the apps; `--no-market` without) |
 | Publishing | `.github/workflows/pages.yml`: on every push to `main`, every tag, or by hand; needs Settings → Pages → Source = GitHub Actions once. The first run builds `llvm.wasm` (about two hours), later runs take it from the cache |
-| Releases | `.github/workflows/release.yml`: push a tag `v*`; makes a draft release with `firmware.bin` for four switch sets and SHA-256 sums (no `.ufw`) |
+| Releases | `.github/workflows/release.yml`: push a tag `v*`; makes a draft release with `firmware.bin` for four switch sets and SHA-256 sums (no `.ufw`); what is new comes from `.github/release-notes/<tag>.md` |
 
 ## Make and check it on the PC
 
