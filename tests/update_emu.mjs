@@ -1,0 +1,51 @@
+// Apps put into the running firmware image in the emulator (emu/boot_chain.py --serve): the page's own lib/updater.js on
+// one end, the compiled updater and the modelled flash on the other. Small apps (which share a flash sector) and a big one.
+//   node tests/update_emu.mjs
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { LineLink } from '../web/lib/remote.js';
+import { radioInfo, askRadio, waitMenu, install } from '../web/lib/updater.js';
+import { modulesOf, crc32 } from '../web/lib/patch.js';
+
+const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+let bad = 0, ended = false;
+const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
+p.on('exit', () => { ended = true; });
+
+class Emu extends LineLink {
+  constructor() {
+    super();
+    createInterface({ input: p.stdout }).on('line', l => { if (l !== '.') this.gotText(l + '\n'); });
+  }
+  async write(b) {
+    const t = new TextDecoder().decode(b).replace(/\r\n/, '\n');
+    p.stdin.write(t + '\n\n' + (t.startsWith('!up state') ? 'KEY 5\n' + '\n'.repeat(30) : ''));
+  }
+}
+const link = new Emu();
+const cmd0 = link.cmd.bind(link);
+link.cmd = c => cmd0(c, 300000);
+
+const image = new Uint8Array(readFileSync('build/fw/firmware.bin'));
+const want = ['WEATHER', 'SPECTRUM', 'BT BEACON', 'APRS'];
+const mods = modulesOf(image).filter(m => want.includes(m.name)).map(m => {
+  const data = m.data.slice();
+  data[data.length - 1] ^= 0x55;
+  return { ...m, data, crc: crc32(data) };
+});
+const have = await radioInfo(link);
+check(have.mods.length >= 20 && have.mods.every(m => m.ver), `${have.mods.length} apps, each with a version`);
+await askRadio(link, false, mods.length, 'TEST', ['One line of what is new']);
+check(await waitMenu(link) === 'go', 'MENU on the radio');
+const line = link.cmd;
+link.cmd = async c => { if (c === 'up done') return []; return line(c); };      // look before the restart
+await install(link, have, null, { system: false, mods, log: t => console.log('  ' + t) });
+link.cmd = line;
+const now = await radioInfo(link);
+for (const m of mods) check(now.mods.find(x => x.at === m.at)?.crc === m.crc, `${m.name} is the new one in the flash`);
+for (const x of have.mods) if (!want.includes(x.name) && now.mods.find(y => y.at === x.at)?.crc !== x.crc) check(false, x.name + ' changed');
+p.stdin.write('QUIT\n');
+p.kill();
+console.log(bad ? bad + ' FAILED' : 'update_emu: all passed');
+process.exit(bad ? 1 : 0);

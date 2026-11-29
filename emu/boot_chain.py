@@ -157,7 +157,14 @@ def main():
         state['sym'] = sysm
     if a.serve:
         ext = bytearray(open(a.ext, 'rb').read() if a.ext else bytes([255]) * 0x200000)
-        waiting = []
+        waiting, held = [], [0, 0]
+
+        def keys(c):
+            if held[1]:
+                held[1] -= 1
+                ret(held[0])
+            else:
+                ret(255)
 
         def ext_read(c):
             bus.write(c.R[1], bytes(ext[c.R[0]:c.R[0] + c.R[2]]))
@@ -187,6 +194,9 @@ def main():
                 line = sys.stdin.readline()
                 if not line or line.startswith('QUIT'):
                     raise StopIteration
+                if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
+                    held[:] = [int(line[4:]), 60]
+                    line = ''
                 waiting.extend(line.strip().encode() + bytes([13, 10]) if line.strip() else b'')
             n = min(c.R[1], len(waiting))
             if n:
@@ -203,7 +213,7 @@ def main():
             ret(n)
         for n, f in (('EXTFLASH_Init', lambda c: ret()), ('EXTFLASH_ReadId', lambda c: ret(0xC46015)), ('EXTFLASH_Read', ext_read),
                      ('EXTFLASH_Erase4K', ext_erase), ('EXTFLASH_Program', ext_prog), ('EXTFLASH_ReadStatus', lambda c: ret()),
-                     ('UART_Receive', uart_rx), ('UART_Send', uart_tx), ('UART_SendStart', uart_start)):
+                     ('UART_Receive', uart_rx), ('UART_Send', uart_tx), ('UART_SendStart', uart_start), ('KEYBOARD_Poll', keys)):
             m.observe[sysm[n]] = f
         bk = {}
         m.observe[sysm['BK4819_ReadRegister']] = lambda c: ret(bk.get(c.R[0], 0))
