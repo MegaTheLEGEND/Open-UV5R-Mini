@@ -196,4 +196,4 @@ module dodge     25 1      0     DODGE      radio  1.0  -
 module reflex    26 1      0     REFLEX     radio  1.0  -
 module findhub   27 2      0     FINDHUB    bt     1.0  -
 module text      28 4      0     TEXT       radio  1.0  src/app/textcore.c src/radio/txt.c
-module textaes   29 4      0     TEXTAES    radio  1.0  src/app/textcore.c src/radio/txt.c src/radio/txtaes.c src/driver/aes.c
+module textaes   29 4      0     TEXTAES    radio  1.1  src/radio/txt.c src/radio/txtaes.c src/driver/aes.c

@@ -13,7 +13,9 @@ has been tried on a radio.
 | Key | What |
 | --- | --- |
 | 1 | write (keypad letters, F for digits, `*` deletes, MENU sends); on a message: answer |
-| 2 | ready messages |
+| 2 | TEXT: ready messages |
+| 3 | AES TEXT: speed, power, carrier, room, name (MENU changes) |
+| 4 | AES TEXT: ask the others for the messages we missed |
 | UP / DOWN, MENU | pick a message, read it |
 | `*` | TEXT: 5RM or UV-K5 |
 | 0 | clear the list |
@@ -50,7 +52,7 @@ starts up with (`85 CF AB 45`).
 
 **Research mode only. Do not use it without a dummy load.** It is there to try out the AES block of the AC695N
 ([`src/driver/aes.c`](../src/driver/aes.c), registers in [RE-NOTES](RE-NOTES.md)). The app says so first and waits for `*`. It
-always sends with low power. If the block gives a wrong answer to a known one, the app does nothing.
+starts with low power. If the block gives a wrong answer to a known one, the app does nothing.
 
 | What | How |
 | --- | --- |
@@ -60,8 +62,24 @@ always sends with low power. If the block gives a wrong answer to a known one, t
 | Message | up to 50 characters in one to three packets of the 5RM modem |
 | Kept | nothing: the passphrase and keys are wiped when the app is left |
 
+All radios with the same passphrase, room, frequency and speed are a group.
+
+| What | How |
+| --- | --- |
+| Rooms | 0 to 9, each with keys of its own made from the passphrase; only the open one is read. Changing it clears the list |
+| Names | up to 5 characters in front of each message; `R` and the radio's number until it is set |
+| Answers | everyone who read a message answers after a random wait, when the frequency is quiet. The bottom line shows how many and the last one's name. It is sent again only if nobody answers |
+| Missed messages | 4 sends what we have (the last seven's numbers, encrypted). The others pass on what is missing, once each, still with the sender's name. A radio that hears another do it drops its own copy |
+| Speed | 150, 300, 450 (default), 1200, 2400 or 4800 baud. The chip's receive filter is wider for the last two. One packet takes 2.8 s at 150 and 0.16 s at 4800. All radios must have the same one |
+| Power | LOW (default) or HIGH, the radio's two levels; HIGH is the calibrated maximum. A dummy load for both |
+| Carrier | 500 ms (default), 1000, 2000 or none before each packet, so that the other radio's receiver and squelch are open |
+
+Which speeds work between two Minis is not known: nothing above 450 baud has been sent on one, and 2400 and 4800 may not fit a
+12.5 or 25 kHz channel. To measure the power, put a meter and a dummy load on the antenna and send with HIGH at 150 baud,
+which transmits longest.
+
 What it does not do: hide that you are sending, or the sender's byte and the message's number; stop somebody from sending an
-old packet again (it shows twice if four messages came in between); protect against a short passphrase being guessed. Nobody
+old packet again (it shows twice if twelve messages came in between); protect against a short passphrase being guessed. Nobody
 has reviewed it.
 
 ## Tests

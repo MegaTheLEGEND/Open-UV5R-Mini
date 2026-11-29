@@ -48,9 +48,9 @@ void TXA_Cmac(TxaBlock_t aes, const uint8_t key[16], const uint8_t *m, unsigned 
 	aes(key, x, out);
 }
 
-void TXA_Keys(TxaBlock_t aes, const char *phrase, uint32_t rounds, TxaKeys_t *k)
+void TXA_Master(TxaBlock_t aes, const char *phrase, uint32_t rounds, uint8_t h[16])
 {
-	uint8_t p[16], h[16], t[16];
+	uint8_t p[16], t[16];
 
 	__builtin_memset(p, 0, 16);
 	for (unsigned i = 0; i < TXA_PHRASE && phrase[i]; i++)
@@ -60,12 +60,28 @@ void TXA_Keys(TxaBlock_t aes, const char *phrase, uint32_t rounds, TxaKeys_t *k)
 		aes(p, h, t);
 		xor16(h, t);
 	}
+	__builtin_memset(p, 0, 16);
 	__builtin_memset(t, 0, 16);
+}
+
+void TXA_Room(TxaBlock_t aes, const uint8_t h[16], uint8_t room, TxaKeys_t *k)
+{
+	uint8_t t[16];
+
+	__builtin_memset(t, 0, 16);
+	t[14] = room;
 	t[15] = 1;
 	aes(h, t, k->enc);
 	t[15] = 2;
 	aes(h, t, k->mac);
-	__builtin_memset(p, 0, 16);
+}
+
+void TXA_Keys(TxaBlock_t aes, const char *phrase, uint32_t rounds, TxaKeys_t *k)
+{
+	uint8_t h[16];
+
+	TXA_Master(aes, phrase, rounds, h);
+	TXA_Room(aes, h, 0, k);
 	__builtin_memset(h, 0, 16);
 }
 
@@ -92,12 +108,14 @@ void TXA_Seal(TxaBlock_t aes, const TxaKeys_t *keys, const uint8_t nonce[5], con
 	p[0] = MAGIC;
 	p[1] = k->from;
 	p[2] = k->id;
-	p[3] = (uint8_t)(k->part << 4 | k->total);
+	p[3] = (uint8_t)(k->part << 4 | (k->relay ? 8u : 0) | k->total);
 	__builtin_memcpy(p + 4, nonce, 5);
 	__builtin_memset(p + AT_TEXT, 0, TXA_CHARS);
 	if (!k->total) {
 		p[AT_TEXT] = k->to;
 		p[AT_TEXT + 1u] = k->re;
+		p[AT_TEXT + 2u] = k->kind;
+		__builtin_memcpy(p + AT_TEXT + 3, k->text, TXA_BODY);
 	} else
 		for (unsigned i = 0; i < TXA_CHARS && k->text[i]; i++)
 			p[AT_TEXT + i] = (uint8_t)k->text[i];
@@ -125,12 +143,15 @@ bool TXA_Open(TxaBlock_t aes, const TxaKeys_t *keys, const uint8_t *in, TxtPkt_t
 	k->from = p[1];
 	k->id = p[2];
 	k->part = p[3] >> 4;
-	k->total = p[3] & 15u;
+	k->total = p[3] & 7u;
+	k->relay = (p[3] & 8u) != 0;
 	k->to = p[AT_TEXT];
 	k->re = p[AT_TEXT + 1u];
-	k->text[0] = 0;
-	if (!k->total)
+	k->kind = p[AT_TEXT + 2u];
+	if (!k->total) {
+		__builtin_memcpy(k->text, p + AT_TEXT + 3, TXA_BODY);
 		return true;
+	}
 	if (k->total > TXT_PARTS || k->part >= k->total)
 		return false;
 	for (i = 0; i < TXA_CHARS && p[AT_TEXT + i]; i++)

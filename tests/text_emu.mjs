@@ -29,11 +29,11 @@ function open5(hex) {
 }
 const ecb = (k, b) => { const c = createCipheriv('aes-128-ecb', k, null); c.setAutoPadding(false); return Buffer.concat([c.update(b), c.final()]); };
 const xor = (a, b) => Buffer.from(a.map((v, i) => v ^ b[i]));
-function keys(phrase) {
+function keys(phrase, room = 0) {
   const p = Buffer.alloc(16); p.write(phrase);
   let h = Buffer.from('OPEN-UV5R TEXT 1');
   for (let i = 0; i < 20000; i++) h = xor(h, ecb(p, h));
-  const n = v => { const b = Buffer.alloc(16); b[15] = v; return b; };
+  const n = v => { const b = Buffer.alloc(16); b[14] = room; b[15] = v; return b; };
   return { enc: ecb(h, n(1)), mac: ecb(h, n(2)) };
 }
 const twice = b => { const v = (BigInt('0x' + b.toString('hex')) << 1n) ^ (b[0] & 0x80 ? 0x87n : 0n); return Buffer.from((v & (1n << 128n) - 1n).toString(16).padStart(32, '0'), 'hex'); };
@@ -57,7 +57,7 @@ function openA(k, hex) {
   const p = lfsr(Buffer.from(hex, 'hex'));
   if (p[0] !== 0xC5 || !cmac(k.mac, p.subarray(0, 26)).subarray(0, 6).equals(p.subarray(26, 32))) return null;
   ctr(k.enc, p, 9, 17);
-  return { from: p[1], id: p[2], part: p[3] >> 4, total: p[3] & 15, to: p[9], re: p[10], nonce: p.subarray(4, 9).toString('hex'), text: p.subarray(9, 26).toString('latin1').replace(/\0.*$/s, '') };
+  return { from: p[1], id: p[2], part: p[3] >> 4, total: p[3] & 7, relay: !!(p[3] & 8), to: p[9], re: p[10], kind: p[11], body: p.subarray(12, 26), nonce: p.subarray(4, 9).toString('hex'), text: p.subarray(9, 26).toString('latin1').replace(/\0.*$/s, '') };
 }
 
 class Emu extends LineLink {
@@ -66,7 +66,7 @@ class Emu extends LineLink {
     this.air = []; this.text = []; this.at = 0;
     this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--calib', '--ext', ext], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
-      if (l.startsWith('#fsk ')) { const [, f, pa, hex] = l.split(' '); this.air.push({ f: +f, pa: +pa, hex }); return; }
+      if (l.startsWith('#fsk ')) { const [, f, pa, hex, r72, ms] = l.split(' '); this.air.push({ f: +f, pa: +pa, hex, r72: +r72, ms: +ms }); return; }
       if (l.startsWith('#text ')) this.text.push(l.slice(6));
       if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
     });
@@ -184,36 +184,79 @@ await r.wait(800);
 check(r.air.length === n, 'AES: nothing sent before that');
 const K = keys('12345678');
 await r.key('1');
-await r.digits('0123456789012345678901234');
+await r.digits('0123456789012345678');
 await r.key('MENU');
 if (await r.until(() => r.air.length > n + 1, 8000, 'AES: sent, two parts')) {
   const p = r.air.slice(n, n + 2).map(x => openA(K, x.hex));
-  check(p[0] && p[1] && p[0].text + p[1].text === '0123456789012345678901234', 'AES: node reads it: ' + JSON.stringify(p));
+  check(p[0] && p[1] && /^R\d+:0123456789012345678$/.test(p[0].text + p[1].text), 'AES: node reads it, with the name: ' + JSON.stringify(p));
   check(p[0] && p[0].nonce !== p[1].nonce && p[0].total === 2, 'AES: each part its own random bytes');
   check(!r.air.slice(n).some(x => Buffer.from(x.hex, 'hex').includes('0123') || lfsr(Buffer.from(x.hex, 'hex')).includes('0123')), 'AES: not in clear');
   r.hear(sealA(keys('87654321'), 9, 1, 0, 0, [p[0].from, p[0].id]));   // another passphrase
   await r.wait(1200);
   check(!r.text.slice(-1).includes('DELIVERED'), 'AES: a reply under another key counts for nothing');
   n = r.air.length;
-  r.hear(sealA(K, 9, 1, 0, 0, [p[0].from, p[0].id]));
-  await r.until(() => r.text.at(-1) === 'DELIVERED', 8000, 'AES: the reply under ours: delivered');
+  r.hear(sealA(K, 9, 1, 0, 0, [p[0].from, p[0].id, 0, ...Buffer.from('BOB')]));
+  await r.wait(700);
+  check(r.text.at(-1) !== 'DELIVERED', 'AES: others may still answer');
+  r.hear(sealA(K, 8, 1, 0, 0, [p[0].from, p[0].id, 0, ...Buffer.from('AMY')]));
+  await r.wait(400);
+  await r.until(() => r.text.at(-1) === 'DELIVERED', 12000, 'AES: the replies under ours: delivered');
   n = r.air.length;
   r.hear(sealA(K, 9, 2, 0, 1, 'secret'));
   await r.until(() => r.text.at(-1) === 'SECRET', 4000, 'AES: received');
   await r.until(() => r.air.length > n, 4000, 'AES: answered');
   a = openA(K, r.air.at(-1).hex);
   check(a && a.total === 0 && a.to === 9 && a.re === 2, 'AES: the answer: ' + JSON.stringify(a));
-  const m = Buffer.from(sealA(K, 9, 3, 0, 1, 'changed'), 'hex');
+  // one passed on by another: shown once, not answered
+  n = r.air.length;
+  r.hear(sealA(K, 7, 40, 0, 9, 'EVE:OLD'));
+  await r.until(() => r.text.at(-1) === 'EVE:OLD', 4000, 'AES: one passed on is taken');
+  await r.wait(2500);
+  check(r.air.length === n, 'AES: and not answered');
+  // somebody has only that one and 'secret': ours is passed on
+  r.hear(sealA(K, 6, 50, 0, 0, [0, 0, 1, 9, 2, 7, 40]));
+  await r.until(() => r.air.length >= n + 2, 12000, 'AES: what somebody misses is passed on');
+  const q = r.air.slice(n, n + 2).map(x => openA(K, x.hex));
+  check(q.every(x => x && x.relay && x.from === p[0].from && x.id === p[0].id && x.total === 2) && q[0].text + q[1].text === p[0].text + p[1].text, 'AES: as it was: ' + JSON.stringify(q.map(x => x && x.text)));
+  await r.wait(4000);
+  check(r.air.length === n + 2, 'AES: once, and nothing else');
+  // 4: we ask, saying what we have
+  await r.key('4');
+  await r.until(() => r.air.length > n + 2, 4000, 'AES: 4 asks');
+  a = openA(K, r.air.at(-1).hex);
+  check(a && a.total === 0 && a.kind === 1 && a.body.subarray(0, 6).equals(Buffer.from([7, 40, 9, 2, p[0].from, p[0].id])), 'AES: with what we have: ' + a?.body.toString('hex'));
+  const low = r.air.at(-1).pa;
+  check(low >> 8 === 40, 'AES: low power at first: ' + (low >> 8));
+  check(r.air.at(-1).r72 === 4646 && r.air.at(-1).ms >= 500 && r.air.at(-1).ms < 1200, `AES: 450 baud, half a second of carrier first: ${r.air.at(-1).r72} ${r.air.at(-1).ms}`);
+  // settings: speed, power, room
+  await r.key('3');
+  await r.key('MENU');                     // 1200 baud
+  await r.key('DOWN');
+  await r.key('MENU');                     // high
+  await r.key('DOWN'); await r.key('DOWN');
+  await r.key('MENU');                     // room 1
+  await r.key('EXIT');
+  const R1 = keys('12345678', 1);
+  n = r.text.length;
+  r.hear(sealA(K, 9, 60, 0, 1, 'other room'));
+  await r.wait(1500);
+  check(r.text.length === n, 'AES: another room is not read');
+  n = r.air.length;
+  r.hear(sealA(R1, 9, 61, 0, 1, 'BOB:THIS ROOM'));
+  await r.until(() => r.text.at(-1) === 'BOB:THIS ROOM', 4000, 'AES: this room is');
+  await r.until(() => r.air.length > n, 4000, 'AES: answered in it');
+  check(!!openA(R1, r.air.at(-1).hex) && r.air.at(-1).pa >> 8 === 100, 'AES: under its key, high power: ' + (r.air.at(-1).pa >> 8));
+  check(r.air.at(-1).r72 === 12389, 'AES: 1200 baud: ' + r.air.at(-1).r72);
+  const m = Buffer.from(sealA(R1, 9, 3, 0, 1, 'changed'), 'hex');
   m[12] ^= 1;
   n = r.text.length;
   r.hear(m.toString('hex'));
   await r.wait(1500);
   check(r.text.length === n, 'AES: a changed packet is thrown away');
 }
-const low = r.air.at(-1).pa;
 await r.home();
 check((await r.state()).includes('screen MAIN'), 'back on the main screen');
-check(r.air[0].pa >> 8 === 100 && low >> 8 === 40, `power: TEXT the side's, AES low: ${r.air[0].pa >> 8} ${low >> 8}`);
+check(r.air[0].pa >> 8 === 100, `power: TEXT the side's: ${r.air[0].pa >> 8}`);
 r.end();
 
 // an AES block that gives a wrong answer: the app does nothing

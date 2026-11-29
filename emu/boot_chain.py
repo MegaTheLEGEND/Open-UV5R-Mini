@@ -249,6 +249,12 @@ def main():
             if n in sysm:
                 m.observe[sysm[n]] = f
         bk = {}
+        slept = [0]                              # ms waited with the transmitter on (REG_30) since the last packet
+        if 'SYSTEM_DelayMs' in sysm:
+            def delay_ms(c):
+                slept[0] += c.R[0] if bk.get(0x30, 0) & 8 else 0
+                ret()
+            m.observe[sysm['SYSTEM_DelayMs']] = delay_ms
         bar = ['']
 
         def status(c):                           # what the top bar shows (UiStatus_t, ui/status.h), as an event line
@@ -290,7 +296,8 @@ def main():
             if r == 0x5F:
                 air.extend((v & 255, v >> 8 & 255))
             if r == 0x59 and v & 0x800:          # the modem sends what is in its FIFO, as an event line
-                print('#fsk %d %d %s' % (bk.get(0x38, 0) | bk.get(0x39, 0) << 16, bk.get(0x36, 0), bytes(air).hex()), flush=True)
+                print('#fsk %d %d %s %d %d' % (bk.get(0x38, 0) | bk.get(0x39, 0) << 16, bk.get(0x36, 0), bytes(air).hex(), bk.get(0x72, 0), slept[0]), flush=True)
+                slept[0] = 0
             if r == 0x02:                        # the flags that were there
                 bk[2] = 0x8000 if bk.get(0x59, 0) & 0x800 else 0
                 if fsk_there():

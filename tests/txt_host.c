@@ -137,6 +137,25 @@ int main(void)
 	k.total = 0; k.part = 0; k.to = 7; k.re = 8;
 	TXA_Seal(aes, &a, nonce, &k, p);
 	check(TXA_Open(aes, &a, p, &g) && !g.total && g.to == 7 && g.re == 8, "a reply");
+	k.kind = TXK_SYNC;
+	for (unsigned i = 0; i < TXA_BODY; i++)
+		k.text[i] = (char)(0xF0 + i);
+	TXA_Seal(aes, &a, nonce, &k, p);
+	check(TXA_Open(aes, &a, p, &g) && g.kind == TXK_SYNC && !memcmp(g.text, k.text, TXA_BODY), "what somebody has, 14 bytes");
+	memset(&k, 0, sizeof k);
+	k.from = 9; k.id = 2; k.part = 1; k.total = 3; k.relay = true;
+	strcpy(k.text, "PASSED ON");
+	TXA_Seal(aes, &a, nonce, &k, p);
+	check(TXA_Open(aes, &a, p, &g) && g.relay && g.part == 1 && g.total == 3 && !strcmp(g.text, "PASSED ON"), "passed on");
+	{
+		uint8_t h[16];
+		TxaKeys_t r0, r3;
+		TXA_Master(aes, "CORRECT HORSE", 1000, h);
+		TXA_Room(aes, h, 0, &r0);
+		TXA_Room(aes, h, 3, &r3);
+		check(!memcmp(&r0, &a, sizeof a) && memcmp(r3.enc, r0.enc, 16) && memcmp(r3.mac, r0.mac, 16), "each room its own keys");
+		check(!TXA_Open(aes, &r3, p, &g), "another room: refused");
+	}
 	printf(bad ? "%d FAILED\n" : "txt_host: all passed\n", bad);
 	return bad != 0;
 }

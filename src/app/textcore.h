@@ -28,13 +28,34 @@ typedef struct {
 	bool           (*open)(const uint8_t *p, TxtPkt_t *k);
 } TcProto_t;
 
-extern const TcModem_t TC_MODEM_5RM;
 
 #define TC_MSGS 7u
 
+/* AES TEXT: a group with names and rooms (docs/TEXT.md). textaes.c takes textcore.c in with this 1: TEXT has no room for it */
+#ifndef TC_ROOMS
+#define TC_ROOMS 0
+#endif
+#if TC_ROOMS
+#define TC_SEEN 12u
+#else
+#define TC_SEEN 4u
+#endif
+#define TC_NAME 5u                       /* characters in a name */
+
+#if !TC_ROOMS
+extern const TcModem_t TC_MODEM_5RM;
+#endif
+
 enum { TC_IN, TC_SENDING, TC_SENT, TC_DELIVERED, TC_FAILED };
 
-typedef struct { uint8_t state, id; bool fresh; char text[TXT_MAX + 1u]; } TcMsg_t;
+typedef struct {
+	uint8_t state, id;
+	bool    fresh;
+	char    text[TXT_MAX + 1u];
+#if TC_ROOMS
+	uint8_t from;
+#endif
+} TcMsg_t;
 
 typedef struct {
 	const TcProto_t *proto;
@@ -66,9 +87,21 @@ typedef struct {
 	uint8_t     in_from, in_id, in_have, in_total;
 	char        in[TXT_PARTS][TXT_CHARS + 1u];
 	/* the last messages taken, so that one sent again is answered but not shown again */
-	uint8_t     seen_from[4], seen_id[4], seen_at;
+	uint8_t     seen_from[TC_SEEN], seen_id[TC_SEEN], seen_at;
 	/* counts */
 	uint16_t    syncs, good, bad;
+#if TC_ROOMS
+	uint16_t    air_ms;                  /* one packet */
+	uint16_t    lead_ms;                 /* the carrier before it */
+	bool        high;                    /* power */
+	char        name[TC_NAME + 1u];
+	/* who answered the last one sent */
+	uint8_t     heard, heard_by[6];
+	char        names[TC_NAME + 1u];    /* the last one's */
+	/* messages somebody misses, to be passed on */
+	uint8_t     want_from[TC_MSGS], want_id[TC_MSGS], wants;
+	uint16_t    want_ms;
+#endif
 } TextCore_t;
 
 uint32_t     TC_Random(void);
@@ -79,6 +112,9 @@ void         TC_Tick(TextCore_t *t);
 void         TC_Draw(TextCore_t *t, bool full);
 void         TC_Say(TextCore_t *t, const char *what);
 void         TC_Line(uint8_t row, const char *s, uint16_t color);
+#if TC_ROOMS
+void         TC_Sync(TextCore_t *t);         /* asks the others for what we miss */
+#endif
 bool         TC_Idle(const TextCore_t *t);   /* nothing on its way */
 
 #endif

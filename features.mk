@@ -70,8 +70,8 @@ ENABLE_APP_FINDHUB  ?= 0
 # TEXT: text messages in the BK4819's FSK packets, to and from the UV-5R Mini mod by jakegarrett13-afk ("5RM", answered) and
 # the messenger of piotr022's UV_K5_playground (src/app/text.c, textcore.c, src/radio/txt.c, docs/TEXT.md).
 ENABLE_APP_TEXT     ?= 1
-# AES TEXT: RESEARCH ONLY, do not use it without a dummy load. Text messages encrypted by the CPU's AES block, with low
-# power (src/app/textaes.c, src/radio/txtaes.c, src/driver/aes.c, docs/TEXT.md). Off unless asked for.
+# AES TEXT: RESEARCH ONLY, do not use it without a dummy load. Text messages encrypted by the CPU's AES block, in
+# groups and rooms (src/app/textaes.c, src/radio/txtaes.c, src/driver/aes.c, docs/TEXT.md). Off unless asked for.
 ENABLE_APP_TEXTAES  ?= 0
 # BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs a serial link (SDK edition).
 ENABLE_APP_BTSERIAL ?= 1

@@ -201,6 +201,10 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
 - \[ \] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
 - \[ \] AES TEXT, into dummy loads only: it opens (the AES block passes its test), two radios with the same passphrase read each other, another passphrase shows nothing
+- \[ \] AES TEXT, dummy loads: 3 changes the speed on both; which of 150 to 4800 baud get through, and which are the most reliable
+- \[ \] AES TEXT, dummy load and a meter: LOW and HIGH power
+- \[ \] AES TEXT, dummy loads: with CARRIER 500 the first message is heard; with none, is it?
+- \[ \] AES TEXT, dummy loads: three radios: both others answer, names show; another room reads nothing; 4 gets what a radio missed
 - \[ \] Make an app (web page): HELLO as it is, over the cable: it is in APPS after the restart and works; installed again with a change it replaces the old one
 - \[ \] Make an app: over Bluetooth; DICE and WATCH; deleted on the Apps page and in the menu; every other app still opens
 - \[ \] Make an app: an app with an endless loop in `tick`: the radio restarts, the app can be deleted

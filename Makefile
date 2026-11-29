@@ -71,6 +71,8 @@ $(BUILD)/src/app/version.o: CFLAGS += -DFW_BUILD='"$(FW_BUILD)"'
 SMALL := $(addprefix $(BUILD)/src/,app/app.o app/updater.o app/monitor.o app/remset.o app/program.o app/keytest.o \
   app/taskman.o app/btpair.o ui/screen_main.o ui/screen_menu.o ui/status.o ui/textentry.o bt/gatt.o bt/smp.o)
 $(SMALL): CFLAGS += -Oz
+# and an app that just fits its place
+$(addprefix $(BUILD)/src/,app/textaes.o radio/txtaes.o driver/aes.o): CFLAGS += -Oz
 $(BUILD)/src/app/version.o: FORCE
 FORCE:
 
