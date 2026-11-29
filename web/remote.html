@@ -93,7 +93,24 @@
     <div id="a-newsbox" class="note" hidden>What the update brings:<ul id="a-news"></ul></div>
     <label id="a-verrow" class="small" hidden>Apps from version <select id="a-version"></select></label>
     <div id="a-cards"></div>
-    <p class="small">Want one that isn't here? <a href="#make">Make your own app</a> and install it from this page.</p>
+    <h3 class="sub-h">Apps from other people</h3>
+    <p>Paste the link of a GitHub repository with apps in it. Or <a href="#make">make your own</a> and put it on GitHub for others.</p>
+    <form class="cmd-row" id="sr-form">
+      <input id="sr-link" type="text" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://github.com/someone/apps" aria-label="Link of a GitHub repository">
+      <button id="sr-add" type="submit">Add</button>
+    </form>
+    <div class="actions">
+      <button id="sr-sync" type="button" hidden>Sync</button>
+      <button id="sr-up" type="button" class="primary" hidden></button>
+    </div>
+    <progress id="sr-bar" hidden></progress>
+    <p id="sr-msg" class="msg" aria-live="polite"></p>
+    <div id="sr-note" hidden>
+      <p class="app-warn">We have not looked at these apps. An app runs with the whole radio in its hands: a bad one can hang
+        the radio, change its memory or transmit. Only install from people you trust, or read the code first.</p>
+      <label class="ack"><input type="checkbox" id="sr-ok"> I understand</label>
+    </div>
+    <div id="sr-list"></div>
     <div id="a-cart" class="cart" hidden>
       <span id="a-cart-text"></span>
       <button id="a-clear" type="button">Clear</button>

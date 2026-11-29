@@ -218,25 +218,33 @@ const apply = () => run(async () => {
   sent(false);
 });
 
-// an app made on the Make tab (make.js)
-export async function installOwn(m, say, progress) {
+// apps of people's own (make.js, sources.js): built for this radio already
+const ownRun = async fn => {
   if (!link || !have) throw new Error('connect a radio first');
   if (busy) throw new Error('something else is being sent');
   let failed = null;
-  await run(async () => {
-    try {
-      const same = have.mods.find(x => x.id === m.id);
-      await askRadio(link, false, 1, m.name, [same ? 'YOUR OWN APP AGAIN' : 'YOUR OWN APP', 'NOT CHECKED BY US']);
-      const r = await waitMenu(link, () => !!link);
-      if (r !== 'go') { await bye(link); throw new Error(r === 'no' ? 'Later was chosen on the radio. Nothing changed.' : 'Nobody pressed MENU on the radio. Nothing changed.'); }
-      say('Sending. Leave the radio on and the link open.');
-      await install(link, have, null, { system: false, mods: [m], log, progress });
-      say(`${m.name} is in. The radio is restarting; then it is in MENU, APPS.`, 'good');
-      sent(false);
-    } catch (e) { failed = e; throw e; }
-  });
+  await run(async () => { try { await fn(); } catch (e) { failed = e; throw e; } });
   if (failed) throw failed;
-}
+};
+const ownMenu = async (n, label, notes) => {
+  await askRadio(link, false, n, label, notes);
+  const r = await waitMenu(link, () => !!link);
+  if (r !== 'go') { await bye(link); throw new Error(r === 'no' ? 'Later was chosen on the radio. Nothing changed.' : 'Nobody pressed MENU on the radio. Nothing changed.'); }
+};
+export const installOwn = (mods, say, progress) => ownRun(async () => {
+  const one = mods.length === 1, same = have.mods.some(x => x.id === mods[0].id);
+  await ownMenu(mods.length, one ? mods[0].name : `${mods.length} OWN APPS`, [...(one ? [same ? 'YOUR OWN APP AGAIN' : 'YOUR OWN APP'] : mods.slice(0, 4).map(m => m.name)), 'NOT CHECKED BY US']);
+  say('Sending. Leave the radio on and the link open.');
+  await install(link, have, null, { system: false, mods, log, progress });
+  say(`${mods.map(m => m.name).join(', ')}: sent. The radio is restarting; then look in MENU, APPS.`, 'good');
+  sent(false);
+});
+export const removeOwn = (mod, say) => ownRun(async () => {
+  await ownMenu(1, 'DELETE ' + mod.name, []);
+  await install(link, have, null, { system: false, mods: [], removes: [mod], log });
+  say(`${mod.name} is out. The radio is restarting.`, 'good');
+  sent(false);
+});
 
 // work that takes a while after MENU: the radio's screen stays open meanwhile
 async function holding(fn, list) {

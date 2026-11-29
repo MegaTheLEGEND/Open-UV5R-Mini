@@ -204,6 +204,8 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Make an app (web page): HELLO as it is, over the cable: it is in APPS after the restart and works; installed again with a change it replaces the old one
 - \[ \] Make an app: over Bluetooth; DICE and WATCH; deleted on the Apps page and in the menu; every other app still opens
 - \[ \] Make an app: an app with an endless loop in `tick`: the radio restarts, the app can be deleted
+- \[ \] Apps from other people: add a GitHub repository, install one app and then another, both open; Sync after a version was raised, Update
+- \[ \] Apps from other people: Update for several at once, one MENU press; Delete; a wrong link says what is wrong
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1

@@ -1,14 +1,11 @@
 // The Make tab of remote.html: write an app in C, build it here in the browser, put it into the connected radio. docs/MAKE-APPS.md.
 // apps.js has the radio and does the sending; lib/userapp.js builds.
-import { loadToolchain, startWorker } from './lib/build.js';
-import { loadIndex, loadVersion } from './lib/versions.js';
-import { buildUser, complaints, nameOf, SRC, HEADER, ID_MIN } from './lib/userapp.js';
-import { APPS } from './lib/appinfo.js';
+import { buildOwn } from './lib/ownbuild.js';
+import { complaints, nameOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
 import { installOwn, radioApps, marketVersion } from './apps.js';
 
 const $ = id => document.getElementById(id);
-const BASE = new URL('.', import.meta.url).href;
 const STORE = 'uv5r-own-apps';                      // {draft, apps: {NAME: code}}
 const EXAMPLES = { hello: 'HELLO: the smallest one', dice: 'DICE: drawing and random numbers', watch: 'WATCH: the receiver' };
 let busy = false, loaded = '';
@@ -64,30 +61,13 @@ function list() {
 }
 
 // --- building
-async function sources() {
-  const index = await loadIndex(BASE);
-  const v = await loadVersion(BASE, index, marketVersion() || index.head);
-  if (!('src/module/map.h' in v.files)) throw new Error('this site has no version to build apps against');
-  const files = { ...v.files };
-  if (!files[HEADER]) {                            // a version from before there was one: the newest one's does for it
-    const n = await loadVersion(BASE, index, index.head);
-    if (!n.files[HEADER]) throw new Error('this site can\'t build apps yet');
-    files[HEADER] = n.files[HEADER];
-  }
-  return files;
-}
-
 async function build(mods) {
-  const text = code(), name = nameOf(text);
+  const text = code(), name = nameOf(text), out = [];
   $('mk-log').textContent = '';
   marks([]);
   msg('Building. The first time downloads the compiler (21 MB).');
-  const files = await sources(), tc = await loadToolchain(BASE, log);
-  const w = startWorker(tc, { ...files, [SRC]: text }), out = [];
   try {
-    await w.ready;
-    const m = await buildUser({ files, code: text, mods, taken: APPS.map(a => a.name), log: l => { out.push(l); log(l); },
-      compile: job => w.call('compile', { job }), link: (plan, objs) => w.call('link', { plan, objs }) });
+    const m = await buildOwn(text, marketVersion(), mods, log, l => out.push(l));
     const s = load();
     s.apps[name] = text;
     save(s);
@@ -97,7 +77,6 @@ async function build(mods) {
     if (m.over.length) log('It sits where an app of the site would go, which can\'t be installed until this one is deleted.');
     return m;
   } finally {
-    w.stop();
     const c = complaints(out);
     marks(c);
     if (c.some(x => x.kind === 'error')) goTo(c.find(x => x.kind === 'error').line);
@@ -125,7 +104,7 @@ $('mk-put').addEventListener('click', () => run(async () => {
   const m = await build(radioApps());
   const back = radioApps()?.find(x => x.id === m.id);
   msg(`Press MENU on the radio to ${back ? 'replace' : 'install'} ${m.name}.`);
-  await installOwn(m, (t, kind) => msg(t, kind), (a, b) => { $('mk-bar').hidden = false; $('mk-bar').max = b; $('mk-bar').value = a; });
+  await installOwn([m], (t, kind) => msg(t, kind), (a, b) => { $('mk-bar').hidden = false; $('mk-bar').max = b; $('mk-bar').value = a; });
   $('mk-bar').hidden = true;
 }));
 
@@ -181,4 +160,13 @@ export async function shown(on) {
   else try { setCode(await (await fetch('examples/hello.c')).text()); } catch { /* offline */ }
   list();
 }
+// an app's code from somewhere else on the page (sources.js): shown in the editor
+document.addEventListener('own-code', e => {
+  if (!sure()) return;
+  started = true;
+  setCode(e.detail);
+  list();
+  msg('');
+  location.hash = '#make';
+});
 export function linkChanged() { state(); }

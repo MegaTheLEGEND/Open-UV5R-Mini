@@ -3,6 +3,7 @@ import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
 import * as make from './make.js';
+import * as sources from './sources.js';
 
 const $ = id => document.getElementById(id);
 let link = null, timer = null, polling = false, connecting = false;
@@ -104,7 +105,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     pic = null; noPic = noStream = stream = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
-    connected(l, restarted).finally(make.linkChanged);
+    connected(l, restarted).finally(() => { make.linkChanged(); sources.render(); });
     tools.connected(l);
   } catch (e) {
     if (l) await l.close();
@@ -134,6 +135,7 @@ async function disconnect() {
   const l = link; link = null;
   disconnected();
   make.linkChanged();
+  sources.render();
   tools.disconnected();
   if (l) await l.close();
   $('b-off').disabled = true;

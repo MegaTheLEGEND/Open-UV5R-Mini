@@ -1,0 +1,85 @@
+// Apps from other people's GitHub repositories: what a pasted link means, and the apps found there. An app is one .c file with a
+// USER_APP line (docs/MAKE-APPS.md); there is no list to keep. Used by sources.js and tests/repos_host.mjs.
+import { nameOf, versionOf } from './userapp.js';
+
+export const MAX_FILES = 60, MAX_CODE = 200000;
+
+// "owner/repo", "https://github.com/owner/repo", ".../tree/branch/folder" -> {owner, name, ref, path}; throws
+export function parseRepo(text) {
+  let t = text.trim().replace(/^git@github\.com:/i, '').replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '');
+  if (/^[a-z]+:\/\//i.test(t)) throw new Error('only GitHub repositories work');
+  t = t.replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const w = t.split('/');
+  const owner = w[0], name = (w[1] || '').replace(/\.git$/i, '');
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(owner || '') || !/^[\w.-]{1,100}$/.test(name) || name === '.' || name === '..') throw new Error('paste a link like https://github.com/someone/apps');
+  let ref = '', path = '';
+  if (w[2] === 'tree' || w[2] === 'blob') { ref = w[3] || ''; path = w.slice(4).join('/'); }
+  else if (w.length > 2) throw new Error('paste the repository\'s own link, or one of its folders');
+  if (ref && !/^[\w.-]{1,100}$/.test(ref)) throw new Error('that branch name does not work here');
+  if (path.split('/').includes('..')) throw new Error('that folder does not work here');
+  return { owner, name, ref, path: decodeURI(path) };
+}
+export const repoName = r => `${r.owner}/${r.name}` + (r.ref ? ` (${r.ref}${r.path ? ', ' + r.path : ''})` : '');
+export const repoUrl = r => `https://github.com/${r.owner}/${r.name}` + (r.ref ? `/tree/${r.ref}${r.path ? '/' + r.path : ''}` : '');
+export const sameRepo = (a, b) => repoUrl(a).toLowerCase() === repoUrl(b).toLowerCase();
+
+// the first comment, without the app's name in front of it: what the card says
+export function aboutOf(code, name) {
+  const m = /^\s*(?:\/\/[ \t]*([^\n]*)|\/\*+([\s\S]*?)\*\/)/.exec(code);
+  if (!m) return '';
+  let t = (m[1] ?? m[2]).replace(/^[ \t]*\*+/gm, ' ').replace(/\s+/g, ' ').trim();
+  if (t.toUpperCase().startsWith(name + ':')) t = t.slice(name.length + 1).trim();
+  return t.length > 200 ? t.slice(0, 199).trim() + '…' : t;
+}
+
+async function api(get, path) {
+  const r = await get('https://api.github.com/repos/' + path, { headers: { Accept: 'application/vnd.github+json' } });
+  if (r.status === 404 || r.status === 409 || r.status === 422) throw new Error('GitHub has no such repository or branch, or it is empty or private');
+  if (r.status === 403 || r.status === 429) {
+    const reset = +r.headers.get('x-ratelimit-reset');
+    throw new Error('GitHub\'s limit for pages like this one (60 requests an hour) is used up.' + (reset ? ' Try again after ' + new Date(reset * 1000).toLocaleTimeString() + '.' : ''));
+  }
+  if (!r.ok) throw new Error(`GitHub: ${r.status}`);
+  return r.json();
+}
+
+// Two requests to GitHub's counted API, one to its file server for each file.
+// -> {sha, date, apps: [{name, ver, about, path, code}], skipped: [{path, why}]}
+export async function fetchRepo(repo, get = (u, o) => fetch(u, o)) {
+  const head = `${repo.owner}/${repo.name}`;
+  const c = await api(get, `${head}/commits/${encodeURIComponent(repo.ref || 'HEAD')}`);
+  const tree = await api(get, `${head}/git/trees/${c.sha}?recursive=1`);
+  const under = repo.path ? repo.path + (repo.path.endsWith('.c') ? '' : '/') : '';
+  let list = tree.tree.filter(t => t.type === 'blob' && t.mode !== '120000' && t.path.endsWith('.c') && t.path.startsWith(under)), skipped = [];
+  for (const t of list.filter(x => x.size > MAX_CODE)) skipped.push({ path: t.path, why: 'too long' });
+  list = list.filter(x => x.size <= MAX_CODE);
+  if (list.length > MAX_FILES) { skipped.push({ path: `${list.length - MAX_FILES} files`, why: `at most ${MAX_FILES} are looked at` }); list = list.slice(0, MAX_FILES); }
+  const codes = new Array(list.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < list.length) {
+      const i = next++;
+      const r = await get(`https://raw.githubusercontent.com/${head}/${c.sha}/${list[i].path.split('/').map(encodeURIComponent).join('/')}`);
+      if (!r.ok) throw new Error(`${list[i].path}: ${r.status}`);
+      codes[i] = (await r.text()).replace(/\r/g, '');
+    }
+  }));
+  const apps = [];
+  list.forEach((t, i) => {
+    const name = nameOf(codes[i]);
+    if (!name) return;                              // some other C file
+    if (apps.some(a => a.name === name)) { skipped.push({ path: t.path, why: `there is a ${name} already` }); return; }
+    try { apps.push({ name, ver: versionOf(codes[i]), about: aboutOf(codes[i], name), path: t.path, code: codes[i] }); }
+    catch (e) { skipped.push({ path: t.path, why: e.message }); }
+  });
+  apps.sort((a, b) => a.name < b.name ? -1 : 1);
+  if (tree.truncated) skipped.push({ path: 'some files', why: 'GitHub sent only part of the list' });
+  return { sha: c.sha, date: (c.commit?.committer?.date || '').slice(0, 10), apps, skipped };
+}
+
+// the state of an app of a repository: mods: the radio's apps, or null. 'available' | 'installed' | 'update' | 'taken'
+export function stateOf(app, mods, siteNames) {
+  if (siteNames.includes(app.name)) return { state: 'taken', mod: null };
+  const mod = (mods || []).find(m => m.name === app.name && m.id >= 30 && m.id <= 39) || null;
+  return { state: !mod ? 'available' : mod.ver < app.ver ? 'update' : 'installed', mod };
+}

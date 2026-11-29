@@ -165,6 +165,21 @@ calibration or the settings while installing an app. But **an app that runs can 
 looked at yours. Don't install one you can't read. NRF and NRFB radios take the same app; the page builds it for the
 radio that is connected, for a place that is free there, so a built app can't be passed on, only its source.
 
+## Share it, and install other people's
+
+Put the `.c` file in a public GitHub repository. Others paste its link on the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps)
+under *Apps from other people*, and get a card for each app, with Install, Update, Delete and the code.
+
+- Any `.c` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
+- The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
+- The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
+- **Raise `APP_VERSION` with every change.** Sync offers an update when the repository's version is higher than the one in the radio.
+- A name one of the site's apps has can't be installed. Two repositories with the same name: the one added first counts.
+- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps#apps`.
+
+The page reads GitHub straight from the browser and keeps what it found there. It looks again once a day, or when you press Sync.
+GitHub allows 60 such requests an hour for one address; a repository takes two.
+
 ## Into the project
 
 A good one can become one of the site's apps: put it in `src/app/`, add a line to `modules.def`, run `python tools/mkapi.py`, add
@@ -176,4 +191,5 @@ it to `features.mk`, `apps.h`, `loader.c` and `web/lib/appinfo.js` (look at how 
 version's own Makefile and puts another file and place in. Ids 30 to 39 are people's own (BUTTON MAP ends at 39). It
 links twice, first for the size. A place is chosen that no site app wants, then one of an app that is off by default, then any
 free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
-examples with the site's compiler (`--emu`: and puts one into the built image in the emulator).
+examples with the site's compiler (`--emu`: and puts one into the built image in the emulator). Repositories: `web/sources.js`,
+`web/lib/repos.js` (`node tests/repos_host.mjs`), `web/lib/ownbuild.js`.
