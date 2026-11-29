@@ -27,8 +27,11 @@ uint16_t BK4819_GetVoiceLevel(void) { return 0; }
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
 static bool chip_sq;
+static bool noise;                       /* loud, but the chip's squelch hears no signal */
 bool BK4819_SquelchOpen(void)
 {
+	if (noise)
+		return chip_sq = false;
 	if (chip_sq ? rssi < (reg78 & 0xFFu) : rssi >= (reg78 >> 8))
 		chip_sq = !chip_sq;
 	return chip_sq;
@@ -629,6 +632,25 @@ int main(void)
 		DTMFSEQ_Start(up, 0, 50, 50);
 		DTMFSEQ_Stop();
 		CHECK(!DTMFSEQ_Busy() && DTMFSEQ_Tick(10) == DTMFSEQ_NONE, "stop");
+	}
+
+	/* a call while an app has the receiver: not noise over the squelch's level (Sean's radio, 2026-11-28) */
+	{
+		gVfo.freq = 14600000u;
+		gVfo.squelch = 3;
+		noise = true;
+		rssi = 250;
+		RADIO_ProbeBegin();
+		CHECK(!RADIO_ProbePeek() && !RADIO_ProbePeek() && !RADIO_ProbePeek(), "noise is no call");
+		rssi = 255;
+		noise = false;
+		CHECK(!RADIO_ProbePeek(), "a little more of the same is none");
+		rssi = 20;
+		for (int i = 0; i < 20; i++)
+			RADIO_ProbePeek();
+		rssi = 300;
+		CHECK(RADIO_ProbePeek() && RADIO_ProbePeek(), "a signal is one, also the second time");
+		RADIO_ProbeEnd();
 	}
 
 	/* channel records */

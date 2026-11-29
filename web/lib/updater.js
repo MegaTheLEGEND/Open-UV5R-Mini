@@ -128,7 +128,16 @@ export function inTheWay(have, mods, removes = []) {
 }
 
 // After MENU: the system (a patch against old's bytes if they are what the radio runs) and these modules, then a restart.
-export async function install(link, have, c, { system, mods, removes = [], old = null, log = () => {}, progress = () => {} }) {
+export async function install(link, have, c, o) {
+  try { return await put(link, have, c, o); } catch (e) {
+    if (/^flash/.test(e.message)) try {                  // what the flash says of itself, for the log
+      for (const l of await cmd(link, 'look', 8000)) o.log?.(l);
+    } catch { /* an older radio */ }
+    throw e;
+  }
+}
+
+async function put(link, have, c, { system, mods, removes = [], old = null, log = () => {}, progress = () => {} }) {
   const api = system ? c.head.api : have.api;
   for (const m of mods)
     if (m.api >>> 16 !== api >>> 16 || (m.api & 0xFFFF) > (api & 0xFFFF)) throw new Refused(`${m.name} needs the newer system: update everything`);

@@ -284,12 +284,12 @@ static AppsResult_t key(KEY_Code_t k)
 			M.typing = false;
 		return APPS_STAY;
 	}
-	if (k == KEY_ACT_EXIT)
-		return APPS_EXIT;
-	if (M.mode) {                        /* any key stops it */
+	if (M.mode) {                        /* any key stops it, EXIT too: the next EXIT leaves */
 		stop();
 		return APPS_STAY;
 	}
+	if (k == KEY_ACT_EXIT)
+		return APPS_EXIT;
 	M.why = 0;
 	switch (k) {
 	case KEY_ACT_MENU:

@@ -355,20 +355,60 @@ bool RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw)
 	return on;
 }
 
+/* A call on gVfo while an app has the receiver. The level 3 ms after tuning only says "maybe": with the FM radio's
+ * clocks on, or a noisy place, the noise alone is over the squelch's RSSI level, and every such app was closed by a call
+ * that was none (Sean's radio, 2026-11-28: the FM radio left as soon as it played, the waterfall began again every
+ * third line). So it must also be 4 dB over what was there before, and the chip's own squelch (RSSI, noise and
+ * glitches) must open within 60 ms. A level that does not pass is the new floor, so the long look is rare. */
+static bool peek_open(void)
+{
+	uint16_t bw = BK4819_ReadRegister(0x43);
+	unsigned run = 0;
+
+	BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
+	squelch_levels();
+	SYSTEM_DelayUs(15000);
+	for (unsigned n = 0; n < 9u && run < 4u; n++) {
+		SYSTEM_DelayUs(5000);
+		run = BK4819_SquelchOpen() ? run + 1u : 0;
+	}
+	BK4819_WriteRegister(0x43, bw);
+	return run >= 4u;
+}
+
+static bool peek_new(uint16_t r)         /* over the floor of this frequency? */
+{
+	static struct { uint32_t f; uint16_t floor; } s[2];
+	static uint8_t at;
+	unsigned i = s[0].f == gVfo.freq ? 0u : s[1].f == gVfo.freq ? 1u : 2u;
+	uint8_t o, c;
+
+	sq_levels(&o, &c);
+	if (i == 2u) {
+		i = at ^= 1u;
+		s[i].f = gVfo.freq;
+		s[i].floor = 0;
+	}
+	if (r >= o && r >= s[i].floor + 8u) {
+		if (peek_open())
+			return true;
+		s[i].floor = r;
+	} else
+		s[i].floor = (uint16_t)((s[i].floor * 3u + r) / 4u);
+	return false;
+}
+
 bool RADIO_ProbePeek(void)
 {
-	uint8_t o, c;
-	bool was_listening = s_listen;
+	bool was_listening = s_listen, hit;
 	uint32_t back = s_listen_f;
-	uint16_t r;
 
 	if (!s_probe || !gVfo.squelch || s_state == RADIO_TX)
 		return false;                    /* squelch 0 (always open) would always take over */
-	sq_levels(&o, &c);
-	r = RADIO_ProbeRssi(gVfo.freq, 3200);
+	hit = peek_new(RADIO_ProbeRssi(gVfo.freq, 3200));
 	if (was_listening)
 		RADIO_ProbeListen(back);         /* the app's own frequency again; a sweeping app tunes on its next step */
-	return r >= o;
+	return hit;
 }
 
 bool RADIO_ProbeHit(void)

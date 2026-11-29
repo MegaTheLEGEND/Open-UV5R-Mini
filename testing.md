@@ -41,6 +41,15 @@ By cable:
 - \[ \] Menu: hold EXIT on FM RADIO: nothing to delete; a short EXIT on an app still goes back
 - \[ \] Menu: the version under OPEN
 - \[ \] After deleting on the radio: install the app again from the page
+- \[ \] Menu delete and page delete: the app is still gone after switching off and on (Sean: it came back). If it fails, note the words it shows (`FLASH LEFT ...`, `FLASH ERASE ...`)
+- \[ \] Install an app that was deleted: it is in the menu after the restart (Sean: it did not show up)
+- \[ \] FM RADIO stays open once it plays, with no signal and with the squelch at 1 (Sean: it fell back to the main screen)
+- \[ \] WATERFALL runs past 42 rows without starting again (Sean: reset after 3 lines)
+- \[ \] SPECTRUM, WEATHER and MARINE stay open 5 minutes with no call
+- \[ \] A real call in FM RADIO, WATERFALL and BREAKOUT: the main screen comes up whole, nothing of the app left on it; the app is back 4 s after the call, WATERFALL with its rows
+- \[ \] EXIT is back everywhere: typing, then a page (FM RDS, APRS details and settings, BLE SCAN details), then the app, then the menu page it was opened from
+- \[ \] EXIT while MORSE or CW BEACON sends: stops; EXIT again leaves. SPECTRUM listening: EXIT sweeps again
+- \[ \] SYSTEM INFO and BT INFO: only EXIT leaves
 - \[ \] The question says what is new; UP and DOWN scroll it
 - \[ \] Update everything (system and apps): one MENU press, one restart, and it does not ask again after
 - \[ \] Connect again after an update: no second question for the same thing

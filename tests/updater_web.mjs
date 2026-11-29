@@ -36,7 +36,7 @@ const st = l => Object.fromEntries(l.map(x => [x.name, x.state]));
 const bare = st(shelf(ver, null)), full = st(shelf(ver, have));
 if (Object.keys(bare).length !== all.length + 1 || bare.SNAKE !== 'available' || bare['FM RADIO'] !== 'builtin') throw new Error('shelf without a radio');
 // another build of the same version is no update; a higher number is; without numbers the bytes count, unless the system is as new
-if (have.mods.some(m => m.ver !== 0x100)) throw new Error('the radio lists the versions');
+if (have.mods.some(m => !(m.ver >= 0x100))) throw new Error('the radio lists the versions');
 if (full.SNAKE !== 'installed') throw new Error('same version, other bytes');
 const up = all.map(m => m.name === 'SNAKE' ? { ...m, ver: 0x101 } : m);
 if (st(shelf({ apps: up }, have)).SNAKE !== 'update') throw new Error('a newer version');

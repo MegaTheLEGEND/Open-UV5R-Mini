@@ -21,7 +21,7 @@
 #include "variant.h"
 
 static uint8_t flash[0x100000];
-static int batt = 90, key_down, restarted;
+static int bad_erase, batt = 90, key_down, restarted;
 uint16_t gAppTickMs = 10;
 uint32_t gAppsUptimeMs = 5000;
 uint32_t gAppsTune; int gAppsChannel; bool gAppsFlashOk;
@@ -31,8 +31,12 @@ const uint32_t gVariantKind = SYS_KIND_NRF;
 /* what the system may write (driver/flash.c WRITABLE): checked here again */
 static int may(uint32_t a, uint32_t n) { return a >= MAP_FL(MAP_MODULES) && a + n <= MAP_FL(MAP_STAGE_END); }
 uint32_t FLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { memcpy(b, flash + a, n); return FLASH_OK; }
+uint32_t FLASH_ReadStatus(void) { return 0; }
+uint32_t FLASH_ReadId(void) { return 0x856014; }
+uint32_t FLASH_Unprotect(void) { return 0; }
 uint32_t FLASH_Erase4K(uint32_t a)
 {
+	if (bad_erase && bad_erase--) return FLASH_OK;      /* a flash that says yes and does nothing */
 	if (!may(a, 0x1000)) { printf("BAD ERASE %X\n", a); return FLASH_ERR_ADDR; }
 	memset(flash + a, 0xFF, 0x1000);
 	return FLASH_OK;
@@ -106,6 +110,8 @@ int main(int c, char **v)
 			printf(UPD_Command(l + 4) ? "@ok\n" : "@err\n");
 		else if (!strncmp(l, "TICK ", 5))
 			ticks(atoi(l + 5));
+		else if (!strncmp(l, "BADERASE ", 9))
+			bad_erase = atoi(l + 9);
 		else if (!strncmp(l, "BATT ", 5))
 			batt = atoi(l + 5);
 		else if (!strncmp(l, "KEY ", 4) || !strncmp(l, "FAKE ", 5)) {

@@ -197,7 +197,7 @@ static AppsResult_t key(KEY_Code_t k)
 		s_typed = 0;
 		draw_peak();
 		return APPS_STAY;
-	} else if (k == KEY_ACT_EXIT)
+	} else if (k == KEY_ACT_EXIT && !s_frozen)
 		return APPS_EXIT;
 	else if (k == KEY_ACT_MENU) {
 		if (!s_has_peak)
@@ -213,7 +213,7 @@ static AppsResult_t key(KEY_Code_t k)
 		s_step--;
 	else if (k == KEY_HASH && s_step + 1u < RADIO_StepN())
 		s_step++;
-	else if (k == KEY_EQUALS) {
+	else if (k == KEY_EQUALS || k == KEY_ACT_EXIT) {   /* EXIT: from listening back to the sweep */
 		s_frozen = !s_frozen;
 		RADIO_ProbeListen(s_frozen ? s_centre : 0);
 		draw_peak();

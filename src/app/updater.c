@@ -93,13 +93,14 @@ static bool fail(const char *why)
 	return false;
 }
 
-static char s_fl[16] = "flash";          /* "flash erase 3": what the flash refused and its error (driver/flash.h) */
+static char s_fl[24] = "flash";          /* "flash erase 4 00": what the flash refused, its error (driver/flash.h), its status */
 
 static bool flash_no(const char *what, uint32_t err)
 {
-	char *o = put(put(s_fl, "flash "), what);
+	char *o = phex(put(put(s_fl, "flash "), what), err >> 24 & 15u, 1);
 
-	phex(o, err & 15u, 1);
+	*o++ = ' ';
+	phex(o, FLASH_ReadStatus() & 0xFFu, 2);
 	return false;
 }
 
@@ -116,13 +117,28 @@ static int fl_program(uint32_t a, const uint8_t *b, uint32_t n) { (void)a; (void
 static void progress(uint32_t d, uint32_t of) { (void)d; (void)of; SYSTEM_WatchdogClear(); }
 static const PATCH_Port PORT = { fl_read, fl_erase, fl_program, progress };
 
+/* Erased, and seen to be. A sector that stays as it was may be protected: that is taken off for the next try. */
 static bool erase(uint32_t fl, uint32_t len)
 {
+	uint8_t back[256] __attribute__((aligned(4)));
+
 	for (uint32_t o = 0; o < len; o += MAP_SECTOR) {
-		SYSTEM_WatchdogClear();
-		uint32_t e = FLASH_Erase4K(fl + o);
-		if (e != FLASH_OK)
-			return flash_no("erase ", e);
+		for (unsigned t = 0; ; t++) {
+			uint32_t e, k = 0;
+			SYSTEM_WatchdogClear();
+			e = FLASH_Erase4K(fl + o);
+			for (; e == FLASH_OK && k < MAP_SECTOR; k += 256u) {
+				e = FLASH_Read(fl + o + k, back, 256);
+				for (unsigned i = 0; e == FLASH_OK && i < 256u; i++)
+					if (back[i] != 0xFFu)
+						e = 1;
+			}
+			if (e == FLASH_OK)
+				break;
+			if (t >= 2u)
+				return flash_no(e == 1u ? "left " : "erase ", e);
+			FLASH_Unprotect();
+		}
 	}
 	return true;
 }
@@ -255,13 +271,82 @@ static bool unit_write(uint32_t fl, const uint8_t *p)
 		return flash_no("read ", e);
 	for (uint32_t i = 0; i < MAP_UNIT; i++)
 		sec[mine + i] = p ? p[i] : 0xFF;
-	if (!erase(base, MAP_SECTOR))
-		return false;
-	for (uint32_t o = 256u; o < MAP_SECTOR; o += 256u)
-		if (o != MAP_UNIT && !page(base + o, sec + o))
+	for (unsigned t = 0; ; t++) {
+		bool ok = erase(base, MAP_SECTOR);
+		for (uint32_t o = 256u; ok && o < MAP_SECTOR; o += 256u)
+			if (o != MAP_UNIT)
+				ok = page(base + o, sec + o);
+		/* the headers last, the other app's first */
+		if (ok && page(base + (mine ^ MAP_UNIT), sec + (mine ^ MAP_UNIT)) && page(base + mine, sec + mine))
+			return true;
+		if (t >= 2u)
 			return false;
-	/* the headers last, the other app's first */
-	return page(base + (mine ^ MAP_UNIT), sec + (mine ^ MAP_UNIT)) && page(base + mine, sec + mine);
+	}
+}
+
+static bool big_write(uint32_t fl, uint32_t len, uint32_t n)
+{
+	for (unsigned t = 0; ; t++) {
+		bool ok = erase(fl, len);
+		for (uint32_t o = 256u; ok && o < n; o += 256u)
+			ok = page(fl + o, gScratch + o);
+		if (ok && page(fl, gScratch))        /* its header last: until now there is no module */
+			return true;
+		if (t >= 2u)
+			return false;
+	}
+}
+
+static uint32_t stored(uint32_t at)      /* the word the flash itself has there */
+{
+	uint8_t b[32] __attribute__((aligned(4)));
+
+	if (FLASH_Read(MAP_FL(at), b, 32) != FLASH_OK)
+		return 0;
+	PATCH_Crypt(MAP_FL(at), b, 32);
+	return *(const uint32_t *)(const void *)b;
+}
+
+/* After a write that failed: an app whose header is gone must leave the list, nobody may look at it any more. */
+static void settle(void)
+{
+	const ModHead_t *h;
+
+	for (int i = 0; (h = MODULES_Head(i)) != 0; )
+		if (stored((uint32_t)(uintptr_t)h) == MOD_MAGIC)
+			i++;
+		else {
+			own((uint32_t)(uintptr_t)h, 0);
+			MODULES_Drop(h);
+		}
+}
+
+/* For looking at a radio where something does not stick: what the flash says of itself, and every unit where it and the
+ * memory window see different things or an app that is not in the list. */
+static void look(void)
+{
+	char b[96], *o;
+
+	o = phex(put(b, "@flash id="), FLASH_ReadId(), 6);
+	o = phex(put(o, " status="), FLASH_Unprotect(), 4);
+	o = phex(put(o, " sfc="), REG32(0x001F0200u), 8);
+	o = phex(put(o, " baud="), REG32(0x001F0204u), 4);
+	o = phex(put(o, " spi="), REG32(0x001E1C00u), 8);
+	phex(put(o, " baud="), REG32(0x001E1C04u), 4);
+	MON_Line(b);
+	for (uint32_t a = MAP_MODULES; a < MAP_MODULES_END; a += MAP_UNIT) {
+		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
+		uint32_t f = stored(a);
+
+		SYSTEM_WatchdogClear();
+		if (f != h->magic || (f == MOD_MAGIC && !owned(a))) {
+			o = phex(put(b, "@unit "), a, 8);
+			o = phex(put(o, " flash="), f, 8);
+			o = phex(put(o, " seen="), h->magic, 8);
+			put(o, MODULES_Good(h) ? " good" : "");
+			MON_Line(b);
+		}
+	}
 }
 
 static const char *mod_write(void)
@@ -292,17 +377,11 @@ static const char *mod_write(void)
 		PATCH_Crypt(fl, gScratch, n);        /* as it is stored */
 		s_changed = true;
 		own(s_at, units);
-		if (units == 1u)
-			return unit_write(fl, gScratch) ? 0 : s_fl;
-		if (!erase(fl, units * MAP_UNIT))
-			return s_fl;
+		if (units == 1u ? unit_write(fl, gScratch) : big_write(fl, units * MAP_UNIT, n))
+			return 0;
 	}
-	for (uint32_t o = 256u; o < n; o += 256u)
-		if (!page(fl + o, gScratch + o))
-			return s_fl;
-	if (!page(fl, gScratch))                 /* its header last: until now there is no module */
-		return s_fl;
-	return 0;
+	settle();
+	return s_fl;
 }
 
 static bool take_out(uint32_t at)
@@ -310,9 +389,13 @@ static bool take_out(uint32_t at)
 	uint32_t n = owned(at);
 
 	s_kind = T_NONE;                     /* gScratch is used here */
-	own(at, 0);
-	MODULES_Drop((const ModHead_t *)(uintptr_t)at);   /* its header is no more: nobody may look at it */
-	return n > 1u ? erase(MAP_FL(at), MAP_SECTOR) : unit_write(MAP_FL(at), 0);
+	if (n > 1u ? erase(MAP_FL(at), MAP_SECTOR) : unit_write(MAP_FL(at), 0)) {
+		own(at, 0);
+		MODULES_Drop((const ModHead_t *)(uintptr_t)at);   /* its header is no more: nobody may look at it */
+		return true;
+	}
+	settle();
+	return false;
 }
 
 /* From the menu: nothing of the app runs, so it only has to leave the list; no restart. */
@@ -465,6 +548,11 @@ bool UPD_Command(const char *s)
 		return data(s + 1);
 	if (is(s, "info")) {
 		info();
+		return true;
+	}
+	if (is(s, "look")) {
+		mod_room(MAP_MODULES, 1);            /* s_own */
+		look();
 		return true;
 	}
 	if (is(s, "state")) {

@@ -102,7 +102,7 @@ static void enter(void)
 	S.p.label[5] = "BTIF 0-5"; S.p.value[5] = S.btif0;
 	S.p.label[6] = "BTIF 6-9"; S.p.value[6] = S.btif1;
 	S.p.label[7] = "CONTROL";  S.p.value[7] = S.stack;
-	S.p.hint = "ANY KEY: BACK";
+	S.p.hint = "EXIT: BACK";
 	S.ms = 0;
 	fill();
 }
@@ -111,8 +111,7 @@ static void leave(void) {}
 
 static AppsResult_t key(KEY_Code_t k)
 {
-	(void)k;
-	return APPS_EXIT;
+	return k == KEY_EXIT ? APPS_EXIT : APPS_STAY;
 }
 
 static AppsResult_t tick(bool full)
@@ -126,5 +125,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_BTINFO = { "BT INFO", enter, key, tick, leave, false, false, "ANY KEY LEAVE", 0 };
+const AppDef_t APP_BTINFO = { "BT INFO", enter, key, tick, leave, false, false, "EXIT    LEAVE", 0 };
 #endif

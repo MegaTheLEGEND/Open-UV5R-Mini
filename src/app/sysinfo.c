@@ -83,7 +83,7 @@ static void enter(void)
 	s_p.label[7] = "BUILD";    s_p.value[7] = VERSION_Build();
 	/* the radio kind is on the ABOUT screen this opens from; here how this run started (driver/crash.h) */
 	s_p.label[8] = "START";    s_p.value[8] = CRASH_Safe() ? "SAFE START" : CRASH_Restarted() ? "AFTER RESTART" : "NORMAL";
-	s_p.hint = "ANY KEY: BACK";
+	s_p.hint = "EXIT: BACK";
 	s_ms = 0;
 	fill();
 }
@@ -92,8 +92,7 @@ static void leave(void) {}
 
 static AppsResult_t key(KEY_Code_t k)
 {
-	(void)k;
-	return APPS_EXIT;
+	return k == KEY_EXIT ? APPS_EXIT : APPS_STAY;
 }
 
 static AppsResult_t tick(bool full)
@@ -107,5 +106,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, "ANY KEY LEAVE", 0 };
+const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, "EXIT    LEAVE", 0 };
 #endif

@@ -149,9 +149,9 @@ static AppsResult_t key(KEY_Code_t k)
 		UI_InfoDraw(&C.p, true);
 		return APPS_STAY;
 	}
-	if (k == KEY_ACT_EXIT)
+	if (k == KEY_ACT_EXIT && !C.sending)
 		return APPS_EXIT;
-	if (C.sending) {                     /* any key stops it */
+	if (C.sending) {                     /* any key stops it, EXIT too: the next EXIT leaves */
 		stop();
 		C.repeat = false;
 	} else if (k == KEY_ACT_MENU) {

@@ -87,6 +87,14 @@
 
 static uint32_t s_con, s_spi, s_irq;
 
+/* SPI0's own clock divider (+4, "value + 1"). Nothing of ours set it, so the bytes went at whatever the clock of the
+ * moment made of the bootloader's value (FM: 160 MHz). The core's copy of this file stays as it ran on a radio. */
+#ifndef CORE_BUILD
+#define SPI0_BAUD REG32(0x001E1C04u)
+#define SPI0_SLOW 7u
+static uint32_t s_baud;
+#endif
+
 /* Hand the flash from the controller to SPI0, as the boot ROM's lock does (0x1127D4): wait for 0x101000 bit 5,
  * wait for the controller to finish its current read, controller off, SPI0 on. Interrupts are held off while the
  * flash is ours (the FM radio's handler runs from the flash; driver/irq.h: IRQ_Save is inline, no flash call). */
@@ -110,6 +118,11 @@ static RAMFUNC uint32_t fl_lock(void)
 	s_con = SFC_CON;
 	s_spi = SPI0_CON;
 	SFC_CON = s_con & ~1u;
+#ifndef CORE_BUILD
+	s_baud = SPI0_BAUD;
+	if ((s_baud & 0xFFu) < SPI0_SLOW)
+		SPI0_BAUD = SPI0_SLOW;
+#endif
 	SPI0_CON = s_spi | 1u;
 	CS_HIGH();
 	return FLASH_OK;
@@ -120,6 +133,9 @@ static RAMFUNC void fl_unlock(void)
 {
 	CS_HIGH();
 	SPI0_CON = (s_spi & ~1u) & ~0x1000u;
+#ifndef CORE_BUILD
+	SPI0_BAUD = s_baud;
+#endif
 	SFC_CON = s_con;
 	IRQ_Restore(s_irq);
 }
@@ -198,6 +214,33 @@ RAMFUNC uint32_t FLASH_ReadStatus(void)
 	fl_unlock();
 	return r;
 }
+
+#ifndef CORE_BUILD
+/* P25Q80: status 1 bits 2-6 and status 2 bit 6 choose blocks that take no erase or program. 0x50 makes the next status
+ * write (0x01, both bytes) count until power-off only. The rest, QE among it, is written back as it is. */
+RAMFUNC uint32_t FLASH_Unprotect(void)
+{
+	uint32_t r = fl_lock(), ok, a = 0, b = 0;
+
+	if (r != FLASH_OK)
+		return r;
+	ok = fl_status(&a);
+	ok &= fl_cmd(0x35u, 0, 0);
+	SPI_IN(b, ok);
+	CS_HIGH();
+	if (ok && a != 0xFFu && b != 0xFFu && !(a & 1u) && ((a & 0x7Cu) || (b & 0x40u))) {
+		ok = fl_cmd(0x50u, 0, 0);
+		CS_HIGH();
+		ok &= fl_cmd(0x01u, 0, 0);
+		SPI_OUT(a & 0x80u, ok);
+		SPI_OUT(b & ~0x40u, ok);
+		CS_HIGH();
+		fl_wait_busy();
+	}
+	fl_unlock();
+	return ok ? b << 8 | a : FLASH_ERR_TIMEOUT;
+}
+#endif
 
 RAMFUNC uint32_t FLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len)
 {

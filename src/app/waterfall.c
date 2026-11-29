@@ -111,10 +111,13 @@ static void row(void)
 
 static void enter(void)
 {
-	s_centre = gVfo.freq;
-	s_step = gVfo.step < RADIO_StepN() ? gVfo.step : 4;
-	s_mark = COLS / 2u;
-	restart();
+	if (!s_centre) {                     /* opened; not back after a call, with the rows so far */
+		s_centre = gVfo.freq;
+		s_step = gVfo.step < RADIO_StepN() ? gVfo.step : 4;
+		s_mark = COLS / 2u;
+		restart();
+	}
+	s_pos = 0;
 	RADIO_ProbeBegin();
 }
 

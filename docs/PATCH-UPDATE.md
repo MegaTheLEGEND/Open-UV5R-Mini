@@ -107,7 +107,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 | `!up sys LEN CRC OLD NEW STEPS KIND LAYOUT` | a system patch comes |
 | `!up d OFFSET BASE64=CCCC` | data, with the low half of its CRC32; `@up want OFFSET` after a lost or damaged line |
 | `!up end` | check it, and write it if it is an app |
-| `!up rm ADDR` | take an app out |
+| `!up rm ADDR` | take an app out; it leaves the list only once the flash is seen to be empty there |
+| `!up look` | for a radio where writes do not stick: `@flash` (chip id, status, controller registers) and an `@unit` line wherever the flash, the memory window and the app list disagree (`tools/radio_update.py look`) |
 | `!up done` / `!up bye` | restart with it / forget it |
 
 ## Using it

@@ -21,7 +21,7 @@ MODULE_SRC += src/app/spectrum.c
 ifneq ($(ENABLE_APP_SPECTRUM),0)
 MODULE_LIST += spectrum
 endif
-$(BUILD)/mod/spectrum.elf: MOD_ARGS := --defsym=APP_DEF=APP_SPECTRUM --defsym=APP_AT=0x01E3A000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002AF00 --defsym=APP_RAM_LEN=192 --defsym=APP_ID=3 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/spectrum.elf: MOD_ARGS := --defsym=APP_DEF=APP_SPECTRUM --defsym=APP_AT=0x01E3A000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002AF00 --defsym=APP_RAM_LEN=192 --defsym=APP_ID=3 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/spectrum.elf: $(BUILD)/src/app/spectrum.o
 
 MODULE_SRC += src/app/meter.c 
@@ -56,7 +56,7 @@ MODULE_SRC += src/app/morseapp.c
 ifneq ($(ENABLE_APP_MORSE),0)
 MODULE_LIST += morseapp
 endif
-$(BUILD)/mod/morseapp.elf: MOD_ARGS := --defsym=APP_DEF=APP_MORSE --defsym=APP_AT=0x01E4C000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002B620 --defsym=APP_RAM_LEN=320 --defsym=APP_ID=8 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/morseapp.elf: MOD_ARGS := --defsym=APP_DEF=APP_MORSE --defsym=APP_AT=0x01E4C000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002B620 --defsym=APP_RAM_LEN=320 --defsym=APP_ID=8 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/morseapp.elf: $(BUILD)/src/app/morseapp.o
 
 MODULE_SRC += src/app/breakout.c 
@@ -70,7 +70,7 @@ MODULE_SRC += src/app/cwbeacon.c
 ifneq ($(ENABLE_APP_CWBEACON),0)
 MODULE_LIST += cwbeacon
 endif
-$(BUILD)/mod/cwbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_CWBEACON --defsym=APP_AT=0x01E3C000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B7A0 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=10 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/cwbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_CWBEACON --defsym=APP_AT=0x01E3C000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B7A0 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=10 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/cwbeacon.elf: $(BUILD)/src/app/cwbeacon.o
 
 MODULE_SRC += src/app/fcopy.c 
@@ -119,21 +119,21 @@ MODULE_SRC += src/app/btinfo.c
 ifneq ($(ENABLE_APP_BTINFO),0)
 MODULE_LIST += btinfo
 endif
-$(BUILD)/mod/btinfo.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTINFO --defsym=APP_AT=0x01E3E800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=17 --defsym=APP_FLAGS=5 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btinfo.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTINFO --defsym=APP_AT=0x01E3E800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=17 --defsym=APP_FLAGS=5 --defsym=APP_VER=0x0101
 $(BUILD)/mod/btinfo.elf: $(BUILD)/src/app/btinfo.o
 
 MODULE_SRC += src/app/sysinfo.c 
 ifneq ($(ENABLE_APP_SYSINFO),0)
 MODULE_LIST += sysinfo
 endif
-$(BUILD)/mod/sysinfo.elf: MOD_ARGS := --defsym=APP_DEF=APP_SYSINFO --defsym=APP_AT=0x01E3F000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=18 --defsym=APP_FLAGS=6 --defsym=APP_VER=0x0100
+$(BUILD)/mod/sysinfo.elf: MOD_ARGS := --defsym=APP_DEF=APP_SYSINFO --defsym=APP_AT=0x01E3F000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=18 --defsym=APP_FLAGS=6 --defsym=APP_VER=0x0101
 $(BUILD)/mod/sysinfo.elf: $(BUILD)/src/app/sysinfo.o
 
 MODULE_SRC += src/app/waterfall.c 
 ifneq ($(ENABLE_APP_WATERFALL),0)
 MODULE_LIST += waterfall
 endif
-$(BUILD)/mod/waterfall.elf: MOD_ARGS := --defsym=APP_DEF=APP_WATERFALL --defsym=APP_AT=0x01E3F800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=19 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
+$(BUILD)/mod/waterfall.elf: MOD_ARGS := --defsym=APP_DEF=APP_WATERFALL --defsym=APP_AT=0x01E3F800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=19 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0101
 $(BUILD)/mod/waterfall.elf: $(BUILD)/src/app/waterfall.o
 
 MODULE_SRC += src/app/freqlist.c 

@@ -1944,6 +1944,7 @@ static const AppDef_t *s_held;
 static bool     s_held_live, s_held_text;
 static Screen_t s_held_from;
 static uint16_t s_held_ms;
+static int8_t   s_held_sec;              /* the menu page it was opened from */
 
 static void held_drop(void)
 {
@@ -3552,6 +3553,7 @@ static void app_suspend(void)
 	s_held_text = s_held_live && gTextActive;
 	s_held_from = s_app_from;
 	s_held_ms = 0;
+	s_held_sec = (int8_t)s_menu_sec;
 	s_app = 0;
 	if (!s_held_live)
 		a->leave();
@@ -3578,6 +3580,7 @@ static void held_tick(bool ptt)
 	dw_end();
 	s_app = a;
 	s_app_from = s_held_from;
+	s_menu_sec = s_held_sec;             /* EXIT goes back there, not to the first page */
 	if (s_held_live)
 		gTextActive = s_held_text;
 	else {
@@ -4013,12 +4016,17 @@ void APP_Tick(void)
 	if (s_redraw)
 		UI_StatusHide();                   /* the screen draws its bar again, or has none */
 	if (s_screen == SCREEN_APP && s_app && incoming()) {   /* a call: the main screen, where it plays */
-		app_suspend();
+		app_suspend();                   /* s_redraw stays: the main screen is drawn whole on the next tick */
 		if (s_asleep)
 			sleep_tick(true);            /* wake the screen for it */
+		return;
 	} else if (s_screen == SCREEN_APP) {   /* asleep too: the FM radio plays on */
-		AppsResult_t r = s_app ? s_app->tick(s_redraw && !s_asleep) : APPS_EXIT;
-		app_result(r);
+		bool full = s_redraw && !s_asleep;
+		s_redraw = false;                /* an app that closes here leaves the next screen to be drawn whole */
+		app_result(s_app ? s_app->tick(full) : APPS_EXIT);
+		if (!s_asleep && s_screen == SCREEN_APP)
+			UI_StatusRefresh();
+		return;
 	} else if (s_asleep)
 		;                                  /* the panel is off: nothing drawn */
 	else if (s_screen == SCREEN_MAIN) {

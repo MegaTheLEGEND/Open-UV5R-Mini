@@ -182,6 +182,26 @@ def main():
     f = r.quit()
     check(f[lo:lo + UN] == b'\xFF' * UN and f[:lo] == before[:lo] and f[lo + UN:] == before[lo + UN:], 'an app removed, and only it')
 
+    # a flash that says yes to an erase and does nothing: twice, then always
+    for what, n, ok in (('twice', 2, True), ('always', 1000, False)):
+        for app in (snake, next(x for x in mods if x['size'] > P.SECTOR)):
+            r = new_radio()
+            r.answer = 'MENU'
+            U.ask(r, False, [app], 'REMOVE', out=quiet)
+            r.raw('BADERASE %d' % n)
+            try:
+                U.cmd(r, 'rm %X' % app['at'])
+                done = True
+            except U.Refused as e:
+                done = False
+                check(str(e).startswith('flash left'), '  it says so: ' + str(e))
+            r.raw('BADERASE 0')
+            there = any(m['at'] == app['at'] for m in U.info(r)['mods'])
+            check(done is ok and there is (not ok), 'erase does nothing %s: %s %s' % (what, app['name'], 'gone' if ok else 'still in the list'))
+            f = r.quit()
+            if not ok:
+                check(f == before, '  and the flash is as before')
+
     # an app in the second half of a sector, and a big one
     small = next(x for x in mods if x['size'] <= UN and x['at'] % P.SECTOR == UN)
     big = next(x for x in mods if x['size'] > P.SECTOR)

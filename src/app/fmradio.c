@@ -747,6 +747,11 @@ static AppsResult_t key(KEY_Code_t k)
 		draw(true);
 		return APPS_STAY;
 	}
+	if (k == KEY_ACT_EXIT && s_rds_view) {   /* from the RDS page back to the FM screen */
+		s_rds_view = false;
+		draw(true);
+		return APPS_STAY;
+	}
 	if (!(s_mode & FMRX_RX) && d >= 0 && !APP_FMTX_ON())
 		d = -1;                          /* tone test: no tuning */
 	if (d >= 0) {
