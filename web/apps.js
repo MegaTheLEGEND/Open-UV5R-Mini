@@ -39,7 +39,7 @@ function remember1(list) { try { localStorage.setItem('uv5r-sent', JSON.stringif
 // what there is to update: a newer system, apps (market ones). Apps that need the newer system count when it comes along.
 function pending() {
   const sha = $('a-sysver').value, h = here(), then = commit(sha);
-  const system = !own && !!(h && then && h.sha !== then.sha && h.time < then.time && market?.versions.some(v => v.sha === sha && split2(v)));
+  const system = !own && !!(h && then && h.sha !== then.sha && h.time < then.time && !(h.fw && h.fw === then.fw) && market?.versions.some(v => v.sha === sha && split2(v)));
   const ups = apps().filter(x => x.state === 'update' || (system && version?.sha === sha && x.state === 'old' && x.mod));
   return { system, ups, sha, h, then, name: market?.versions.find(v => v.sha === (system ? sha : version?.sha))?.name || '' };
 }

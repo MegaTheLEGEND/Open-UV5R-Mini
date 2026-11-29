@@ -3,6 +3,7 @@
 
     python tools/radio_update.py info  --port COM5
     python tools/radio_update.py look  --port COM5      # the flash, and what it and the app list disagree about
+    python tools/radio_update.py try   --port COM5      # write two unused sectors; `look` after a restart shows if it stayed
     python tools/radio_update.py apps  --port COM5 --image build/fw/firmware.bin [--only SNAKE,APRS]
     python tools/radio_update.py system --port COM5 --image build/fw/firmware.bin --from OLD.bin
     python tools/radio_update.py all   --port COM5 --image build/fw/firmware.bin [--from OLD.bin]
@@ -215,7 +216,7 @@ def update(link, image, old_image=None, want_system=True, only=None, out=print, 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('what', choices=('info', 'look', 'apps', 'system', 'all', 'remove'))
+    ap.add_argument('what', choices=('info', 'look', 'try', 'apps', 'system', 'all', 'remove'))
     ap.add_argument('names', nargs='*')
     ap.add_argument('--port', required=True)
     ap.add_argument('--image')
@@ -231,8 +232,10 @@ def main():
                 print('%08X  id %2d  %5d bytes  %08X  %-12s %s' % (m['at'], m['id'], m['size'], m['crc'], m['name'],
                                                                    'V%d.%d' % (m['ver'] >> 8, m['ver'] & 255) if m['ver'] else ''))
             return 0
-        if a.what == 'look':
-            for l in cmd(link, 'look', 8.0):
+        if a.what in ('look', 'try'):
+            if a.what == 'try':                        # writes the two unused sectors, after MENU on the radio
+                ask(link, False, [], 'FLASH TEST')
+            for l in cmd(link, a.what, 30.0):
                 print(l)
             return 0
         if a.what == 'remove':

@@ -36,6 +36,8 @@ const mods = modulesOf(image).filter(m => want.includes(m.name)).map(m => {
 });
 const have = await radioInfo(link);
 check(have.mods.length >= 20 && have.mods.every(m => m.ver), `${have.mods.length} apps, each with a version`);
+const seen = await link.cmd('up look');
+check(seen[0]?.startsWith('flash id=') && seen.filter(l => l.startsWith('try ')).length === 2 && !seen.some(l => /^(diff|unit)/.test(l)), 'look: the flash and the memory window agree: ' + seen.join('; '));
 // the menu on the radio: the version under OPEN, EXIT held asks, only the radio's own MENU deletes, no restart
 let menu = '';
 link.onEvent = e => { if (e.startsWith('menu ')) menu = e.slice(5); };

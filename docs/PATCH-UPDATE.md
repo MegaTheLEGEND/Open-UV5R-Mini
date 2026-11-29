@@ -108,7 +108,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 | `!up d OFFSET BASE64=CCCC` | data, with the low half of its CRC32; `@up want OFFSET` after a lost or damaged line |
 | `!up end` | check it, and write it if it is an app |
 | `!up rm ADDR` | take an app out; it leaves the list only once the flash is seen to be empty there |
-| `!up look` | for a radio where writes do not stick: `@flash` (chip id, status, controller registers) and an `@unit` line wherever the flash, the memory window and the app list disagree (`tools/radio_update.py look`) |
+| `!up look` | for a radio where writes do not stick: `@flash` (chip id, status, controller registers) and an `@unit` line wherever the flash, the memory window and the app list disagree (`tools/radio_update.py look`), `@diff` where they differ in the system or an app, `@try` what two unused sectors hold |
+| `!up try` | after MENU on the radio: erase and write those two sectors, with the flash's answers |
 | `!up done` / `!up bye` | restart with it / forget it |
 
 ## Using it

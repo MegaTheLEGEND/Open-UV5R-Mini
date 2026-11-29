@@ -17,6 +17,7 @@ The stock .ufw and MM9PDY's to-stock patch are NOT included: the user loads thei
 import argparse
 import glob
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -154,6 +155,7 @@ def make_versions(out, recent):
         files = commit_files(sha)
         feats = features_of(files)
         c['switches'] = len(feats)
+        c['fw'] = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]   # the same: nothing to update
         body = json.dumps({'sha': sha, 'files': files, 'features': feats})
         total += len(body)
         with open(os.path.join(vd, sha + '.json'), 'w', encoding='utf-8') as f:

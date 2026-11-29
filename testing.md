@@ -50,6 +50,8 @@ By cable:
 - \[ \] EXIT is back everywhere: typing, then a page (FM RDS, APRS details and settings, BLE SCAN details), then the app, then the menu page it was opened from
 - \[ \] EXIT while MORSE or CW BEACON sends: stops; EXIT again leaves. SPECTRUM listening: EXIT sweeps again
 - \[ \] SYSTEM INFO and BT INFO: only EXIT leaves
+- \[ \] WEATHER and MARINE: no gap in the sound (Sean: a hiccup every second)
+- \[ \] After a full flash of the newest commit the page offers no update; a commit without firmware changes offers none either (Sean: it did)
 - \[ \] The question says what is new; UP and DOWN scroll it
 - \[ \] Update everything (system and apps): one MENU press, one restart, and it does not ask again after
 - \[ \] Connect again after an update: no second question for the same thing

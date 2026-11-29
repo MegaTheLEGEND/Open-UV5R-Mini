@@ -321,6 +321,60 @@ static void settle(void)
 		}
 }
 
+/* Where a write can be tried without harm: the copier's spare sector, and one between the small and the big apps. */
+static const uint32_t TRY[2] = { MAP_SPARE, 0x01E44000u };
+
+static void try_line(uint32_t a)         /* what the flash has there, as stored */
+{
+	uint8_t w[16] __attribute__((aligned(4)));
+	char b[64], *o;
+
+	FLASH_Read(MAP_FL(a), w, 16);
+	o = phex(put(b, "@try "), a, 8);
+	for (unsigned i = 0; i < 16u; i += 4u) {
+		*o++ = ' ';
+		o = phex(o, *(const uint32_t *)(const void *)(w + i), 8);
+	}
+	MON_Line(b);
+}
+
+/* Erase and program them, saying what the flash answers at each step; `look` after a restart shows whether it stayed. */
+static void try_write(void)
+{
+	for (unsigned t = 0; t < 2u; t++) {
+		uint32_t a = TRY[t], e, n = 0, same = 0;
+		uint8_t back[256] __attribute__((aligned(4)));
+		char b[80], *o;
+
+		if (a < MAP_MODULES_END && (!mod_room(a, 2) || owned(a)))
+			continue;                    /* an app is there */
+		o = phex(put(b, "@write "), a, 8);
+		o = phex(put(o, " status="), FLASH_ReadStatus(), 8);
+		o = phex(put(o, " erase="), FLASH_Erase4K(MAP_FL(a)), 8);
+		o = phex(put(o, "/"), FLASH_ReadStatus(), 8);
+		for (uint32_t k = 0; k < MAP_SECTOR; k += 256u) {
+			FLASH_Read(MAP_FL(a) + k, back, 256);
+			for (unsigned i = 0; i < 256u; i++)
+				n += back[i] != 0xFFu;
+		}
+		phex(put(o, " left="), n, 4);
+		MON_Line(b);
+		for (unsigned i = 0; i < 256u; i++)
+			s_page[i] = (uint8_t)(i * 7u + gAppsUptimeMs);
+		e = FLASH_Program(MAP_FL(a), s_page, 256);
+		o = phex(put(b, "@write "), a, 8);
+		o = phex(put(o, " program="), e, 8);
+		o = phex(put(o, "/"), FLASH_ReadStatus(), 8);
+		FLASH_Read(MAP_FL(a), back, 256);
+		for (unsigned i = 0; i < 256u; i++)
+			same += back[i] == s_page[i];
+		phex(put(o, " same="), same, 4);
+		MON_Line(b);
+		try_line(a);
+		SYSTEM_WatchdogClear();
+	}
+}
+
 /* For looking at a radio where something does not stick: what the flash says of itself, and every unit where it and the
  * memory window see different things or an app that is not in the list. */
 static void look(void)
@@ -334,6 +388,27 @@ static void look(void)
 	o = phex(put(o, " spi="), REG32(0x001E1C00u), 8);
 	phex(put(o, " baud="), REG32(0x001E1C04u), 4);
 	MON_Line(b);
+	for (unsigned t = 0; t < 2u; t++)
+		try_line(TRY[t]);
+	for (uint32_t a = MAP_SYSTEM, said = 0; a < MAP_MODULES_END && said < 12u; a += 32u) {   /* the first of each sector */
+		uint8_t f[32] __attribute__((aligned(4)));
+		unsigned i = 0;
+
+		if (!(a & 0xFFFu))
+			SYSTEM_WatchdogClear();
+		FLASH_Read(MAP_FL(a), f, 32);
+		PATCH_Crypt(MAP_FL(a), f, 32);
+		while (i < 8u && ((const uint32_t *)(const void *)f)[i] == ((const uint32_t *)(uintptr_t)a)[i])
+			i++;
+		if (i == 8u)
+			continue;
+		o = phex(put(b, "@diff "), a + 4u * i, 8);
+		o = phex(put(o, " flash="), ((const uint32_t *)(const void *)f)[i], 8);
+		phex(put(o, " seen="), ((const uint32_t *)(uintptr_t)a)[i], 8);
+		MON_Line(b);
+		said++;
+		a |= 0xFE0u;
+	}
 	for (uint32_t a = MAP_MODULES; a < MAP_MODULES_END; a += MAP_UNIT) {
 		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
 		uint32_t f = stored(a);
@@ -608,6 +683,10 @@ bool UPD_Command(const char *s)
 	}
 	if (!allowed())
 		return false;
+	if (is(s, "try")) {
+		try_write();
+		return true;
+	}
 	if (is(s, "sys")) {
 		s += 3;
 		for (int i = 0; i < 7; i++)

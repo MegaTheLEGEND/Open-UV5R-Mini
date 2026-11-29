@@ -227,7 +227,6 @@ void RADIO_ProbeBegin(void)
 
 static Band_t   s_probe_band = (Band_t)0xFF;   /* the front end ProbeRssi last set */
 static bool     s_listen;                      /* RADIO_ProbeListen: parked with the audio on */
-static uint32_t s_listen_f;                    /* where */
 
 uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
 {
@@ -280,7 +279,6 @@ void RADIO_ProbeListen(uint32_t f)
 	BK4819_RxOn();
 	s_rx_asleep = false;
 	s_listen = true;
-	s_listen_f = f;
 	BK4819_SetAF(am ? BK4819_AF_AM : BK4819_AF_FM);
 	IO_Amp(AUDIO_RX, true);
 	IO_LedRx(true);
@@ -400,15 +398,11 @@ static bool peek_new(uint16_t r)         /* over the floor of this frequency? */
 
 bool RADIO_ProbePeek(void)
 {
-	bool was_listening = s_listen, hit;
-	uint32_t back = s_listen_f;
-
 	if (!s_probe || !gVfo.squelch || s_state == RADIO_TX)
 		return false;                    /* squelch 0 (always open) would always take over */
-	hit = peek_new(RADIO_ProbeRssi(gVfo.freq, 3200));
-	if (was_listening)
-		RADIO_ProbeListen(back);         /* the app's own frequency again; a sweeping app tunes on its next step */
-	return hit;
+	if (s_listen)
+		return false;                    /* an app's station is playing (WEATHER, MARINE): each look was a gap in it (Sean, 2026-11-28) */
+	return peek_new(RADIO_ProbeRssi(gVfo.freq, 3200));
 }
 
 bool RADIO_ProbeHit(void)
