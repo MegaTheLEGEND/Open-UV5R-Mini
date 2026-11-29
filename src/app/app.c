@@ -755,6 +755,8 @@ static const Section_t SECTIONS[] = {
 #define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
 static int8_t  s_menu_sec = -1;          /* the section open; -1 = the first page */
 static uint8_t s_menu_page_sel;          /* the first page's selected row (SEC_COUNT = ABOUT) */
+static bool    s_menu_del;               /* an app is about to be deleted: MENU does it (EXIT held on it) */
+static const char *s_menu_say;           /* what came of it, until the next key */
 static uint8_t s_menu_num, s_menu_num_len;   /* an item number being typed */
 
 /* row r of section sec: its menu id */
@@ -792,6 +794,12 @@ static int sec_row(int sec, int id)              /* the row of item id in sec, o
 	return 0;
 }
 
+
+/* an app that can be deleted is selected */
+static bool menu_on_app(void)
+{
+	return s_menu_sec >= 0 && s_menu_sel >= M_APP0 && menu_app(s_menu_sel) && MODULES_HeadOf(menu_app(s_menu_sel));
+}
 
 static const char *menu_name(int i)
 {
@@ -1159,10 +1167,13 @@ static void draw_menu(void)
 {
 	UiMenu_t m;
 	char b[14];
+	char ver[12];
 	static char rng[SEC_COUNT][8];
 	char *p;
 
 	m.edit = s_menu_edit != 0;
+	m.note = 0;
+	m.warn = false;
 	m.cursor = -1;
 	m.corner_warn = s_menu_num_len != 0;
 	for (int r = 0; r < UI_MENU_ROWS; r++) {
@@ -1178,7 +1189,7 @@ static void draw_menu(void)
 			int a = sec_first_num(i);
 			p = put_num(rng[i], (unsigned)a);
 			*p++ = '-';
-			put_num(p, (unsigned)(a + sec_len(i) - 1));
+			*put_num(p, (unsigned)(a + sec_len(i) - 1)) = 0;
 		}
 		m.top = UI_MenuTop(m.sel);
 		for (int r = 0; r < UI_MENU_ROWS && m.top + r < m.count; r++) {
@@ -1205,6 +1216,25 @@ static void draw_menu(void)
 			m.hidden[r] = id == M_REGION || id == M_TXLOCK;
 		}
 		m.value = menu_value(s_menu_sel, b);
+		if (s_menu_sel >= M_APP0 && menu_app(s_menu_sel)) {   /* the version, small */
+			const ModHead_t *h = MODULES_HeadOf(menu_app(s_menu_sel));
+			if (h && h->ver) {
+				copy_text(ver, "V", 2);
+				p = put_num(ver + 1, h->ver >> 8);
+				*p++ = '.';
+				*put_num(p, h->ver & 255u) = 0;
+				m.note = ver;
+			} else if (!h)
+				m.note = "V" FW_VERSION;
+		}
+		if (s_menu_del) {
+			m.value = "DELETE?";
+			m.note = "MENU YES   EXIT NO";
+			m.warn = true;
+		} else if (s_menu_say) {
+			m.value = s_menu_say;
+			m.note = 0;
+		}
 		if (s_menu_sel == M_CHNAME && s_menu_edit)
 			m.cursor = s_name_cur;
 		if (s_menu_sel == M_CHNAME && s_menu_edit && !s_menu_num_len) {   /* ABC or 123 in the corner */
@@ -1244,6 +1274,8 @@ static void go(Screen_t s)
 		s_menu_sec = -1;                 /* the menu opens at its first page */
 		s_menu_num_len = 0;
 	}
+	s_menu_del = false;
+	s_menu_say = 0;
 	s_screen = s;
 	s_redraw = true;
 }
@@ -2146,9 +2178,48 @@ static void menu_jump(int n)
 	RADIO_Beep(400, 120);
 }
 
+/* MENU on DELETE?: only the radio's own key, like every write to its flash */
+static void menu_delete(void)
+{
+	const AppDef_t *a = menu_app(s_menu_sel);
+	int r = sec_row(s_menu_sec, s_menu_sel);
+
+	if (KEYBOARD_Poll() == KEY_INVALID) {
+		s_menu_say = "PRESS IT ON THE RADIO";
+		return;
+	}
+	held_drop();                             /* it may be the one a call put aside */
+	s_menu_say = UPD_Delete(a);
+	if (s_menu_say) {
+		RADIO_Beep(400, 120);
+		return;
+	}
+	s_menu_say = "DELETED";
+	if (!sec_len(s_menu_sec))
+		s_menu_sec = -1;
+	else
+		s_menu_sel = sec_item(s_menu_sec, r < sec_len(s_menu_sec) ? r : sec_len(s_menu_sec) - 1);
+	s_redraw = true;
+}
+
 static void key_menu(KEY_Code_t k)
 {
 	int d = KEY_Digit(k);
+
+	s_menu_say = 0;
+	if (s_menu_del) {
+		s_menu_del = false;
+		if (k == KEY_ACT_MENU)
+			menu_delete();
+		draw_menu();
+		return;
+	}
+	if (k == KEY_LONG(KEY_ACT_EXIT)) {
+		s_menu_num_len = 0;
+		s_menu_del = menu_on_app();
+		draw_menu();
+		return;
+	}
 
 	/* An item number typed on any page (not while a value is edited): two digits, or one and MENU */
 	if (s_menu_num_len && d < 0) {
@@ -2302,11 +2373,13 @@ static bool       s_wait_release;
 
 /* Most keys act when pressed. Keys with a second job held act when let go if they were let go soon enough, or as
  * KEY_LONG(key) once held KEY_LONG_MS (as on the UV-K5): the lamp (help), # (F; held: the key lock), and on the
- * main screen the digits and * (key_fn). */
+ * main screen the digits and * (key_fn); EXIT on an app in the menu (held: delete it). */
 static bool key_holds(KEY_Code_t k)
 {
 	if (k == KEY_HASH || k == KEY_ACT_LAMP)
 		return true;
+	if (s_screen == SCREEN_MENU && k == KEY_ACT_EXIT)
+		return menu_on_app() && !s_menu_del && !s_menu_num_len;
 	return s_screen == SCREEN_MAIN && (KEY_Digit(k) >= 0 || k == KEY_STAR);
 }
 
@@ -2419,6 +2492,7 @@ static const char *const HELP_MENU[] = {
 	"0-9     ITEM NUMBER",
 	"MENU    OPEN / SET",
 	"EXIT    BACK",
+	"EXIT HOLD DELETE APP",
 	"# TAP   F ON/OFF",
 	"# HOLD  KEY LOCK",
 	"LAMP    LIGHT",
@@ -3920,7 +3994,7 @@ void APP_Tick(void)
 		}
 		else {
 			s_fkey = false;
-			key_menu(KEY_BASE(k));
+			key_menu(k == KEY_LONG(KEY_ACT_EXIT) ? k : KEY_BASE(k));
 		}
 	}
 

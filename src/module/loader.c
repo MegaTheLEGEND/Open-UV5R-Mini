@@ -197,6 +197,24 @@ const char *MODULES_Name(const ModHead_t *h)     /* the AppDef_t's first field *
 	return (const char *)(uintptr_t)*(const uint32_t *)(uintptr_t)h->def;
 }
 
+const ModHead_t *MODULES_HeadOf(const AppDef_t *def)
+{
+	for (uint8_t i = 0; i < s_n; i++)
+		if (s_app[i].def == def)
+			return s_app[i].head;
+	return 0;
+}
+
+void MODULES_Drop(const ModHead_t *h)
+{
+	for (uint8_t i = 0; i < s_n; i++)
+		if (h && s_app[i].head == h) {
+			for (s_n--; i < s_n; i++)
+				s_app[i] = s_app[i + 1u];
+			return;
+		}
+}
+
 const ModHead_t *MODULES_Head(int i)
 {
 	int n = 0;

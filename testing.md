@@ -35,6 +35,12 @@ By cable:
 - \[ \] Pressing MENU on the **page's** keypad does not start it
 - \[ \] The radio's screen stays on from the question to the restart, with BACKLIGHT at 5S and SLEEP on, also if the radio was asleep; a phone's screen too
 - \[ \] Updates over the cable no longer end with FAILED and `crc` (Sean saw it on every app): one small app, APRS, then the system
+- \[ \] Delete one app from the page (Sean: it failed on the build before this): the radio says DELETE THIS APP? and MENU DELETE, and it is gone after the restart
+- \[ \] Delete several from the page: DELETE THESE APPS? with their names
+- \[ \] Menu: hold EXIT on an app: DELETE?; EXIT keeps it; MENU deletes it, the radio carries on, the app sharing its flash sector still opens
+- \[ \] Menu: hold EXIT on FM RADIO: nothing to delete; a short EXIT on an app still goes back
+- \[ \] Menu: the version under OPEN
+- \[ \] After deleting on the radio: install the app again from the page
 - \[ \] The question says what is new; UP and DOWN scroll it
 - \[ \] Update everything (system and apps): one MENU press, one restart, and it does not ask again after
 - \[ \] Connect again after an update: no second question for the same thing

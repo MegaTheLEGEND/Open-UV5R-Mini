@@ -27,6 +27,7 @@ extern const AppDef_t APP_UPDATE;        /* the screen */
 bool UPD_WantsScreen(void);              /* an update is offered or coming in: show the screen */
 bool UPD_Busy(void);                     /* bytes are coming in or being written: no transmitting */
 bool UPD_KeepsLight(void);               /* an update is asked for or under way: the screen stays on */
+const char *UPD_Delete(const AppDef_t *app);   /* takes the app out of the flash and the list: 0, or why not */
 bool UPD_Command(const char *args);      /* "!up ..." ; false = @err */
 
 #endif

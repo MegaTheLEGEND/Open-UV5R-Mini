@@ -174,7 +174,7 @@ async function run(fn) {
   busy = true; render();
   let awake = null;                      // a phone's screen going off would stop the transfer
   try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed now */ }
-  try { await fn(); } catch (e) { msg(e.message, 'bad'); log(e.message); }
+  try { await fn(); } catch (e) { msg('Not done: ' + e.message, 'bad'); log('Not done: ' + e.message); }
   try { await awake?.release(); } catch { /* */ }
   busy = false; $('abar').hidden = true; render();
 }
@@ -205,8 +205,8 @@ const apply = () => run(async () => {
     await holding(async () => sendSystem(await buildSystem(version.sha), [...mods, ...more], gone), [...add, ...ups]);
     return;
   }
-  await menu(false, list.length, list.length === 1 ? (gone.length ? 'DELETE ' : '') + list[0].name : mods.length ? version.name : 'DELETE APPS', newsOf({ system: false, ups: add }));
-  msg('Sending. Leave the radio on and the link open.');
+  await menu(false, list.length, list.length === 1 ? (gone.length ? 'DELETE ' : '') + list[0].name : mods.length ? version.name : 'DELETE APPS', mods.length ? newsOf({ system: false, ups: add }) : gone.length > 1 ? gone.map(m => m.name) : []);
+  msg(mods.length ? 'Sending. Leave the radio on and the link open.' : 'Deleting.');
   await install(link, have, null, { system: false, mods, removes: gone, log, progress: bar });
   remember1(add);
   sent(false);

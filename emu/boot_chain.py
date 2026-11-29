@@ -215,6 +215,10 @@ def main():
                      ('EXTFLASH_Erase4K', ext_erase), ('EXTFLASH_Program', ext_prog), ('EXTFLASH_ReadStatus', lambda c: ret()),
                      ('UART_Receive', uart_rx), ('UART_Send', uart_tx), ('UART_SendStart', uart_start), ('KEYBOARD_Poll', keys)):
             m.observe[sysm[n]] = f
+        def menu(c):                             # what the menu says at the bottom, as an event line
+            s = lambda a: bus.read(a, 22).split(b'\0')[0].decode('latin1') if a else ''
+            print('#menu %s|%s' % tuple(s(int.from_bytes(bus.read(c.R[0] + o, 4), 'little')) for o in (92, 96)), flush=True)
+        m.observe[sysm['UI_MenuDraw']] = menu
         bk = {}
         m.observe[sysm['BK4819_ReadRegister']] = lambda c: ret(bk.get(c.R[0], 0))
 

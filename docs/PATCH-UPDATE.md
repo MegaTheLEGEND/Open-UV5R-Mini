@@ -100,7 +100,7 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 | Command | What |
 | --- | --- |
 | `!up info` | `@sys kind= layout= api= sum= end= stage= batt= build=`, then `@mod ADDR ID SIZE CRC NAME` and `@ver ID VERSION` (`0102` = 1.2) for each app |
-| `!up ask SYS N LABEL` | the question on the radio's screen |
+| `!up ask SYS N LABEL` | the question on the radio's screen; a label `DELETE NAME` or `DELETE APPS` makes it about deleting |
 | `!up note TEXT` | after `ask`: one more line of what is new, shown under the question (UP and DOWN scroll) |
 | `!up state` | `@up idle`, `ask`, `go`, `no` or `busy` |
 | `!up mod ADDR LEN CRC` | an app comes |
@@ -118,6 +118,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 - **PC**: `python tools/radio_update.py info|apps|system|all|remove --port COM5 --image build/fw/firmware.bin
   [--from OLD.bin]`. Over Bluetooth, `tools/ble_serial.py` and `--port socket://localhost:PORT`.
 - **Bluetooth**: open BT SERIAL and press 9 (REMOTE), so the link stays when the app closes.
+- **On the radio**: hold EXIT on an app in the menu, then MENU: it is deleted, without a restart (battery at 20 % or more;
+  only the radio's own MENU key counts). The menu shows each app's version under OPEN.
 - **On the radio**: SYSTEM → TASK MANAGER shows memory, flash, what runs and the apps.
 
 ## What keeps it safe

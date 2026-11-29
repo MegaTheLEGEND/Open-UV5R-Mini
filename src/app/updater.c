@@ -305,6 +305,31 @@ static const char *mod_write(void)
 	return 0;
 }
 
+static bool take_out(uint32_t at)
+{
+	uint32_t n = owned(at);
+
+	s_kind = T_NONE;                     /* gScratch is used here */
+	own(at, 0);
+	MODULES_Drop((const ModHead_t *)(uintptr_t)at);   /* its header is no more: nobody may look at it */
+	return n > 1u ? erase(MAP_FL(at), MAP_SECTOR) : unit_write(MAP_FL(at), 0);
+}
+
+/* From the menu: nothing of the app runs, so it only has to leave the list; no restart. */
+const char *UPD_Delete(const AppDef_t *app)
+{
+	const ModHead_t *h = MODULES_HeadOf(app);
+	uint32_t at = (uint32_t)(uintptr_t)h;
+
+	if (!h)
+		return "PART OF THE SYSTEM";
+	if (UPD_Busy() || s_open)
+		return "UPDATE UNDER WAY";
+	if (BATTERY_Raw() && BATTERY_Percent() < 20u)
+		return "BATTERY LOW";
+	return mod_room(at, 1) && take_out(at) ? 0 : s_fl;
+}
+
 static const char *sys_ready(void)
 {
 	static const char *const WHY[] = { 0, "header", "crc", "not for this system", "does not unpack", "wrong result" };
@@ -543,12 +568,12 @@ bool UPD_Command(const char *s)
 	if (is(s, "rm")) {
 		s += 2;
 		if (!hex(&s, &v[0]) || !mod_room(v[0], 1))
-			return false;
+			return fail("no app there");
 		s_changed = true;
-		s_kind = T_NONE;                 /* gScratch is used here */
-		v[1] = owned(v[0]);
-		own(v[0], 0);
-		return (v[1] > 1u ? erase(MAP_FL(v[0]), MAP_SECTOR) : unit_write(MAP_FL(v[0]), 0)) ? true : fail("flash");
+		why = take_out(v[0]) ? 0 : s_fl;
+		s_msg = why ? "FAILED" : "DELETED";
+		s_reason = why;
+		return why ? fail(why) : true;
 	}
 	return false;
 }
@@ -568,6 +593,7 @@ static void restart(void)
 #endif
 #else
 bool UPD_Command(const char *s) { (void)s; return false; }
+const char *UPD_Delete(const AppDef_t *app) { (void)app; return "NOT IN THIS BUILD"; }
 #define restart() ((void)0)
 #define drop()    (s_kind = T_NONE)
 #endif
@@ -575,13 +601,25 @@ bool UPD_Command(const char *s) { (void)s; return false; }
 /* ------------------------------------------------------------------ the screen */
 #define NOTE_SHOWN 5u
 
+/* the PC wants to take apps out, and nothing else: its label says so ("DELETE SNAKE", "DELETE APPS") */
+static bool deleting(void)
+{
+	const char *d = "DELETE ", *l = s_label;
+
+	while (*d)
+		if (*d++ != *l++)
+			return false;
+	return true;
+}
+
 static void draw(bool full)
 {
 	char b[24], *o;
+	bool del = deleting();
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar("UPDATE", "");
+		UI_TitleBar(del ? "DELETE" : "UPDATE", "");
 	}
 	if (UPD_Busy() || s_msg) {
 		UI_PrintPadded(s_kind ? "RECEIVING" : "", 2, 24, COLOR_TEXT, COLOR_BG, 21);
@@ -606,12 +644,12 @@ static void draw(bool full)
 		UI_PrintPadded("EXIT   CANCEL", 2, 118, COLOR_DIM, COLOR_BG, 21);
 		return;
 	}
-	UI_PrintPadded("UPDATE AVAILABLE", 2, 15, COLOR_WARN, COLOR_BG, 21);
-	UI_PrintPadded(s_label, 2, 26, COLOR_TEXT, COLOR_BG, 21);
+	UI_PrintPadded(!del ? "UPDATE AVAILABLE" : s_want_mods > 1u ? "DELETE THESE APPS?" : "DELETE THIS APP?", 2, 15, COLOR_WARN, COLOR_BG, 21);
+	UI_PrintPadded(del ? s_label + 7 : s_label, 2, 26, COLOR_TEXT, COLOR_BG, 21);
 	o = b;
 	for (const char *q = s_want_sys ? s_want_mods ? "SYSTEM + " : "SYSTEM" : ""; *q; )
 		*o++ = *q++;
-	if (s_want_mods) {
+	if (s_want_mods && (!del || s_want_mods > 1u)) {
 		o = APPS_PutInt(o, s_want_mods);
 		for (const char *q = s_want_mods == 1u ? " APP" : " APPS"; *q; )
 			*o++ = *q++;
@@ -620,8 +658,8 @@ static void draw(bool full)
 	UI_PrintPadded(b, 2, 36, COLOR_INFO, COLOR_BG, 21);
 	for (unsigned r = 0; r < NOTE_SHOWN; r++)
 		UI_PrintPadded(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2, (uint8_t)(49u + 10u * r), COLOR_TEXT, COLOR_BG, 21);
-	UI_PrintPadded("MENU INSTALL", 2, 107, COLOR_TEXT, COLOR_BG, 14);
-	UI_PrintPadded("EXIT LATER", 2, 117, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(del ? "MENU DELETE" : "MENU INSTALL", 2, 107, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(del ? "EXIT KEEP" : "EXIT LATER", 2, 117, COLOR_TEXT, COLOR_BG, 14);
 	UI_PrintPadded(s_note_top ? "UP" : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
 	UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? "DOWN" : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
 }
@@ -688,4 +726,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
-	"MENU    INSTALL\nEXIT    LATER\nUP/DOWN WHAT IS NEW\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };
+	"MENU    YES\nEXIT    LATER\nUP/DOWN WHAT IS NEW\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };

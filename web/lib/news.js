@@ -2,6 +2,8 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-11-29T06:22:00Z', text: 'Hold EXIT on an app in the menu to delete it' },
+  { at: '2026-11-29T06:22:00Z', text: 'The menu shows the version of each app' },
   { at: '2026-11-29T05:57:00Z', text: 'Updates no longer fail with CRC over the cable' },
   { at: '2026-11-29T05:53:00Z', text: 'The screen stays on during an update' },
   { at: '2026-11-29T05:28:00Z', text: 'Remote screen is much faster, the radio stays quick' },

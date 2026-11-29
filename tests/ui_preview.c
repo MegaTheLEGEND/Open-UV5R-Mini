@@ -221,6 +221,27 @@ int main(int argc, char **argv)
 		snprintf(path, sizeof path, "%s/menu.ppm", dir);
 		dump(path);
 
+		memset(&m, 0, sizeof m);                    /* an app's row: its version, then asked whether to delete it */
+		m.title = "APPS";
+		m.count = 4;
+		m.sel = 2;
+		m.cursor = -1;
+		m.name[0] = "FM RADIO"; m.name[1] = "WEATHER"; m.name[2] = "SPECTRUM"; m.name[3] = "SNAKE";
+		for (int r = 0; r < 4; r++)
+			m.num[r] = (uint8_t)(30 + r);
+		strcpy(m.corner, "32/58");
+		m.value = "OPEN";
+		m.note = "V1.0";
+		UI_MenuDraw(&m, true);
+		snprintf(path, sizeof path, "%s/menu_apps.ppm", dir);
+		dump(path);
+		m.value = "DELETE?";
+		m.note = "MENU YES   EXIT NO";
+		m.warn = true;
+		UI_MenuDraw(&m, false);
+		snprintf(path, sizeof path, "%s/menu_delete.ppm", dir);
+		dump(path);
+
 		memset(&m, 0, sizeof m);
 		m.title = "CHANNEL";
 		m.count = 14;

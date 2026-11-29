@@ -52,18 +52,23 @@ void UI_MenuDraw(const UiMenu_t *m, bool full)
 	{
 		const char *v = m->value ? m->value : "";
 		unsigned len = text_len(v);
-		uint16_t fg = m->edit ? COLOR_RX : COLOR_WARN;
+		uint16_t fg = m->warn ? COLOR_TX : m->edit ? COLOR_RX : COLOR_WARN;
+		uint8_t up = m->note && m->note[0] ? 5 : 0;
 		ST7735S_FillRect(0, 100, 128, 28, COLOR_BG);
 		if (len <= 10) {
 			uint8_t x = (uint8_t)((128 - 12 * len) / 2);
-			UI_PrintString(v, x, 107, fg, COLOR_BG, 2);
+			UI_PrintString(v, x, (uint8_t)(107 - up), fg, COLOR_BG, 2);
 			if (m->cursor >= 0)
 				ST7735S_FillRect((uint8_t)(x + 12 * m->cursor), 123, 10, 2, COLOR_TEXT);
 		} else {
 			uint8_t x = (uint8_t)(len < 21 ? (128 - 6 * len) / 2 : 0);
-			UI_PrintString(v, x, 110, fg, COLOR_BG, 1);
+			UI_PrintString(v, x, (uint8_t)(110 - up), fg, COLOR_BG, 1);
 			if (m->cursor >= 0)
 				ST7735S_FillRect((uint8_t)(x + 6 * m->cursor), 119, 5, 1, COLOR_TEXT);
+		}
+		if (up) {
+			len = text_len(m->note);
+			UI_PrintString(m->note, (uint8_t)(len < 21 ? (128 - 6 * len) / 2 : 0), 119, COLOR_DIM, COLOR_BG, 1);
 		}
 	}
 }

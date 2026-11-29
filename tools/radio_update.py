@@ -235,7 +235,7 @@ def main():
             want = [m for m in h['mods'] if m['name'].upper() in [n.upper() for n in a.names]]
             if not want:
                 raise Refused('no such app in the radio')
-            ask(link, False, want, 'REMOVE APPS')
+            ask(link, False, want, 'DELETE ' + (want[0]['name'] if len(want) == 1 else 'APPS'))
             for m in want:
                 cmd(link, 'rm %X' % m['at'])
             cmd(link, 'done')

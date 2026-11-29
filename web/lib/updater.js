@@ -9,7 +9,9 @@ const b64 = b => btoa(String.fromCharCode(...b));
 export class Refused extends Error {}
 
 async function cmd(link, line, ms = 5000) {
-  try { return await link.cmd('up ' + line, ms); } catch (e) {
+  for (let n = 0; ; n++) try { return await link.cmd('up ' + line, ms); } catch (e) {
+    // the line itself was damaged on the way ("err ? ...", nothing said why): again
+    if (n < 3 && !link.closed && !e.lines?.length && e.message.startsWith('err ?')) { await new Promise(r => setTimeout(r, 200)); continue; }
     throw new Refused(e.lines?.length && e.lines[e.lines.length - 1].startsWith('up ') ? e.lines[e.lines.length - 1].slice(3) : e.message);
   }
 }

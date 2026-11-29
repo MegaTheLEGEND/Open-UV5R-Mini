@@ -31,6 +31,8 @@ typedef struct {
 	bool        hidden[UI_MENU_ROWS];  /* a hidden item: number in yellow */
 	const char *right[UI_MENU_ROWS];   /* small text at the right, or 0 */
 	const char *value;                 /* the selected row's value */
+	const char *note;                  /* small text under it, or 0 */
+	bool        warn;                  /* the value in red */
 	int8_t      cursor;                /* the value's character with a cursor under it; -1 = none */
 } UiMenu_t;
 
