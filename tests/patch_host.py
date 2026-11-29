@@ -42,6 +42,8 @@ def layout():
           and 'API_FN, API_FN_END = 0x%08X' % (m['SYSTEM'] + 0x80) in api, 'map.h = mkapi.py')
     fw = txt('src', 'firmware.ld')
     check('ORIGIN = 0x%08X, LENGTH = 0x%X' % (m['SYSTEM'], m['SYSTEM_END'] - m['SYSTEM']) in fw, 'map.h = firmware.ld')
+    lay = re.search(r'#define MAP_LAYOUT\s+(\d+)u', txt('src', 'module', 'map.h')).group(1)
+    check('LONG(0x3153554F) LONG(%s)' % lay in fw and 'BYTE(0) LONG(%s)' % lay in txt('src', 'module', 'module.ld'), 'the layout number is the same everywhere')
     core = txt('src', 'core', 'core.ld')
     check('ORIGIN = 0x%08X, LENGTH = 0x%X' % (m['CORE'], m['SYSTEM'] - m['CORE']) in core, 'map.h = core.ld')
     img = txt('src', 'module', 'image.ld')
@@ -85,7 +87,7 @@ def made_up(seed):
                 new[i] = r.randrange(256)
 
     def sys_(b):
-        h = struct.pack('<6I', 0x3153554F, 1, 1, P.SYSTEM + 0x100, P.SYSTEM + 64 + len(b), 0x10001) + b'test'.ljust(40, b'\0')
+        h = struct.pack('<6I', 0x3153554F, 2, 1, P.SYSTEM + 0x100, P.SYSTEM + 64 + len(b), 0x10001) + b'test'.ljust(40, b'\0')
         s = h + bytes(b)
         return s + b'\xFF' * (P.SYS_LEN - len(s))
     return sys_(body), sys_(new)

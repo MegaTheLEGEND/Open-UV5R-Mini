@@ -66,6 +66,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
+    document.body.classList.add('linked');
     pic = null; noPic = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
@@ -99,6 +100,7 @@ async function disconnect() {
   disconnected();
   if (l) await l.close();
   $('b-off').disabled = true;
+  document.body.classList.remove('linked');
   msg('Disconnected.');
 }
 $('b-cable').addEventListener('click', () => connect('cable'));
@@ -120,7 +122,7 @@ for (const [k, label] of KEYS) {
   b.addEventListener('pointerdown', () => { down = performance.now(); });
   b.addEventListener('pointerup', () => { if (down) press(performance.now() - down > 500 ? 800 : 120); down = 0; });
   b.addEventListener('pointerleave', () => { down = 0; });
-  b.addEventListener('contextmenu', e => { e.preventDefault(); press(800); });
+  b.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') press(800); });   // a finger's hold ends in pointerup
   $('keypad').append(b);
 }
 
@@ -134,12 +136,22 @@ $('cmd-form').addEventListener('submit', async e => {
 });
 draw([]);
 
+// only what this browser can do
+$('b-cable').hidden = !navigator.serial && !!navigator.bluetooth;
+$('b-ble').hidden = !navigator.bluetooth && !!navigator.serial;
+if (!navigator.serial && !navigator.bluetooth) {
+  $('link-row').hidden = true;
+  msg('This browser cannot talk to a radio. Use Chrome or Edge on a computer, or Chrome on an Android phone.');
+}
+if (!navigator.serial) $('b-ble').classList.add('primary');
+
 // the two tabs, by the address: remote.html#apps (the default) and remote.html#remote
 function tab() {
   const r = location.hash === '#remote';
   $('p-remote').hidden = !r; $('p-apps').hidden = r;
   $('t-remote').setAttribute('aria-selected', r); $('t-apps').setAttribute('aria-selected', !r);
   for (const [id, on] of [['n-remote', r], ['n-apps', !r]]) on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current');
+  window.scrollTo(0, 0);
   $('page-h').textContent = r ? 'Remote control' : 'Apps';
   if (r) poll();
 }

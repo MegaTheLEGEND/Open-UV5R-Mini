@@ -270,3 +270,84 @@ label.add input { margin: 0; }
 .pages dt { font-weight: 600; margin-top: .8rem; }
 .pages dt:first-child { margin-top: 0; }
 .pages dd { margin: .15rem 0 0; color: var(--muted); }
+
+.note { border: 1px solid var(--rule); border-left: 3px solid var(--accent); border-radius: 4px; background: var(--surface);
+  padding: .7rem .9rem; margin: .8rem 0; }
+.fold > summary { list-style-position: outside; margin-left: 1.1rem; }
+.fold > summary .sub-h { display: inline; color: var(--ink); }
+.short { display: none; }
+
+/* phones: the page links become a bar at the bottom, things to press are at least 44 px high, rows that would wrap
+   into a pile scroll sideways instead */
+@media (max-width: 44rem) {
+  :root { --bar: calc(3.4rem + env(safe-area-inset-bottom, 0px)); }
+  body { font-size: 16px; padding-bottom: var(--bar); }
+  .long { display: none; } .short { display: inline; }
+  .site-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr); gap: 0; height: var(--bar); padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--surface); border-top: 1px solid var(--rule); }
+  .site-nav a { display: grid; place-items: center; font-size: .8rem; letter-spacing: .03em; border-top: 3px solid transparent; }
+  .site-nav a[aria-current="page"], .site-nav a:hover { text-decoration: none; }
+  .site-nav a[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
+  .top-row { padding-block: .8rem .6rem; gap: .2rem; }
+  .step, .label { scroll-margin-top: 3.6rem; }
+  h1 { font-size: 1.5rem; }
+  .tabs { display: none; }                /* the bar has both */
+  .msg:empty { display: none; }
+  .intro { font-size: 1rem; margin-top: 1rem; }
+  .step { padding-block: 1.2rem; }
+
+  button, a.button, .app-acts button, .app-acts .add, .seg button, .ver-row button { min-height: 2.75rem; font-size: .95rem; }
+  a.button { display: inline-grid; place-items: center; }
+  button.link { min-height: 0; padding: .2rem .1rem; }
+  input[type="text"], input[type="search"], select, .ver-row select, .ver-row input, .filters input, .feat select, .rescue input {
+    min-height: 2.75rem; font-size: 16px; }  /* 16 px: iPhones zoom in on smaller ones */
+  input[type="file"] { width: 100%; min-height: 2.75rem; font-size: .95rem; }
+  input[type="file"]::file-selector-button { min-height: 2.4rem; padding: 0 .8rem; margin-right: .6rem; }
+  details summary { padding-block: .6rem; }
+  .actions > button, .actions > a.button { flex: 1 1 auto; }
+  .ack { padding-block: .35rem; }
+  .ack input[type="checkbox"], .opt input { width: 1.3rem; height: 1.3rem; flex: none; }
+  .choice { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .opt { padding: .8rem; }
+  .feat { padding-block: .7rem; }
+  .feat .sw { display: block; margin-left: 0; }
+  .toggle { width: 2.6rem; height: 1.5rem; border-radius: .75rem; }
+  .toggle::after { width: 1.2rem; height: 1.2rem; }
+  .toggle:checked::after { transform: translateX(1.1rem); }
+  .feat { grid-template-columns: 3rem minmax(0, 1fr); }
+  .pc-cmd { display: none; }
+  .checks { grid-template-columns: minmax(0, 1fr); }
+  .pick { flex: 1 1 100%; } .pick select { flex: 1; }
+
+  /* the flash page's progress: one line, scrolls sideways */
+  .status-row { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .status-row::-webkit-scrollbar { display: none; }
+  .cell { flex: none; padding-block: .35rem; }
+  .cell + .cell, .cell:nth-child(even) { border-left: 1px solid var(--rule); padding-left: .7rem; }
+  .cell:nth-child(odd) { padding-right: .7rem; }
+
+  .link-row { flex-wrap: nowrap; }
+  .link-row button { padding-inline: .5rem; }
+  #b-off:disabled { display: none; }
+  .linked #how, .linked #b-cable, .linked #b-ble, .linked .brand { display: none; }   /* room for what matters */
+  .scroll { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .scroll button { flex: 1 0 auto; white-space: nowrap; }
+  #a-all { flex: 1 1 100%; }
+  .app-grid { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .app-card { grid-template-columns: 4.6rem minmax(0, 1fr); gap: .7rem; padding: .6rem; }
+  .app-pic { width: 4.6rem; height: 4.6rem; }
+  .app-tile { font-size: .85rem; }
+  .no-radio .app-acts { display: none; }  /* they can't do anything without a radio */
+  .app-text { margin: .1rem 0 .2rem; }
+  .app-acts button, .app-acts .add { padding-inline: 1.1rem; }
+  label.add { justify-content: center; }
+  .cart { bottom: var(--bar); margin-inline: -4px; box-shadow: 0 -4px 14px rgb(0 0 0 / .18); }
+  .cart span { flex: 1 1 100%; }
+  .cart button { flex: 1; }
+  .shot.big { display: none; }            /* the pictures below are enough */
+  .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pic-row > div { flex-basis: 100%; }
+  footer { padding-bottom: 1.2rem; }
+}

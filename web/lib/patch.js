@@ -5,7 +5,7 @@ export const BASE = 0x01E00100;
 export const SYSTEM = 0x01E06000, SYSTEM_END = 0x01E39000;
 export const MODULES = 0x01E39000, MODULES_END = 0x01E52000;
 export const STAGE = 0x01E54000, STAGE_END = 0x01E77000;
-export const SECTOR = 0x1000;
+export const SECTOR = 0x1000, UNIT = 0x800;
 export const SYS_LEN = SYSTEM_END - SYSTEM;
 const WINDOW = 8192;
 
@@ -35,15 +35,17 @@ export function moduleAt(b, base, at) {
   const size = u32(b, o + 12), def = u32(b, o + 8);
   if (size < 64 || o + size > b.length) return null;
   const data = b.slice(o, o + size);
-  return { at, id: data[32], flags: data[33], sectors: data[34], size, crc: crc32(data), api: (data[4] | data[5] << 8) * 65536 + (data[6] | data[7] << 8),
+  return { at, id: data[32], flags: data[33], room: data[34] * (u32(data, 36) > 1 ? UNIT : SECTOR), size, crc: crc32(data), api: (data[4] | data[5] << 8) * 65536 + (data[6] | data[7] << 8),
     name: text(data, u32(data, def - at) - at, 24), data };
 }
+// the flash an app of this size takes: 2 KB, or whole 4 KB sectors
+export const roomOf = size => size <= UNIT ? UNIT : Math.ceil(size / SECTOR) * SECTOR;
 export function modulesOf(image) {
   const out = [];
   for (let at = MODULES; at < MODULES_END;) {
     const m = moduleAt(image, BASE, at);
     if (m) out.push(m);
-    at += (m ? m.sectors : 1) * SECTOR;
+    at += m ? m.room : UNIT;
   }
   return out;
 }

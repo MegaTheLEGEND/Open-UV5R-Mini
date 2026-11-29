@@ -136,6 +136,9 @@ fn FSKRX_Inverted
 fn FSKRX_Raw
 fn FSKRX_SetSync
 fn BTLE_Reports
+fn ST7735S_SetWindow
+fn ST7735S_PushPixel
+fn ST7735S_End
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -153,25 +156,33 @@ var gTextActive 4
 
 
 
-# the modules, in flash order (new ones at the end): file in src/app, id (kept for ever: the menu order and the name
-# the system calls it by), flash sectors of 4 KB, RAM, AppDef, menu, more sources. RAM: bytes of its own, kept while
+# the modules (new ones at the end, so the others keep their places): file in src/app, id (kept for ever: the menu order and the name
+# the system calls it by), flash units of 2 KB (1, or an even number), RAM, AppDef, menu, more sources. RAM: bytes of its own, kept while
 # the radio is on; 0 = the shared area (cleared when the app opens), for apps with nothing to keep.
-#      name      id sectors ram   def        menu   more sources
+#      name      id units   ram   def        menu   more sources
 module weather    1 1      0     WEATHER    radio  -
 module heard      2 1      0     HEARD      radio  -
 module spectrum   3 1      192   SPECTRUM   radio  -
 module meter      4 1      256   METER      radio  -
 module chbook     5 1      0     CHANNELS   radio  -
-module aprs       6 3      1216  APRS       radio  src/radio/aprs.c
-module subghz     7 2      160   SUBGHZ     radio  src/radio/ook.c
+module aprs       6 6      1216  APRS       radio  src/radio/aprs.c
+module subghz     7 4      160   SUBGHZ     radio  src/radio/ook.c
 module morseapp   8 2      320   MORSE      radio  -
 module breakout   9 1      64    BREAKOUT   radio  -
 module cwbeacon  10 1      256   CWBEACON   radio  -
-module fcopy     11 1      224   FCOPY      radio  -
+module fcopy     11 2      224   FCOPY      radio  -
 module snake     12 1      0     SNAKE      radio  -
-module btscan    13 2      0     BTSCAN     bt     src/bt/le_adv.c
+module btscan    13 4      0     BTSCAN     bt     src/bt/le_adv.c
 module btbeacon  14 1      96    BTBEACON   bt     src/bt/le_adv.c
 module btserial  15 1      384   BTSERIAL   bt     -
 module btchirp   16 1      96    BTCHIRP    bt     -
 module btinfo    17 1      0     BTINFO     bt     -
 module sysinfo   18 1      0     SYSINFO    hidden -
+module waterfall 19 1      0     WATERFALL  radio  -
+module freqlist  20 1      0     FREQLIST   radio  -
+module marine    21 1      0     MARINE     radio  -
+module antenna   22 1      0     ANTENNA    radio  -
+module timer     23 1      64    TIMER      radio  -
+module hamref    24 1      0     HAMREF     radio  -
+module dodge     25 1      0     DODGE      radio  -
+module reflex    26 1      0     REFLEX     radio  -

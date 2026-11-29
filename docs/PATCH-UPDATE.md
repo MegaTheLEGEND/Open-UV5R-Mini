@@ -14,7 +14,7 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
 | --- | --- | --- | --- |
 | Core | `0x01E00100`–`0x01E06000` | 24 KB (13 KB used) | the full cable update only |
 | System | `0x01E06000`–`0x01E39000` | 204 KB (184 KB used) | the core, from a patch |
-| App modules | `0x01E39000`–`0x01E52000` | 25 sectors of 4 KB (23 used) | the running system |
+| App modules | `0x01E39000`–`0x01E52000` | 100 KB in 50 units of 2 KB (39 used) | the running system |
 | Journal | `0x01E52000` | 4 KB | both |
 | Spare sector | `0x01E53000` | 4 KB | the core |
 | Stage (the patch waits here) | `0x01E54000`–`0x01E77000` | 140 KB | the running system |
@@ -25,12 +25,17 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
   it out in both builds, `fl_ours` in the core a second time, and `tests/flasher_guard.py` checks it.
 - **The system**: radio, screens, drivers, the FM radio. Linked for `0x01E06000`, with a header (`OUS1`: layout, kind,
   entry, interface version, build name).
-- **App modules**: each app is linked alone for its own sectors, with a header (`MOD1`). The loader
+- **App modules**: each app is linked alone for its own place, with a header (`MOD1`). The loader
   (`src/module/loader.c`) finds them at power-on. An app that isn't there isn't in the menu.
+
+A small app takes one unit and may share its 4 KB flash sector with one other small app; a bigger one has whole sectors.
+Writing a small app rewrites its sector with the neighbour's bytes as they were. A power cut in that moment can lose
+both small apps, never leave half of one. Small apps fill the room from the start, big ones from the end, so a new app
+at the end of `modules.def` moves none of the others.
 
 ### The interface between system and apps
 
-`src/module/modules.def` lists the functions and variables an app may use, and each app's sectors and RAM;
+`src/module/modules.def` lists the functions and variables an app may use, and each app's units and RAM;
 `tools/mkapi.py` makes the rest (`make check` sees that it is up to date). Functions go through a table of 4-byte jumps
 at `0x01E06080`, variables sit at fixed RAM addresses (`0x14000`), so an app built today runs on a later system with
 the same **major** number. Add new lines at the end; raise `major` when an argument or a shared struct changes.
@@ -51,8 +56,8 @@ the slot's bytes may change; flash `0x3000` (the head) is never rewritten. Not t
 2. `!up ask` puts **UPDATE AVAILABLE** on the radio's screen. Nothing is written until MENU is pressed **on the radio**
    (the key matrix is read; keys sent over the link don't count) with the battery at 20 % or more. No transmitting
    during it.
-3. An app: received whole in RAM, CRC and header checked, then its sectors are written and read back, the header page
-   last. A power cut leaves at worst no such app.
+3. An app: received whole in RAM, CRC and header checked, then it is written and read back, the header page
+   last. A power cut leaves at worst no such app (nor its neighbour in the same sector).
 4. The system: the patch goes to the stage; the radio unpacks it once without writing and checks that the result is
    exactly the new system; only `!up done` writes the journal. Then the radio restarts.
 5. The core checks it all again, then makes one 4 KB sector at a time: into the spare sector, mark, into place, mark.
@@ -131,5 +136,6 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 - The apps are the same for both kinds of radio; the system is not.
 - The Apps page builds a system with the radio's own switches only if that browser built the system the radio runs.
 - The Bluetooth edition inside JieLi's SDK is one image without parts.
-- If an app grows into the next one's sectors, single updates of the moved apps are refused; take them out first, or do
-  a full update.
+- An app that is at another place in the new version is taken out first, then put in. If it lands on an app that isn't
+  being updated, the tool refuses and says which.
+- Layout 1 (the first day of updates in parts) had whole sectors. From it to layout 2: one full cable update.

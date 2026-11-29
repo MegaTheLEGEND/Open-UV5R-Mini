@@ -86,6 +86,22 @@ ENABLE_APP_WEATHER  ?= 1
 ENABLE_APP_HEARD    ?= 1
 # A snake game (src/app/snake.c).
 ENABLE_APP_SNAKE    ?= 1
+# WATERFALL: the band over time as colours, around the VFO (src/app/waterfall.c).
+ENABLE_APP_WATERFALL ?= 1
+# FREQ LIST: well-known frequencies, MENU tunes the VFO there (src/app/freqlist.c).
+ENABLE_APP_FREQLIST ?= 1
+# MARINE: the VHF marine channels, receive only (src/app/marine.c).
+ENABLE_APP_MARINE   ?= 1
+# ANTENNA: how long an antenna for a frequency is (src/app/antenna.c).
+ENABLE_APP_ANTENNA  ?= 1
+# TIMER: stopwatch and countdown (src/app/timer.c).
+ENABLE_APP_TIMER    ?= 1
+# HAM REF: phonetic alphabet, Q codes, RST and Morse to look up (src/app/hamref.c).
+ENABLE_APP_HAMREF   ?= 1
+# DODGE: a game, stay out of the way (src/app/dodge.c).
+ENABLE_APP_DODGE    ?= 1
+# REFLEX: a game, how fast you press a key (src/app/reflex.c).
+ENABLE_APP_REFLEX   ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's
 # FM and DAC libraries from their public SDK in build/sdk/ (sh tools/sdk/fm_libs.sh <sdk clone>); without them it is
 # left out with a warning. The image then holds JieLi's closed (Apache-2.0) library code: docs/THIRD-PARTY.md.
@@ -145,6 +161,8 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_CHANNELS_ENABLE=$(ENABLE_APP_CHANNELS) -DAPP_SYSINFO_ENABLE=$(ENABLE_APP_SYSINFO) \
                  -DAPP_SNAKE_ENABLE=$(ENABLE_APP_SNAKE) -DAPP_FM_ENABLE=$(ENABLE_APP_FM) -DAPP_FMTX_ENABLE=$(ENABLE_APP_FMTX) \
                  -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_MORSE_ENABLE=$(ENABLE_APP_MORSE) -DAPP_BREAKOUT_ENABLE=$(ENABLE_APP_BREAKOUT) -DAPP_CWBEACON_ENABLE=$(ENABLE_APP_CWBEACON) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) -DAPP_WEATHER_ENABLE=$(ENABLE_APP_WEATHER) -DAPP_HEARD_ENABLE=$(ENABLE_APP_HEARD) \
+                 -DAPP_WATERFALL_ENABLE=$(ENABLE_APP_WATERFALL) -DAPP_FREQLIST_ENABLE=$(ENABLE_APP_FREQLIST) -DAPP_MARINE_ENABLE=$(ENABLE_APP_MARINE) -DAPP_ANTENNA_ENABLE=$(ENABLE_APP_ANTENNA) \
+                 -DAPP_TIMER_ENABLE=$(ENABLE_APP_TIMER) -DAPP_HAMREF_ENABLE=$(ENABLE_APP_HAMREF) -DAPP_DODGE_ENABLE=$(ENABLE_APP_DODGE) -DAPP_REFLEX_ENABLE=$(ENABLE_APP_REFLEX) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \

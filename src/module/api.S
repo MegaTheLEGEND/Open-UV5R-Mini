@@ -258,6 +258,12 @@
 	goto FSKRX_SetSync
 	.balign 4
 	goto BTLE_Reports
+	.balign 4
+	goto ST7735S_SetWindow
+	.balign 4
+	goto ST7735S_PushPixel
+	.balign 4
+	goto ST7735S_End
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -514,5 +520,11 @@ FSKRX_Raw:
 FSKRX_SetSync:
 	.weak BTLE_Reports
 BTLE_Reports:
+	.weak ST7735S_SetWindow
+ST7735S_SetWindow:
+	.weak ST7735S_PushPixel
+ST7735S_PushPixel:
+	.weak ST7735S_End
+ST7735S_End:
 	r0 = 0
 	rts

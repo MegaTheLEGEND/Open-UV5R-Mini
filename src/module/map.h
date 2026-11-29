@@ -4,7 +4,9 @@
  *   core     0x01E00100..0x01E06000  start-up, the cable update mode (the update installer), the patch copier.
  *                                    Only a full cable update writes it: no code path of a patch can reach it.
  *   system   0x01E06000..0x01E39000  the radio: everything that isn't an app module
- *   modules  0x01E39000..0x01E52000  the apps, one after another, each in whole 4 KB sectors
+ *   modules  0x01E39000..0x01E52000  the apps, in units of 2 KB. A small app (one unit) may share a 4 KB sector with one other small
+ *                                    app; a bigger one has whole sectors, so a power cut while one app is written can't leave
+ *                                    half of another
  *   journal  0x01E52000..0x01E53000  the system patch waiting or under way
  *   spare    0x01E53000..0x01E54000  the copier's spare sector (the sector being replaced, kept against a power cut)
  *   stage    0x01E54000..0x01E77000  the system patch as received
@@ -18,6 +20,7 @@
 #define MAP_XIP         0x01E00000u
 #define MAP_FLASH       0x3000u         /* flash address of MAP_XIP: the app area, where stored bytes are encrypted */
 #define MAP_SECTOR      0x1000u
+#define MAP_UNIT        0x800u
 
 #define MAP_CORE        0x01E00100u
 #define MAP_SYSTEM      0x01E06000u
@@ -34,7 +37,7 @@
 #define MAP_FL(xip)     ((xip) - MAP_XIP + MAP_FLASH)
 
 /* Raised when the layout above or the core's hand-over changes: a patch needs the same number on both sides. */
-#define MAP_LAYOUT      1u
+#define MAP_LAYOUT      2u
 
 /* The system's header, at MAP_SYSTEM (src/module/syshead.c). The core starts the system only with a good one. */
 #define SYS_MAGIC       0x3153554Fu     /* "OUS1" */
@@ -50,7 +53,7 @@ typedef struct {
 	char     build[40];
 } SysHead_t;                            /* 64 bytes; the jump table (api.S) is at +0x80 */
 
-/* A module's header, at the start of its first sector (module.ld). Written last, so a part-written one has none. */
+/* A module's header, at the start of its first unit (module.ld). Written last, so a part-written one has none. */
 #define MOD_MAGIC       0x31444F4Du     /* "MOD1" */
 #define MOD_F_BT        1u              /* under BLUETOOTH in the menu */
 #define MOD_F_HIDDEN    2u              /* not in the menu */
@@ -61,7 +64,7 @@ typedef struct {
 	uint32_t def;                       /* its AppDef_t */
 	uint32_t size;                      /* bytes from the header on: code, then the first values of its data */
 	uint32_t data_load, data_start, data_end, bss_end;
-	uint8_t  id, flags, sectors, zero;
+	uint8_t  id, flags, units, zero;        /* units: 1, or an even number from a 4 KB boundary */
 	uint32_t layout;
 	uint32_t reserved[6];
 } ModHead_t;                            /* 64 bytes */

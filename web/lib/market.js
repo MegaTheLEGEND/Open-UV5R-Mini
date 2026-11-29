@@ -26,12 +26,12 @@ export function shelf(version, have) {
     const mod = have?.mods.find(m => m.id === a.id) || null;
     const fits = !have || (a.api >>> 16 === have.api >>> 16 && (a.api & 0xFFFF) <= (have.api & 0xFFFF));
     out.push({ ...info, name: a.name, app: a, mod,
-      state: mod && mod.crc === a.crc ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
+      state: mod && mod.crc === a.crc && mod.at === a.at ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
   }
   for (const m of have?.mods || []) {
     if (out.some(x => x.app.id === m.id)) continue;
     const info = appById(m.id) || { id: m.id, title: m.name, cat: 'Other', text: '', img: null };
-    out.push({ ...info, name: m.name, app: { id: m.id, size: m.size, sectors: Math.ceil(m.size / 4096) }, mod: m, state: 'unknown' });
+    out.push({ ...info, name: m.name, app: { id: m.id, size: m.size }, mod: m, state: 'unknown' });
   }
   if (version) out.push({ ...appById(0), app: { id: 0, size: 0 }, mod: null, state: 'builtin' });
   return out;

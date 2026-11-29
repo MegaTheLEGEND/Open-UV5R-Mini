@@ -62,7 +62,23 @@ void     RADIO_ProbeBegin(void) {}
 void     RADIO_ProbeEnd(void) {}
 void     RADIO_ProbeListen(uint32_t f) { listening = f; }
 uint16_t RADIO_ProbeLevel(void) { return 150; }
-uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t us) { (void)us; return f == 16247500u ? 150 : 60; }
+static unsigned probe_n;
+uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t us)
+{
+	(void)us;
+	if (f >= 14600000u && f < 14700000u) {   /* for the WATERFALL: noise, a steady carrier, two that come and go */
+		unsigned t = probe_n++ / 64u, x = (f - 14600000u) / 1250u;
+		unsigned n = 60u + (probe_n * 2654435761u >> 28) / 2u;
+		if (x == 60u || (x >= 37u && x <= 39u && t % 24u > 13u) || (x >= 70u && x <= 71u && t % 17u < 6u))
+			return (uint16_t)(n + (x == 38u ? 56u : x == 37u || x == 39u ? 24u : 44u));
+		return (uint16_t)n;
+	}
+	return f == 16247500u ? 150 : 60;
+}
+void     RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; }
+uint16_t RADIO_StepAt(uint8_t i) { (void)i; return 1250; }
+uint8_t  RADIO_StepN(void) { return 8; }
+Vfo_t    gVfo;
 void     SYSTEM_WatchdogClear(void) {}
 char *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
 char *APPS_FormatMhz(char *b, uint32_t f) { return b + sprintf(b, "%u.%03u", (unsigned)(f / 100000u), (unsigned)(f / 100u % 1000u)); }
@@ -378,6 +394,43 @@ int main(int argc, char **argv)
 		UI_GameCell(16, 4, COLOR_TX);
 		snprintf(path, sizeof path, "%s/app_snake.ppm", dir);
 		dump(path);
+
+		/* the newer apps, the real files */
+		{
+			static const struct { const AppDef_t *a; const char *file; int ticks; KEY_Code_t keys[8]; } APP[] = {
+				{ &APP_WATERFALL, "waterfall", 1100, { KEY_INVALID } },
+				{ &APP_FREQLIST, "freqlist", 1, { KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_INVALID } },
+				{ &APP_MARINE, "marine", 1, { KEY_INVALID } },
+				{ &APP_ANTENNA, "antenna", 1, { KEY_INVALID } },
+				{ &APP_TIMER, "timer", 2, { KEY_EQUALS, KEY_MENU, KEY_INVALID } },
+				{ &APP_HAMREF, "hamref", 1, { KEY_2, KEY_INVALID } },
+				{ &APP_DODGE, "dodge", 420, { KEY_4, KEY_4, KEY_4, KEY_INVALID } },
+				{ &APP_REFLEX, "reflex", 1, { KEY_MENU, KEY_INVALID } },
+			};
+			gVfo.freq = 14652000u;
+			for (unsigned i = 0; i < sizeof APP / sizeof APP[0]; i++) {
+				APP[i].a->enter();
+				APP[i].a->tick(true);
+				for (int t = 0; t < APP[i].ticks; t++) {
+					if (t == 0)
+						for (int n = 0; APP[i].keys[n] != KEY_INVALID; n++)
+							APP[i].a->key(APP[i].keys[n]);
+					gAppsUptimeMs += 10u;
+					APP[i].a->tick(false);
+				}
+				if (APP[i].a == &APP_REFLEX) {
+					for (int t = 0, green = 0; t < 500 && green < 24; t++, gAppsUptimeMs += 10u) {
+						APP_REFLEX.tick(false);
+						green += fb[20][5] == COLOR_RX;
+					}
+					APP_REFLEX.key(KEY_5);
+				}
+				APP[i].a->tick(true);     /* drawn again whole (back from the help page) */
+				APP[i].a->leave();
+				snprintf(path, sizeof path, "%s/app_%s.ppm", dir, APP[i].file);
+				dump(path);
+			}
+		}
 
 		/* breakout, a few bricks gone */
 		{

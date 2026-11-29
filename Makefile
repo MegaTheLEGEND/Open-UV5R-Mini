@@ -107,7 +107,7 @@ $(BUILD)/core/core.bin: $(BUILD)/core/core.elf
 	$(OBJCOPY) -O binary $< $@
 
 # the modules: an undefined symbol here is something missing in src/module/modules.def
-$(BUILD)/mod/%.elf: src/module/module.ld src/module/api.ld
+$(BUILD)/mod/%.elf: src/module/module.ld src/module/api.ld src/module/modules.mk
 	@mkdir -p $(dir $@)
 	$(LD) -T src/module/module.ld --gc-sections $(MOD_ARGS) $(filter %.o,$^) $(BUILTINS) -o $@
 

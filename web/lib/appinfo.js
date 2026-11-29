@@ -40,22 +40,38 @@ export const APPS = [
     text: 'The radio\'s Bluetooth address and what the chip can do.' },
   { id: 18, sw: 'ENABLE_APP_SYSINFO', name: 'SYSTEM INFO', title: 'System info', cat: 'Tools', img: 'app_sysinfo',
     text: 'Battery, calibration, flash, channels and uptime. Opens from ABOUT with 1.' },
+  { id: 19, sw: 'ENABLE_APP_WATERFALL', name: 'WATERFALL', title: 'Waterfall', cat: 'Tools', img: 'app_waterfall',
+    text: 'The band over time as colours, so you can see what was sent a moment ago. Put the marker on it and tune there.' },
+  { id: 20, sw: 'ENABLE_APP_FREQLIST', name: 'FREQ LIST', title: 'Frequency list', cat: 'Tools', img: 'app_freqlist',
+    text: 'Calling frequencies, APRS, the ISS, marine, air and licence-free channels. Pick one and the VFO goes there.' },
+  { id: 21, sw: 'ENABLE_APP_MARINE', name: 'MARINE', title: 'Marine', cat: 'Listen', img: 'app_marine',
+    text: 'The marine channels, ship and coast side. Receive only.' },
+  { id: 22, sw: 'ENABLE_APP_ANTENNA', name: 'ANTENNA', title: 'Antenna', cat: 'Tools', img: 'app_antenna',
+    text: 'Type a frequency and it tells you how long to cut the wire, in centimetres and inches.' },
+  { id: 23, sw: 'ENABLE_APP_TIMER', name: 'TIMER', title: 'Timer', cat: 'Tools', img: 'app_timer',
+    text: 'Stopwatch and countdown. The countdown can repeat, handy for the ten-minute ID.' },
+  { id: 24, sw: 'ENABLE_APP_HAMREF', name: 'HAM REF', title: 'Ham reference', cat: 'Tools', img: 'app_hamref',
+    text: 'Phonetic alphabet, Q codes, RST and Morse to look up.' },
+  { id: 25, sw: 'ENABLE_APP_DODGE', name: 'DODGE', title: 'Dodge', cat: 'Games', img: 'app_dodge',
+    text: 'Stay out of the way of the red, catch the green. It keeps getting faster.' },
+  { id: 26, sw: 'ENABLE_APP_REFLEX', name: 'REFLEX', title: 'Reflex', cat: 'Games', img: 'app_reflex',
+    text: 'Wait for green, hit a key. Keeps your best time and your average.' },
 ];
-export const SECTORS = 25;               // 4 KB each: the room for apps (src/module/map.h)
+export const APP_ROOM = 100;             // KB of flash for apps (src/module/map.h)
 
 const bySw = new Map(APPS.map(a => [a.sw, a])), byId = new Map(APPS.map(a => [a.id, a]));
 export const appBySwitch = sw => bySw.get(sw) || null;
 export const appById = id => byId.get(id) || null;
 
-// a version's modules, from its src/module/modules.mk: {switch: {id, sectors}}
+// a version's modules, from its src/module/modules.mk: {switch: {id, kb}}
 export function modulesOfVersion(files) {
   const out = {}, t = files['src/module/modules.mk'];
   if (!t) return out;
   let sw = null;
   for (const l of t.replace(/\r/g, '').split('\n')) {
-    const a = /^ifneq \(\$\((ENABLE_\w+)\),0\)/.exec(l), b = /APP_SECTORS=(\d+).*APP_ID=(\d+)/.exec(l);
+    const a = /^ifneq \(\$\((ENABLE_\w+)\),0\)/.exec(l), b = /APP_(SECTORS|UNITS)=(\d+).*APP_ID=(\d+)/.exec(l);
     if (a) sw = a[1];
-    if (b && sw) { out[sw] = { id: +b[2], sectors: +b[1] }; sw = null; }
+    if (b && sw) { out[sw] = { id: +b[3], kb: b[2] * (b[1] === 'UNITS' ? 2 : 4) }; sw = null; }
   }
   return out;
 }

@@ -5,7 +5,7 @@ import { buildFirmware } from './lib/build.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { remember } from './lib/buildcache.js';
-import { SECTORS, appBySwitch, appPicture, modulesOfVersion } from './lib/appinfo.js';
+import { APP_ROOM, appBySwitch, appPicture, modulesOfVersion } from './lib/appinfo.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
 
 const $ = id => document.getElementById(id);
@@ -263,7 +263,7 @@ function renderApps(saved, byName) {
       lab.append(i, document.createTextNode('In this build'));
       const acts = el('div', 'app-acts'); acts.append(lab);
       const m = mods[f.name];
-      b.append(head, el('p', 'app-text', a.text), el('p', 'app-meta', m ? `takes ${4 * m.sectors} KB` : a.builtin ? 'in the system' : ''), el('div', 'needs'), acts);
+      b.append(head, el('p', 'app-text', a.text), el('p', 'app-meta', m ? `takes ${m.kb} KB` : a.builtin ? 'in the system' : ''), el('div', 'needs'), acts);
       c.append(appPicture(a), b);
       g.append(c);
     }
@@ -274,9 +274,9 @@ function renderApps(saved, byName) {
 function appRoom() {
   const f = features(), mods = version ? modulesOfVersion(version.files) : {};
   const on = feats.filter(x => isApp(x) && f[x.name]);
-  const n = on.reduce((t, x) => t + (mods[x.name]?.sectors || 0), 0);
+  const n = on.reduce((t, x) => t + (mods[x.name]?.kb || 0), 0);
   $('app-room').textContent = !Object.keys(mods).length ? `${on.length} apps picked. In this version apps can't be changed after flashing.`
-    : `${on.length} apps picked, ${4 * n} of ${4 * SECTORS} KB. You can add, update and delete apps later on the Apps page, without flashing again.`;
+    : `${on.length} apps picked, ${n} of ${APP_ROOM} KB. You can add, update and delete apps later on the Apps page, without flashing again.`;
 }
 $('app-picker').addEventListener('change', e => {
   const sw = e.target.id.replace(/^ft-/, ''), a = appBySwitch(sw);
@@ -551,3 +551,6 @@ function status() {
   await pickVersion(asked || start);
   if (!version && (asked || start) !== defaultSha(index)) await pickVersion(defaultSha(index));
 })();
+
+$('phone-note').hidden = 'serial' in navigator;
+if (matchMedia('(max-width: 44rem)').matches) $('feat-fold').open = false;   // a long list: folded on a phone

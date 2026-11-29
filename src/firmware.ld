@@ -35,7 +35,7 @@ MEMORY {
 SECTIONS {
   /* the system's header (src/module/map.h SysHead_t) and, at +0x80, the modules' way in (src/module/api.S) */
   .head : {
-    LONG(0x3153554F) LONG(1) KEEP(*(.syshead.kind)) LONG(_start) LONG(__image_end) LONG(__api) KEEP(*(.syshead.build))
+    LONG(0x3153554F) LONG(2) KEEP(*(.syshead.kind)) LONG(_start) LONG(__image_end) LONG(__api) KEEP(*(.syshead.build))
     . = ADDR(.head) + 0x80; KEEP(*(.api)) } > flash
   .entry : { KEEP(*(.entry)) } > flash
   .text : { *(.text*) *(.rodata*) *(.*.text*) *(.[!fv]*_code*) *(.f[!m]*_code*) *(.vendor_manager_code*) *(.*.rodata*) *(.*_const*) *(.LOG_TAG_CONST*)

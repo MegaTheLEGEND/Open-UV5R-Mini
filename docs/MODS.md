@@ -27,6 +27,7 @@ page lists the mods outside it and what was added for them. Read 2026-11-28; ide
 | Morse app: read, send, practice | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_MORSE` |
 | Beacon: Morse ID, timed | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_CWBEACON` |
 | Games: Breakout | **new 2026-11-28** | `ENABLE_APP_BREAKOUT` |
+| Waterfall | **new 2026-11-28** | `ENABLE_APP_WATERFALL` |
 | Games: Snake | have | `ENABLE_APP_SNAKE` |
 | FM broadcast radio, RDS | have (on a radio) | `ENABLE_APP_FM` |
 | APRS beacon and receive | partial | `ENABLE_APP_APRS` |

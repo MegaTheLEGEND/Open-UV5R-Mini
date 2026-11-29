@@ -40,6 +40,9 @@ By cable:
 - [ ] Install SNAKE again: it plays
 - [ ] Several installs and deletes in one go: one MENU press, one restart
 - [ ] The page connects again by itself after the restart (cable)
+- [ ] Remove one small app: the one sharing its flash sector still opens (WEATHER and HEARD share one)
+- [ ] Update one small app: the same
+- [ ] Switch off right while an app is being written: the others still work (its sector neighbour may be gone)
 - [ ] Update all apps
 - [ ] Update one app
 - [ ] Update the system: progress on the screen, then the new build in ABOUT
@@ -94,11 +97,21 @@ check that first:
 - [ ] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
 - [ ] FM RADIO, its presets, and RDS on a strong station
 - [x] BREAKOUT
+- [ ] WATERFALL: colours match what is on the air; the marker and MENU tune there; it keeps up
+- [ ] FREQ LIST: MENU tunes the VFO
+- [ ] MARINE: a channel is heard; `=` ship / coast; UP and DOWN skip to the next valid one
+- [ ] ANTENNA: typing a frequency, `*` the factor
+- [ ] TIMER: both keep counting while closed; the beep at zero is heard; `#` starts again by itself; PTT leaves it open
+- [ ] HAM REF: all four sections scroll to the end
+- [ ] DODGE: keys are fast enough to play; MENU plays again
+- [ ] REFLEX: green comes at random; the time looks right
 
 ## 6. Computer and phone
 
 - [ ] Web remote by cable: the real picture with colours, keys, long press
 - [ ] Web remote by Bluetooth
+- [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view
+- [ ] On an Android phone by Bluetooth: connect, keys, hold a key, install an app
 - [ ] CHIRP read and write by cable, then by Bluetooth
 - [ ] Power-on picture: send, read back, remove
 - [ ] Flash stock V0.27 from the page, and your own `.ufw`

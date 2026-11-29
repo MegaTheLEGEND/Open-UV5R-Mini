@@ -175,19 +175,69 @@ static void info(void)
 }
 
 /* ------------------------------------------------------------------ what comes in */
-static bool mod_room(uint32_t at, uint32_t sectors)
+#define UNITS ((MAP_MODULES_END - MAP_MODULES) / MAP_UNIT)
+static uint8_t s_own[UNITS];             /* whose each unit is: 1 + the owner's first unit; 0 = free */
+static bool    s_own_set;
+
+static void own(uint32_t at, uint32_t units)
+{
+	uint32_t u = (at - MAP_MODULES) / MAP_UNIT;
+
+	for (uint32_t i = 0; i < UNITS; i++)   /* what was at this place is gone */
+		if (s_own[i] == u + 1u)
+			s_own[i] = 0;
+	for (uint32_t i = u; i < u + units && i < UNITS; i++)
+		s_own[i] = (uint8_t)(u + 1u);
+}
+
+static uint32_t owned(uint32_t at)       /* the units of the module that starts here; 0 = none does */
+{
+	uint32_t n = 0, u = (at - MAP_MODULES) / MAP_UNIT;
+
+	for (uint32_t i = u; i < UNITS && s_own[i] == u + 1u; i++)
+		n++;
+	return n;
+}
+
+static bool mod_room(uint32_t at, uint32_t units)
 {
 	const ModHead_t *h;
+	uint32_t u;
 
-	if (at < MAP_MODULES || (at & (MAP_SECTOR - 1u)) || !sectors || sectors > (MAP_MODULES_END - MAP_MODULES) / MAP_SECTOR
-	    || at + sectors * MAP_SECTOR > MAP_MODULES_END)
-		return false;
-	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {
-		uint32_t a = (uint32_t)(uintptr_t)h;
-		if (a != at && a < at + sectors * MAP_SECTOR && at < a + h->sectors * MAP_SECTOR)
-			return false;                /* it would run into another one */
+	if (!s_own_set) {                    /* as at power-on; kept up by what is written since */
+		for (int i = 0; (h = MODULES_Head(i)) != 0; i++)
+			own((uint32_t)(uintptr_t)h, h->units);
+		s_own_set = true;
 	}
+	if (at < MAP_MODULES || (at & (MAP_UNIT - 1u)) || !units || units > UNITS || at + units * MAP_UNIT > MAP_MODULES_END)
+		return false;
+	if (units > 1u && (at & (MAP_SECTOR - 1u)))
+		return false;
+	u = (at - MAP_MODULES) / MAP_UNIT;
+	for (uint32_t i = u; i < u + units; i++)
+		if (s_own[i] && s_own[i] != u + 1u)
+			return false;                /* it would run into another one */
 	return true;
+}
+
+/* One unit, as stored (0: blank); the other half of its sector stays as it is. A power cut can lose the two small apps
+ * of the sector, never half of one: only they have their bytes in it. */
+static bool unit_write(uint32_t fl, const uint8_t *p)
+{
+	uint8_t *sec = gScratch + MAP_SECTOR;
+	uint32_t base = fl & ~(MAP_SECTOR - 1u), mine = fl - base;
+
+	if (FLASH_Read(base, sec, MAP_SECTOR) != FLASH_OK)
+		return false;
+	for (uint32_t i = 0; i < MAP_UNIT; i++)
+		sec[mine + i] = p ? p[i] : 0xFF;
+	if (!erase(base, MAP_SECTOR))
+		return false;
+	for (uint32_t o = 256u; o < MAP_SECTOR; o += 256u)
+		if (o != MAP_UNIT && !page(base + o, sec + o))
+			return false;
+	/* the headers last, the other app's first */
+	return page(base + (mine ^ MAP_UNIT), sec + (mine ^ MAP_UNIT)) && page(base + mine, sec + mine);
 }
 
 static const char *mod_write(void)
@@ -200,22 +250,27 @@ static const char *mod_write(void)
 	if (h->magic != MOD_MAGIC || h->layout != MAP_LAYOUT || h->size != s_len || h->def <= s_at || h->def >= s_at + s_len
 	    || h->api_major != API_MAJOR || h->api_count > API_COUNT)
 		return "not for this system";
-	if (!mod_room(s_at, h->sectors) || s_len > h->sectors * MAP_SECTOR)
+	if ((h->units != 1u && (h->units & 1u)) || !mod_room(s_at, h->units) || s_len > h->units * MAP_UNIT)
 		return "no room";
 	{                                        /* nor into another one's RAM; those that share take turns */
 		const ModHead_t *o;
 		for (int i = 0; (o = MODULES_Head(i)) != 0; i++)
-			if ((uint32_t)(uintptr_t)o != s_at && !(o->flags & h->flags & MOD_F_SHARED) && h->data_start < o->bss_end
+			if ((uint32_t)(uintptr_t)o != s_at && owned((uint32_t)(uintptr_t)o) && !(o->flags & h->flags & MOD_F_SHARED) && h->data_start < o->bss_end
 			    && o->data_start < h->bss_end)
 				return "no room";
 	}
 	{
-		uint32_t sectors = h->sectors;
+		uint32_t units = h->units;
+		if (units == 1u)
+			n = MAP_UNIT;
 		for (uint32_t i = s_len; i < n; i++)
 			gScratch[i] = 0xFF;
 		PATCH_Crypt(fl, gScratch, n);        /* as it is stored */
 		s_changed = true;
-		if (!erase(fl, sectors * MAP_SECTOR))
+		own(s_at, units);
+		if (units == 1u)
+			return unit_write(fl, gScratch) ? 0 : "flash";
+		if (!erase(fl, units * MAP_UNIT))
 			return "flash";
 	}
 	for (uint32_t o = 256u; o < n; o += 256u)
@@ -392,7 +447,7 @@ bool UPD_Command(const char *s)
 		s += 3;
 		if (!hex(&s, &v[0]) || !hex(&s, &v[1]) || !hex(&s, &v[2]))
 			return false;
-		if (v[1] < sizeof(ModHead_t) || v[1] > SCRATCH_LEN || !mod_room(v[0], (v[1] + MAP_SECTOR - 1u) / MAP_SECTOR))
+		if (v[1] < sizeof(ModHead_t) || v[1] > SCRATCH_LEN || !mod_room(v[0], v[1] <= MAP_UNIT ? 1u : (v[1] + MAP_SECTOR - 1u) / MAP_SECTOR * 2u))
 			return fail("no room");
 		s_at = v[0];
 		s_len = v[1];
@@ -416,7 +471,10 @@ bool UPD_Command(const char *s)
 		if (!hex(&s, &v[0]) || !mod_room(v[0], 1))
 			return false;
 		s_changed = true;
-		return erase(MAP_FL(v[0]), MAP_SECTOR) ? true : fail("flash");
+		s_kind = T_NONE;                 /* gScratch is used here */
+		v[1] = owned(v[0]);
+		own(v[0], 0);
+		return (v[1] > 1u ? erase(MAP_FL(v[0]), MAP_SECTOR) : unit_write(MAP_FL(v[0]), 0)) ? true : fail("flash");
 	}
 	return false;
 }

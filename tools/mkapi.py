@@ -15,6 +15,7 @@ DIR = os.path.join(ROOT, 'src', 'module')
 API_FN, API_FN_END = 0x01E06080, 0x01E06800    # 4 bytes each: room for 480
 VARS, VARS_LEN = 0x00014000, 0x200             # the start of the system's .data
 MODS, MODS_END = 0x01E39000, 0x01E52000
+UNIT = 0x800
 RAM, RAM_SHARED, RAM_END = 0x0002A900, 0x600, 0x0002BDC0
 FLAGS = {'radio': 0, 'bt': 1, 'hidden': 2}
 NOTE = 'made by tools/mkapi.py from modules.def: do not edit'
@@ -34,23 +35,31 @@ def parse(text):
             d['var'].append((w[1], int(w[2])))
         elif w[0] == 'module':
             name, mid, sec, ram, df, fl = w[1:7]
-            d['module'].append({'name': name, 'id': int(mid), 'sectors': int(sec), 'ram': int(ram), 'def': df,
+            d['module'].append({'name': name, 'id': int(mid), 'units': int(sec), 'ram': int(ram), 'def': df,
                                 'flags': FLAGS[fl], 'more': [] if w[7] == '-' else w[7:]})
         else:
             raise SystemExit('modules.def: ' + ln)
     assert len(set(d['fn'])) == len(d['fn']) and len({m['id'] for m in d['module']}) == len(d['module'])
-    at, ram = MODS, RAM + RAM_SHARED
+    # the small ones (one unit of 2 KB, two to a 4 KB sector) from the start up, the others (whole sectors) from the end
+    # down, so a new module at the end of the list moves none of those before it
+    at, top, ram = MODS, MODS_END, RAM + RAM_SHARED
     for m in d['module']:
-        m['at'] = at
-        at += m['sectors'] * 0x1000
+        n = m['units']
+        if n == 1:
+            m['at'] = at
+            at += UNIT
+        else:
+            assert n % 2 == 0, m['name'] + ': 1 unit or an even number'
+            top -= n * UNIT
+            m['at'] = top
         if m['ram']:
             m['ram_at'], m['ram_len'] = ram, (m['ram'] + 7) & ~7
             ram += m['ram_len']
         else:
             m['ram_at'], m['ram_len'] = RAM, RAM_SHARED
             m['flags'] |= 4
-    if at > MODS_END:
-        raise SystemExit('modules.def: too many module sectors')
+    if at > top:
+        raise SystemExit('modules.def: too many module units')
     if ram > RAM_END:
         raise SystemExit('modules.def: too much module RAM (%d over)' % (ram - RAM_END))
     if API_FN + 4 * len(d['fn']) > API_FN_END:
@@ -92,14 +101,14 @@ def files(d):
         n, swt = m['name'], m['def']
         s += ['', 'MODULE_SRC += src/app/%s.c %s' % (n, ' '.join(m['more'])),
               'ifneq ($(ENABLE_APP_%s),0)' % swt, 'MODULE_LIST += %s' % n, 'endif',
-              '$(BUILD)/mod/%s.elf: MOD_ARGS := --defsym=APP_DEF=APP_%s --defsym=APP_AT=0x%08X --defsym=APP_SECTORS=%d '
+              '$(BUILD)/mod/%s.elf: MOD_ARGS := --defsym=APP_DEF=APP_%s --defsym=APP_AT=0x%08X --defsym=APP_UNITS=%d '
               '--defsym=APP_RAM=0x%08X --defsym=APP_RAM_LEN=%d --defsym=APP_ID=%d --defsym=APP_FLAGS=%d'
-              % (n, swt, m['at'], m['sectors'], m['ram_at'], m['ram_len'], m['id'], m['flags']),
+              % (n, swt, m['at'], m['units'], m['ram_at'], m['ram_len'], m['id'], m['flags']),
               ('$(BUILD)/mod/%s.elf: $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))).rstrip()]
     out['modules.mk'] = '\n'.join(s) + '\n'
     s = ['/* %s: the whole app slot: core, system, modules (map.h). The rest of the slot stays 0xFF. */' % NOTE,
          'SECTIONS {', '  .core 0x01E00100 : { *core*.bin(.data) }', '  .system 0x01E06000 : { *system*.bin(.data) }']
-    s += ['  .m_%s 0x%08X : { *mod/%s.bin(.data) }' % (m['name'], m['at'], m['name']) for m in d['module']]
+    s += ['  .m_%s 0x%08X : { *mod/%s.bin(.data) }' % (m['name'], m['at'], m['name']) for m in sorted(d['module'], key=lambda m: m['at'])]
     s += ['  ASSERT(SIZEOF(.core) <= 0x5F00, "the core is too big")',
           '  ASSERT(SIZEOF(.system) <= 0x33000, "the system is too big: leave something out (features.mk)")', '}']
     out['image.ld'] = '\n'.join(s) + '\n'

@@ -26,8 +26,9 @@ bool MODULES_Good(const ModHead_t *h)
 	uint32_t at = (uint32_t)(uintptr_t)h;
 
 	return h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->api_major == API_MAJOR && h->api_count <= API_COUNT
-	       && h->sectors && h->size >= sizeof *h && h->size <= h->sectors * MAP_SECTOR
-	       && at + h->sectors * MAP_SECTOR <= MAP_MODULES_END && h->def > at && h->def < at + h->size
+	       && (h->units == 1u || (h->units && !(h->units & 1u) && !(at & (MAP_SECTOR - 1u))))
+	       && h->size >= sizeof *h && h->size <= h->units * MAP_UNIT
+	       && at + h->units * MAP_UNIT <= MAP_MODULES_END && h->def > at && h->def < at + h->size
 	       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
 	       && h->bss_end <= MOD_RAM_END && h->data_load >= at && h->data_load + (h->data_end - h->data_start) <= at + h->size;
 }
@@ -49,14 +50,14 @@ void MODULES_Init(void)
 #if APP_FM_ENABLE
 	add(&APP_FM, 0, 0, 0);
 #endif
-	for (uint32_t a = MAP_MODULES; a < MAP_MODULES_END; a += MAP_SECTOR) {
+	for (uint32_t a = MAP_MODULES; a < MAP_MODULES_END; a += MAP_UNIT) {
 		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
 		if (!MODULES_Good(h))
 			continue;
 		add((const AppDef_t *)(uintptr_t)h->def, h, h->id, h->flags);
 		if (!(h->flags & MOD_F_SHARED))
 			ram_init(h);
-		a += (h->sectors - 1u) * MAP_SECTOR;
+		a += (h->units - 1u) * MAP_UNIT;
 	}
 }
 
@@ -112,6 +113,30 @@ void MODULES_Init(void)
 #endif
 #if APP_SNAKE_ENABLE
 	add(&APP_SNAKE, 0, MOD_SNAKE, 0);
+#endif
+#if APP_WATERFALL_ENABLE
+	add(&APP_WATERFALL, 0, MOD_WATERFALL, 0);
+#endif
+#if APP_FREQLIST_ENABLE
+	add(&APP_FREQLIST, 0, MOD_FREQLIST, 0);
+#endif
+#if APP_MARINE_ENABLE
+	add(&APP_MARINE, 0, MOD_MARINE, 0);
+#endif
+#if APP_ANTENNA_ENABLE
+	add(&APP_ANTENNA, 0, MOD_ANTENNA, 0);
+#endif
+#if APP_TIMER_ENABLE
+	add(&APP_TIMER, 0, MOD_TIMER, 0);
+#endif
+#if APP_HAMREF_ENABLE
+	add(&APP_HAMREF, 0, MOD_HAMREF, 0);
+#endif
+#if APP_DODGE_ENABLE
+	add(&APP_DODGE, 0, MOD_DODGE, 0);
+#endif
+#if APP_REFLEX_ENABLE
+	add(&APP_REFLEX, 0, MOD_REFLEX, 0);
 #endif
 #if APP_BTSCAN_ENABLE
 	add(&APP_BTSCAN, 0, MOD_BTSCAN, MOD_F_BT);

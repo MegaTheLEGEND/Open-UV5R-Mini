@@ -17,6 +17,7 @@ BASE = 0x01E00100
 SYSTEM, SYSTEM_END = 0x01E06000, 0x01E39000
 MODULES, MODULES_END = 0x01E39000, 0x01E52000
 SECTOR = 0x1000
+UNIT = 0x800
 SYS_LEN = SYSTEM_END - SYSTEM
 STAGE_LEN = 0x01E77000 - 0x01E54000
 WBITS = 13
@@ -41,19 +42,20 @@ def head_of(system):
 def modules_of(image):
     out = []
     a = MODULES
+    unit = UNIT if head_of(system_of(image))['layout'] > 1 else SECTOR      # layout 1 had whole sectors
     while a < MODULES_END and a - BASE + 64 <= len(image):
         h = image[a - BASE:a - BASE + 64]
         if h[:4] != MOD_MAGIC:
-            a += SECTOR
+            a += unit
             continue
         major, count, df, size = struct.unpack_from('<HHII', h, 4)
-        mid, flags, sectors = h[32], h[33], h[34]
+        mid, flags, units = h[32], h[33], h[34]
         body = image[a - BASE:a - BASE + size]
         name_ptr = struct.unpack_from('<I', body, df - a)[0]
         name = body[name_ptr - a:].split(b'\0')[0].decode('latin1')
-        out.append({'at': a, 'id': mid, 'flags': flags, 'sectors': sectors, 'size': size, 'crc': zlib.crc32(body),
+        out.append({'at': a, 'id': mid, 'flags': flags, 'room': units * unit, 'size': size, 'crc': zlib.crc32(body),
                     'api': major << 16 | count, 'name': name, 'data': body})
-        a += sectors * SECTOR
+        a += units * unit
     return out
 
 
@@ -179,7 +181,7 @@ def main():
         print('system %s: %d bytes, kind %d, api %d.%d, sum %08X' % (h['build'], h['end'] - SYSTEM, h['kind'], h['api'] >> 16,
                                                                     h['api'] & 0xFFFF, sector_sum(system_of(im[0]))))
         for m in modules_of(im[0]):
-            print('%08X  id %2d  %5d of %5d bytes  crc %08X  %s' % (m['at'], m['id'], m['size'], m['sectors'] * SECTOR, m['crc'], m['name']))
+            print('%08X  id %2d  %5d of %5d bytes  crc %08X  %s' % (m['at'], m['id'], m['size'], m['room'], m['crc'], m['name']))
         return 0
     new = system_of(im[-1])
     old = new if len(im) == 1 else system_of(im[0])

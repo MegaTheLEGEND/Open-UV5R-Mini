@@ -110,6 +110,8 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - **Power-on picture** (step 5): any picture, cropped to 128 × 128, sent over the cable to a radio running our firmware
   (normal mode, 115200, the programming link: our own `P`/`Q` commands next to CHIRP's). Read it back first to keep
   a copy; "No picture" removes it.
+- **Phones** (under 44rem wide): the page links are a bar at the bottom, the feature list starts folded, the remote's
+  screen and keys fit one view. Flashing needs a computer; Apps and Remote work over Bluetooth in Chrome on Android.
 - **Remote control**: `remote.html#remote` shows the radio's screen text and state and presses its keys, over the cable
   (Web Serial) or Bluetooth (Web Bluetooth, BT SERIAL open on the radio, 9 there keeps the link after leaving).
 - **Apps** (`remote.html#apps`, `apps.js`, `lib/updater.js`, `lib/patch.js`): all apps, also without a radio; with one,

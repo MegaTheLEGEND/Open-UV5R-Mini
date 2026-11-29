@@ -126,7 +126,7 @@ def main():
     # without a press on the radio nothing goes
     m = mods[0]
     for line in ('mod %X %X %X' % (m['at'], m['size'], m['crc']), 'rm %X' % m['at'],
-                 'sys 100 1 %X 2 1 1 1' % h['sum']):
+                 'sys 100 1 %X 2 1 1 2' % h['sum']):
         try:
             U.cmd(r, line)
             check(False, 'refused before MENU: ' + line.split()[0])
@@ -166,7 +166,9 @@ def main():
     after = r.quit()
     check(plain(after, snake['at'], snake['size']) == bytes(new[o:o + snake['size']]), 'its bytes are in flash')
     lo = snake['at'] - 0x01E00000 + 0x3000
-    check(after[:lo] == before[:lo] and after[lo + 0x1000:] == before[lo + 0x1000:], 'nothing else changed')
+    UN = P.UNIT
+    check(after[:lo] == before[:lo] and after[lo + UN:] == before[lo + UN:],
+          'nothing else changed, the other app of its sector neither')
 
     # removed
     r = new_radio()
@@ -174,17 +176,51 @@ def main():
     U.ask(r, False, [snake], 'REMOVE', out=quiet)
     U.cmd(r, 'rm %X' % snake['at'])
     f = r.quit()
-    check(f[lo:lo + 0x1000] == b'\xFF' * 0x1000 and f[:lo] == before[:lo], 'an app removed')
+    check(f[lo:lo + UN] == b'\xFF' * UN and f[:lo] == before[:lo] and f[lo + UN:] == before[lo + UN:], 'an app removed, and only it')
+
+    # an app in the second half of a sector, and a big one
+    small = next(x for x in mods if x['size'] <= UN and x['at'] % P.SECTOR == UN)
+    big = next(x for x in mods if x['size'] > P.SECTOR)
+    r = new_radio()
+    r.answer = 'MENU'
+    U.ask(r, False, [small, big], 'TWO', out=quiet)
+    U.cmd(r, 'rm %X' % small['at'])
+    U.cmd(r, 'rm %X' % big['at'])
+    U.put_module(r, small)
+    U.put_module(r, big)
+    f = r.quit()
+    fo = big['at'] - 0x01E00000 + 0x3000
+    check(f[:fo] == before[:fo] and plain(f, big['at'], big['size']) == big['data'], 'removed and put back: the same as before')
+
+    # apps that are elsewhere in a new version
+    a1, a2 = [x for x in mods if x['size'] <= UN][:2]
+    free = [P.MODULES + k * UN for k in range(50) if not any(m['at'] <= P.MODULES + k * UN < m['at'] + m['room'] for m in mods)]
+    moved = {**a1, 'at': free[0]}
+    have = {'mods': [{k: m[k] for k in ('at', 'id', 'size', 'crc', 'name')} for m in mods]}
+    check([x['name'] for x in U.in_the_way(have, [moved])] == [a1['name']], 'an app that moved: the old place is cleared')
+    check([x['name'] for x in U.in_the_way(have, [{**a1, 'at': a2['at']}])] == [a1['name'], a2['name']], 'an app in the way is found')
+    check(U.in_the_way(have, mods) == [], 'nothing in the way of the same set')
+    r = new_radio()
+    r.answer = 'MENU'
+    U.ask(r, False, [a1], 'X', out=quiet)
+    try:
+        U.cmd(r, 'mod %X %X %X' % (a2['at'], a1['size'], a1['crc']))
+        U.send_data(r, a1['data'], lambda a, b: None)
+        U.cmd(r, 'end')
+        check(False, 'refused: an app linked for another place')
+    except U.Refused:
+        check(True, 'refused: an app linked for another place')
+    r.quit()
 
     # what must be refused
     r = new_radio()
     r.answer = 'MENU'
     U.ask(r, True, [snake], 'X', out=quiet)
     bad = [('outside the modules', 'mod 1E06000 400 0'), ('in the core', 'mod 1E00100 400 0'), ('in the stage', 'mod 1E54000 400 0'),
-           ('not on a sector', 'mod 1E39100 400 0'), ('too big', 'mod 1E39000 4001 0'),
+           ('not on a unit', 'mod 1E39100 400 0'), ('a big one not on a sector', 'mod 1E39800 1000 0'), ('too big', 'mod 1E39000 4001 0'),
            ('over another app', 'mod %X 2800 0' % (mods[0]['at'])), ('remove outside', 'rm 1E06000'),
-           ('for the other kind', 'sys 100 1 %X 2 1 2 1' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 2' % h['sum']),
-           ('for another system', 'sys 100 1 1234 2 1 1 1'), ('a patch too big', 'sys 24000 1 %X 2 1 1 1' % h['sum']),
+           ('for the other kind', 'sys 100 1 %X 2 1 2 2' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 1' % h['sum']),
+           ('for another system', 'sys 100 1 1234 2 1 1 2'), ('a patch too big', 'sys 24000 1 %X 2 1 1 2' % h['sum']),
            ('end of nothing', 'end')]
     for what, line in bad:
         try:

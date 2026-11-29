@@ -9,7 +9,7 @@
 #include "module/map.h"
 #include "module/modules.h"
 
-#define MODULES_MAX 30
+#define MODULES_MAX 51
 
 void             MODULES_Init(void);            /* at power-on: finds them and sets up their RAM */
 bool             MODULES_Good(const ModHead_t *h);

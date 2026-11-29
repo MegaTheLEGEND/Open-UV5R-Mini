@@ -78,6 +78,30 @@ endif
 ifeq ($(ENABLE_APP_SNAKE),0)
 FW_SRC := $(filter-out src/app/snake.c,$(FW_SRC))
 endif
+ifeq ($(ENABLE_APP_WATERFALL),0)
+FW_SRC := $(filter-out src/app/waterfall.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_FREQLIST),0)
+FW_SRC := $(filter-out src/app/freqlist.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_MARINE),0)
+FW_SRC := $(filter-out src/app/marine.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_ANTENNA),0)
+FW_SRC := $(filter-out src/app/antenna.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_TIMER),0)
+FW_SRC := $(filter-out src/app/timer.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_HAMREF),0)
+FW_SRC := $(filter-out src/app/hamref.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_DODGE),0)
+FW_SRC := $(filter-out src/app/dodge.c,$(FW_SRC))
+endif
+ifeq ($(ENABLE_APP_REFLEX),0)
+FW_SRC := $(filter-out src/app/reflex.c,$(FW_SRC))
+endif
 # Bluetooth: the BLE backend on JieLi's controller instead of the stubs
 ifeq ($(ENABLE_BT_LE),1)
 FW_SRC := $(filter-out src/bt/bt_none.c,$(FW_SRC)) src/platform/jl_sdk/bt_le.c src/platform/jl_sdk/bt_glue.c src/bt/gatt.c src/bt/smp.c

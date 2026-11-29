@@ -1,6 +1,6 @@
 // Updates a running radio: single apps or the system (docs/PATCH-UPDATE.md). The same steps as tools/radio_update.py.
 // link: lib/remote.js's SerialRemote or BleRemote (cmd, exclusive, send, onReply).
-import { SYS_LEN, systemOf, headOf, modulesOf, sectorSum, makePatch } from './patch.js';
+import { SYS_LEN, systemOf, headOf, modulesOf, sectorSum, makePatch, roomOf } from './patch.js';
 
 const CHUNK = 96;                        // bytes of data a line
 const hex = v => (v >>> 0).toString(16).toUpperCase();
@@ -96,10 +96,17 @@ export function compare(have, image) {
   const h = headOf(sys);
   if (h.kind !== have.kind) throw new Refused('this build is for the other kind of radio (NRF or NRFB)');
   if (h.layout !== have.layout) throw new Refused('this version needs one full cable update');
-  const mods = modulesOf(image), by = new Map(have.mods.map(m => [m.at, m]));
+  const mods = modulesOf(image);
   return { sys, head: h, system: sectorSum(sys) !== have.sum, mods,
-    changed: mods.filter(m => by.has(m.at) && by.get(m.at).id === m.id && by.get(m.at).crc !== m.crc),
+    changed: mods.filter(m => have.mods.some(x => x.id === m.id && (x.crc !== m.crc || x.at !== m.at))),
     absent: mods.filter(m => !have.mods.some(x => x.id === m.id)) };
+}
+
+// Apps of the radio that must go before these can be put in: the same app at another place, or one in the way.
+export function inTheWay(have, mods, removes = []) {
+  const gone = new Set(removes.map(m => m.at));
+  return have.mods.filter(x => !gone.has(x.at) && mods.some(m => m.id === x.id ? m.at !== x.at
+    : m.at < x.at + roomOf(x.size) && x.at < m.at + (m.room || roomOf(m.size))));
 }
 
 // After MENU: the system (a patch against old's bytes if they are what the radio runs) and these modules, then a restart.
@@ -107,6 +114,9 @@ export async function install(link, have, c, { system, mods, removes = [], old =
   const api = system ? c.head.api : have.api;
   for (const m of mods)
     if (m.api >>> 16 !== api >>> 16 || (m.api & 0xFFFF) > (api & 0xFFFF)) throw new Refused(`${m.name} needs the newer system: update everything`);
+  const way = inTheWay(have, mods, removes), other = way.find(x => !mods.some(m => m.id === x.id));
+  if (other) throw new Refused(`${other.name} is in the way: delete it first, or update all apps`);
+  for (const m of way) await cmd(link, 'rm ' + hex(m.at));      // it comes back at its new place
   for (const m of removes) {
     log(`Deleting ${m.name}`);
     await cmd(link, 'rm ' + hex(m.at));

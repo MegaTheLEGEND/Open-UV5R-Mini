@@ -5,7 +5,8 @@ import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
-import { SECTORS, appPicture } from './lib/appinfo.js';
+import { roomOf } from './lib/patch.js';
+import { APP_ROOM, appPicture } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { radioInfo, askRadio, waitMenu, radioState, bye, compare, install, commitOf } from './lib/updater.js';
 
@@ -70,6 +71,7 @@ function render() {
   for (const id of [...picked.keys()]) if (!list.some(x => x.id === id && (picked.get(id) === 'remove' ? x.mod : x.state === 'available' || x.state === 'update'))) picked.delete(id);
   const ups = list.filter(x => x.state === 'update');
   box.textContent = '';
+  box.classList.toggle('no-radio', !have);
   const rows = list.filter(wanted);
   const order = ['Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other'];
   for (const cat of order) {
@@ -90,14 +92,14 @@ function render() {
   // the radio
   $('a-off').hidden = !!have; $('a-on').hidden = !have;
   if (have) {
-    const used = have.mods.reduce((a, m) => a + Math.ceil(m.size / 4096), 0);
+    const used = have.mods.reduce((a, m) => a + roomOf(m.size) / 1024, 0);
     let after = used;
     for (const x of list) if (picked.has(x.id)) {
-      if (picked.get(x.id) === 'remove') after -= Math.ceil(x.mod.size / 4096);
-      else after += Math.ceil(x.app.size / 4096) - (x.mod ? Math.ceil(x.mod.size / 4096) : 0);
+      if (picked.get(x.id) === 'remove') after -= roomOf(x.mod.size) / 1024;
+      else after += (roomOf(x.app.size) - (x.mod ? roomOf(x.mod.size) : 0)) / 1024;
     }
-    $('a-fill').style.width = Math.min(100, 100 * after / SECTORS) + '%';
-    $('a-space').textContent = `${have.mods.length} apps, ${after * 4} of ${SECTORS * 4} KB. System ${have.build} (${kindOf()?.toUpperCase() || 'unknown kind'})` + (have.batt >= 0 ? `, battery ${have.batt} %.` : '.');
+    $('a-fill').style.width = Math.min(100, 100 * after / APP_ROOM) + '%';
+    $('a-space').textContent = `${have.mods.length} apps, ${after} of ${APP_ROOM} KB. System ${have.build} (${kindOf()?.toUpperCase() || 'unknown kind'})` + (have.batt >= 0 ? `, battery ${have.batt} %.` : '.');
   }
   $('a-all').disabled = busy || !ups.length;
   $('a-all').textContent = ups.length ? `Update all apps (${ups.length})` : 'All apps up to date';

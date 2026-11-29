@@ -141,7 +141,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 | 7.15 | AF Scope and AF Spectro (oscilloscope, tuner, spectrum, sonogram) | todo | audio samples through the MCU's ADC |
 | 7.16 | ChannelBook (browse channels by list, letter, number range) | partial | MENU → APPS → CHANNELS: list with names, UP/DOWN, 3-digit jump, MENU picks; by letter todo; PC-checked only |
 | 7.17 | QR Map, Resistor, System Info, Flash Map | partial | SYSTEM INFO done (battery, calibration, flash, channels, TX lock, uptime, build); the others todo |
-| 7.18 | Games and demos: Breakout, Cube3D, Hell Maze, Minesweeper, Plasma, Rapid Roll, Snake, Sokoban, Space Impact, Tetris | partial | SNAKE (our own); the rest todo |
+| 7.18 | Games and demos: Breakout, Cube3D, Hell Maze, Minesweeper, Plasma, Rapid Roll, Snake, Sokoban, Space Impact, Tetris | partial | SNAKE, BREAKOUT, DODGE, REFLEX (our own); the rest todo |
 
 ## Suggested order
 

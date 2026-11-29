@@ -152,6 +152,17 @@ def plan(have, image, only=None):
     return mods, P.sector_sum(P.system_of(image)) != have['sum']
 
 
+def room(size):
+    """The flash an app of this size takes: 2 KB, or whole 4 KB sectors."""
+    return P.UNIT if size <= P.UNIT else -(-size // P.SECTOR) * P.SECTOR
+
+
+def in_the_way(have, mods):
+    """Apps of the radio that must go first: the same app at another place, or one where a new one goes."""
+    return [x for x in have['mods'] if any(
+        m['at'] != x['at'] if m['id'] == x['id'] else m['at'] < x['at'] + room(x['size']) and x['at'] < m['at'] + m['room'] for m in mods)]
+
+
 def update(link, image, old_image=None, want_system=True, only=None, out=print, progress=lambda a, b: None):
     have = info(link)
     new = P.system_of(image)
@@ -166,6 +177,10 @@ def update(link, image, old_image=None, want_system=True, only=None, out=print, 
     for m in mods:
         if m['api'] >> 16 != api >> 16 or (m['api'] & 0xFFFF) > (api & 0xFFFF):
             raise Refused('%s needs a newer system: update the system too' % m['name'])
+    way = in_the_way(have, mods)
+    for x in way:
+        if not any(m['id'] == x['id'] for m in mods):
+            raise Refused('%s is in the way: remove it first' % x['name'])
     if not mods and not system:
         out('Up to date.')
         return False
@@ -179,6 +194,8 @@ def update(link, image, old_image=None, want_system=True, only=None, out=print, 
             i['old'] = have['sum']
         out('System: %d bytes' % len(data))
         put_system(link, data, i, progress)
+    for x in way:
+        cmd(link, 'rm %X' % x['at'])         # it comes back at its new place
     for m in mods:
         out('%s: %d bytes' % (m['name'], m['size']))
         put_module(link, m, progress)

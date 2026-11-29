@@ -114,7 +114,7 @@ static uint32_t mods_flash(void)
 	uint32_t n = 0;
 
 	for (int i = 0; (h = MODULES_Head(i)) != 0; i++)
-		n += h->sectors * MAP_SECTOR;
+		n += h->units * MAP_UNIT;
 	return n;
 }
 
