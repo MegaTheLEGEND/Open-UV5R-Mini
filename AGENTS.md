@@ -126,6 +126,8 @@ then `tools/lift/lift.py --variant nrfb`.
 
 - Small commits, one subject each. Messages look like `area: what changed` (e.g. `tools/lift: …`, `update mode: …`,
   `docs: …`). Work on a branch and open a pull request.
+- Keep `testing.md` up to date in the same change: anything new or rewritten that a person must try on a radio or phone
+  gets a box; tick only what a person has tried.
 - Update the docs in the same change: the ROADMAP row's status, and the findings in RE-NOTES. Docs are short, plain
   English, with a table where it helps.
 - Say what was tested and how: on the PC, in the emulator, or on a radio. Never write "works on a radio" unless a

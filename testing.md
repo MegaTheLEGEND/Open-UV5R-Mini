@@ -83,6 +83,9 @@ check that first:
 - [ ] Battery save and sleep; wakes for a call
 - [ ] Typing with the keys; `#` switches letters and numbers; caps
 - [ ] Power-off with the switch
+- [ ] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this
+      build, change, and stay after off and on (their code was rewritten for the Tools tab)
+- [ ] MENU: BANDWIDTH, MODULATION, SCAN MODE, TSCAN SAVE, RX TONE and TX TONE step through all values, both ways
 
 ## 5. Apps
 
@@ -92,11 +95,13 @@ check that first:
 - [ ] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice
 - [ ] CW decode on the main screen: no false letters on noise
 - [ ] CW BEACON: one ID, then every 10 minutes
+- [ ] APRS: the call sign, position and beacon set before this build are still there
 - [ ] APRS: hears packets; sends a beacon that another station hears
 - [ ] SUB-GHZ: decodes a remote
 - [ ] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
 - [ ] FM RADIO, its presets, and RDS on a strong station
 - [x] BREAKOUT
+- [ ] SNAKE after the move to modules
 - [ ] WATERFALL: colours match what is on the air; the marker and MENU tune there; it keeps up
 - [ ] FREQ LIST: MENU tunes the VFO
 - [ ] MARINE: a channel is heard; `=` ship / coast; UP and DOWN skip to the next valid one
@@ -112,12 +117,20 @@ check that first:
 - [ ] Web remote by Bluetooth
 - [ ] Tools tab by cable: every setting shows the value the radio has; change a few of each kind, look in the menu, switch off and on
 - [ ] Tools tab by Bluetooth: the same
+- [ ] Tools tab: change RX tone while on a channel: it does; CH NAME and SCAN ADD are listed, and work
+- [ ] Tools tab: change the squelch and frequency while dual watch is on: the right side changes
+- [ ] Tools tab: change something while the radio sleeps: it wakes and takes it
+- [ ] Tools tab: APRS and FM settings show up in the apps; a call sign set in the app shows on the page
+- [ ] Tools tab: reading all settings doesn't make receive audio stutter badly
+- [ ] Tools tab: a radio with a build from before it: the page says to update the system
 - [ ] Tools tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
-- [ ] Tools tab: read, upload and remove the power-on picture (cable, then Bluetooth)
-- [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view
+- [ ] Tools tab: read, upload and remove the power-on picture (cable, then Bluetooth);
+      it shows at power-on; pull the cable in the middle, then upload again
+- [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view, the Tools
+      settings
 - [ ] On an Android phone by Bluetooth: connect, keys, hold a key, install an app
 - [ ] CHIRP read and write by cable, then by Bluetooth
-- [ ] Power-on picture: send, read back, remove
+- [ ] Power-on picture from the flash page (the older way, cable only): send, read back, remove
 - [ ] Flash stock V0.27 from the page, and your own `.ufw`
 - [ ] BT SCAN, BT BEACON, BT INFO after the move to modules
 - [ ] Pairing with a phone
