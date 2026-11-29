@@ -9,7 +9,8 @@
  *   !up state                  @up idle | ask | go | no | busy
  *   !up sys LEN CRC OLD NEW STEPS KIND LAYOUT    (hex) a system patch follows; needs go
  *   !up mod ADDR LEN CRC       (hex) a module follows; needs go
- *   !up d OFF BASE64           its bytes, in order; @err when OFF isn't the next one
+ *   !up d OFF BASE64[=CCCC]    its bytes, in order; @up want OFF when it isn't the next or CCCC (the low half of the
+ *                              bytes' CRC32) doesn't match
  *   !up end                    checks it; a module is written, a patch waits for the restart
  *   !up rm ADDR                takes a module out
  *   !up done                   restarts the radio if anything changed (the core copies a patch in first)

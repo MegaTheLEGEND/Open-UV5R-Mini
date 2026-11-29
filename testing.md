@@ -34,6 +34,7 @@ By cable:
 - \[ \] EXIT on it: nothing changes
 - \[ \] Pressing MENU on the **page's** keypad does not start it
 - \[ \] The radio's screen stays on from the question to the restart, with BACKLIGHT at 5S and SLEEP on, also if the radio was asleep; a phone's screen too
+- \[ \] Updates over the cable no longer end with FAILED and `crc` (Sean saw it on every app): one small app, APRS, then the system
 - \[ \] The question says what is new; UP and DOWN scroll it
 - \[ \] Update everything (system and apps): one MENU press, one restart, and it does not ask again after
 - \[ \] Connect again after an update: no second question for the same thing

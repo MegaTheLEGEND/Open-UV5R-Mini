@@ -90,7 +90,7 @@ system without the old one is about 131 KB, which fits the stage.
 | One number in the system | about 0.3 KB |
 | One extra call | about 5 KB |
 | Several features | 15 to 25 KB |
-| Whole system, old build not known | about 131 KB (about 15 s by cable, 1 to 2 minutes by Bluetooth; estimates) |
+| Whole system, old build not known | about 131 KB (about a minute by cable, 1 to 2 minutes by Bluetooth; estimates) |
 
 ## The commands
 
@@ -105,7 +105,7 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 | `!up state` | `@up idle`, `ask`, `go`, `no` or `busy` |
 | `!up mod ADDR LEN CRC` | an app comes |
 | `!up sys LEN CRC OLD NEW STEPS KIND LAYOUT` | a system patch comes |
-| `!up d OFFSET BASE64` | data; `@up want OFFSET` after a lost line |
+| `!up d OFFSET BASE64=CCCC` | data, with the low half of its CRC32; `@up want OFFSET` after a lost or damaged line |
 | `!up end` | check it, and write it if it is an app |
 | `!up rm ADDR` | take an app out |
 | `!up done` / `!up bye` | restart with it / forget it |
@@ -128,10 +128,14 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 | Patch for another system | the old system's checksum must match |
 | App for a newer system | refused (interface number and count) |
 | App over another one, in flash or RAM | refused |
-| Bad link | CRC over everything; lost lines are sent again |
+| Bad link | each line has a check and is sent again when it doesn't match; CRC over everything, and the whole piece again (3 times) when that fails |
 | Power cut | see above; every point was cut in `tests/patch_host.py` |
 | The update mode | not in reach of any of it |
 | Calibration and settings | outside every window |
+
+Lines go one at a time. Sean's radio refused every app with `crc` (2026-11-28): the senders were 2 or 3 lines ahead, the
+radio's receiver is restarted after each answer (`UART_Send`), and a restart while bytes come in loses one; the lines had no
+check of their own then.
 
 ## Checks
 

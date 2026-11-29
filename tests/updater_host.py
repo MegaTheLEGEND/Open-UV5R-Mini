@@ -152,6 +152,10 @@ def main():
             n[0] += 1
             if n[0] % 7 == 3:
                 return None
+            if n[0] % 13 == 6:                     # one byte lost in the middle, as on Sean's radio
+                return l[:50] + l[51:]
+            if n[0] % 13 == 8 and len(l) > 60:                     # one byte changed
+                return l[:60] + ('A' if l[60] != 'A' else 'B') + l[61:]
             if n[0] % 11 == 5:
                 return l[:-3] + '\x7f'
         return l

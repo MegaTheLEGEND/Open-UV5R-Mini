@@ -16,11 +16,12 @@ import argparse
 import base64
 import sys
 import time
+import zlib
 
 import mkpatch as P
 
 CHUNK = 96                 # bytes of data a line
-WINDOW = 3                 # lines sent ahead of their answers
+WINDOW = 1          # one line at a time: the radio's cable driver can lose a byte that comes while it answers
 
 
 class Refused(Exception):
@@ -95,7 +96,7 @@ def send_data(link, data, progress=lambda a, b: None):
     while acked < len(data):
         while off < len(data) and len(pending) < WINDOW:
             piece = data[off:off + CHUNK]
-            link.send('!up d %X %s' % (off, base64.b64encode(piece).decode()))
+            link.send('!up d %X %s=%04X' % (off, base64.b64encode(piece).decode().rstrip('='), zlib.crc32(piece) & 0xFFFF))
             off += len(piece)
             pending.append(off)
         l = link.recv(2.0)

@@ -1,6 +1,6 @@
 // Updates a running radio: single apps or the system (docs/PATCH-UPDATE.md). The same steps as tools/radio_update.py.
 // link: lib/remote.js's SerialRemote or BleRemote (cmd, exclusive, send, onReply).
-import { SYS_LEN, systemOf, headOf, modulesOf, sectorSum, makePatch, roomOf } from './patch.js';
+import { crc32, SYS_LEN, systemOf, headOf, modulesOf, sectorSum, makePatch, roomOf } from './patch.js';
 
 const CHUNK = 96;                        // bytes of data a line
 const hex = v => (v >>> 0).toString(16).toUpperCase();
@@ -58,12 +58,13 @@ function sendData(link, data, progress) {
       if (!q.length) await new Promise(res => { const t = setTimeout(res, ms); wake = () => { clearTimeout(t); res(); }; });
       return q.shift();
     };
-    const window = link.window || 2;
+    const window = link.window || 1;   // one line at a time: the radio's cable driver can lose a byte that comes while it answers
     try {
       while (acked < data.length) {
         while (off < data.length && pending.length < window) {
           const piece = data.subarray(off, off + CHUNK);
-          await link.send(`up d ${hex(off)} ${b64(piece)}`);
+          // behind '=': a check of the line, which a radio with an older build doesn't look at
+          await link.send(`up d ${hex(off)} ${b64(piece).replace(/=+$/, '')}=${hex(crc32(piece) & 0xFFFF).padStart(4, '0')}`);
           off += piece.length; pending.push(off);
         }
         const l = await recv(3000);
@@ -71,7 +72,8 @@ function sendData(link, data, progress) {
         else if (l?.startsWith('up want ')) {
           while (await recv(300) !== undefined);   // the answers to what was sent after it
           off = acked = parseInt(l.slice(8), 16); pending = [];
-        } else if (l?.startsWith('up ')) throw new Refused(l.slice(3));
+        } else if (l?.startsWith('err')) { off = acked; pending = []; }
+        else if (l?.startsWith('up ')) throw new Refused(l.slice(3));
         else if (l === undefined) {
           if (++quiet > 5) throw new Refused('the radio stopped answering');
           off = acked; pending = [];
@@ -79,6 +81,16 @@ function sendData(link, data, progress) {
       }
     } finally { link.onReply = () => {}; }
   });
+}
+
+// damaged on the way: once more, up to three times
+async function again(fn, log) {
+  for (let n = 1; ; n++) {
+    try { return await fn(); } catch (e) {
+      if (n === 3 || !['crc', 'not all there', 'no reply', 'the radio stopped answering'].includes(e.message)) throw e;
+      log(`Damaged on the way (${e.message}), sending it again`);
+    }
+  }
 }
 
 async function putModule(link, m, progress) {
@@ -129,11 +141,11 @@ export async function install(link, have, c, { system, mods, removes = [], old =
     const base = old && old.length === SYS_LEN && sectorSum(old) === have.sum ? old : null;
     const p = makePatch(base, c.sys, !base, have.sum);
     log(`Sending the system: ${p.data.length} bytes${base ? ' (only what changed)' : ''}`);
-    await putSystem(link, p, progress);
+    await again(() => putSystem(link, p, progress), log);
   }
   for (const m of mods) {
     log(`Sending ${m.name}: ${m.size} bytes`);
-    try { await putModule(link, m, progress); } catch (e) {
+    try { await again(() => putModule(link, m, progress), log); } catch (e) {
       if (!system || e.message !== 'not for this system') throw e;
       log(`${m.name} goes in after the restart`);   // a radio from before it could take the two together
     }

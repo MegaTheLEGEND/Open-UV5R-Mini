@@ -18,7 +18,7 @@ class Link extends LineLink {
   async write(b) {
     let l = new TextDecoder().decode(b).trim();
     p.stdin.write('TICK 20\n');
-    if (l.startsWith('!up d')) { n++; if (n === 5) return; if (n === 9) l = l.slice(0, 40) + '~' + l.slice(41); }
+    if (l.startsWith('!up d')) { n++; if (n === 5) return; if (n === 9) l = l.slice(0, 40) + '~' + l.slice(41); if (n % 10 === 2) l = l.slice(0, 50) + l.slice(51); if (n % 10 === 7) l = l.slice(0, 60) + (l[60] === 'A' ? 'B' : 'A') + l.slice(61); }
     p.stdin.write(l + '\n');
     if (l.startsWith('!up state')) p.stdin.write('KEY MENU\n');
     if (l.startsWith('!up done')) p.stdin.write('TICK 1500\n');

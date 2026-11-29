@@ -348,32 +348,46 @@ static bool take(uint8_t v)
 	return true;
 }
 
+/* A line is decoded and checked whole before any of it counts: a byte lost on the way would shift the rest (Sean's radio,
+ * 2026-11-28: every app ended with "crc"). The check is behind '=' (4 hex digits, the CRC32's low half); older senders
+ * have none. */
 static bool data(const char *s)
 {
-	uint32_t off, acc = 0, n = 0;
+	uint8_t b[150];
+	uint32_t off, acc = 0, n = 0, k = 0, sum;
+	bool bad = false;
 
 	if (s_kind == T_NONE)
 		return fail("nothing open");
-	if (!hex(&s, &off) || off != s_off) {
-		char b[24];
-		phex(put(b, "@up want "), s_off, 6);
-		MON_Line(b);
-		return false;
-	}
-	for (s = skip(s); *s && *s != '='; s++) {
+	bad = !hex(&s, &off) || off != s_off;
+	for (s = skip(s); !bad && *s && *s != '='; s++) {
 		int v = b64(*s);
-		if (v < 0)
-			return false;
+		if (v < 0 || k >= sizeof b) {
+			bad = true;
+			break;
+		}
 		acc = acc << 6 | (uint32_t)v;
 		n += 6u;
 		if (n >= 8u) {
 			n -= 8u;
-			if (!take((uint8_t)(acc >> n))) {
-				drop();
-				return fail("flash");
-			}
+			b[k++] = (uint8_t)(acc >> n);
 		}
 	}
+	while (*s == '=')
+		s++;
+	if (!bad && hex(&s, &sum) && sum != (PATCH_Crc32(0, b, k) & 0xFFFFu))
+		bad = true;
+	if (bad || s_off + k > s_len) {
+		char t[24];
+		phex(put(t, "@up want "), s_off, 6);
+		MON_Line(t);
+		return false;
+	}
+	for (uint32_t i = 0; i < k; i++)
+		if (!take(b[i])) {
+			drop();
+			return fail("flash");
+		}
 	return true;
 }
 
