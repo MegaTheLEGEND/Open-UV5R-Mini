@@ -3857,7 +3857,8 @@ void APP_Tick(void)
 	/* battery about once a second, never while transmitting (the voltage sags) */
 	if ((s_batt_ticks = (uint16_t)(s_batt_ticks + APP_TICK_MS)) >= 1000u && RADIO_State() != RADIO_TX) {
 		s_batt_ticks = 0;
-		BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
+		if (!ADC_FastIsOn())                 /* FM transmit has the converter for the mic */
+			BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
 	}
 	{
 		/* under 5 %: "BATTERY LOW" and a low beep at once, then every minute (not while transmitting or asleep) */

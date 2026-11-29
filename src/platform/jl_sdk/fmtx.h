@@ -12,8 +12,13 @@
  * On this board BOTH pins are the power circuit: PB10 holds the radio on, PB11 senses the power switch. PB10 is never
  * used (the radio would switch off). PB11 is the transmitter's output here; while it transmits the switch is read by
  * turning PB11 back to an input for a moment (FMTX_PowerSense). There is no antenna on PB11: the range is the trace
- * and the switch wiring, a few metres at most. Nothing here has run on a radio. Sample format and rate are not in
- * the library: the callback fills 16-bit stereo frames (left, right) and the rate is measured from the interrupts. */
+ * and the switch wiring, a few metres at most. Carrier, tone and Morse work on a
+ * radio (Sean, 2026-11-29); the mic has not run on one. Sample format and rate are not in
+ * the library: the callback fills 16-bit stereo frames (left, right) and the rate is measured from the interrupts.
+ *
+ * The mic (FMTX_MIC): PA1, where stock's VOX reads the mic, sampled by the 10-bit converter from Timer 1's interrupt at a
+ * quarter of the frame rate (measured against the frames first, as the timer's clock differs while FM runs), through
+ * radio/voice.c. Whether PA1 has the voice itself or only its loudness is not known: FMTX_Mic shows it. */
 #ifndef PLATFORM_FMTX_H
 #define PLATFORM_FMTX_H
 
@@ -24,18 +29,23 @@
 #define FMTX_MAX_KHZ 108000u
 #define FMTX_POWER_MAX 3u
 
-enum { FMTX_CARRIER, FMTX_TONE, FMTX_MORSE };
+enum { FMTX_CARRIER, FMTX_TONE, FMTX_MORSE, FMTX_MIC, FMTX_WHATS };
 
 bool     FMTX_Open(uint32_t khz, uint8_t power);   /* the FM receiver and key beeps must be closed first */
 void     FMTX_Close(void);
 bool     FMTX_IsOpen(void);
 bool     FMTX_Tune(uint32_t khz);
 void     FMTX_SetPower(uint8_t p);
-void     FMTX_SetAudio(uint8_t what, uint16_t hz);  /* FMTX_CARRIER (silence), FMTX_TONE, FMTX_MORSE (keyed tone) */
+void     FMTX_SetAudio(uint8_t what, uint16_t hz);  /* FMTX_CARRIER (silence), FMTX_TONE, FMTX_MORSE (keyed tone), FMTX_MIC */
 void     FMTX_Key(bool on);                         /* the Morse key (main loop, every tick) */
 uint32_t FMTX_Irqs(void);
 uint32_t FMTX_RateHz(void);                         /* frames a second, measured (0 until a second has passed) */
 void     FMTX_Second(void);                         /* once a second from the app: the rate */
+/* The mic in the second before the last FMTX_Second: the lowest and highest sample (0..1023), how often it crossed its
+ * middle (a voice or hum: hundreds a second; only a loudness level: a few), and the samples a second. */
+typedef struct { uint16_t lo, hi, cross, rate; } FmtxMic_t;
+void     FMTX_Mic(FmtxMic_t *m);
+void     FMTX_MicSamples(uint16_t *v, unsigned n);  /* the last n, oldest first */
 bool     FMTX_PowerSense(void);                     /* PB11 read as an input for a moment: true = switch off */
 
 #endif

@@ -14,6 +14,7 @@
 #ifndef DRIVER_ADC_H
 #define DRIVER_ADC_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define ADC_CH_PA1 0u          /* the mic level for VOX (stock 0x01E50060) */
@@ -21,6 +22,13 @@
 
 void     ADC_Init(void);
 /* One channel, n results averaged; 10-bit (0..1023). 0xFFFF if the ADC never says it's ready. */
+/* One channel as fast as it goes, for the mic: ADC_FastTake from an interrupt at the sampling rate takes the last result
+ * and starts the next; false: not ready yet. While it is on, ADC_Read answers 0xFFFF. */
+void     ADC_FastOn(uint8_t channel);
+void     ADC_FastOff(void);
+bool     ADC_FastIsOn(void);
+bool     ADC_FastTake(uint16_t *v);
+
 uint16_t ADC_Read(uint8_t channel, uint8_t n);
 
 #endif

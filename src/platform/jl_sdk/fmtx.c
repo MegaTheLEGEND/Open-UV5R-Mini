@@ -6,6 +6,8 @@
 #include "driver/irq.h"
 #include "driver/system.h"
 #include "board.h"
+#include "driver/adc.h"
+#include "radio/voice.h"
 
 extern void fm_emitter_set_ch(uint8_t ch);
 extern void fm_emitter_init(void);
@@ -42,6 +44,92 @@ static const int16_t SINE[64] = {
 	-14421, -13899, -13213, -12371, -11384, -10264, -9024, -7680, -6250, -4750, -3196, -1607, 0, 1607, 3196, 4750,
 };
 
+/* --- the mic: Timer 1 (JieLi's JL_TIMER1; stock's tick, nothing of ours): CON bit 0 count, bits 2-3 = 2 crystal, bits
+ * 4-7 = 1 divide by 4, bit 14 clear pending (as driver/system.c, fmrx.c). Interrupt 5. */
+#define T1_CON     REG32(0x001E0500u)
+#define T1_CNT     REG32(0x001E0504u)
+#define T1_PRD     REG32(0x001E0508u)
+#define T1_RUN     (1u << 0 | 2u << 2 | 1u << 4)
+#define T1_IRQ     5u
+#define CAL_FILLS  16u                   /* buffers the timer's clock is measured over */
+#define UP         4u                    /* frames to a mic sample */
+static Voice_t           s_voice;
+static volatile uint32_t s_cal_n, s_cal_ticks;
+static uint16_t          s_cal_last;
+static volatile bool     s_mic, s_mic_run;
+static volatile uint16_t s_lo, s_hi, s_cross;
+static int32_t           s_mean;
+static bool              s_above;
+static FmtxMic_t         s_seen;
+static uint32_t          s_wr_was;
+
+static IRQ_HANDLER void mic_isr(void)
+{
+	uint16_t v;
+
+	T1_CON |= 1u << 14;
+	if (!ADC_FastTake(&v))
+		return;
+	VOICE_Put(&s_voice, v);
+	if (v < s_lo)
+		s_lo = v;
+	if (v > s_hi)
+		s_hi = v;
+	s_mean += ((int32_t)(v << 8) - s_mean) >> 8;
+	if (s_above ? (int32_t)v + 3 < s_mean >> 8 : (int32_t)v > (s_mean >> 8) + 3) {
+		s_above = !s_above;
+		s_cross++;
+	}
+}
+
+static void mic_stop(void)
+{
+	s_mic = false;
+	T1_CON = 1u << 14;
+	IRQ_Free(T1_IRQ);
+	s_mic_run = false;
+	ADC_FastOff();
+}
+
+static void mic_start(void)
+{
+	mic_stop();
+	VOICE_Reset(&s_voice);
+	s_cal_n = s_cal_ticks = s_wr_was = 0;
+	s_lo = 1023;
+	s_hi = s_cross = 0;
+	s_mean = 512 << 8;
+	s_above = false;
+	s_seen = (FmtxMic_t){ 0, 0, 0, 0 };
+	T1_CNT = 0;
+	T1_PRD = 0xFFFFu;
+	T1_CON = T1_RUN;                     /* counts freely while it is measured */
+	ADC_Init();
+	ADC_FastOn(ADC_CH_PA1);
+	s_mic = true;
+}
+
+/* from fill: the timer's ticks over some buffers give the period for a quarter of the frame rate */
+static void mic_measure(int n)
+{
+	uint16_t t = (uint16_t)T1_CNT;
+
+	if (s_cal_n)
+		s_cal_ticks += (uint16_t)(t - s_cal_last);
+	s_cal_last = t;
+	if (++s_cal_n <= CAL_FILLS)
+		return;
+	t = (uint16_t)(s_cal_ticks * UP / (CAL_FILLS * (uint32_t)n));
+	if (t < 16u)                         /* the timer does not count: no mic */
+		return;
+	T1_CON = 1u << 14;
+	T1_CNT = 0;
+	T1_PRD = t;
+	IRQ_Request(T1_IRQ, 5, mic_isr);     /* above the transmitter's own (4) */
+	T1_CON = T1_RUN;
+	s_mic_run = true;
+}
+
 static void step_for(void)
 {
 	uint32_t rate = s_rate ? s_rate : 44100u;     /* a guess until measured */
@@ -56,6 +144,13 @@ static int fill(void *buf, int len)
 	bool sound = s_what == FMTX_TONE || (s_what == FMTX_MORSE && s_key);
 
 	s_irqs++;
+	s_frames += (uint32_t)n;
+	if (s_mic) {
+		if (!s_mic_run)
+			mic_measure(n);
+		VOICE_Get(&s_voice, p, (unsigned)n, UP);
+		return len;
+	}
 	for (int i = 0; i < n; i++) {
 		int16_t v = 0;
 		if (sound) {
@@ -65,7 +160,6 @@ static int fill(void *buf, int len)
 		p[2 * i] = v;
 		p[2 * i + 1] = v;
 	}
-	s_frames += (uint32_t)n;
 	return len;
 }
 
@@ -100,6 +194,7 @@ void FMTX_Close(void)
 	if (!s_open)
 		return;
 	s_open = false;
+	mic_stop();
 	fmtx_off();
 	IRQ_Free(FMTX_IRQ);
 	fm_emitter_set_data_cb(0);
@@ -118,7 +213,11 @@ bool FMTX_Tune(uint32_t khz)
 {
 	if (!s_open || khz < FMTX_MIN_KHZ || khz > FMTX_MAX_KHZ)
 		return false;
+	if (s_mic)                           /* the library may use the converter */
+		mic_stop();
 	fm_emitter_set_freq((uint16_t)(khz / 100u));
+	if (s_what == FMTX_MIC)
+		mic_start();
 	return true;
 }
 
@@ -130,6 +229,11 @@ void FMTX_SetPower(uint8_t p)
 
 void FMTX_SetAudio(uint8_t what, uint16_t hz)
 {
+	if (what != s_what && s_open) {
+		mic_stop();
+		if (what == FMTX_MIC)
+			mic_start();
+	}
 	s_what = what;
 	if (hz) {
 		s_hz = hz;
@@ -148,6 +252,23 @@ void FMTX_Second(void)
 	s_frames_was = f;
 	if (s_rate)
 		step_for();
+	if (s_mic) {
+		uint32_t w = s_voice.wr;
+		s_seen = (FmtxMic_t){ s_lo, s_hi, s_cross, (uint16_t)(w - s_wr_was) };
+		s_wr_was = w;
+		s_lo = 1023;
+		s_hi = s_cross = 0;
+	}
+}
+
+void FMTX_Mic(FmtxMic_t *m) { *m = s_seen; }
+
+void FMTX_MicSamples(uint16_t *v, unsigned n)
+{
+	uint32_t w = s_voice.wr;
+
+	for (unsigned i = 0; i < n; i++)
+		v[i] = w >= n ? s_voice.ring[(w - n + i) & (VOICE_RING - 1u)] : 0;
 }
 
 bool FMTX_PowerSense(void)
