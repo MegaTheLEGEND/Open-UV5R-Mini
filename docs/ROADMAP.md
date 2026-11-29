@@ -1,7 +1,7 @@
 # Road map to a working C firmware
 
 What is done, what has been tried on a radio, and what is left. Started 2026-11-21; rewritten 2026-11-28 to match
-what actually exists (release 1.0.1 and the work after it).
+what actually exists (release 1.0.2).
 
 Beyond stock: every feature of the UV-K5 / UV-K1 custom firmware (F4HWN Fusion), with our status and a suggested
 order, is listed in [K5-FEATURES.md](K5-FEATURES.md).
@@ -9,7 +9,7 @@ order, is listed in [K5-FEATURES.md](K5-FEATURES.md).
 ## Where it stands (2026-11-28)
 
 The C firmware replaces stock on a radio: Sean's NRF radio has run our builds daily since 2026-11-22, put on and
-taken off over the K1 cable and from the web page. Releases: 1.0.0, 1.0.1 (tag `v1.0.1`). "On a radio" below means a
+taken off over the K1 cable and from the web page. Releases: 1.0.0, 1.0.1, 1.0.2 (tag `v1.0.2`). "On a radio" below means a
 person tried it on one; everything else is tested on the PC or in the emulator only.
 
 | Area | On a radio | PC / emulator only |
