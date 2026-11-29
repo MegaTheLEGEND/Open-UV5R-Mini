@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 135;
+API_COUNT = 136;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -136,6 +136,7 @@ ST7735S_End = 0x01E0628C;
 APP_TimerSet = 0x01E06290;
 EXTFLASH_Read = 0x01E06294;
 EXTFLASH_Program = 0x01E06298;
+BK4819_TakeFlags = 0x01E0629C;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;

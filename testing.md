@@ -196,6 +196,11 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] FIND HUB: receive, dual watch, FM RADIO and the other Bluetooth apps work as before while it is on
 - \[ \] FIND HUB: a place shows up in GoogleFindMyTools
 - \[ \] FIND HUB: how much sooner the battery is empty with it on
+- \[ \] TEXT, between two of ours: a message arrives and shows as delivered; a long one (two parts); SYNC, OK and BAD count
+- \[ \] TEXT 5RM with a radio that has jakegarrett13-afk's mod, both ways
+- \[ \] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
+- \[ \] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
+- \[ \] AES TEXT, into dummy loads only: it opens (the AES block passes its test), two radios with the same passphrase read each other, another passphrase shows nothing
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1

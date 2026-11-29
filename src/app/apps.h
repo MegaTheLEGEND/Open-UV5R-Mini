@@ -22,6 +22,8 @@
  *   ENABLE_APP_BTSCAN    app/btscan.c    BLE devices nearby (needs a Bluetooth backend that scans; bt/bt.h)
  *   ENABLE_APP_BTINFO    app/btinfo.c    what the Bluetooth backend can do, the radio's BT address, BTIF
  *   ENABLE_APP_BTBEACON  app/btbeacon.c  the radio's own BLE beacon: name, iBeacon or Eddystone URL
+ *   ENABLE_APP_TEXT      app/text.c      text messages (5RM and UV-K5 packets)
+ *   ENABLE_APP_TEXTAES   app/textaes.c   the same encrypted, research only
  *   ENABLE_APP_FINDHUB   app/findhub.c   a tracker in Google's Find Hub network, also in the background
  *   ENABLE_APP_BTSERIAL  app/btserial.c  a terminal on the Bluetooth serial link
  *   ENABLE_APP_BTCHIRP   app/btchirp.c   CHIRP programming over the Bluetooth serial link
@@ -110,6 +112,12 @@
 #endif
 #ifndef APP_FINDHUB_ENABLE
 #define APP_FINDHUB_ENABLE 1
+#endif
+#ifndef APP_TEXT_ENABLE
+#define APP_TEXT_ENABLE 1
+#endif
+#ifndef APP_TEXTAES_ENABLE
+#define APP_TEXTAES_ENABLE 1
 #endif
 #ifndef APP_BTSERIAL_ENABLE
 #define APP_BTSERIAL_ENABLE 1
@@ -280,6 +288,12 @@ extern const AppDef_t APP_BTBEACON;
 extern uint32_t gFindHub[FINDHUB_LEN / 4u];   /* FIND HUB's own, kept while the radio is on (it runs in the background) */
 #if APP_FINDHUB_ENABLE
 extern const AppDef_t APP_FINDHUB;
+#endif
+#if APP_TEXT_ENABLE
+extern const AppDef_t APP_TEXT;
+#endif
+#if APP_TEXTAES_ENABLE
+extern const AppDef_t APP_TEXTAES;
 #endif
 #if APP_BTSERIAL_ENABLE
 extern const AppDef_t APP_BTSERIAL;

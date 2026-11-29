@@ -191,3 +191,17 @@ MODULE_LIST += findhub
 endif
 $(BUILD)/mod/findhub.elf: MOD_ARGS := --defsym=APP_DEF=APP_FINDHUB --defsym=APP_AT=0x01E48000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=27 --defsym=APP_FLAGS=5 --defsym=APP_VER=0x0100
 $(BUILD)/mod/findhub.elf: $(BUILD)/src/app/findhub.o
+
+MODULE_SRC += src/app/text.c src/app/textcore.c src/radio/txt.c
+ifneq ($(ENABLE_APP_TEXT),0)
+MODULE_LIST += text
+endif
+$(BUILD)/mod/text.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXT --defsym=APP_AT=0x01E46000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=28 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
+$(BUILD)/mod/text.elf: $(BUILD)/src/app/text.o $(BUILD)/src/app/textcore.o $(BUILD)/src/radio/txt.o
+
+MODULE_SRC += src/app/textaes.c src/app/textcore.c src/radio/txt.c src/radio/txtaes.c src/driver/aes.c
+ifneq ($(ENABLE_APP_TEXTAES),0)
+MODULE_LIST += textaes
+endif
+$(BUILD)/mod/textaes.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXTAES --defsym=APP_AT=0x01E44000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=29 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
+$(BUILD)/mod/textaes.elf: $(BUILD)/src/app/textaes.o $(BUILD)/src/app/textcore.o $(BUILD)/src/radio/txt.o $(BUILD)/src/radio/txtaes.o $(BUILD)/src/driver/aes.o

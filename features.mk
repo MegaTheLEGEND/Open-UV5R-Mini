@@ -67,6 +67,12 @@ ENABLE_APP_BTBEACON ?= 1
 # is on, whatever the radio shows (src/app/findhub.c, docs/FINDHUB.md). Needs the BLE backend. Experimental, off: not
 # tried on a radio, not shown in Google's own app, and the PC tool it needs has to be run every 4 days.
 ENABLE_APP_FINDHUB  ?= 0
+# TEXT: text messages in the BK4819's FSK packets, to and from the UV-5R Mini mod by jakegarrett13-afk ("5RM", answered) and
+# the messenger of piotr022's UV_K5_playground (src/app/text.c, textcore.c, src/radio/txt.c, docs/TEXT.md).
+ENABLE_APP_TEXT     ?= 1
+# AES TEXT: RESEARCH ONLY, do not use it without a dummy load. Text messages encrypted by the CPU's AES block, with low
+# power (src/app/textaes.c, src/radio/txtaes.c, src/driver/aes.c, docs/TEXT.md). Off unless asked for.
+ENABLE_APP_TEXTAES  ?= 0
 # BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs a serial link (SDK edition).
 ENABLE_APP_BTSERIAL ?= 1
 # BT CHIRP: CHIRP programming over the BLE serial link (src/app/btchirp.c, the cable's protocol from
@@ -168,7 +174,7 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_WATERFALL_ENABLE=$(ENABLE_APP_WATERFALL) -DAPP_FREQLIST_ENABLE=$(ENABLE_APP_FREQLIST) -DAPP_MARINE_ENABLE=$(ENABLE_APP_MARINE) -DAPP_ANTENNA_ENABLE=$(ENABLE_APP_ANTENNA) \
                  -DAPP_TIMER_ENABLE=$(ENABLE_APP_TIMER) -DAPP_HAMREF_ENABLE=$(ENABLE_APP_HAMREF) -DAPP_DODGE_ENABLE=$(ENABLE_APP_DODGE) -DAPP_REFLEX_ENABLE=$(ENABLE_APP_REFLEX) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
-                 -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_FINDHUB_ENABLE=$(ENABLE_APP_FINDHUB) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
+                 -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_FINDHUB_ENABLE=$(ENABLE_APP_FINDHUB) -DAPP_TEXT_ENABLE=$(ENABLE_APP_TEXT) -DAPP_TEXTAES_ENABLE=$(ENABLE_APP_TEXTAES) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
                  -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DCW_DECODE=$(ENABLE_CW_DECODE) -DFAST_SCAN=$(ENABLE_FAST_SCAN) -DREMOTE_ENABLE=$(ENABLE_REMOTE)
 # CHIRP over the BLE serial link: the BT CHIRP app with the BLE backend and CHIRP programming

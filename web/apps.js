@@ -76,7 +76,7 @@ function card(x) {
   const badge = BADGE[x.state];
   if (badge) head.append(el('span', 'badge ' + x.state, badge));
   if (x.exp) head.append(el('span', 'exp', 'experimental'));
-  b.append(head, el('p', 'app-text', x.text));
+  b.append(head, ...(x.warn ? [el('p', 'app-warn', x.warn)] : []), el('p', 'app-text', x.text));
   const bits = [x.cat], now = verText(x.mod?.ver), then = verText(x.app.ver);
   if (x.state === 'update' && then) bits.push(now ? `${now} → ${then}` : 'new version ' + then);
   else if (now || then) bits.push('version ' + (now || then));

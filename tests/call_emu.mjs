@@ -50,7 +50,7 @@ const open = async (name, tries) => {        // the menu remembers where it was:
 };
 
 await link.cmd('ping');
-await open('TIMER', [[3, -4]]);
+await open('TIMER', [[3, -5]]);
 // the stopwatch goes on with the app closed, taking turns with the battery
 await key('MENU');
 await home();
@@ -60,7 +60,7 @@ await wait(9000);
 check(bars.some(b => /^\|\d:\d\d\|(?!0$|0\|)/.test(b)), 'the time in the battery\'s place: ' + bars.slice(-3).join('  '));
 check(bars.some(b => /^\|[^|]*\|0\|/.test(b)), 'the battery between');
 // a call over it
-await open('TIMER', [[0, 0], [0, -4], [3, -4]]);
+await open('TIMER', [[0, 0], [0, -5], [3, -5]]);
 await key('MENU');
 await rx(1);
 check(await until(() => call, 2000), 'a call: ' + call);

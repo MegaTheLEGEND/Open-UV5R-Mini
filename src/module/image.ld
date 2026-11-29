@@ -23,6 +23,8 @@ SECTIONS {
   .m_hamref 0x01E42000 : { *mod/hamref.bin(.data) }
   .m_dodge 0x01E42800 : { *mod/dodge.bin(.data) }
   .m_reflex 0x01E43000 : { *mod/reflex.bin(.data) }
+  .m_textaes 0x01E44000 : { *mod/textaes.bin(.data) }
+  .m_text 0x01E46000 : { *mod/text.bin(.data) }
   .m_findhub 0x01E48000 : { *mod/findhub.bin(.data) }
   .m_btscan 0x01E49000 : { *mod/btscan.bin(.data) }
   .m_fcopy 0x01E4B000 : { *mod/fcopy.bin(.data) }

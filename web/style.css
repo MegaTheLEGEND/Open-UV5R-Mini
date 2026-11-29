@@ -221,6 +221,7 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .app-head { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; }
 .app-head h3 { margin: 0; font: 600 1.02rem/1.3 var(--f-label); }
 .app-head .exp { margin-left: 0; }
+.app-warn { margin: .3rem 0; padding: .3rem .5rem; border: 1px solid var(--bad, #d33); border-radius: 4px; font-weight: 600; }
 .app-text { margin: .2rem 0 .3rem; font-size: .86rem; line-height: 1.4; }
 .app-meta { margin: 0 0 .5rem; font-size: .76rem; color: var(--muted); }
 .app-acts { display: flex; gap: .4rem; margin-top: auto; }

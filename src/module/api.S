@@ -270,6 +270,8 @@
 	goto EXTFLASH_Read
 	.balign 4
 	goto EXTFLASH_Program
+	.balign 4
+	goto BK4819_TakeFlags
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -538,5 +540,7 @@ APP_TimerSet:
 EXTFLASH_Read:
 	.weak EXTFLASH_Program
 EXTFLASH_Program:
+	.weak BK4819_TakeFlags
+BK4819_TakeFlags:
 	r0 = 0
 	rts

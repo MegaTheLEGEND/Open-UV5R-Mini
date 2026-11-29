@@ -3740,11 +3740,12 @@ static void bc_tick(void)
 #define IS_APRS (s_app && s_app == MODULES_Find(MOD_APRS))
 #define IS_SUBGHZ (s_app && s_app == MODULES_Find(MOD_SUBGHZ))
 #define IS_FCOPY (s_app && s_app == MODULES_Find(MOD_FCOPY))
+#define IS_TEXT (s_app && (s_app == MODULES_Find(MOD_TEXT) || s_app == MODULES_Find(MOD_TEXTAES)))
 #define IS_BTCHIRP (s_app && s_app == MODULES_Find(MOD_BTCHIRP))
 
 /* an app with the selected side (MORSE, SIGNAL METER) or the receiver on its own frequency (APRS, SUB-GHZ, FREQ
- * COPY): what it hears is its own business, so it is left open */
-static bool hears(void) { return s_app == &APP_UPDATE || IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY; }
+ * COPY) or the selected side's modem (TEXT): what it hears is its own business, so it is left open */
+static bool hears(void) { return s_app == &APP_UPDATE || IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY || IS_TEXT; }
 
 /* the receiver is free for the duty cycle: no app plays or records with it */
 static bool sleep_rx_free(void)

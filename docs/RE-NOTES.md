@@ -515,6 +515,8 @@ mixer, RE-NOTES "Audio"), and what stock does with the BK4819 and the amp while 
 | Timer 3 | `0x1E0700`, with CON bit 3 (meant as the crystal): counts about 2.69 MHz, not 24 (8192 FM interrupts in 6.94 s, PC-timed, 2026-11-26) |
 | Timer 2 | `0x1E0600`, CON = count, osc clock, / 64: our millisecond clock (`SYSTEM_Ms`, `src/driver/system.c`) and the 10 ms main loop since 2026-11-27. Untouched by the stock app. Outside the FM radio it counts the 24 MHz crystal (at Timer 3's FM-time 2.69 MHz rate, uptime ran about 9x fast, Sean); while FM runs, the rate is measured against the FM interrupt (1171.875 a second) |
 | Stacks | Stock sets `sp` and `ssp` to 0xD910 but runs its main code as RTOS tasks on stacks of their own, so 0xD910 holds only interrupts. Interrupts always start at `ssp` (seen with an entry recorder on the FM vector: every entry at 0xD904). A bare-metal main on `sp` = 0xD910 with `ssp` = 0xD910 gets its outer stack frames overwritten by every interrupt; our start-up gives interrupts their own stack |
+| AES block | `JL_AES` at `0x1E4300` (JieLi's br23.h): CON +0, DATIN +4, KEY +8, ENCRES0–3 +`0xC`–`0x18`. From JieLi's Bluetooth library (Apache-2.0, `btctrler.a`, `aes128_start_enc`), in FIPS-197 byte order: the key as four words into KEY, first byte lowest; CON = `0x10`, wait for bit 5 to clear; the block the same way into DATIN; CON = 1, wait for bit 2 to clear; the answer comes backwards: its last byte is the lowest of ENCRES0, its first the highest of ENCRES3. Ours: `src/driver/aes.c`, not tried on a radio |
+| Random numbers | `JL_RAND` `0x1E3B00`: R64L, R64H, read only |
 
 ## NRF (V0.27) and NRFB (V0.04)
 

@@ -57,7 +57,7 @@ for (const s of (await readConf(link)).sections) {
   const r = (await readSection(link, s.id)).find(r => r.name === 'SLEEP');
   if (r) check((await putSetting(link, r.id, 1)).value === '1 MIN', 'SLEEP 1 MIN');
 }
-for (const [name, tries] of [['TIMER', [[3, -4]]], ['SPECTRUM', [[0, 3], [0, 7], [3, 3]]]]) {
+for (const [name, tries] of [['TIMER', [[3, -5]]], ['SPECTRUM', [[0, 3], [0, 7], [3, 3]]]]) {
   await open(name, tries);
   check(await onShare(20) > 0.9, name + ': awake, the receiver is on');
   await wait(66000);

@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import aes
 import uv5r_emu as E  # noqa: E402
 import mkpatch as P  # noqa: E402
 from fm_cost import symbols  # noqa: E402
@@ -41,6 +42,7 @@ def main():
     ap.add_argument('--ticks', type=int, default=3)
     ap.add_argument('--serve', action='store_true')
     ap.add_argument('--ext')
+    ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--limit', type=int, default=120_000_000)
     a = ap.parse_args()
@@ -206,6 +208,9 @@ def main():
                 if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
                     signal[0] = int(line[3:])
                     line = ''
+                if line.startswith('FSK '):      # FSK hex: a packet at the BK4819's modem, as a transmitter's FIFO had it
+                    fsk[:] = [bytes.fromhex(line[4:]), -2]
+                    line = ''
                 waiting.extend(line.strip().encode() + bytes([13, 10]) if line.strip() else b'')
             n = min(c.R[1], len(waiting))
             if n:
@@ -250,22 +255,72 @@ def main():
                 print('#bar ' + t, flush=True)
         m.observe[sysm['sleep_tick' if 'sleep_tick' in sysm else 'BATTERY_Level']] = status
         signal = [0]
+        fsk, air = [], []
+
+        def fsk_there():
+            return fsk and bk.get(0x59, 0) & 0x1000 and bk.get(0x3F, 0) & 0x1000
 
         def bk_read(c):
+            if c.R[0] == 0x0C and (fsk_there() or bk.get(0x59, 0) & 0x800):
+                return ret(1)
             if c.R[0] in (0x0C, 0x67):
                 f = bk.get(0x38, 0) | bk.get(0x39, 0) << 16
                 heard = bk.get(0x30, 0) and signal[0] in (1, f)
                 return ret({0x0C: 2, 0x67: 180}[c.R[0]] if heard else {0x0C: 0, 0x67: 60}[c.R[0]])
+            if c.R[0] == 0x5F and fsk:
+                b, n = fsk
+                fsk[1] = n + 2
+                v = b[n] | b[n + 1] << 8 if n + 1 < len(b) else 0
+                if n + 2 >= len(b):
+                    fsk.clear()
+                return ret(v)
             return ret(bk.get(c.R[0], 0))
         m.observe[sysm['BK4819_ReadRegister']] = bk_read
 
         def bk_write(c):
-            bk[c.R[0]] = c.R[1]
+            r, v = c.R[0], c.R[1]
+            bk[r] = v
+            if r == 0x59 and v & 0x8000:
+                air.clear()
+            if r == 0x5F:
+                air.extend((v & 255, v >> 8 & 255))
+            if r == 0x59 and v & 0x800:          # the modem sends what is in its FIFO, as an event line
+                print('#fsk %d %d %s' % (bk.get(0x38, 0) | bk.get(0x39, 0) << 16, bk.get(0x36, 0), bytes(air).hex()), flush=True)
+            if r == 0x02:                        # the flags that were there
+                bk[2] = 0x8000 if bk.get(0x59, 0) & 0x800 else 0
+                if fsk_there():
+                    k = (bk.get(0x5E, 0) & 7) * 2
+                    bk[2] = 2 if fsk[1] < 0 else 0x1000 if fsk[1] + k < len(fsk[0]) else 0x3000
+                    fsk[1] = max(fsk[1], 0)
             ret()
         m.observe[sysm['BK4819_WriteRegister']] = bk_write
+        if a.calib:
+            for n, v in (('CALIB_Present', lambda c: 1), ('CALIB_PaBias', lambda c: 40 if c.R[1] & 255 else 100), ('CALIB_PaGain', lambda c: 0x80)):
+                m.observe[sysm[n]] = lambda c, v=v: ret(v(c))
         for n in sysm:                           # not drawn: it takes most of the time
             if n.startswith('ST7735S_') or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
                 m.observe[sysm[n]] = lambda c: ret()
+        ak, ad = [], []                          # the AES block (src/driver/aes.c)
+
+        def aes_con(base, v):
+            if v & 1 and len(ak) >= 4 and len(ad) >= 4:
+                o = aes.encrypt(b''.join(ak[-4:]), b''.join(ad[-4:]))[::-1]
+                if os.environ.get('EMU_AES_BAD'):
+                    o = bytes(16)
+                for i in range(4):
+                    p.regs[0x1E430C + 4 * i] = int.from_bytes(o[4 * i:4 * i + 4], 'little')
+            p.regs[0x1E4300] = 0
+            ak[:-4] = []
+            ad[:-4] = []
+        p.write_hooks[0x1E4300] = aes_con
+        p.write_hooks[0x1E4308] = lambda base, v: ak.append(v.to_bytes(4, 'little'))
+        p.write_hooks[0x1E4304] = lambda base, v: ad.append(v.to_bytes(4, 'little'))
+        seed = [1]
+
+        def rand(base):
+            seed[0] = seed[0] * 1103515245 + 12345 & 0xFFFFFFFF
+            return seed[0]
+        p.read_hooks[0x1E3B00] = p.read_hooks[0x1E3B04] = rand
         p.read_hooks[0x1E5044] = lambda base: 0xF7FF          # PB11 low: the power switch is on
         a.limit = 1 << 60
     m.observe[core['CORE_Main']] = note('the core')
