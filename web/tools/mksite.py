@@ -194,7 +194,7 @@ def main():
     # the page
     for p in glob.glob(os.path.join(ROOT, 'web', '**', '*'), recursive=True):
         rel = os.path.relpath(p, os.path.join(ROOT, 'web'))
-        if os.path.isfile(p) and not rel.startswith(('tools', 'toolchain')):
+        if os.path.isfile(p) and not rel.startswith(('tools' + os.sep, 'toolchain' + os.sep)):
             os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
             shutil.copy(p, os.path.join(out, rel))
 
