@@ -5,7 +5,9 @@
 #include "radio/ax25.h"
 
 #define FULL_WORDS   4u                  /* "almost full" interrupt every 4 words (8 bytes, 53 ms) */
-#define REARM_MS     3000u               /* no packet end this long after a sync: start again */
+#define TAIL_MS      400u                /* no bytes this long in a packet: it is over (the chip's byte count stops with the
+                                          * carrier, so the packet's end often never comes): take what is left */
+#define TAIL_WORDS   8u
 #define FLIP_MS      1500u               /* no sync this long: try the other sync word */
 
 static Ax25Rx_t    s_rx[4];              /* byte order x bit order */
@@ -20,7 +22,7 @@ static uint16_t    s_fix_hi, s_fix_lo;   /* a fixed sync word (debug), 0 = the A
 
 static void arm(void)
 {
-	uint16_t w = s_inv ? 0x0101u : 0xFEFEu;
+	uint16_t w = s_inv && s_st.mode ? 0x0101u : 0xFEFEu;
 	if (s_fix_hi || s_fix_lo)
 		BK4819_FskRxOn(s_st.mode, s_fix_hi, s_fix_lo, (uint8_t)FSKRX_LEN, FULL_WORDS);
 	else
@@ -141,10 +143,12 @@ unsigned FSKRX_Poll(const uint8_t **frame)
 		for (int k = 0; k < 4; k++)
 			AX25_RxInit(&s_rx[k]);
 	}
-	if (f & BK4819_INT_FSK_FULL)
+	if (f & BK4819_INT_FSK_FULL) {
+		s_t = SYSTEM_Ms();
 		for (unsigned i = 0; i < FULL_WORDS; i++)
 			if ((got = word(BK4819_FskRead())) != 0)
 				n = got;
+	}
 	if (f & BK4819_INT_FSK_RX_DONE) {
 		/* the rest of the packet still in the FIFO */
 		while (s_got < (FSKRX_LEN + 1u) / 2u)
@@ -152,9 +156,13 @@ unsigned FSKRX_Poll(const uint8_t **frame)
 				n = got;
 		s_st.done++;
 		arm();
-	} else if (SYSTEM_Ms() - s_t > (s_in_packet ? REARM_MS : FLIP_MS)) {
-		if (!s_in_packet)
-			s_inv = !s_inv;
+	} else if (s_in_packet && SYSTEM_Ms() - s_t > TAIL_MS) {
+		for (unsigned i = 0; i < TAIL_WORDS; i++)
+			if ((got = word(BK4819_FskRead())) != 0)
+				n = got;
+		arm();
+	} else if (!s_in_packet && s_st.mode && SYSTEM_Ms() - s_t > FLIP_MS) {
+		s_inv = !s_inv;
 		arm();
 	}
 	if (n)

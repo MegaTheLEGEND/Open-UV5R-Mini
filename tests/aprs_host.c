@@ -81,7 +81,7 @@ int main(void)
 	CHECK(n > 0, "beacon not built");
 	AX25_ToText(f, n - 2, text, sizeof text);
 	printf("beacon: %s\n", text);
-	CHECK(!strcmp(text, "KJ7ABC-7>APZUV5,WIDE1-1,WIDE2-1:!4142.80N/07243.60W>Open-UV5R-Mini"), "beacon text");
+	CHECK(!strcmp(text, "KJ7ABC-7>APZUV5,WIDE1-1,WIDE2-1:=4142.80N/07243.60W>Open-UV5R-Mini"), "beacon text");
 	CHECK(AX25_Fcs(f, n - 2) == (uint16_t)(f[n - 2] | f[n - 1] << 8), "beacon fcs");
 
 	/* settings: packed and back (kept to 1/10 minute) */
@@ -134,10 +134,25 @@ int main(void)
 	      "mic-e %d %d %c%c", (int)h.lat, (int)h.lon, h.sym_table, h.sym);
 	/* messages */
 	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :hi there{01", "KJ7ABC-7", &h) && !strcmp(h.kind, "MSG ME") &&
-	      !strcmp(h.text, "hi there{01"), "msg me %s [%s]", h.kind, h.text);
+	      !strcmp(h.text, "hi there") && !strcmp(h.seq, "01"), "msg me %s [%s]", h.kind, h.text);
 	CHECK(APRS_Describe("W1AW>APRS::BLN1     :bulletin", "KJ7ABC-7", &h) && !strcmp(h.kind, "MSG"), "msg other");
 	CHECK(APRS_Describe("W1AW>APRS:>on the air", "", &h) && !strcmp(h.kind, "STATUS") && !strcmp(h.text, "on the air"),
 	      "status");
+	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :ack07", "KJ7ABC-7", &h) && !strcmp(h.kind, "ACK") && !strcmp(h.seq, "07"), "ack");
+	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :acknowledged, thanks", "KJ7ABC-7", &h) && !strcmp(h.kind, "MSG ME"), "a text that starts with ack");
+	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :hi{AB}07", "KJ7ABC-7", &h) && !strcmp(h.seq, "AB"), "reply-ack");
+	CHECK(APRS_Describe("W1AW>APRS::OTHER    :hi{01", "KJ7ABC-7", &h) && !strcmp(h.kind, "MSG"), "to someone else");
+	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :no number", "KJ7ABC-7", &h) && !h.seq[0] && !strcmp(h.text, "no number"), "no number");
+	{
+		AprsConf_t m = { .call = "KJ7ABC", .ssid = 7 };
+		n = APRS_BuildMessage(&m, "W1AW-9", "Hello there", "03", f, sizeof f);
+		CHECK(n && AX25_ToText(f, n - 2, text, sizeof text) && !strcmp(text, "KJ7ABC-7>APZUV5,WIDE1-1,WIDE2-1::W1AW-9   :Hello there{03"), "message %s", text);
+		CHECK(APRS_Describe(text, "W1AW-9", &h) && !strcmp(h.kind, "MSG ME") && !strcmp(h.from, "KJ7ABC-7") && !strcmp(h.text, "Hello there") &&
+		      !strcmp(h.seq, "03"), "and read again");
+		CHECK(!APRS_BuildMessage(&m, "NOT A CALL", "x", "", f, sizeof f) && !APRS_BuildMessage(&m, "W1AW", "", "", f, sizeof f), "not to nobody, not nothing");
+	}
+	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :1234567890123456789012345678901234567890123456789012345678901234567{12", "KJ7ABC-7", &h) &&
+	      strlen(h.text) == 67 && !strcmp(h.seq, "12"), "the longest text, with its number");
 	CHECK(!APRS_Describe("garbage", "", &h), "garbage");
 
 	/* distance: W1AW (41 42.80 N, 72 43.60 W) to New York (40 42.77 N, 74 0.36 W): about 154 km, bearing ~224 */

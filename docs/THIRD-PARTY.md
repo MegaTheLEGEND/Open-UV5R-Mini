@@ -19,6 +19,10 @@ Never in this group: Baofeng's stock firmware or anything derived from it (no li
 | JieLi BR23 libraries `cpu.a` (FM receiver: `fm_inside_api`, `fm_init`, `fm_rf`, `fm_scan`, `fm_digital_set`, `fm_global_dat`, `fm_dem`; helpers `clock`, `efuse`, `p33`) and `media.a` (`audio_dac`) | not in the repo: `tools/sdk/fm_libs.sh` copies them from your SDK clone into `build/sdk/` with the SDK's `LICENSE`; linked into images built with `ENABLE_APP_FM` | Apache-2.0 (the SDK's `LICENSE`) | [fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK) `cpu/br23/liba/`, tested at commit fdc018d | the FM radio (ROADMAP 3.9). Unchanged; our own glue around them in `src/platform/jl_sdk/` |
 | JieLi BR23 library `btctrler.a` (the Bluetooth controller: BLE link layer, RF, analog) | not in the repo: `tools/sdk/fm_libs.sh` copies it from your SDK clone into `build/sdk/` with the SDK's `LICENSE`; linked into images built with `ENABLE_BT_LE` (only the BLE parts stay after link-time optimisation, about 25 KB) | Apache-2.0 (the SDK's `LICENSE`) | [fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK) `cpu/br23/liba/`, tested at commit fdc018d | BLE scanning, advertising and one connection for the serial link (ROADMAP 5.5). Unchanged; our own glue in `src/platform/jl_sdk/bt_le.c`, `bt_glue.c`; the GATT server on top is our own (`src/bt/gatt.c`) |
 
+**TA1JS's UV-K5 APRS firmware** (checked 2026-11-28): <https://github.com/bcanata/uv-k5-firmware-ta1js>, Apache-2.0. Register
+values for receiving APRS with the BK4819's modem and how its messages behave were learned from it (RE-NOTES, `src/radio/fskrx.c`,
+`src/app/aprs.c`); no code of it is copied.
+
 Candidates, licence still to check: UV-K5 open firmware (DualTachyon, egzumer; Apache-2.0 per their repos), FreeRTOS
 (MIT).
 

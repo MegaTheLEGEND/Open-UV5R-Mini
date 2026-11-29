@@ -4,7 +4,7 @@ heard 1.0 00660CB7
 spectrum 1.1 319BD09F
 meter 1.0 3C749AE3
 chbook 1.0 EB911FB1
-aprs 1.0 A4747B97
+aprs 1.1 D3345EAD
 subghz 1.0 F263E217
 morseapp 1.1 F5E87944
 breakout 1.0 FDCF250E

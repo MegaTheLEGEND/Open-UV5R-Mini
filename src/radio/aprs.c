@@ -58,7 +58,7 @@ unsigned APRS_PositionInfo(const AprsConf_t *c, char *out, unsigned max)
 
 	if (max < 21u + sizeof APRS_COMMENT)
 		return 0;
-	*o++ = '!';                           /* position, no time, no messaging */
+	*o++ = '=';                           /* position, no time, takes messages */
 	o = APRS_LatText(o, c->lat);
 	*o++ = APRSCONF_ICONS[c->icon % APRS_ICONS].table;
 	o = APRS_LonText(o, c->lon);
@@ -77,6 +77,28 @@ unsigned APRS_BuildBeacon(const AprsConf_t *c, uint8_t *frame, unsigned max)
 	if (!c->call[0])
 		return 0;
 	n = APRS_PositionInfo(c, info, sizeof info);
+	APRS_CallText(src, c);
+	return AX25_BuildUi(frame, max, APRS_TOCALL, src, APRS_PATH, (const uint8_t *)info, n);
+}
+
+unsigned APRS_BuildMessage(const AprsConf_t *c, const char *to, const char *text, const char *seq, uint8_t *frame, unsigned max)
+{
+	char info[88], src[10], cs[7];
+	uint8_t ssid;
+	unsigned n = 0;
+
+	if (!c->call[0] || !text[0] || !AX25_ParseCall(to, cs, &ssid))
+		return 0;
+	info[n++] = ':';
+	for (unsigned i = 0; i < 9u; i++)     /* always 9 characters */
+		info[n++] = *to ? *to++ : ' ';
+	info[n++] = ':';
+	for (unsigned i = 0; i < 67u && text[i]; i++)
+		info[n++] = text[i];
+	if (*seq)
+		info[n++] = '{';
+	for (unsigned i = 0; i < 5u && seq[i]; i++)
+		info[n++] = seq[i];
 	APRS_CallText(src, c);
 	return AX25_BuildUi(frame, max, APRS_TOCALL, src, APRS_PATH, (const uint8_t *)info, n);
 }
@@ -210,13 +232,44 @@ static void parse_mice(const char *dst, const char *p, AprsHeard_t *h)
 	copy(h->text, p + 8, sizeof h->text);
 }
 
+/* a message to us: its number off the end ("{01", or "{01}" and an answer's number), or is it an answer to one of ours */
+static void message(AprsHeard_t *h, const char *from)
+{
+	char *t = h->text;
+	const char *s = t;
+	bool ack = t[0] == 'a' && t[1] == 'c' && t[2] == 'k', rej = t[0] == 'r' && t[1] == 'e' && t[2] == 'j';
+	unsigned n = 0;
+
+	if ((ack || rej) && t[3]) {
+		for (s = t + 3; n < 5u && (digit(*s) || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z')); )
+			h->seq[n++] = *s++;
+		h->seq[n] = 0;
+		if (n && (!*s || *s == '}')) {
+			copy(h->kind, ack ? "ACK" : "REJ", sizeof h->kind);
+			return;
+		}
+		h->seq[0] = 0;
+		n = 0;
+	}
+	for (s = from; *s && *s != '{'; s++)  /* in the packet: a long text's number is past what h->text takes */
+		;
+	if (!*s)
+		return;
+	if ((unsigned)(s - from) < sizeof h->text)
+		t[s - from] = 0;
+	s++;
+	while (n < 5u && *s && *s != '}')
+		h->seq[n++] = *s++;
+	h->seq[n] = 0;
+}
+
 bool APRS_Describe(const char *t, const char *me, AprsHeard_t *h)
 {
 	const char *gt = t, *info, *k;
 	char dst[7];
 	unsigned n = 0;
 
-	h->from[0] = h->kind[0] = h->text[0] = 0;
+	h->from[0] = h->kind[0] = h->text[0] = h->seq[0] = 0;
 	h->has_pos = false;
 	h->lat = h->lon = 0;
 	h->sym_table = h->sym = 0;
@@ -266,8 +319,10 @@ bool APRS_Describe(const char *t, const char *me, AprsHeard_t *h)
 				if (*a++ != *b++)
 					mine = false;
 			copy(h->kind, mine ? "MSG ME" : "MSG", sizeof h->kind);
+			copy(h->text, *k == ':' ? k + 1 : info + 1, sizeof h->text);
+			if (mine)
+				message(h, *k == ':' ? k + 1 : info + 1);
 		}
-		copy(h->text, *k == ':' ? k + 1 : info + 1, sizeof h->text);
 		break;
 	}
 	case '>': copy(h->kind, "STATUS", sizeof h->kind); copy(h->text, info + 1, sizeof h->text); break;

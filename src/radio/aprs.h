@@ -41,14 +41,19 @@ unsigned APRS_PositionInfo(const AprsConf_t *c, char *out, unsigned max);
 /* The whole AX.25 frame (with FCS) of our position report; 0 if the call sign isn't set */
 unsigned APRS_BuildBeacon(const AprsConf_t *c, uint8_t *frame, unsigned max);
 
+/* The whole frame of a message to "W1AW-9"; seq: its number, "" = none. An acknowledgement: text "ack" and the number,
+ * no seq. 0 if a call sign isn't set or right, or there is no text. */
+unsigned APRS_BuildMessage(const AprsConf_t *c, const char *to, const char *text, const char *seq, uint8_t *frame, unsigned max);
+
 /* "4903.50N" / "07201.75W" from 1/100 minute; returns the end */
 char *APRS_LatText(char *b, int32_t lat);
 char *APRS_LonText(char *b, int32_t lon);
 
 typedef struct {
 	char    from[10];                    /* "N0CALL-9" */
-	char    kind[7];                     /* "POS", "MIC-E", "MSG", "MSG ME", "STATUS", "OBJECT", "WX", ... */
-	char    text[44];                    /* the comment, message or status (cut) */
+	char    kind[7];                     /* "POS", "MIC-E", "MSG", "MSG ME", "ACK", "REJ" (to us), "STATUS", "OBJECT", "WX", ... */
+	char    text[68];                    /* the comment, message or status (cut; a message is at most 67) */
+	char    seq[6];                      /* a message's number, "" = none wanted back; of an ACK or REJ, the message's it answers */
 	bool    has_pos;
 	int32_t lat, lon;                    /* 1/100 minute */
 	char    sym_table, sym;

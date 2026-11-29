@@ -41,6 +41,8 @@ By cable:
 - \[ \] Menu: hold EXIT on FM RADIO: nothing to delete; a short EXIT on an app still goes back
 - \[ \] Menu: the version under OPEN
 - \[ \] After deleting on the radio: install the app again from the page
+- \[ \] First flash the build with layout 3: cause of the deletes coming back found (writes went 4 KB too low). The apps damaged before are back after it
+- \[ \] On an older build the Apps page says to flash once and offers nothing
 - \[ \] Menu delete and page delete: the app is still gone after switching off and on (Sean: it came back). If it fails, note the words it shows (`FLASH LEFT ...`, `FLASH ERASE ...`)
 - \[ \] Install an app that was deleted: it is in the menu after the restart (Sean: it did not show up)
 - \[ \] FM RADIO stays open once it plays, with no signal and with the squelch at 1 (Sean: it fell back to the main screen)
@@ -116,6 +118,11 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] CW BEACON: one ID, then every 10 minutes
 - \[ \] APRS: the call sign, position and beacon set before this build are still there
 - \[ \] APRS: hears packets; sends a beacon that another station hears
+- \[ \] APRS: OK counts up on real packets in mode M1 (the new receive values)
+- \[ \] APRS: 2 opens messages; write one, SEND, the screen says IT WAS RECEIVED when the other station answers
+- \[ \] APRS: a message to you opens by itself; MENU answers it; a numbered one is acknowledged on the air
+- \[ \] APRS: EXIT steps back: typing, message, messages, list
+- \[ \] Menu: RX TONE, TX TONE, OFFSET and the rest show their values (Sean: all said 74)
 - \[ \] SUB-GHZ: decodes a remote
 - \[ \] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
 - \[ \] FM RADIO, its presets, and RDS on a strong station
@@ -132,7 +139,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 
 ## 6. Computer and phone
 
-- \[ \] Web remote by cable: the real picture with colours, keys, long press
+- \[ \] Web remote by cable: the real picture with colors, keys, long press
 - \[ \] Web remote by Bluetooth
 - \[ \] Web remote by cable: the screen follows at once; the radio stays quick (games, scan, menu) while it is watched
 - \[ \] Web remote by Bluetooth: the same

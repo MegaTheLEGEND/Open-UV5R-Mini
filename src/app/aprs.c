@@ -12,7 +12,11 @@
  *   Settings  * : call sign (keypad letters, ui/textentry.h: 2 = A B C 2 ..., F numbers), SSID, icon, latitude and longitude (typed DDMM.m, *
  *             flips N/S or E/W), the beacon time and the receive mode. Kept with the radio's settings.
  *
- * Keys on the list: UP/DOWN pick, MENU the station's details, 1 beacon, 0 the other receive mode, * settings,
+ *   Messages  2 : who to, the text, SEND, and the last messages to us. One to us opens by itself (unless something is being
+ *             typed or set), MENU answers it. Numbered messages to us are acknowledged; ours carry a number, and the
+ *             screen says when the other station has it. Kept while the radio is on.
+ *
+ * Keys on the list: UP/DOWN pick, MENU the station's details, 1 beacon, 2 messages, 0 the other receive mode, * settings,
  * EXIT back. */
 #include "app/apps.h"
 #if APP_APRS_ENABLE
@@ -43,7 +47,7 @@ typedef struct {
 	uint8_t     count;
 } Heard_t;
 
-enum { V_LIST, V_DETAIL, V_SET, V_EDIT };
+enum { V_LIST, V_DETAIL, V_MSG, V_READ, V_TYPE, V_SET, V_EDIT };   /* V_TYPE: a field of V_MSG */
 enum { S_CALL, S_SSID, S_ICON, S_LAT, S_LON, S_BEACON, S_MODE, S_N };
 
 static AprsConf_t s_c;
@@ -59,7 +63,24 @@ static uint32_t   s_beacon_ms;           /* until the next timed beacon */
 static char       s_ed[8];
 static uint8_t    s_ed_n;
 static bool       s_ed_neg;
-static TextEntry_t s_te;                 /* the call sign being typed */
+static TextEntry_t s_te;                 /* the call sign being typed, or a message */
+
+/* messages (as TA1JS's UV-K5 firmware does them): one being written, the last ones to us */
+#define INBOX_N  3u
+#define TEXT_N   40u
+#define ACK_MS   700u                    /* the other station's receiver needs a moment after its own transmission */
+typedef struct {
+	char     from[10], text[68], seq[6];
+	uint32_t t;
+	bool     read;
+} Msg_t;
+static Msg_t    s_in[INBOX_N];           /* newest first */
+static uint8_t  s_in_n, s_read, s_mrow;  /* the one shown; the row: 0 TO, 1 TEXT, 2 SEND, then the messages */
+static char     s_to[10], s_text[TEXT_N + 1u], s_typed[TEXT_N + 1u];
+static uint8_t  s_m_seq, s_m_acked;      /* the number of the message sent; 0 not sent, 1 sent, 2 acknowledged, 3 rejected */
+static bool     s_m_new = true;          /* changed since it was sent */
+static char     s_ack_to[10], s_ack_seq[6];
+static uint16_t s_ack_ms;                /* until an acknowledgement goes out; 0 = none waits */
 
 static uint32_t aprs_freq(void)          /* 10 Hz units */
 {
@@ -75,6 +96,21 @@ static bool miles(void) { return TXLOCK_Region() == REGION_US; }
 static uint32_t every_ms(void) { return (uint32_t)s_c.every * 600000u; }
 
 static bool have_pos(void) { return s_c.lat || s_c.lon; }
+
+static bool same(const char *a, const char *b)
+{
+	while (*a && *a == *b)
+		a++, b++;
+	return *a == *b;
+}
+
+static unsigned unread(void)
+{
+	unsigned n = 0;
+	for (unsigned i = 0; i < s_in_n; i++)
+		n += !s_in[i].read;
+	return n;
+}
 
 static bool for_me(const AprsHeard_t *h)  /* kind "MSG ME" */
 {
@@ -149,7 +185,7 @@ static void title(void)
 {
 	char f[12];
 	APPS_FormatMhz(f, aprs_freq());
-	UI_TitleBar(s_view == V_SET || s_view == V_EDIT ? "APRS SET" : "APRS", f);
+	UI_TitleBar(s_view >= V_SET ? "APRS SET" : s_view >= V_MSG ? "APRS MESSAGE" : "APRS", s_view >= V_MSG && s_view < V_SET ? "" : f);
 }
 
 static void draw_list(void)
@@ -176,8 +212,15 @@ static void draw_list(void)
 		line(ROW_Y(r), b, r < s_n && r == s_sel ? COLOR_ACCENT :
 		                  r < s_n && for_me(&s_heard[r].h) ? COLOR_WARN : COLOR_TEXT);
 	}
-	bottom(s_c.call[0] ? "1 SEND  * SET  MENU" : "* SET YOUR CALL");
+	if (unread()) {
+		char b[24];
+		put(APPS_PutInt(put(b, "2 READ: "), (int)unread()), " NEW");
+		bottom(b);
+	} else
+		bottom(s_c.call[0] ? "1 SEND 2 MSG * SET" : "* SET YOUR CALL");
 }
+
+static void text_rows(const char *t, unsigned r, uint16_t fg);
 
 static void draw_detail(void)
 {
@@ -221,14 +264,80 @@ static void draw_detail(void)
 	} else
 		for (unsigned r = 1; r < 4; r++)
 			line(ROW_Y(r), "", COLOR_TEXT);
-	for (unsigned r = 4; r < 8; r++) {   /* the text, 21 characters a line */
+	text_rows(t, 4, COLOR_DIM);
+	bottom("EXIT BACK  2 MESSAGE");
+}
+
+/* text over lines from row r on; the rest of them to row 7 blank */
+static void text_rows(const char *t, unsigned r, uint16_t fg)
+{
+	char b[24];
+
+	for (; r < 8u; r++) {
 		unsigned k = 0;
 		while (*t && k < 21u)
 			b[k++] = *t++;
 		b[k] = 0;
-		line(ROW_Y(r), b, COLOR_DIM);
+		line(ROW_Y(r), b, fg);
 	}
-	bottom("EXIT BACK  UP/DN NEXT");
+}
+
+static void draw_msg(void)
+{
+	static const char *const STATE[4] = { "", "SENT, NO ANSWER YET", "IT WAS RECEIVED", "IT WAS REFUSED" };
+	char b[24], *o;
+
+	line(15, STATE[s_m_acked], s_m_acked == 2u ? COLOR_INFO : COLOR_DIM);
+	o = put(b, "TO   ");
+	if (s_view == V_TYPE && s_mrow == 0)
+		TEXT_Line(&s_te, o, 12);
+	else
+		put(o, s_to[0] ? s_to : "-");
+	line(ROW_Y(0), b, s_mrow == 0 ? (s_view == V_TYPE ? COLOR_WARN : COLOR_ACCENT) : COLOR_TEXT);
+	o = put(b, "TEXT ");
+	if (s_view == V_TYPE && s_mrow == 1)
+		TEXT_Line(&s_te, o, 16);
+	else {
+		unsigned n = 0;
+		while (s_text[n])
+			n++;
+		put(o, n ? s_text + (n > 16u ? n - 16u : 0u) : "-");
+	}
+	line(ROW_Y(1), b, s_mrow == 1 ? (s_view == V_TYPE ? COLOR_WARN : COLOR_ACCENT) : COLOR_TEXT);
+	line(ROW_Y(2), "SEND", s_mrow == 2 ? COLOR_ACCENT : COLOR_TEXT);
+	line(ROW_Y(3), s_in_n ? "RECEIVED" : "NOTHING RECEIVED", COLOR_DIM);
+	for (unsigned i = 0; i < 4u; i++) {
+		b[0] = 0;
+		if (i < s_in_n) {
+			unsigned k;
+			const char *t = s_in[i].text;
+			o = put(b, s_in[i].from);
+			*o++ = ' ';
+			for (k = (unsigned)(o - b); k < 21u && *t; k++)
+				b[k] = *t++;
+			b[k] = 0;
+		}
+		line(ROW_Y(4u + i), b, s_mrow == 3u + i && i < s_in_n ? COLOR_ACCENT : i < s_in_n && !s_in[i].read ? COLOR_WARN : COLOR_TEXT);
+	}
+	if (s_view == V_TYPE) {
+		o = put(b, TEXT_ModeName(&s_te));
+		put(o, " F  * DEL  MENU OK");
+		bottom(b);
+	} else
+		bottom(s_mrow == 2 ? "MENU SEND  EXIT BACK" : s_mrow > 2 ? "MENU READ  EXIT BACK" : "MENU EDIT  EXIT BACK");
+}
+
+static void draw_read(void)
+{
+	const Msg_t *m = &s_in[s_read];
+	char b[24], *o = put(b, m->from);
+
+	*o++ = ' ';
+	put(age_text(o, gAppsUptimeMs - m->t), " AGO");
+	line(15, b, COLOR_INFO);
+	line(ROW_Y(0), "", COLOR_TEXT);
+	text_rows(m->text, 1, COLOR_TEXT);
+	bottom("MENU ANSWER EXIT BACK");
 }
 
 static const char *const MODE_NAME[2] = { "1200/1800", "1200/2400" };
@@ -303,33 +412,163 @@ static void draw(bool full)
 		draw_list();
 	else if (s_view == V_DETAIL)
 		draw_detail();
+	else if (s_view == V_MSG || s_view == V_TYPE)
+		draw_msg();
+	else if (s_view == V_READ)
+		draw_read();
 	else
 		draw_set();
 }
 
 /* ------------------------------------------------------------------ sending */
+/* on the air now, through the usual transmit checks; done: what to say then (0: nothing, nor why not) */
+static bool tx_frame(const uint8_t *f, unsigned n, const char *done)
+{
+	FSKRX_Stop();
+	if (!RADIO_StartTx()) {
+		const char *why = RADIO_TxRefusal();
+		if (done)
+			say(why ? why : "TX REFUSED");
+		FSKRX_Start(s_mode);
+		return false;
+	}
+	line(118, "SENDING...", COLOR_TX);
+	RADIO_SendAfsk(f, n, PRE_FLAGS);
+	RADIO_EndTx();
+	FSKRX_Start(s_mode);
+	if (done)
+		say(done);
+	s_redraw = true;
+	return true;
+}
+
 static void send_beacon(void)
 {
 	uint8_t f[128];
 	unsigned n = APRS_BuildBeacon(&s_c, f, sizeof f);
 
 	s_beacon_ms = every_ms();
-	if (!n) {
+	if (!n)
 		say("SET YOUR CALL (*)");
+	else
+		tx_frame(f, n, "BEACON SENT");
+}
+
+/* The message. A new one gets the next number; the same one again keeps it, so the other station knows it already. */
+static void send_message(void)
+{
+	uint8_t f[160];
+	unsigned n;
+	char seq[3];
+
+	if (s_m_new || !s_m_seq) {
+		s_m_new = false;
+		s_m_acked = 0;
+		s_m_seq = (uint8_t)(s_m_seq % 99u + 1u);
+	}
+	seq[0] = (char)('0' + s_m_seq / 10u);
+	seq[1] = (char)('0' + s_m_seq % 10u);
+	seq[2] = 0;
+	n = APRS_BuildMessage(&s_c, s_to, s_text, seq, f, sizeof f);
+	if (!n)
+		say(!s_c.call[0] ? "SET YOUR CALL (*)" : !s_text[0] ? "NO TEXT" : "NOT A CALL SIGN");
+	else if (tx_frame(f, n, "SENT"))
+		s_m_acked = 1;
+}
+
+static void send_ack(void)
+{
+	uint8_t f[160];
+	char t[10], *o = put(t, "ack");
+	unsigned n;
+
+	put(o, s_ack_seq);
+	n = APRS_BuildMessage(&s_c, s_ack_to, t, "", f, sizeof f);
+	if (n)
+		tx_frame(f, n, 0);
+}
+
+/* ------------------------------------------------------------------ messages */
+static void reply_to(const char *call)
+{
+	if (!same(s_to, call)) {
+		put(s_to, call);
+		s_m_new = true;
+		s_m_acked = 0;
+	}
+}
+
+static void type_start(void)
+{
+	put(s_typed, s_mrow ? s_text : s_to);
+	TEXT_Start(&s_te, s_typed, s_mrow ? TEXT_N : 9u, s_mrow ? TEXT_FREE : TEXT_CALL);
+	s_view = V_TYPE;
+}
+
+static void type_key(KEY_Code_t k)
+{
+	TextResult_t r = TEXT_Key(&s_te, k, gAppsUptimeMs);
+
+	if (r == TEXT_EDITING)
+		return;
+	s_view = V_MSG;
+	if (r == TEXT_CANCEL || same(s_typed, s_mrow ? s_text : s_to))
+		return;
+	put(s_mrow ? s_text : s_to, s_typed);
+	s_m_new = true;
+	s_m_acked = 0;
+	if (s_mrow < 2u)
+		s_mrow++;                        /* TO, TEXT, SEND: MENU goes on */
+}
+
+static void read_message(uint8_t i)
+{
+	s_read = i;
+	s_in[i].read = true;
+	s_view = V_READ;
+}
+
+/* a message or an answer to us */
+static void message(const AprsHeard_t *h)
+{
+	char seq[3] = { (char)('0' + s_m_seq / 10u), (char)('0' + s_m_seq % 10u), 0 };
+	unsigned i;
+
+	if (h->kind[0] != 'M') {             /* ACK, REJ: of the one just sent, by the station it went to */
+		if (s_m_acked && same(h->from, s_to) && same(h->seq, seq)) {
+			s_m_acked = h->kind[0] == 'A' ? 2u : 3u;
+			say(h->kind[0] == 'A' ? "MESSAGE RECEIVED" : "MESSAGE REFUSED");
+			RADIO_Beep(1500, 60);
+		}
 		return;
 	}
-	FSKRX_Stop();
-	if (!RADIO_StartTx()) {
-		const char *why = RADIO_TxRefusal();
-		say(why ? why : "TX REFUSED");
-		FSKRX_Start(s_mode);
-		return;
+	if (h->seq[0]) {                     /* each copy is acknowledged: our last one may have been lost */
+		put(s_ack_to, h->from);
+		put(s_ack_seq, h->seq);
+		s_ack_ms = ACK_MS;
 	}
-	line(118, "SENDING...", COLOR_TX);
-	RADIO_SendAfsk(f, n, PRE_FLAGS);
-	RADIO_EndTx();
-	FSKRX_Start(s_mode);
-	say("BEACON SENT");
+	for (i = 0; i < s_in_n; i++)
+		if (same(s_in[i].from, h->from) && same(s_in[i].seq, h->seq) && same(s_in[i].text, h->text))
+			return;                      /* heard already (a digipeater's copy, or sent again) */
+	if (s_in_n < INBOX_N)
+		s_in_n++;
+	for (i = s_in_n - 1u; i; i--)
+		s_in[i] = s_in[i - 1u];
+	put(s_in[0].from, h->from);
+	put(s_in[0].text, h->text);
+	put(s_in[0].seq, h->seq);
+	s_in[0].t = gAppsUptimeMs;
+	s_in[0].read = false;
+	if (s_view == V_READ)
+		s_read++;                        /* the one on the screen moved down */
+	if (s_read >= INBOX_N)
+		read_message(0);
+	if (s_mrow > 2u && s_mrow < 2u + s_in_n)
+		s_mrow++;
+	if (s_view == V_LIST || s_view == V_DETAIL)
+		read_message(0);                 /* shown at once, unless something is being written or set */
+	say("MESSAGE FOR YOU");
+	RADIO_Beep(1500, 120);
 }
 
 /* ------------------------------------------------------------------ receiving */
@@ -345,6 +584,8 @@ static void heard(const uint8_t *frame, unsigned len)
 	APRS_CallText(me, &s_c);
 	if (!APRS_Describe(text, me, &h))
 		return;
+	if (for_me(&h) || h.kind[0] == 'R' || (h.kind[0] == 'A' && h.kind[1] == 'C'))
+		message(&h);
 	for (unsigned i = 0; i < s_n; i++) {  /* heard before: to the top */
 		Heard_t e = s_heard[i];
 		bool same = true;
@@ -373,9 +614,8 @@ static void heard(const uint8_t *frame, unsigned len)
 		s_n++;
 	if (s_view == V_LIST)
 		s_sel = 0;
-	RADIO_Beep(for_me(&h) ? 1500 : 1000, 60);
-	if (for_me(&h))
-		say("MESSAGE FOR YOU");
+	if (!for_me(&h))
+		RADIO_Beep(1000, 60);
 	s_redraw = true;
 }
 
@@ -671,6 +911,44 @@ static AppsResult_t key(KEY_Code_t k)
 		edit_key(k);
 		return APPS_STAY;
 	}
+	if (s_view == V_TYPE) {
+		type_key(k);
+		s_redraw = true;
+		return APPS_STAY;
+	}
+	if (s_view == V_READ) {
+		if (k == KEY_ACT_EXIT)
+			s_view = V_MSG;
+		else if (k == KEY_ACT_MENU) {
+			reply_to(s_in[s_read].from);
+			s_mrow = 1;
+			type_start();
+		} else if (k == KEY_ACT_UP && s_read)
+			read_message((uint8_t)(s_read - 1u));
+		else if (k == KEY_ACT_DOWN && s_read + 1u < s_in_n)
+			read_message((uint8_t)(s_read + 1u));
+		s_redraw = true;
+		return APPS_STAY;
+	}
+	if (s_view == V_MSG) {
+		unsigned rows = 3u + s_in_n;
+		if (k == KEY_ACT_EXIT)
+			s_view = V_LIST;
+		else if (k == KEY_ACT_UP)
+			s_mrow = (uint8_t)((s_mrow + rows - 1u) % rows);
+		else if (k == KEY_ACT_DOWN)
+			s_mrow = (uint8_t)((s_mrow + 1u) % rows);
+		else if (k == KEY_ACT_MENU) {
+			if (s_mrow < 2u)
+				type_start();
+			else if (s_mrow == 2u)
+				send_message();
+			else
+				read_message((uint8_t)(s_mrow - 3u));
+		}
+		s_redraw = true;
+		return APPS_STAY;
+	}
 	if (s_view == V_SET) {
 		if (k == KEY_ACT_EXIT) {
 			uint8_t p[APRS_PACK_LEN];
@@ -697,6 +975,11 @@ static AppsResult_t key(KEY_Code_t k)
 	if (s_view == V_DETAIL) {
 		if (k == KEY_ACT_EXIT || k == KEY_ACT_MENU)
 			s_view = V_LIST;
+		else if (k == KEY_2) {               /* a message to this station */
+			reply_to(s_heard[s_sel].h.from);
+			s_mrow = 1;
+			s_view = V_MSG;
+		}
 		else if (k == KEY_ACT_UP && s_sel)
 			s_sel--;
 		else if (k == KEY_ACT_DOWN && s_sel + 1u < s_n)
@@ -715,6 +998,9 @@ static AppsResult_t key(KEY_Code_t k)
 	else if (k == KEY_STAR) {
 		s_view = V_SET;
 		s_row = 0;
+	} else if (k == KEY_2) {
+		s_view = V_MSG;
+		s_mrow = unread() ? 3u : s_to[0] ? 1u : 0u;
 	} else if (k == KEY_1)
 		send_beacon();
 	else if (k == KEY_0) {
@@ -751,6 +1037,8 @@ static AppsResult_t tick(bool full)
 		if (s_view == V_LIST)
 			s_redraw = true;
 	}
+	if (s_ack_ms && (s_ack_ms = s_ack_ms > APP_TICK_MS ? (uint16_t)(s_ack_ms - APP_TICK_MS) : 0) == 0)
+		send_ack();
 	if (s_c.every && s_c.call[0] && s_view == V_LIST) {
 		if (s_beacon_ms > APP_TICK_MS)
 			s_beacon_ms -= APP_TICK_MS;
@@ -758,7 +1046,7 @@ static AppsResult_t tick(bool full)
 			send_beacon();
 	}
 	if (full || s_redraw || s_drawn != s_view) {
-		draw(full || (s_drawn >= V_SET) != (s_view >= V_SET));   /* the title: APRS or APRS SET */
+		draw(full || (s_drawn >= V_SET) != (s_view >= V_SET) || (s_drawn >= V_MSG) != (s_view >= V_MSG));   /* the title */
 		s_drawn = s_view;
 		s_redraw = false;
 	}
@@ -766,6 +1054,6 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_APRS = { "APRS", enter, key, tick, leave, false, false,
-	"UP/DN  PICK A STATION\nMENU   ITS DETAILS\n1      SEND POSITION\n0      OTHER RX MODE\n*      SETTINGS\n"
-	"EXIT   BACK\n\nSET: MENU CHANGES ROW\nCALL: 2=ABC2 ... * DEL\nLAT/LON: * FLIPS N/S", 0 };
+	"UP/DN  PICK A STATION\nMENU   ITS DETAILS\n1      SEND POSITION\n2      MESSAGES\n0      OTHER RX MODE\n*      SETTINGS\n"
+	"EXIT   BACK\nSET: MENU CHANGES ROW\nCALL: 2=ABC2 ... * DEL\nLAT/LON: * FLIPS N/S", 0 };
 #endif

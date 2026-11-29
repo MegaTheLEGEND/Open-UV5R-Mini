@@ -1255,9 +1255,10 @@ static void draw_menu(void)
 		*p++ = '_';
 		*p = 0;
 	} else if (s_menu_sec >= 0) {        /* NN/MM */
-		const char *q = UI_FormatDec(b, (uint32_t)(sec_first_num(s_menu_sec) + m.sel), 2);
+		char n[4];                       /* not b: the value is in it ("74" in place of every setting, Sean, 2026-11-28) */
+		const char *q = UI_FormatDec(n, (uint32_t)(sec_first_num(s_menu_sec) + m.sel), 2);
 		*p++ = q[0]; *p++ = q[1]; *p++ = '/';
-		q = UI_FormatDec(b, (uint32_t)menu_total(), 2);
+		q = UI_FormatDec(n, (uint32_t)menu_total(), 2);
 		*p++ = q[0]; *p++ = q[1]; *p = 0;
 	} else
 		*p = 0;

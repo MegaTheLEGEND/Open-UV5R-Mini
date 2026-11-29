@@ -7,7 +7,9 @@
  *     of the other, 0xFEFEFEFE (or 0x01010101, depending on the tone the line was on: the two take turns);
  *   - a packet of FSKRX_LEN bytes after it is read from the FIFO and fed, as line levels, to the AX.25 receiver.
  *     Which byte of a FIFO word comes first, and which bit, isn't known, so four receivers each take one order.
- * Nothing of this is tried on a radio yet; the counts on the APRS screen say how far it gets.
+ * Mode 0 uses the register values TA1JS's open UV-K5 firmware receives Bell 202 APRS with on air (the same chip): one
+ * 16-bit sync word, which the chip finds in both polarities, and a packet that just stops is taken as it is. On this radio
+ * it is not tried yet; the counts on the APRS screen say how far it gets.
  */
 #ifndef RADIO_FSKRX_H
 #define RADIO_FSKRX_H

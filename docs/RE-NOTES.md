@@ -23,6 +23,24 @@ Evidence:
 
 Most of egzumer's `src/driver/bk4819.c` should therefore carry over almost unchanged; only the GPIO layer differs.
 
+### FSK modem values for receiving Bell 202 APRS
+
+From TA1JS's open UV-K5 firmware (Apache-2.0; values only, no code), whose author reports on-air reception with the same
+chip. Used by APRS mode M1 (`src/driver/bk4819.c`); **not tried on this radio**.
+
+| Register | Value | What |
+| --- | --- | --- |
+| `REG_70` | `0x80E0` | both tones on, tone 1 with gain 0 |
+| `REG_71`, `REG_72` | 22714, `0x3065` | 2200 Hz and 1200 Hz |
+| `REG_58` | `0x3FC3` | FSK on, 1200/2200 receive, RX gain 3, bits 7-6 = 3 |
+| `REG_5A` | `0xFEFE` | 16-bit sync word: the flags after NRZI, found in either polarity |
+| `REG_5C` | `0xAA30` | no CRC of the chip's own |
+| `REG_5D` | (length − 1) << 8 | packet length |
+| `REG_59` | `0x4000`, then `0x1000` | clear the receive FIFO, then start |
+
+The "packet done" interrupt often never comes when the carrier ends early, so the FIFO is drained after 400 ms without
+bytes.
+
 ### BK4819 pins (JieLi GPIO numbers, via `sub_01E0019C(pin)` → port registers)
 
 | Signal | GPIO number | Port pin (if JieLi numbering PA=0, PB=16, PC=32) |
@@ -607,6 +625,8 @@ ESP32 sending JieLi's USB_KEY) and kagaimiq's [jl-uboot-tool](https://github.com
 - Two reads of the whole 1 MB were identical. On Windows the tool needs an administrator shell.
 - Flash `0x1000`–`0x7C000` is byte for byte the stock file's `flash.bin`, so the dump is clean and the radio
   runs unmodified V0.27. `0x0000`–`0x1000` is blank.
+- So memory address `0x01E00000` is flash `0x4000` (the app area, `0x3000` in `flash.bin`), and the block key counts from
+  there. Seen on a radio too (`up look`, 2026-11-29).
 - What the stock `.ufw` doesn't have (an update writes only up to `0x7C000`):
 
   | Where | What |

@@ -259,13 +259,18 @@ void BK4819_FskRxOn(uint8_t mode, uint16_t sync_hi, uint16_t sync_lo, uint8_t le
 	                    : (uint16_t)(7u << 10 | 1u << 1 | 1u);      /* FFSK 1200/1800 */
 	uint16_t r59 = 1u << 3;                                         /* 32-bit sync word, shortest preamble */
 
-	BK4819_WriteRegister(BK4819_REG_70, 0x00E0);
+	if (!mode) {                         /* the values TA1JS's UV-K5 firmware receives Bell 202 APRS with, on air (RE-NOTES) */
+		r58 |= 3u << 8 | 3u << 6;        /* RX gain 3; bits 7-6 = 3, as Beken's own examples have */
+		r59 = 0;                         /* a 16-bit sync word, found in either polarity */
+		BK4819_WriteRegister(BK4819_REG_71, 22714);   /* tone 1: 2200 Hz, its gain 0 */
+	}
+	BK4819_WriteRegister(BK4819_REG_70, mode ? 0x00E0 : 0x80E0);
 	BK4819_WriteRegister(BK4819_REG_72, 0x3065);
 	BK4819_WriteRegister(BK4819_REG_58, (uint16_t)(1u << 13 | r58));
 	BK4819_WriteRegister(BK4819_REG_5A, sync_hi);
 	BK4819_WriteRegister(BK4819_REG_5B, sync_lo);
-	BK4819_WriteRegister(BK4819_REG_5C, 0x5625);
-	BK4819_WriteRegister(BK4819_REG_5D, (uint16_t)(len << 8));
+	BK4819_WriteRegister(BK4819_REG_5C, mode ? 0x5625 : 0xAA30);   /* no CRC of its own */
+	BK4819_WriteRegister(BK4819_REG_5D, (uint16_t)((len - (mode ? 0u : 1u)) << 8));
 	BK4819_WriteRegister(BK4819_REG_5E, (uint16_t)(64u << 3 | (full_words & 7u)));
 	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x4000u | r59));
 	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x1000u | r59));

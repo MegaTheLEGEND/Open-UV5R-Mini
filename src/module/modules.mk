@@ -42,42 +42,42 @@ MODULE_SRC += src/app/aprs.c src/radio/aprs.c
 ifneq ($(ENABLE_APP_APRS),0)
 MODULE_LIST += aprs
 endif
-$(BUILD)/mod/aprs.elf: MOD_ARGS := --defsym=APP_DEF=APP_APRS --defsym=APP_AT=0x01E4F000 --defsym=APP_UNITS=6 --defsym=APP_RAM=0x0002B0C0 --defsym=APP_RAM_LEN=1216 --defsym=APP_ID=6 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/aprs.elf: MOD_ARGS := --defsym=APP_DEF=APP_APRS --defsym=APP_AT=0x01E4F000 --defsym=APP_UNITS=6 --defsym=APP_RAM=0x0002B0C0 --defsym=APP_RAM_LEN=1664 --defsym=APP_ID=6 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/aprs.elf: $(BUILD)/src/app/aprs.o $(BUILD)/src/radio/aprs.o
 
 MODULE_SRC += src/app/subghz.c src/radio/ook.c
 ifneq ($(ENABLE_APP_SUBGHZ),0)
 MODULE_LIST += subghz
 endif
-$(BUILD)/mod/subghz.elf: MOD_ARGS := --defsym=APP_DEF=APP_SUBGHZ --defsym=APP_AT=0x01E4D000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002B580 --defsym=APP_RAM_LEN=160 --defsym=APP_ID=7 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/subghz.elf: MOD_ARGS := --defsym=APP_DEF=APP_SUBGHZ --defsym=APP_AT=0x01E4D000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002B740 --defsym=APP_RAM_LEN=160 --defsym=APP_ID=7 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
 $(BUILD)/mod/subghz.elf: $(BUILD)/src/app/subghz.o $(BUILD)/src/radio/ook.o
 
 MODULE_SRC += src/app/morseapp.c 
 ifneq ($(ENABLE_APP_MORSE),0)
 MODULE_LIST += morseapp
 endif
-$(BUILD)/mod/morseapp.elf: MOD_ARGS := --defsym=APP_DEF=APP_MORSE --defsym=APP_AT=0x01E4C000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002B620 --defsym=APP_RAM_LEN=320 --defsym=APP_ID=8 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
+$(BUILD)/mod/morseapp.elf: MOD_ARGS := --defsym=APP_DEF=APP_MORSE --defsym=APP_AT=0x01E4C000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002B7E0 --defsym=APP_RAM_LEN=320 --defsym=APP_ID=8 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/morseapp.elf: $(BUILD)/src/app/morseapp.o
 
 MODULE_SRC += src/app/breakout.c 
 ifneq ($(ENABLE_APP_BREAKOUT),0)
 MODULE_LIST += breakout
 endif
-$(BUILD)/mod/breakout.elf: MOD_ARGS := --defsym=APP_DEF=APP_BREAKOUT --defsym=APP_AT=0x01E3B800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B760 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=9 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/breakout.elf: MOD_ARGS := --defsym=APP_DEF=APP_BREAKOUT --defsym=APP_AT=0x01E3B800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B920 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=9 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
 $(BUILD)/mod/breakout.elf: $(BUILD)/src/app/breakout.o
 
 MODULE_SRC += src/app/cwbeacon.c 
 ifneq ($(ENABLE_APP_CWBEACON),0)
 MODULE_LIST += cwbeacon
 endif
-$(BUILD)/mod/cwbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_CWBEACON --defsym=APP_AT=0x01E3C000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B7A0 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=10 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
+$(BUILD)/mod/cwbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_CWBEACON --defsym=APP_AT=0x01E3C000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B960 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=10 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/cwbeacon.elf: $(BUILD)/src/app/cwbeacon.o
 
 MODULE_SRC += src/app/fcopy.c 
 ifneq ($(ENABLE_APP_FCOPY),0)
 MODULE_LIST += fcopy
 endif
-$(BUILD)/mod/fcopy.elf: MOD_ARGS := --defsym=APP_DEF=APP_FCOPY --defsym=APP_AT=0x01E4B000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002B8A0 --defsym=APP_RAM_LEN=224 --defsym=APP_ID=11 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/fcopy.elf: MOD_ARGS := --defsym=APP_DEF=APP_FCOPY --defsym=APP_AT=0x01E4B000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002BA60 --defsym=APP_RAM_LEN=224 --defsym=APP_ID=11 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
 $(BUILD)/mod/fcopy.elf: $(BUILD)/src/app/fcopy.o
 
 MODULE_SRC += src/app/snake.c 
@@ -98,21 +98,21 @@ MODULE_SRC += src/app/btbeacon.c src/bt/le_adv.c
 ifneq ($(ENABLE_APP_BTBEACON),0)
 MODULE_LIST += btbeacon
 endif
-$(BUILD)/mod/btbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTBEACON --defsym=APP_AT=0x01E3D000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B980 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=14 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTBEACON --defsym=APP_AT=0x01E3D000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BB40 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=14 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
 $(BUILD)/mod/btbeacon.elf: $(BUILD)/src/app/btbeacon.o $(BUILD)/src/bt/le_adv.o
 
 MODULE_SRC += src/app/btserial.c 
 ifneq ($(ENABLE_APP_BTSERIAL),0)
 MODULE_LIST += btserial
 endif
-$(BUILD)/mod/btserial.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTSERIAL --defsym=APP_AT=0x01E3D800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B9E0 --defsym=APP_RAM_LEN=384 --defsym=APP_ID=15 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btserial.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTSERIAL --defsym=APP_AT=0x01E3D800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BBA0 --defsym=APP_RAM_LEN=384 --defsym=APP_ID=15 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
 $(BUILD)/mod/btserial.elf: $(BUILD)/src/app/btserial.o
 
 MODULE_SRC += src/app/btchirp.c 
 ifneq ($(ENABLE_APP_BTCHIRP),0)
 MODULE_LIST += btchirp
 endif
-$(BUILD)/mod/btchirp.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTCHIRP --defsym=APP_AT=0x01E3E000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BB60 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=16 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btchirp.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTCHIRP --defsym=APP_AT=0x01E3E000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD20 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=16 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
 $(BUILD)/mod/btchirp.elf: $(BUILD)/src/app/btchirp.o
 
 MODULE_SRC += src/app/btinfo.c 
@@ -161,7 +161,7 @@ MODULE_SRC += src/app/timer.c
 ifneq ($(ENABLE_APP_TIMER),0)
 MODULE_LIST += timer
 endif
-$(BUILD)/mod/timer.elf: MOD_ARGS := --defsym=APP_DEF=APP_TIMER --defsym=APP_AT=0x01E41800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BBC0 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=23 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/timer.elf: MOD_ARGS := --defsym=APP_DEF=APP_TIMER --defsym=APP_AT=0x01E41800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD80 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=23 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
 $(BUILD)/mod/timer.elf: $(BUILD)/src/app/timer.o
 
 MODULE_SRC += src/app/hamref.c 
