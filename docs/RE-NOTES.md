@@ -399,7 +399,8 @@ never reads it directly. It may be JieLi's own factory data. `VM` itself holds o
   sit in the task table at `0x01E6432C`/`0x01E6435C`, but no code names them). The one place that opens an audio
   input is JieLi's Bluetooth hands-free handler (`sub_01E49B56`): an 8 kHz CVSD or 16 kHz mSBC encoder for a phone
   call over Bluetooth, with echo cancelling (`audio_enc`, `aec`). Whether the radio ever enters that mode, and what
-  (if anything) is wired to the MCU's mic pin, is open. VOX, tones and DTMF are all done by the BK4819.
+  (if anything) is wired to the MCU's mic pin, is open. JieLi's SDK has the mic on PC6, a pin stock
+  never sets up; not measured. PA1 is not it: loudness only (see the pin table). VOX, tones and DTMF are all done by the BK4819.
 - **FM broadcast radio: the AC695N's built-in FM receiver** (`fm_inside`, `sub_01E4B3D0`/`sub_01E4B49A`/`sub_01E4B688`),
   87.5–108.0 MHz in 100 kHz steps (frequency at `0x198C0+104`, set by `sub_01E3DE8E`), heard through the DAC.
   It is a driver in a one-entry table at `0x01E00674` (name at +20; functions: `0x01E3D184` open, `0x01E3DD50`,
@@ -444,6 +445,15 @@ never reads it directly. It may be JieLi's own factory data. `VM` itself holds o
 | DAC board settings | stock's `dac_platform_data` (RAM `0x68B8`, read in the emulator): output 1 (right only), LDO level 2, LDO bias 3, LPF bias 8, LDO load 2, VCMO on (word `0x00068321`) |
 | Interrupts | vector table fixed at RAM `0x2BF00` (64 entries); IPCON `0x10F100` + 4·(n/8), a nibble each (bit 0 on, bits 1-3 priority; stock `request_irq` `sub_01E1EAA0` takes the priority from a table at `0x01E6421E`); IPMASK `0x10F1A8`; global enable ICFG bits 8-9 |
 | boot_info | the bootloader's record (passed in r0) holds the chip id (+28) and the band-gap and battery trims (+30) that JieLi's `efuse` reads; start.S already copies it to `0xD920` in that layout, so `boot_info = 0xD920` in our linker script |
+
+#### FM transmitter, on a radio (2026-11-29)
+
+| What | Found |
+| --- | --- |
+| It transmits | `ENABLE_APP_FMTX=1`: carrier, 1 kHz tone and Morse ID from PB11; an FM receiver nearby goes quiet on the carrier (Sean) |
+| Frame rate | 41 728 stereo frames a second asked for by interrupt 47 (128 a time, priority 4), the same 41.7 kHz the receiver runs at |
+| Sampling beside it | Timer 1 (`0x1E0500`, crystal / 4, interrupt 5 at priority 5) and the 10-bit ADC with a short start delay (CON `0x204E` + channel) kept 10 409 samples a second, steady to 0.02 %, with the transmitter running |
+| The mic | not usable: PA1 is a peak detector's output (pin table). The tried code is in commit `11df296` |
 
 #### FM receiver, traced (2026-11-23)
 

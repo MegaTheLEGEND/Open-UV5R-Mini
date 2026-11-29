@@ -16,7 +16,7 @@ person tried it on one; everything else is tested on the PC or in the emulator o
 | --- | --- | --- |
 | Install and recovery | cable update mode at 9600, both ways (1.4, 1.6); the web flasher, stock to ours (6.8); ROM rescue through the `G M P` pads (1.8) | rescue from MENU → ABOUT `*` in every build (1.7); flashing stock or your own `.ufw` / `.bin` from the page (6.8) |
 | Everyday radio | receive and transmit on one frequency, channels, menu, squelch, tones, power-on picture drawn | dual watch fix (3.8), scanning, CHIRP over the cable (5.3), receive priority over apps (3.17) |
-| FM broadcast | FM RADIO plays (3.9), RDS decodes (3.10), broadcast FM in the VFO (3.13) | FM transmit (3.11, off by default) |
+| FM broadcast | FM RADIO plays (3.9), RDS decodes (3.10), broadcast FM in the VFO (3.13), FM transmit (3.11, off by default) |  |
 | Apps | SPECTRUM, SIGNAL METER, CHANNELS, SNAKE, SYSTEM INFO open and work; SUB-GHZ finds remotes (cannot decode them: 3.15) | APRS receive (3.14), FREQ COPY (3.16), MORSE and the live CW decoder (3.18) |
 | Bluetooth | BLE SCAN, BT BEACON, BT INFO (5.5); a phone connects and swaps data, then the link drops (fix in 1.0.1, not tried) | BT SERIAL, BT CHIRP, pairing, remote control over BLE (6.9) |
 | Remote control | the cable monitor and its MCP tools (debug builds, 6.9) | remote control in every build and from the web page (6.9) |

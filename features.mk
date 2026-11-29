@@ -114,7 +114,7 @@ endif
 endif
 # FM broadcast TRANSMIT in the FM RADIO app (0 there): carrier, tone or a Morse ID on 87.5-108 MHz from the MCU's own
 # FM block (src/platform/jl_sdk/fmtx.c, JieLi's fm_emitter). Its only output pin on this board is PB11 (the power
-# switch sense) with no antenna: a few metres. Not tried on a radio. Needs ENABLE_APP_FM.
+# switch sense) with no antenna: a few metres. Works on a radio (2026-11-29). No mic: the MCU gets only its loudness. Needs ENABLE_APP_FM.
 ENABLE_APP_FMTX     ?= 0
 ifneq ($(ENABLE_APP_FM),1)
 override ENABLE_APP_FMTX := 0
