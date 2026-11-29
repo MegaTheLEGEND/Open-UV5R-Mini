@@ -143,6 +143,7 @@ fn APP_TimerSet
 fn EXTFLASH_Read
 fn EXTFLASH_Program
 fn BK4819_TakeFlags
+fn BT_AclSend
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -158,6 +159,7 @@ var gBtLe 192
 var gMonApp 4
 var gTextActive 4
 var gFindHub 64
+var gBtRaw 24
 
 
 

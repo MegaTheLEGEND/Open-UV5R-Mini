@@ -188,6 +188,9 @@ Rough sizes: full stock-style Bluetooth about 150–250 KB; BLE-only about 60–
 
 ## Bluetooth API and Flipper-style apps (2026-11-27)
 
+An app can put a GATT server of its own in place of the serial one: `gBtRaw` and `BT_AclSend` in `src/bt/bt.h`, used by BITCHAT
+([BITCHAT.md](BITCHAT.md)).
+
 Sean asked for (1) the Bluetooth functions behind an API the apps can call, (2) whether the AC695N's Bluetooth radio
 can act like an SDR, and (3) as many of Flipper Zero's Bluetooth features as the hardware allows.
 

@@ -8,6 +8,8 @@ bool        BT_GetAddress(uint8_t addr[6]) { (void)addr; return false; }
 
 bool BT_IsAvailable(void) { return false; }
 void BT_Init(BT_ReceiveHandler_t on_receive) { (void)on_receive; }
+BtRaw_t gBtRaw;
+int  BT_AclSend(const uint8_t *data, uint16_t len, bool first) { (void)data; (void)len; (void)first; return -1; }
 bool BT_IsConnected(void) { return false; }
 int  BT_Send(const uint8_t *data, uint16_t len) { (void)data; (void)len; return -1; }
 int  BT_SendStart(const uint8_t *data, uint16_t len) { (void)data; (void)len; return -1; }

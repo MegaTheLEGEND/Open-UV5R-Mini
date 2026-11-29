@@ -50,6 +50,20 @@ bool           BT_Pairable(void);
 BT_PairState_t BT_PairState(void);       /* of the link now: PAIRED = encrypted with a paired phone's key */
 int32_t        BT_Passkey(void);         /* the six digits to show while a phone pairs by passkey, or -1 */
 
+/* An app's own GATT server in place of the serial service (web/extra/bitchat.c). Set before BT_Init, cleared after BT_Init(0). */
+typedef struct {
+	bool         (*acl)(const uint8_t *pkt, uint16_t size); /* each ACL packet from the phone, with its 4 byte header, inside the
+	                                      * controller's call: only keep it. true: taken */
+	const uint8_t *adv;                  /* connectable advertising data instead of ours, up to 31 bytes */
+	uint8_t        adv_len;
+	uint8_t        addr;                 /* not 0: another device address, so that a phone doesn't take it for the serial link */
+	uint8_t        spare[6];
+} BtRaw_t;
+extern BtRaw_t gBtRaw;
+/* one ACL packet of up to 27 bytes (first: it starts an L2CAP frame). 1: on its way, 0: no room now, -1: no link.
+ * Nothing to send (len 0): only whether there is one */
+int  BT_AclSend(const uint8_t *data, uint16_t len, bool first);
+
 /* ------------------------------------------------------------------ BLE scanning (BT_CAP_LE_SCAN) */
 #define BT_ADV_MAX 31                    /* legacy advertising: up to 31 bytes of AD structures */
 

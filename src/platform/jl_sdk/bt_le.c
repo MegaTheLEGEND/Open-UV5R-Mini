@@ -114,6 +114,7 @@ static BT_ReceiveHandler_t s_rx;
 #define CONN_TIMEOUT 400u
 #define CREDITS 6                        /* of config_btctler_le_acl_total_nums (8) */
 BtLeStats_t gBtLe;
+BtRaw_t gBtRaw;
 
 /* ------------------------------------------------------------------ events from the controller */
 static void report(const uint8_t *p, int n)  /* LE Advertising Report, after the subevent byte */
@@ -235,7 +236,8 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 	gBtLe.events++;
 	stir(packet, size > 16 ? 16 : size);
 	if (type == 2) {                     /* ACL data from the phone */
-		acl_in(packet, size);
+		if (!gBtRaw.acl || !gBtRaw.acl(packet, size))
+			acl_in(packet, size);
 		return 0;
 	}
 	if (type != 4 || size < 2)
@@ -272,6 +274,7 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 				uint8_t ra[6];
 				for (int i = 0; i < 6; i++)
 					ra[i] = R.addr[5 - i];
+				ra[0] ^= gBtRaw.addr;
 				SMP_Reset(R.peer, R.peer_type, ra, 1, s_er, random_bytes);
 			}
 			s_ltk_due = s_enc_due = 0;
@@ -316,31 +319,44 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 /* one L2CAP frame to the phone; false: no room in the controller now */
 static bool l2cap_send(uint16_t cid, const uint8_t *data, int len)
 {
+	uint8_t pkt[4 + GATT_MTU + 4];
+
+	if (len > GATT_MTU + 4)
+		return false;
+	pkt[0] = (uint8_t)len;
+	pkt[1] = (uint8_t)(len >> 8);
+	pkt[2] = (uint8_t)cid;
+	pkt[3] = (uint8_t)(cid >> 8);
+	for (int i = 0; i < len; i++)
+		pkt[4 + i] = data[i];
+	return BT_AclSend(pkt, (uint16_t)(4 + len), true) > 0;
+}
+
+int BT_AclSend(const uint8_t *data, uint16_t len, bool first)
+{
 	static uint8_t pkt[4 + 4 + GATT_MTU + 4];
 
-	if (!s_conn || len > GATT_MTU + 4)
-		return false;
+	if (!s_conn || len > GATT_MTU + 8u)
+		return -1;
+	if (!len)
+		return 1;
 	if (!s_credits) {
 		/* credits come back with Number Of Completed Packets; if they stop coming, don't hang for ever */
 		if ((uint32_t)(SYSTEM_Ms() - s_credit_ms) < 1000u)
-			return false;
+			return 0;
 		s_credits = 1;
 	}
 	pkt[0] = (uint8_t)s_handle;
-	pkt[1] = (uint8_t)(s_handle >> 8);   /* flags 00: first packet, not flushable */
-	pkt[2] = (uint8_t)(len + 4);
+	pkt[1] = (uint8_t)(s_handle >> 8 | (first ? 0 : 0x10u));   /* flags 00: first packet, not flushable; 01: goes on */
+	pkt[2] = (uint8_t)len;
 	pkt[3] = 0;
-	pkt[4] = (uint8_t)len;
-	pkt[5] = (uint8_t)(len >> 8);
-	pkt[6] = (uint8_t)cid;
-	pkt[7] = (uint8_t)(cid >> 8);
-	for (int i = 0; i < len; i++)
-		pkt[8 + i] = data[i];
+	for (unsigned i = 0; i < len; i++)
+		pkt[4 + i] = data[i];
 	s_credits--;
 	s_credit_ms = SYSTEM_Ms();
-	le_hci_send_acl_packet(pkt, (uint16_t)(8 + len));
+	le_hci_send_acl_packet(pkt, (uint16_t)(4 + len));
 	gBtLe.acl_out++;
-	return true;
+	return 1;
 }
 
 static void serve(void)                  /* the frames received: through the GATT server, answers back */
@@ -455,6 +471,7 @@ static bool start(void)
 	ll_hci_set_event_mask(LE_ALL);
 	for (int i = 0; i < 6; i++)
 		lsb[i] = R.addr[5 - i];
+	lsb[0] ^= gBtRaw.addr;
 	le_controller_set_random_mac(lsb);
 	le_controller_set_mac(lsb);
 	s_on = 1;
@@ -501,8 +518,8 @@ static void adv_serial(void)
 	ll_hci_adv_enable(0);
 	/* ADV_IND (0): connectable and scannable, every 100 ms, all three channels */
 	ll_hci_adv_set_params(160, 160, 0, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
-	ll_hci_adv_set_data(sizeof ADV, ADV);
-	ll_hci_adv_scan_response_set_data(sizeof RSP, RSP);
+	ll_hci_adv_set_data(gBtRaw.adv ? gBtRaw.adv_len : sizeof ADV, gBtRaw.adv ? gBtRaw.adv : ADV);
+	ll_hci_adv_scan_response_set_data(gBtRaw.adv ? 0 : sizeof RSP, RSP);
 	ll_hci_adv_enable(1);
 }
 

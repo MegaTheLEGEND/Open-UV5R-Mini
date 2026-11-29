@@ -23,6 +23,10 @@ Never in this group: Baofeng's stock firmware or anything derived from it (no li
 values for receiving APRS with the BK4819's modem and how its messages behave were learned from it (RE-NOTES, `src/radio/fskrx.c`,
 `src/app/aprs.c`); no code of it is copied.
 
+**Bitchat** (checked 2026-11-29): <https://github.com/permissionlesstech/bitchat>, Unlicense (public domain). The protocol of
+`web/extra/bitchat.c` was worked out from its source ([BITCHAT.md](BITCHAT.md)); no code of it is copied. The Android app is GPL-3.0
+and was not used.
+
 Candidates, licence still to check: UV-K5 open firmware (DualTachyon, egzumer; Apache-2.0 per their repos), FreeRTOS
 (MIT).
 

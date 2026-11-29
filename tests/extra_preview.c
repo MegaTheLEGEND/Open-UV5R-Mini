@@ -70,6 +70,23 @@ unsigned FSKRX_Poll(const uint8_t **f) { (void)f; return 0; }
 char *APPS_FormatMhz(char *b, uint32_t f) { return b + sprintf(b, "%u.%03u", (unsigned)(f / 100000u), (unsigned)(f % 100000u / 100u)); }
 char *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
 
+#include "app/monitor.h"
+#include "app/scratch.h"
+#include "bt/bt.h"
+#include "platform/jl_sdk/bt_le.h"
+uint8_t gScratch[SCRATCH_LEN] __attribute__((aligned(8)));
+uint8_t *SCRATCH_Get(uint32_t *len) { *len = SCRATCH_LEN; return gScratch; }
+BtLeStats_t gBtLe;
+BtRaw_t gBtRaw;
+void SYSTEM_WatchdogClear(void) {}
+void SYSTEM_DelayUs(uint32_t us) { (void)us; }
+uint8_t BT_Caps(void) { return BT_CAP_LE_DATA; }
+void BT_Init(BT_ReceiveHandler_t h) { (void)h; }
+bool BT_LePoll(BT_LeReport_t *r) { (void)r; return false; }
+#ifndef OWN_BT
+int BT_AclSend(const uint8_t *d, uint16_t n, bool first) { (void)d; (void)n; (void)first; return -1; }
+#endif
+
 #include APPFILE
 
 static const struct { const char *name; KEY_Code_t k; } KEYS[] = { { "UP", KEY_ACT_UP }, { "DOWN", KEY_ACT_DOWN }, { "MENU", KEY_ACT_MENU },

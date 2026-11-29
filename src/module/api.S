@@ -272,6 +272,8 @@
 	goto EXTFLASH_Program
 	.balign 4
 	goto BK4819_TakeFlags
+	.balign 4
+	goto BT_AclSend
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -542,5 +544,7 @@ EXTFLASH_Read:
 EXTFLASH_Program:
 	.weak BK4819_TakeFlags
 BK4819_TakeFlags:
+	.weak BT_AclSend
+BT_AclSend:
 	r0 = 0
 	rts

@@ -22,6 +22,12 @@ export function versionOf(code) {
 // USER_APP("NAME", ...): its name, or ''
 export const nameOf = code => /\bUSER_APP\s*\(\s*"([^"\n]{0,24})"/.exec(code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))?.[1] || '';
 
+// #define APP_NEEDS "NAME": a system function an older system may not have. false: these sources don't have it
+export function hasNeeds(files, code) {
+  const m = /^[ 	]*#[ 	]*define[ 	]+APP_NEEDS[ 	]+"(\w+)"/m.exec(code), t = files['src/module/api.S'] || '';
+  return !m || t.split(/[^A-Za-z0-9_]/).includes(m[1]);
+}
+
 // What to run: the WEATHER app's own compile and link, with another file and another place.
 export function planUser(files) {
   const plan = makePlan(files, {}, 'user');
@@ -64,6 +70,18 @@ export function place(mods, units, slots, old = null) {
   return null;
 }
 
+// What to delete so that there is room: the fewest apps, then the smallest, that leave a place: [names], null: nothing helps
+export function makeRoom(mods, units) {
+  const n = (MODULES_END - MODULES) / UNIT, step = units > 1 ? 2 : 1;
+  let best = null;
+  for (let u = 0; u + units <= n; u += step) {
+    const at = MODULES + u * UNIT, hit = mods.filter(m => m.at < at + units * UNIT && at < m.at + unitsOf(m.size) * UNIT);
+    const cost = hit.length * 1e6 + hit.reduce((a, m) => a + m.size, 0);
+    if (!best || cost < best.cost) best = { cost, names: hit.map(m => m.name) };
+  }
+  return best?.names || null;
+}
+
 // its id: the one it has in the radio, else the first free one
 export function pickId(mods, name) {
   const old = (mods || []).find(m => m.id >= ID_MIN && m.id <= ID_MAX && m.name === name) || null;
@@ -84,6 +102,7 @@ export function checkApp(bin, at, id, units) {
 export async function buildUser({ files, code, mods = null, taken = [], compile, link, log = () => {} }) {
   const name = nameOf(code), ver = versionOf(code);
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
+  if (!hasNeeds(files, code)) throw new Error(`${name} needs a newer system: update the radio first (Update everything, above)`);
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
   const { job, step } = planUser(files);
   const c = await compile(job);
@@ -102,7 +121,7 @@ export async function buildUser({ files, code, mods = null, taken = [], compile,
   const size = (await run(0x1E39000, MAX_SIZE / UNIT)).length;
   if (size > MAX_SIZE) throw new Error(`the app has ${size} bytes: at most ${MAX_SIZE}`);
   const units = unitsOf(size), at = place(mods, units, slots, old);
-  if (at === null) throw new Error(`no room for ${units * UNIT / 1024} KB in one piece: delete an app first`);
+  if (at === null) throw new Error(`no room for ${name}, it takes ${units * UNIT / 1024} KB in one piece: delete ${makeRoom(mods || [], units)?.join(' and ') || 'an app'} first`);
   const m = checkApp(await run(at, units), at, id, units);
   const over = slots.filter(s => s.at < at + units * UNIT && at < s.at + s.units * UNIT);
   return { ...m, over };

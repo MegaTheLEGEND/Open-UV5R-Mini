@@ -217,6 +217,9 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] MDC ID: a radio that sends MDC1200 is shown with its number (HEARD goes up without GOOD: bit order or tone is wrong, say so)
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
+- \[ \] BITCHAT: installs after the page says what to delete; opens at once; Bitchat open on a phone nearby connects (`CONNECTED`, then a count of people)
+- \[ \] BITCHAT: the radio's name shows on the phone; a message each way; say iPhone or Android, and what the bottom line says
+- \[ \] BITCHAT: stays connected for five minutes; after EXIT the radio receives as before and BT SERIAL still connects
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1

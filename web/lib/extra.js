@@ -3,7 +3,7 @@
 import { nameOf, versionOf } from './userapp.js';
 import { aboutOf } from './repos.js';
 
-export const EXTRA = ['glass', 'level', 'sat', 'mdcid', 'tonecall', 'calc', 'metronome', 'mines'];
+export const EXTRA = ['glass', 'level', 'sat', 'mdcid', 'tonecall', 'calc', 'metronome', 'mines', 'bitchat'];
 export async function loadExtra(get = u => fetch(u)) {
   return Promise.all(EXTRA.map(async n => {
     const r = await get(`extra/${n}.c`);

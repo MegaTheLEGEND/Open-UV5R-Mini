@@ -2,12 +2,13 @@
 // goes wrong said clearly, and the places they get. With --emu: HELLO put into the built image in the emulator and used.
 //   node tests/userapp_host.mjs [--site build/site] [--emu]
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createPrivateKey, sign } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { baseFS, compile, link } from '../web/lib/buildcore.js';
 import { SDK_LIBS, BUILTINS } from '../web/lib/plan.js';
-import { buildUser, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
+import { makeRoom, hasNeeds, buildUser, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
 import { APPS } from '../web/lib/appinfo.js';
 import { EXTRA as LISTED } from '../web/lib/extra.js';
@@ -71,6 +72,7 @@ check(r.m, 'floating point and 64 bits: ' + (r.err ? r.err + r.log.join('\n') : 
 r = await make(hello.replace('static bool s_redraw;', 'static bool s_redraw; static const uint8_t pad[3000] = { [2999] = 1 };').replace('s_count++;', 's_count += pad[(uint32_t)s_count % 3000u];'));
 check(r.m && unitsOf(r.m.size) === 2 && !((r.m.at - MODULES) / UNIT & 1), 'a bigger one: whole sectors: ' + (r.err || r.m.size + ' at ' + r.m.at.toString(16)));
 check(versionOf('x\n#define APP_VERSION "2.13"') === 0x20D && versionOf('') === 0x100, 'APP_VERSION');
+check(hasNeeds(files, '#define APP_NEEDS "BT_AclSend"') && !hasNeeds(files, '#define APP_NEEDS "BT_NoSuch"') && hasNeeds(files, ''), 'APP_NEEDS');
 check(nameOf('// USER_APP("NO", \nUSER_APP("YES", a)') === 'YES', 'the name, not in a comment');
 
 // places: every site app in the radio, then people's own
@@ -122,12 +124,30 @@ if (process.argv.includes('--emu') && built.hello.m) {
   // after a restart, all used: the compiled code runs against the system's table of functions
   for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
     ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']],
-    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']]]) {
-    const b = (await make(ex(n), have.mods)).m;
+    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']]]) {
+    if (process.env.ONLY && process.env.ONLY !== n) continue;
+    let code = ex(n);
+    if (n === 'bitchat')                           // its Ed25519 as compiled for the radio, with a known key, said on the cable
+      code = code.replace('	sha256_32(W->noise, W->plain);', `	memset(W->seed, 7, 32); ed_key(); ed_sign((const uint8_t *)"a message", 9, W->out);
+	for (int i = 0; i < 64; i += 16) { char b[40], *o = Put(b, "@sig "); for (int j = 0; j < 16; j++) { UI_FormatHex(o, W->out[i + j], 2); o += 2; } *o = 0; MON_Line(b); }
+	MON_Line(ed_check((const uint8_t *)"a message", 9, W->out, W->pub) ? "@sig good" : "@sig bad");
+	W->out[40] ^= 1;
+	MON_Line(ed_check((const uint8_t *)"a message", 9, W->out, W->pub) ? "@sig good" : "@sig bad");
+	sha256_32(W->noise, W->plain);`);
+    const heard = [];
+    let g = await make(code, have.mods), with_ = have.mods, gone = [];
+    if (/no room/.test(g.err)) {                   // as the message says: delete those
+      gone = makeRoom(with_, unitsOf(13000));
+      check(gone.length && g.err.includes(gone.join(' and ')), g.err);
+      with_ = with_.filter(x => !gone.includes(x.name));
+      g = await make(code, with_);
+    }
+    if (!g.m) { check(false, n + ': ' + g.err + ' ' + g.log.join(' | ')); continue; }
+    const b = g.m;
     writeFileSync('build/tmp/own.bin', b.data);
     const q = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--add', `${b.at.toString(16)}=build/tmp/own.bin`], { stdio: ['pipe', 'pipe', 'inherit'] });
     const e = new LineLink();
-    createInterface({ input: q.stdout }).on('line', s => { if (s !== '.' && s[0] !== '#') e.gotText(s + '\n'); });
+    createInterface({ input: q.stdout }).on('line', s => { if (/@sig/.test(s)) heard.push(s.slice(s.indexOf('@sig') + 5).trim()); if (s !== '.' && s[0] !== '#') e.gotText(s + '\n'); });
     e.write = async x => { q.stdin.write(new TextDecoder().decode(x).replace(/\r\n/, '\n') + '\n\n'); };
     const cmd = c => e.cmd(c, 300000), state = async () => (await cmd('state'))[0];
     const key = async k => { await cmd(`key ${k} 70`); for (let i = 0; i < 80; i++) await cmd('ping'); };
@@ -139,6 +159,11 @@ if (process.argv.includes('--emu') && built.hello.m) {
     await putSetting({ cmd }, row.id, opts.indexOf(b.name));
     await key('LAMP');
     check((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' '), `${n}: opens: ` + await state());
+    if (n === 'bitchat') {
+      const der = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.alloc(32, 7)]);
+      const want = sign(null, Buffer.from('a message'), createPrivateKey({ key: der, format: 'der', type: 'pkcs8' })).toString('hex');
+      check(heard.slice(0, 4).join('').toLowerCase() === want && heard[4] === 'good' && heard[5] === 'bad', 'bitchat: signs as node does, checks it, refuses a changed one: ' + heard.join(' '));
+    }
     for (const k of presses) await key(k);
     check((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' '), `${n}: keys`);
     await key('EXIT');
