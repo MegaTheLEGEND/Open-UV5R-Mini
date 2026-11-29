@@ -36,7 +36,7 @@ def main():
     m = open(os.path.join(ROOT, 'src', 'module', 'map.h'), encoding='utf-8').read()
     mp = {k: int(v, 16) for k, v in re.findall(r'#define (MAP_\w+)\s+0x([0-9A-Fa-f]+)u', m)}
     core = (mp['MAP_SYSTEM'] - mp['MAP_XIP'] + mp['MAP_FLASH'], mp['MAP_STAGE_END'] - mp['MAP_XIP'] + mp['MAP_FLASH'])
-    check(core == (0x9000, 0x7A000) and mp['MAP_CORE'] < mp['MAP_SYSTEM'] < mp['MAP_MODULES'] < mp['MAP_STAGE_END'],
+    check(core == (0xA000, 0x7B000) and mp['MAP_CORE'] < mp['MAP_SYSTEM'] < mp['MAP_MODULES'] < mp['MAP_STAGE_END'],
           'src/module/map.h: the core is below everything that may be written')
     check(re.search(r'#define UPDATE_VM_END\s+\(gVariant\.vm_end\)', upd) is not None
           and re.search(r'#define UPDATE_STORE_LO\s+\(UPDATE_VM_END - 0x4000u\)', upd) is not None,

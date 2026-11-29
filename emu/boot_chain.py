@@ -24,7 +24,7 @@ import mkpatch as P  # noqa: E402
 from fm_cost import symbols  # noqa: E402
 from jl_ufw_unpack import jl_crypt  # noqa: E402
 
-APP, APP_END = 0x3000, 0x7B000
+APP, APP_END = 0x4000, 0x7C000             # flash.bin (its app area at 0x3000) sits at flash 0x1000
 
 
 def crypt(at, b):
@@ -64,7 +64,10 @@ def main():
     want = old
     if a.patch:
         new = bytearray(old)
-        new[0x2E000:0x2E000] = b'PATCHED!' * 8
+        end = P.head_of(old)['end'] - P.SYSTEM + 31 & ~31
+        new[24:32] = b'PATCHED!'                      # its build name, and what follows the image: nothing that runs
+        for at in range(end, P.SYS_LEN - 64, 0x400):
+            new[at:at + 64] = b'PATCHED!' * 8
         want = bytes(new[:P.SYS_LEN])
         data, i = P.make(old, want)
         fl = lambda x: x - 0x01E00000 + APP
@@ -90,7 +93,7 @@ def main():
             xip[s - APP:e - APP] = crypt(s, bytes(nor[s:e]))
 
     def allowed(at, n):
-        ok = (0x9000 <= at and at + n <= 0x7A000) if state['sym'] is core else (0x3C000 <= at and at + n <= 0x7A000)
+        ok = (0xA000 <= at and at + n <= 0x7B000) if state['sym'] is core else (0x3D000 <= at and at + n <= 0x7B000)
         if not ok:
             outside.append((at, n))
         return ok

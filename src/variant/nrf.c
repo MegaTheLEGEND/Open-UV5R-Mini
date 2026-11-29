@@ -12,4 +12,4 @@ const Variant_t gVariant = {
 	.mic_mask = 0x1Fu,
 };
 
-const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=9000-7A000,FA000-FE000;";
+const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=A000-7B000,FA000-FE000;";

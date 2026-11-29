@@ -232,6 +232,8 @@ def main():
                 print('%08X  id %2d  %5d bytes  %08X  %-12s %s' % (m['at'], m['id'], m['size'], m['crc'], m['name'],
                                                                    'V%d.%d' % (m['ver'] >> 8, m['ver'] & 255) if m['ver'] else ''))
             return 0
+        if a.what in ('remove', 'try') and info(link)['layout'] < 3:      # layouts 1 and 2 wrote 4 KB too low
+            raise Refused('this radio needs one full flash first')
         if a.what in ('look', 'try'):
             if a.what == 'try':                        # writes the two unused sectors, after MENU on the radio
                 ask(link, False, [], 'FLASH TEST')

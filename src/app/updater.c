@@ -122,6 +122,8 @@ static bool erase(uint32_t fl, uint32_t len)
 {
 	uint8_t back[256] __attribute__((aligned(4)));
 
+	if (PATCH_MapWrong(&PORT))           /* every write starts with an erase */
+		return flash_no("map ", 0);
 	for (uint32_t o = 0; o < len; o += MAP_SECTOR) {
 		for (unsigned t = 0; ; t++) {
 			uint32_t e, k = 0;
@@ -341,6 +343,10 @@ static void try_line(uint32_t a)         /* what the flash has there, as stored 
 /* Erase and program them, saying what the flash answers at each step; `look` after a restart shows whether it stayed. */
 static void try_write(void)
 {
+	if (PATCH_MapWrong(&PORT)) {
+		MON_Line("@write no: wrong map");
+		return;
+	}
 	for (unsigned t = 0; t < 2u; t++) {
 		uint32_t a = TRY[t], e, n = 0, same = 0;
 		uint8_t back[256] __attribute__((aligned(4)));

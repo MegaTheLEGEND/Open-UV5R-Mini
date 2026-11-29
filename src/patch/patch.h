@@ -58,6 +58,9 @@ void     PATCH_Crypt(uint32_t flash_addr, uint8_t *p, uint32_t n);
 /* the CRC32 of the CRC32s of the system's sectors (each as plain bytes) */
 uint32_t PATCH_Sum(const PATCH_Port *port, uint8_t *scratch);
 /* unpack the staged patch without writing: 0 when it fits the system and gives h->new_sum, else a reason */
+/* 0: the flash address of MAP_CORE holds what the memory window shows there. Asked before anything is written: with a
+ * wrong MAP_FLASH every write would land somewhere else. */
+int      PATCH_MapWrong(const PATCH_Port *port);
 int      PATCH_Check(const PATCH_Port *port, const PatchHead_t *h, uint8_t *scratch);
 /* core: finish or start the patch in the journal, if there is one */
 PatchResult_t PATCH_Boot(const PATCH_Port *port, uint32_t kind, uint8_t *scratch);

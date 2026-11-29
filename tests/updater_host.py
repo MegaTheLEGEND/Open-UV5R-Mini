@@ -88,10 +88,10 @@ class Radio:
 
 def plain(flash, at, n):
     from jl_ufw_unpack import jl_crypt
-    fl = at - 0x01E00000 + 0x3000
+    fl = at - 0x01E00000 + 0x4000
     out = b''
     for a in range(fl & ~31, fl + n, 32):
-        out += jl_crypt(flash[a:a + 32], 0xB50F ^ (((a - 0x3000) >> 2) & 0xFFFF))
+        out += jl_crypt(flash[a:a + 32], 0xB50F ^ (((a - 0x4000) >> 2) & 0xFFFF))
     return out[fl % 32:fl % 32 + n]
 
 
@@ -169,7 +169,7 @@ def main():
     check('RESTART' in r.lines, 'the radio restarts')
     after = r.quit()
     check(plain(after, snake['at'], snake['size']) == bytes(new[o:o + snake['size']]), 'its bytes are in flash')
-    lo = snake['at'] - 0x01E00000 + 0x3000
+    lo = snake['at'] - 0x01E00000 + 0x4000
     UN = P.UNIT
     check(after[:lo] == before[:lo] and after[lo + UN:] == before[lo + UN:],
           'nothing else changed, the other app of its sector neither')
@@ -213,7 +213,7 @@ def main():
     U.put_module(r, small)
     U.put_module(r, big)
     f = r.quit()
-    fo = big['at'] - 0x01E00000 + 0x3000
+    fo = big['at'] - 0x01E00000 + 0x4000
     check(f[:fo] == before[:fo] and plain(f, big['at'], big['size']) == big['data'], 'removed and put back: the same as before')
 
     # apps that are elsewhere in a new version
@@ -243,8 +243,8 @@ def main():
     bad = [('outside the modules', 'mod 1E06000 400 0'), ('in the core', 'mod 1E00100 400 0'), ('in the stage', 'mod 1E54000 400 0'),
            ('not on a unit', 'mod 1E39100 400 0'), ('a big one not on a sector', 'mod 1E39800 1000 0'), ('too big', 'mod 1E39000 4001 0'),
            ('over another app', 'mod %X 2800 0' % (mods[0]['at'])), ('remove outside', 'rm 1E06000'),
-           ('for the other kind', 'sys 100 1 %X 2 1 2 2' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 1' % h['sum']),
-           ('for another system', 'sys 100 1 1234 2 1 1 2'), ('a patch too big', 'sys 24000 1 %X 2 1 1 2' % h['sum']),
+           ('for the other kind', 'sys 100 1 %X 2 1 2 3' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 2' % h['sum']),
+           ('for another system', 'sys 100 1 1234 2 1 1 3'), ('a patch too big', 'sys 24000 1 %X 2 1 1 3' % h['sum']),
            ('end of nothing', 'end')]
     for what, line in bad:
         try:
@@ -281,7 +281,7 @@ def main():
         got = []
         U.update(r, bytes(img2), frm, only=set(), out=got.append)
         f = r.quit()
-        j = 0x01E52000 - 0x01E00000 + 0x3000
+        j = 0x01E52000 - 0x01E00000 + 0x4000
         check(f[j:j + 4] == b'OUJ1', 'system, %s (%s): journal ready' % (what, got[1]))
         check(f[:j] == before[:j], '  the running system and the core untouched')
     r = new_radio()
@@ -294,7 +294,7 @@ def main():
     except U.Refused as e:
         check('wrong result' in str(e), 'refused: a patch with another result')
     f = r.quit()
-    j = 0x01E52000 - 0x01E00000 + 0x3000
+    j = 0x01E52000 - 0x01E00000 + 0x4000
     check(f[j:j + 0x1000] == b'\xFF' * 0x1000, '  no journal')
 
     node = shutil.which('node')

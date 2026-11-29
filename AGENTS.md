@@ -91,7 +91,7 @@ then `tools/lift/lift.py --variant nrfb`.
 
   | Area | Where |
   | --- | --- |
-  | App | flash `0x3100`, ~479 KB, full; ours is in parts: core, system, apps, patch stage (`src/module/map.h`) |
+  | App | flash `0x4100` (`flash.bin` `0x3100`; `flash.bin` sits at flash `0x1000`), ~479 KB, full; ours is in parts: core, system, apps, patch stage (`src/module/map.h`) |
   | `PRCT` (protected, includes calibration) | to `0x94000` |
   | `VM` (settings) | `0x94000`–`0xFE000` |
   | `BTIF` | `0xFE000` |

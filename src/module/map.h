@@ -11,14 +11,15 @@
  *   spare    0x01E53000..0x01E54000  the copier's spare sector (the sector being replaced, kept against a power cut)
  *   stage    0x01E54000..0x01E77000  the system patch as received
  *
- * Flash address = XIP address - 0x01E00000 + 0x3000; the 4 KB sectors of both line up. */
+ * Flash address = XIP address - 0x01E00000 + 0x4000: flash.bin, whose app area is at its 0x3000, sits at flash 0x1000. The
+ * 4 KB sectors of both line up. (Layouts 1 and 2 had 0x3000 here, so they wrote one sector too low.) */
 #ifndef MODULE_MAP_H
 #define MODULE_MAP_H
 
 #include <stdint.h>
 
 #define MAP_XIP         0x01E00000u
-#define MAP_FLASH       0x3000u         /* flash address of MAP_XIP: the app area, where stored bytes are encrypted */
+#define MAP_FLASH       0x4000u         /* flash address of MAP_XIP: the app area, where stored bytes are encrypted */
 #define MAP_SECTOR      0x1000u
 #define MAP_UNIT        0x800u
 
@@ -37,7 +38,7 @@
 #define MAP_FL(xip)     ((xip) - MAP_XIP + MAP_FLASH)
 
 /* Raised when the layout above or the core's hand-over changes: a patch needs the same number on both sides. */
-#define MAP_LAYOUT      2u
+#define MAP_LAYOUT      3u
 
 /* The system's header, at MAP_SYSTEM (src/module/syshead.c). The core starts the system only with a good one. */
 #define SYS_MAGIC       0x3153554Fu     /* "OUS1" */

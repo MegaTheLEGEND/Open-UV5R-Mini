@@ -10,7 +10,7 @@ SECTIONS {
   .head APP_AT : {
     LONG(0x31444F4D) SHORT(API_MAJOR) SHORT(API_COUNT) LONG(APP_DEF) LONG(__mod_end - APP_AT)
     LONG(__data_load) LONG(__data_start) LONG(__data_end) LONG(__bss_end)
-    BYTE(APP_ID) BYTE(APP_FLAGS) BYTE(APP_UNITS) BYTE(0) LONG(2)
+    BYTE(APP_ID) BYTE(APP_FLAGS) BYTE(APP_UNITS) BYTE(0) LONG(3)
     SHORT(APP_VER) SHORT(0) LONG(0) LONG(0) LONG(0) LONG(0) LONG(0)
   } > slot
   .text : { KEEP(*(.rodata.APP_*)) *(.text*) *(.rodata*) *(.srodata*) . = ALIGN(4); } > slot

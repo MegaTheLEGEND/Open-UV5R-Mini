@@ -8,6 +8,9 @@ const b64 = b => btoa(String.fromCharCode(...b));
 
 export class Refused extends Error {}
 
+// Builds before this flash layout wrote apps 4 KB too low: what they were told to put in or take out went wrong.
+export const GOOD_LAYOUT = 3;
+
 async function cmd(link, line, ms = 5000) {
   for (let n = 0; ; n++) try { return await link.cmd('up ' + line, ms); } catch (e) {
     // the line itself was damaged on the way ("err ? ...", nothing said why): again
@@ -138,6 +141,7 @@ export async function install(link, have, c, o) {
 }
 
 async function put(link, have, c, { system, mods, removes = [], old = null, log = () => {}, progress = () => {} }) {
+  if (have.layout < GOOD_LAYOUT) throw new Refused('this radio needs one full cable flash first');
   const api = system ? c.head.api : have.api;
   for (const m of mods)
     if (m.api >>> 16 !== api >>> 16 || (m.api & 0xFFFF) > (api & 0xFFFF)) throw new Refused(`${m.name} needs the newer system: update everything`);

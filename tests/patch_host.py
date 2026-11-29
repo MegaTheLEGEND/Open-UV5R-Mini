@@ -57,8 +57,11 @@ def layout():
         t = open(js, encoding='utf-8').read()
         check(all('0x%08X' % m[k] in t for k in ('SYSTEM', 'SYSTEM_END', 'MODULES', 'MODULES_END', 'STAGE', 'STAGE_END')),
               'map.h = patch.js')
+    import mkflashimg
+    import mkufw
+    check(m['FLASH'] == mkflashimg.FLASH_BIN_AT + mkufw.APP_AREA, 'map.h: the app area is where the flash image has it')
     for kind in ('nrf', 'nrfb'):
-        want = 'writes=%X-%X,' % (m['SYSTEM'] - 0x01E00000 + 0x3000, m['STAGE_END'] - 0x01E00000 + 0x3000)
+        want = 'writes=%X-%X,' % (m['SYSTEM'] - 0x01E00000 + 0x4000, m['STAGE_END'] - 0x01E00000 + 0x4000)
         check(want in txt('src', 'variant', kind + '.c'), '%s marker starts above the core' % kind)
 
 

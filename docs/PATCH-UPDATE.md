@@ -8,7 +8,8 @@ stock and for repair.
 
 ## The image's parts
 
-All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01E00000` + `0x3000`.
+All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01E00000` + `0x4000`
+(`flash.bin`, with the app area at its `0x3000`, sits at flash `0x1000`).
 
 | Part | Address | Room | Written by |
 | --- | --- | --- | --- |
@@ -158,4 +159,10 @@ check of their own then.
 - The Bluetooth edition inside JieLi's SDK is one image without parts.
 - An app that is at another place in the new version is taken out first, then put in. If it lands on an app that isn't
   being updated, the tool refuses and says which.
+- **Layouts 1 and 2 wrote 4 KB too low** (`0x3000` where `0x4000` is right; found on a radio on 2026-11-29 with `up look`:
+  the flash at each address held what memory shows 4 KB lower). Installs and deletes hit the app before, and came back
+  after a restart; a system update always ended in NOT FOR THIS SYSTEM, which is as well: it would have written the
+  core's last sector. Layout 3 has it right, and both the core and the updater first check that the flash and the memory
+  window agree at the core (`PATCH_MapWrong`) and write nothing if not. From layout 1 or 2 to 3: one full cable update;
+  the web page and `radio_update.py` change nothing on an older one.
 - Layout 1 (the first day of updates in parts) had whole sectors. From it to layout 2: one full cable update.

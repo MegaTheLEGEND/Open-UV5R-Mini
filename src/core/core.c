@@ -2,7 +2,8 @@
  *
  *   1. PTT-A + '=' held: the cable update mode (update/), which takes whole images. It is here and nowhere else, so no
  *      patch can take it away.
- *   2. A system patch waiting in the journal: copied in (patch/patch.c), taken up again after a power cut.
+ *   2. A system patch waiting in the journal: copied in (patch/patch.c), taken up again after a power cut. Nothing is
+ *      written unless the flash and the memory window show the same at the core (PATCH_MapWrong).
  *   3. The system, if its header is good and it is this kind of radio's; otherwise the update mode.
  *
  * Nothing here may depend on the system or on a feature switch: the core of every build is the same, unless one of
@@ -96,7 +97,7 @@ void CORE_Main(void *boot)
 		if (UPDATE_Requested())
 			installer(0);
 	}
-	if (PATCH_Boot(&port, gVariantKind, gScratch) == PATCH_BROKEN)
+	if (!PATCH_MapWrong(&port) && PATCH_Boot(&port, gVariantKind, gScratch) == PATCH_BROKEN)
 		installer("UPDATE FAILED");
 	/* read through the cache only now, after the last write */
 	if (sys->magic != SYS_MAGIC || sys->layout != MAP_LAYOUT || sys->kind != gVariantKind || sys->entry < MAP_SYSTEM

@@ -408,6 +408,20 @@ static int head_ok(const PatchHead_t *h)
 	       && h->patch_len <= MAP_STAGE_LEN && PATCH_Crc32(0, (const uint8_t *)h, sizeof *h - 4u) == h->crc;
 }
 
+int PATCH_MapWrong(const PATCH_Port *port)
+{
+	uint8_t b[32] __attribute__((aligned(4)));
+	const uint8_t *seen = (const uint8_t *)(uintptr_t)MAP_CORE;
+
+	if (port->read(MAP_FL(MAP_CORE), b, sizeof b))
+		return 1;
+	PATCH_Crypt(MAP_FL(MAP_CORE), b, sizeof b);
+	for (unsigned i = 0; i < sizeof b; i++)
+		if (b[i] != seen[i])
+			return 1;
+	return 0;
+}
+
 int PATCH_Check(const PATCH_Port *port, const PatchHead_t *h, uint8_t *scratch)
 {
 	Work_t *w = (Work_t *)(void *)scratch;

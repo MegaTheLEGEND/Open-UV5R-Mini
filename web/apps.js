@@ -9,7 +9,7 @@ import { roomOf, verText } from './lib/patch.js';
 import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, appPicture } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
-import { radioInfo, askRadio, waitMenu, radioState, bye, compare, install, commitOf } from './lib/updater.js';
+import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, bye, compare, install, commitOf } from './lib/updater.js';
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
@@ -297,7 +297,7 @@ async function offer() {
 // --- start, link up, link down
 const ready = (async () => {
   try { index = await loadIndex(BASE); } catch { /* a bare copy of the site */ }
-  try { market = await loadMarket(BASE); } catch (e) { msg(e.message + '.'); }
+  try { market = await loadMarket(BASE); market.versions = market.versions.filter(v => v.layout >= GOOD_LAYOUT); } catch (e) { msg(e.message + '.'); }
   const pick = market?.versions.find(v => v.release) || market?.versions[0] || null;
   version = pick;
   for (const v of market?.versions || []) {
@@ -324,6 +324,12 @@ export async function connected(l, restarted) {
     return;
   }
   if (link !== l) return;
+  if (have.layout < GOOD_LAYOUT) {
+    have = null;
+    msg('The build in this radio writes apps to the wrong place in its flash, so installs and deletes come back or damage the app next to them. Flash the newest build with the cable once (Build and flash), then come back here.', 'bad');
+    render();
+    return;
+  }
   render();
   offer().catch(e => { if (link === l) msg(e.message); });
 }
