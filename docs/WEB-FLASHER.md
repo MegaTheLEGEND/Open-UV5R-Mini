@@ -117,6 +117,8 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - **Remote control** (`remote.html#remote`): the radio sends what changed on its screen by itself (`!pic s`,
   `src/app/monitor.c` `MON_Pump`), a bit each tick without waiting for the link, so it keeps working at full speed; an
   older build is asked the whole time instead (`!pic`).
+- **Make an app** (`remote.html#make`, `make.js`, `lib/userapp.js`): an editor, the compiler, and the app put into the connected
+  radio ([MAKE-APPS.md](MAKE-APPS.md)). Kept in the browser (`localStorage`); nothing is uploaded.
 - **Tools** (`remote.html#tools`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
   Bluetooth. The radio lists its own settings (`!set`, `src/app/remset.h`): the page is built from that list, so it has
   what the build and the installed apps have, and a new menu row shows up with no change here. The texts under the

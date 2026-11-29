@@ -44,6 +44,7 @@ def main():
     ap.add_argument('--ext')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
+    ap.add_argument('--add', action='append', default=[], metavar='ADDR=FILE', help='a module put into the flash at an address')
     ap.add_argument('--limit', type=int, default=120_000_000)
     a = ap.parse_args()
     nm = os.path.join(a.tools, 'llvm-nm')
@@ -53,6 +54,10 @@ def main():
     if a.drop:
         o = a.drop - 0x01E00100
         image = image[:o] + bytes([255]) * 64 + image[o + 64:]
+    for x in a.add:
+        at, f = x.split('=', 1)
+        o, d = int(at, 16) - 0x01E00100, open(f, 'rb').read()
+        image = image[:o] + b'\xFF' * (o - len(image)) + d + image[o + len(d):]
     m = E.Machine(a.isa, binf, log=lambda s: None)
     xip = bytearray(b'\xFF' * 0x100 + image)
     xip += b'\xFF' * (APP_END - APP - len(xip))

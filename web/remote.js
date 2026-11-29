@@ -2,6 +2,7 @@
 import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
+import * as make from './make.js';
 
 const $ = id => document.getElementById(id);
 let link = null, timer = null, polling = false, connecting = false;
@@ -103,7 +104,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     pic = null; noPic = noStream = stream = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
-    connected(l, restarted);
+    connected(l, restarted).finally(make.linkChanged);
     tools.connected(l);
   } catch (e) {
     if (l) await l.close();
@@ -132,6 +133,7 @@ async function disconnect() {
   clearInterval(timer); timer = null;
   const l = link; link = null;
   disconnected();
+  make.linkChanged();
   tools.disconnected();
   if (l) await l.close();
   $('b-off').disabled = true;
@@ -180,8 +182,8 @@ if (!navigator.serial && !navigator.bluetooth) {
 }
 if (!navigator.serial) $('b-ble').classList.add('primary');
 
-// the tabs, by the address: remote.html#apps (the default), #remote and #tools
-const TABS = { apps: 'Apps', remote: 'Remote control', tools: 'Tools' };
+// the tabs, by the address: remote.html#apps (the default), #remote, #tools and #make
+const TABS = { apps: 'Apps', remote: 'Remote control', tools: 'Tools', make: 'Make an app' };
 function tab() {
   const now = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'apps';
   for (const id in TABS) {
@@ -192,6 +194,7 @@ function tab() {
   window.scrollTo(0, 0);
   $('page-h').textContent = TABS[now];
   tools.shown(now === 'tools');
+  make.shown(now === 'make');
   if (now === 'remote') poll();
 }
 for (const id in TABS) $('t-' + id).addEventListener('click', () => { location.hash = '#' + id; });

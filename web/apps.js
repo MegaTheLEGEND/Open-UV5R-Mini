@@ -19,6 +19,11 @@ let after = () => {};                    // what to do when the radio restarts (
 let show = 'all', search = '';
 const picked = new Map();                // app id -> 'add' | 'remove': changes waiting to be sent in one go
 export const updating = () => busy;
+export const radioApps = () => have?.mods || null;
+export const marketVersion = () => {       // the newest of the site's that the connected radio can run apps of
+  const fits = v => !have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF));
+  return market?.versions.find(fits)?.sha || null;
+};
 export const hasApp = id => !!have?.mods.some(m => m.id === id);   // in the connected radio
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -81,7 +86,7 @@ function card(x) {
   if (x.state === 'update' && then) bits.push(now ? `${now} → ${then}` : 'new version ' + then);
   else if (now || then) bits.push('version ' + (now || then));
   if (x.app.size) bits.push(kb(x.app.size));
-  if (x.state === 'unknown') bits.push('not in this version');
+  if (x.state === 'unknown') bits.push(x.id >= 30 && x.id <= 39 ? 'your own' : 'not in this version');
   if (x.other) bits.push('built a little differently from the site\'s');
   if (x.bt) bits.push('needs a system built with Bluetooth');
   b.append(el('p', 'app-meta', bits.join(' · ')));
@@ -212,6 +217,26 @@ const apply = () => run(async () => {
   remember1(add);
   sent(false);
 });
+
+// an app made on the Make tab (make.js)
+export async function installOwn(m, say, progress) {
+  if (!link || !have) throw new Error('connect a radio first');
+  if (busy) throw new Error('something else is being sent');
+  let failed = null;
+  await run(async () => {
+    try {
+      const same = have.mods.find(x => x.id === m.id);
+      await askRadio(link, false, 1, m.name, [same ? 'YOUR OWN APP AGAIN' : 'YOUR OWN APP', 'NOT CHECKED BY US']);
+      const r = await waitMenu(link, () => !!link);
+      if (r !== 'go') { await bye(link); throw new Error(r === 'no' ? 'Later was chosen on the radio. Nothing changed.' : 'Nobody pressed MENU on the radio. Nothing changed.'); }
+      say('Sending. Leave the radio on and the link open.');
+      await install(link, have, null, { system: false, mods: [m], log, progress });
+      say(`${m.name} is in. The radio is restarting; then it is in MENU, APPS.`, 'good');
+      sent(false);
+    } catch (e) { failed = e; throw e; }
+  });
+  if (failed) throw failed;
+}
 
 // work that takes a while after MENU: the radio's screen stays open meanwhile
 async function holding(fn, list) {

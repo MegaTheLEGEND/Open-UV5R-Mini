@@ -48,7 +48,7 @@ export async function loadToolchain(base, log) {
   return cache.tc;
 }
 
-function startWorker(tc, files) {
+export function startWorker(tc, files) {
   const w = new Worker(new URL('./build-worker.js', import.meta.url), { type: 'module' });
   const pending = new Map(); let next = 1;
   const ready = new Promise((res, rej) => {

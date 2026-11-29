@@ -1,0 +1,179 @@
+# Make your own app
+
+You need Chrome or Edge. You don't need to install anything, and you don't need a radio until the app is ready to go into one.
+Nothing here has been tried on a radio yet.
+
+## Your first app, step by step
+
+1. Open the site's [Make an app](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#make) page. HELLO is in the editor.
+2. Change the two words `HELLO!` into something else.
+3. Click **Build**. The first time it downloads the compiler (21 MB). Mistakes are listed under the editor; click one to go to
+   its line.
+4. Connect the radio at the top of the page, by cable or Bluetooth.
+5. Read the note, tick it and click **Build and install**.
+6. Press MENU on the radio. It restarts, and the app is in MENU → APPS.
+
+To change it, edit and install again: it goes in over the old one. To get rid of it, hold EXIT on it in the radio's menu, or use
+Delete on the [Apps](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) page.
+
+Apps you have built are kept in your browser, under **Open**. Save the ones you like as files; that is also how you give one to a
+friend.
+
+## How an app is made
+
+One C file. It has four functions and one line that names them:
+
+```c
+#include "app/userapp.h"
+
+#define APP_VERSION "1.0"
+
+static void         enter(void)      { }                  // it opens
+static void         leave(void)      { }                  // it closes
+static AppsResult_t key(KEY_Code_t k)                     // a key
+{
+	return k == KEY_ACT_EXIT ? APPS_EXIT : APPS_STAY;
+}
+static AppsResult_t tick(bool full)                       // about 100 times a second
+{
+	if (full) {
+		Clear("MY APP", "");
+		Print(4, "IT WORKS", COLOR_TEXT);
+	}
+	return APPS_STAY;
+}
+
+USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
+```
+
+| Part | What it does |
+| --- | --- |
+| `enter` | Runs when the app opens. Set your variables here. |
+| `key` | Runs at each key press. Return `APPS_EXIT` to close the app, `APPS_STAY` to go on. **EXIT has to close it**, or only switching off will. |
+| `tick` | Runs about every 10 ms. Draw here. `full` is true when the whole screen has to be drawn: at the start, and after a call or the help page was over it. |
+| `leave` | Runs when the app closes. Put back what you changed in the radio. |
+| `USER_APP` | The name in the menu (capitals, at most 12 characters), the functions, and the help page shown when the flashlight key is held. |
+| `APP_VERSION` | What the menu and the Apps page show. 1.0 if you leave it out. |
+
+Rules that matter:
+
+- **Don't wait.** No loops that take longer than about 20 ms. Remember a time instead:
+  `if (gAppsUptimeMs >= next) { next = gAppsUptimeMs + 500; ... }`. The radio restarts itself if a function doesn't come back for a
+  few seconds.
+- **Draw only what changed.** Drawing everything in every tick flickers. The examples use a `s_redraw` flag.
+- **Variables are 0 again each time the app opens**, and all apps share the same 1,536 bytes for them.
+- The app can have 16 KB. Up to 2 KB it takes half a flash sector, above that whole 4 KB sectors.
+- The font has capitals, digits and signs. Small letters do not show.
+- At most 10 apps of your own are in a radio at a time, if there is room.
+- A system update keeps them; a full cable flash takes them out (as it does every app you added).
+
+## What an app can use
+
+Everything in the list at the top of [`src/module/modules.def`](../src/module/modules.def); what each one takes is in its header
+file in [`src/`](../src). Anything else gives "apps can't use this one". These will do for most:
+
+### Screen
+
+128 × 128 pixels; `0, 0` is the top left. The title bar is the top 11 rows.
+
+| Call | What |
+| --- | --- |
+| `Clear(title, right)` | the screen empty, with a title bar; `right` is a short text at its right, or `""` |
+| `Print(row, text, color)` | a line of up to 21 characters on row 0 to 9; clears the rest of the line |
+| `PrintBig(y, text, color)` | large text, 10 characters, at pixel row `y` |
+| `ST7735S_FillRect(x, y, w, h, color)` | a filled rectangle |
+| `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 |
+| `UI_TitleRight(text, color)` | changes the text at the right of the title bar |
+
+Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (green), `COLOR_TX` (red), `COLOR_WARN` (yellow),
+`COLOR_FAINT`, `COLOR_BG`, or your own with `RGB565(red, green, blue)`, 0 to 255 each.
+
+### Text and numbers
+
+| Call | What |
+| --- | --- |
+| `o = Put(b, "X ")` | copies a text to `b`; `o` is its end, where the next one goes |
+| `o = PutInt(o, 42)` | a number |
+| `APPS_FormatMhz(b, f)` | `"145.520"` from a frequency |
+| `Random(6)` | 0 to 5 |
+| `TEXT_Start`, `TEXT_Key`, `TEXT_Line` | typing on the keypad ([`src/ui/textentry.h`](../src/ui/textentry.h)) |
+| `memcpy`, `memset` | as in C. There is no `printf` and no `malloc`. |
+
+### Keys
+
+`KEY_ACT_MENU`, `KEY_ACT_UP`, `KEY_ACT_DOWN`, `KEY_ACT_EXIT`, `KEY_0` to `KEY_9`, `KEY_STAR`, `KEY_HASH`, `KEY_VM`, `KEY_AB`.
+`KEY_Digit(k)` is 0 to 9, or -1.
+
+### Time and sound
+
+| Call | What |
+| --- | --- |
+| `gAppsUptimeMs` | milliseconds since power-on |
+| `RADIO_Beep(hz, ms)` | a beep |
+| `BATTERY_Percent()` | 0 to 100 |
+
+### The receiver
+
+Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 2 - 160`.
+
+| Call | What |
+| --- | --- |
+| `RADIO_Rssi()` | the level on the radio's own frequency |
+| `gVfo.freq` | that frequency (look, don't write) |
+| `APP_TuneFreq(f)` | tunes the selected side; false if it can't |
+| `RADIO_ProbeBegin()`, `RADIO_ProbeEnd()` | borrow the receiver, in `enter`, and give it back, in `leave` |
+| `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level |
+| `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence. `RADIO_ProbeLevel()` reads the level there |
+
+### Transmitting
+
+`RADIO_StartTx()` is false if the radio refuses, and `RADIO_TxRefusal()` says why; `RADIO_EndTx()` ends it. The TX lock counts for
+apps too. Always end it in `leave`, and try it into a dummy load first. An app that writes the BK4819's registers itself gets
+round those checks, so don't. You are the one who is on the air.
+
+## Examples
+
+Under **Open** on the page, and in [`web/examples`](../web/examples):
+
+| Example | Shows |
+| --- | --- |
+| HELLO | keys, text, a beep |
+| DICE | drawing, random numbers, time without waiting |
+| WATCH | borrowing the receiver, levels, bars |
+
+The radio's own small apps are good to read too: [`src/app/reflex.c`](../src/app/reflex.c), [`src/app/dodge.c`](../src/app/dodge.c),
+[`src/app/weather.c`](../src/app/weather.c).
+
+## When something goes wrong
+
+| What you see | What it is |
+| --- | --- |
+| `apps can't use this one` | the function isn't in `modules.def`; look for another way, or open an issue |
+| `too many variables` | more than 1,536 bytes; for big tables write `static const` (they stay in flash) |
+| `no room for ... KB in one piece` | delete an app on the Apps page |
+| an app of the site is `in the way`, or yours is | two apps want the same place; delete one |
+| `needs the newer system` | update the system on the Apps page |
+| the app hangs the radio | switch it off and on, then delete the app. Apps only run while they are open |
+| the radio doesn't start any more | hold PTT-A and `=` at power-on and do a full cable update ([TESTING](TESTING.md)). Installing an app can't write to that part |
+
+Open **Details** under the buttons for the compiler's and the radio's own words.
+
+## Is it safe?
+
+The page only sends what you built. The radio asks before it writes, checks every byte, and can't write to the update mode, the
+calibration or the settings while installing an app. But **an app that runs can do anything the firmware can**, and nobody has
+looked at yours. Don't install one you can't read. NRF and NRFB radios take the same app; the page builds it for the
+radio that is connected, for a place that is free there, so a built app can't be passed on, only its source.
+
+## Into the project
+
+A good one can become one of the site's apps: put it in `src/app/`, add a line to `modules.def`, run `python tools/mkapi.py`, add
+it to `features.mk`, `apps.h`, `loader.c` and `web/lib/appinfo.js` (look at how REFLEX is done), and open a pull request.
+
+## For developers
+
+`web/make.js` is the page, `web/lib/userapp.js` the build: it takes the compile and link commands of the WEATHER app from the
+version's own Makefile and puts another file and place in. Ids 30 to 39 are people's own (BUTTON MAP ends at 39). It
+links twice, first for the size. A place is chosen that no site app wants, then one of an app that is off by default, then any
+free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
+examples with the site's compiler (`--emu`: and puts one into the built image in the emulator).

@@ -141,6 +141,7 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 | [TESTING](docs/TESTING.md) | Flashing a radio safely, crashes, and getting back to stock |
 | [BUILDING](docs/BUILDING.md) | Building the firmware and putting it on a radio: tools, commands, feature switches |
 | [WEB-FLASHER](docs/WEB-FLASHER.md) | The web builder and flasher: use, what the site holds, tests |
+| [MAKE-APPS](docs/MAKE-APPS.md) | Make your own app on the web page and install it |
 | [BLUETOOTH](docs/BLUETOOTH.md) | Bluetooth: the apps, CHIRP over Bluetooth, pairing, how the BLE backend works |
 | [LAYOUT](docs/LAYOUT.md) | Where code goes, naming, and how icons and other assets are stored |
 | [PORTING](docs/PORTING.md) | How the C firmware was brought up on this chip |

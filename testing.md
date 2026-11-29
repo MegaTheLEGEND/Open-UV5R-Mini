@@ -201,6 +201,9 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
 - \[ \] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
 - \[ \] AES TEXT, into dummy loads only: it opens (the AES block passes its test), two radios with the same passphrase read each other, another passphrase shows nothing
+- \[ \] Make an app (web page): HELLO as it is, over the cable: it is in APPS after the restart and works; installed again with a change it replaces the old one
+- \[ \] Make an app: over Bluetooth; DICE and WATCH; deleted on the Apps page and in the menu; every other app still opens
+- \[ \] Make an app: an app with an endless loop in `tick`: the radio restarts, the app can be deleted
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1

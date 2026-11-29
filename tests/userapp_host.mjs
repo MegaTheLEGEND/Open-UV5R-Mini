@@ -1,0 +1,140 @@
+// Apps of people's own (web/lib/userapp.js): the examples built with the site's WebAssembly toolchain as the page does it, what
+// goes wrong said clearly, and the places they get. With --emu: HELLO put into the built image in the emulator and used.
+//   node tests/userapp_host.mjs [--site build/site] [--emu]
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { baseFS, compile, link } from '../web/lib/buildcore.js';
+import { SDK_LIBS, BUILTINS } from '../web/lib/plan.js';
+import { buildUser, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
+import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
+import { MODULES, UNIT, roomOf, crc32 } from '../web/lib/patch.js';
+
+let bad = 0;
+const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
+const site = process.argv.includes('--site') ? process.argv[process.argv.indexOf('--site') + 1] : 'build/site';
+const rd = p => new Uint8Array(readFileSync(`${site}/${p}`));
+const module = await WebAssembly.compile(gunzipSync(rd('toolchain/llvm.wasm.gz')));
+const inc = JSON.parse(readFileSync(`${site}/toolchain/clang-include.json`, 'utf8'));
+
+// this checkout's sources, as mksite.py takes them
+const files = {};
+const walk = d => { for (const n of readdirSync(d)) { const p = `${d}/${n}`; if (statSync(p).isDirectory()) walk(p); else if (/\.(c|h|S|s|ld|inc|mk)$/.test(n)) files[p] = readFileSync(p, 'utf8').replace(/\r/g, ''); } };
+walk('src');
+for (const n of readdirSync('.')) if (n === 'Makefile' || n.endsWith('.mk')) files[n] = readFileSync(n, 'utf8').replace(/\r/g, '');
+const libs = { [SDK_LIBS[0]]: 1, [SDK_LIBS[1]]: 1, [SDK_LIBS[2]]: 1, [BUILTINS]: rd('toolchain/libclang_rt.builtins.a') };
+for (const k of SDK_LIBS) libs[k] = new Uint8Array(0);
+
+async function make(code, mods = null, taken = []) {
+  const fs = baseFS({ ...files, ...libs, [SRC]: code }, inc), log = [];
+  try {
+    const m = await buildUser({ files, code, mods, taken, log: l => log.push(l),
+      compile: async job => compile(module, fs, job), link: async (plan, objs) => link(module, fs, plan, objs) });
+    return { m, log };
+  } catch (e) { return { err: e.message, log }; }
+}
+const ex = n => readFileSync(`web/examples/${n}.c`, 'utf8');
+const hello = ex('hello');
+
+const built = {};
+for (const n of ['hello', 'dice', 'watch']) {
+  const r = built[n] = await make(ex(n));
+  check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
+}
+const slots = siteSlots(files);
+check(slots.length > 25 && built.hello.m && !built.hello.m.over.length, 'HELLO is in no site app\'s place');
+
+// what goes wrong
+let r = await make(hello.replace('s_count++;', 's_count++'));
+check(r.err && complaints(r.log).some(c => c.kind === 'error' && c.line === 24), 'a missing ; is found: ' + JSON.stringify(complaints(r.log)[0]));
+r = await make(hello.replace('RADIO_Beep(1000, 100);', 'FLASH_Erase4K(0);').replace('#define', 'uint32_t FLASH_Erase4K(uint32_t a);\n#define'));
+check(r.err && r.log.some(l => /FLASH_Erase4K: apps can't/.test(l)), 'a function apps don\'t have: ' + r.log.find(l => /FLASH_Erase4K/.test(l)));
+r = await make(hello.replace('static int  s_count;', 'static int s_count; static volatile uint8_t big[4000];').replace('s_count++;', 's_count++, big[s_count & 1023]++;'));
+check(r.err && r.log.some(l => /1536 bytes/.test(l)), 'too much RAM: ' + r.log.join(' | ').slice(0, 120));
+r = await make(hello.replace('USER_APP("HELLO"', 'USER_APP("A NAME FAR TOO LONG"'));
+check(r.err, 'a long name: ' + r.err);
+r = await make(hello.replace(/USER_APP\([^;]*;/, ''));
+check(/USER_APP/.test(r.err), 'no USER_APP: ' + r.err);
+r = await make(hello, null, ['HELLO']);
+check(/already/.test(r.err), 'a site app\'s name: ' + r.err);
+r = await make(hello.replace('s_count++;', 's_count = s_count * 1.5 + 1;').replace('s_count--;', 's_count = (int)((uint64_t)s_count * gAppsUptimeMs / 7u);'));
+check(r.m, 'floating point and 64 bits: ' + (r.err ? r.err + r.log.join('\n') : r.m.size + ' bytes'));
+r = await make(hello.replace('static bool s_redraw;', 'static bool s_redraw; static const uint8_t pad[3000] = { [2999] = 1 };').replace('s_count++;', 's_count += pad[(uint32_t)s_count % 3000u];'));
+check(r.m && unitsOf(r.m.size) === 2 && !((r.m.at - MODULES) / UNIT & 1), 'a bigger one: whole sectors: ' + (r.err || r.m.size + ' at ' + r.m.at.toString(16)));
+check(versionOf('x\n#define APP_VERSION "2.13"') === 0x20D && versionOf('') === 0x100, 'APP_VERSION');
+check(nameOf('// USER_APP("NO", \nUSER_APP("YES", a)') === 'YES', 'the name, not in a comment');
+
+// places: every site app in the radio, then people's own
+const all = slots.map(s => ({ at: s.at, id: s.id, size: s.units * UNIT, name: 'X' + s.id }));
+let mods = all.slice(), n = 0;
+for (; ; n++) {
+  const at = place(mods, 1, slots);
+  if (at === null) break;
+  check(!mods.some(m => m.at < at + UNIT && at < m.at + roomOf(m.size)), `with all ${all.length} site apps in: one more at ${at.toString(16)}`);
+  mods.push({ at, id: 30 + n, size: 100, name: 'OWN' + n });
+}
+console.log(`      ${n} small app(s) fit beside all of the site's`);
+check(n >= 1, 'at least one');
+check(place(mods, 4, slots) === null, 'no room: none');
+check(place(mods.filter(m => m.id !== 6), 4, slots) !== null, 'APRS out: room again');
+const def = slots.filter(s => !s.off).map(s => ({ at: s.at, id: s.id, size: s.units * UNIT, name: 'X' + s.id }));
+check(slots.filter(s => s.off).length >= 2 && place(def.filter(m => m.id !== 2), 4, slots) !== null && slots.find(s => s.at === place([...def, { at: 0x1E43800, id: 30, size: 9, name: 'A' }], 1, slots))?.off, 'the next one where an app sits that is off by default');
+mods = [{ at: MODULES, id: 30, size: 900, name: 'HELLO' }];
+check(pickId(mods, 'HELLO').id === 30 && pickId(mods, 'OTHER').id === 31 && place(mods, 1, slots, mods[0]) === MODULES, 'the same app again: its id and place');
+check(place([...mods, { at: MODULES + UNIT, id: 1, size: 800, name: 'B' }], 2, slots, mods[0]) !== MODULES, 'grown: another place');
+
+if (process.argv.includes('--emu') && built.hello.m) {
+  const { LineLink } = await import('../web/lib/remote.js');
+  const { radioInfo, askRadio, waitMenu, install } = await import('../web/lib/updater.js');
+  const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  let ended = false;
+  p.on('exit', () => { ended = true; });
+  class Emu extends LineLink {
+    constructor() { super(); createInterface({ input: p.stdout }).on('line', l => { if (l !== '.' && l[0] !== '#') this.gotText(l + '\n'); }); }
+    async write(b) { const t = new TextDecoder().decode(b).replace(/\r\n/, '\n'); p.stdin.write(t + '\n\n' + (t.startsWith('!up state') ? 'KEY 5\n' + '\n'.repeat(30) : '')); }
+    cmd(c) { return super.cmd(c, 300000); }
+  }
+  mkdirSync('build/tmp', { recursive: true });
+  const l = new Emu();
+  let have = await radioInfo(l);
+  const g = await make(hello, have.mods), m = g.m;
+  check(m && !have.mods.some(x => x.at < m.at + m.room && m.at < x.at + roomOf(x.size)), `for this radio: at ${m?.at.toString(16)}, id ${m?.id}`);
+  await askRadio(l, false, 1, m.name, ['YOUR OWN APP']);
+  check(await waitMenu(l) === 'go', 'the question on the radio, MENU pressed');
+  const line = l.cmd.bind(l);
+  l.cmd = async c => c === 'up done' ? [] : line(c);      // look before the restart
+  await install(l, have, null, { system: false, mods: [m], log: t => console.log('      ' + t) });
+  l.cmd = line;
+  const now = await radioInfo(l), own = now.mods.find(x => x.at === m.at);
+  check(have.mods.every(x => now.mods.some(y => y.at === x.at && y.crc === x.crc)) && !own, 'written; every other app is as it was (a new app shows after the restart)');
+  p.stdin.write('QUIT\n');
+  p.kill();
+
+  // after a restart, all three used: the compiled code runs against the system's table of functions
+  for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']]]) {
+    const b = (await make(ex(n), have.mods)).m;
+    writeFileSync('build/tmp/own.bin', b.data);
+    const q = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--add', `${b.at.toString(16)}=build/tmp/own.bin`], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const e = new LineLink();
+    createInterface({ input: q.stdout }).on('line', s => { if (s !== '.' && s[0] !== '#') e.gotText(s + '\n'); });
+    e.write = async x => { q.stdin.write(new TextDecoder().decode(x).replace(/\r\n/, '\n') + '\n\n'); };
+    const cmd = c => e.cmd(c, 300000), state = async () => (await cmd('state'))[0];
+    const key = async k => { await cmd(`key ${k} 70`); for (let i = 0; i < 80; i++) await cmd('ping'); };
+    const got = (await radioInfo({ cmd: c => cmd(c) })).mods.find(x => x.id === 30);
+    check(got && got.name === n.toUpperCase() && got.crc === crc32(b.data) && got.ver === 0x100, `${n}: in the radio after a restart`);
+    const all = [];                          // as BUTTON MAP knows it: a key opens it
+    for (const s of (await readConf({ cmd })).sections) all.push(...await readSection({ cmd }, s.id));
+    const row = all.find(x => x.name === 'LAMP PRESS'), opts = await readOptions({ cmd }, row);
+    await putSetting({ cmd }, row.id, opts.indexOf(n.toUpperCase()));
+    await key('LAMP');
+    check((await state()).includes('app ' + n.toUpperCase()), `${n}: opens: ` + await state());
+    for (const k of presses) await key(k);
+    check((await state()).includes('app ' + n.toUpperCase()), `${n}: keys`);
+    await key('EXIT');
+    check((await state()).includes('screen MAIN') || (await state()).includes('screen MENU'), `${n}: EXIT leaves: ` + await state());
+    q.kill();
+  }
+}
+console.log(bad ? bad + ' FAILED' : 'userapp_host: all passed');
+process.exit(bad ? 1 : 0);

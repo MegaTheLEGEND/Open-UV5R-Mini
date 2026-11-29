@@ -221,6 +221,14 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .app-head { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; }
 .app-head h3 { margin: 0; font: 600 1.02rem/1.3 var(--f-label); }
 .app-head .exp { margin-left: 0; }
+.editor { display: grid; grid-template-columns: auto minmax(0, 1fr); height: 60vh; min-height: 18rem; margin: .6rem 0; border: 1px solid var(--rule);
+  border-radius: 4px; overflow: hidden; font: .85rem/1.45 var(--f-mono); }
+#mk-nums { overflow: hidden; padding: .5rem .4rem; text-align: right; opacity: .75; user-select: none; -webkit-user-select: none; }
+#mk-nums span { display: block; }
+#mk-nums .error { color: var(--bad); font-weight: 700; } #mk-nums .warning { color: var(--warn); font-weight: 700; }
+#mk-code { font: inherit; background: none; color: inherit; margin: 0; padding: .5rem; border: 0; border-left: 1px solid var(--rule); border-radius: 0; resize: none; tab-size: 4; white-space: pre; overflow: auto; width: 100%; height: 100%; }
+.errors { list-style: none; margin: 0 0 .6rem; padding: 0; } .errors button { border: 0; background: none; padding: .15rem 0; min-height: 0; text-align: left; font: .85rem var(--f-mono); text-decoration: underline; }
+.errors .error { color: var(--bad); } .errors .warning { color: var(--warn); }
 .app-warn { margin: .3rem 0; padding: .3rem .5rem; border: 1px solid var(--bad, #d33); border-radius: 4px; font-weight: 600; }
 .app-text { margin: .2rem 0 .3rem; font-size: .86rem; line-height: 1.4; }
 .app-meta { margin: 0 0 .5rem; font-size: .76rem; color: var(--muted); }
@@ -306,6 +314,7 @@ label.add input { margin: 0; }
   :root { --bar: calc(3.4rem + env(safe-area-inset-bottom, 0px)); }
   body { font-size: 16px; padding-bottom: var(--bar); }
   .long { display: none; } .short { display: inline; }
+  .wide-only { display: none !important; }
   .site-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr); gap: 0; height: var(--bar); padding-bottom: env(safe-area-inset-bottom, 0px);
     background: var(--surface); border-top: 1px solid var(--rule); }
