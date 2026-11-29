@@ -3,6 +3,7 @@
 #if MON_ENABLE
 #include "app/version.h"
 #include "app/updater.h"
+#include "app/remset.h"
 #include "bt/bt.h"
 #include "driver/bk4819.h"
 #include "driver/uart.h"
@@ -11,6 +12,7 @@ bool (*gMonApp)(const char *args);
 
 typedef struct { char line[200]; uint8_t n; } Link_t;
 static Link_t  s_cable, s_bt;
+static const char *s_why;                 /* what a refused command answers, if it says */
 static bool    s_on_bt;                  /* the command being run came over Bluetooth: its replies go back there */
 static bool    s_events = true;
 static uint32_t s_pic_ms;                /* when !pic last came */
@@ -146,6 +148,14 @@ static bool run(const char *s)
 
 	if (is(s, "up"))                     /* updates (app/updater.h) */
 		return UPD_Command(after(s));
+	if (is(s, "set")) {                  /* settings (app/remset.h) */
+		s_why = REMSET_Command(after(s));
+		return !s_why;
+	}
+	if (is(s, "boot")) {                 /* the power-on picture */
+		s_why = REMSET_Boot(after(s));
+		return !s_why;
+	}
 	if (is(s, "ping")) {
 		put(put(b, "@pong "), VERSION_Build());
 		MON_Line(b);
@@ -287,9 +297,15 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 				const char *l = skip(k->line + 1);
 				bool ok;
 				s_on_bt = bt;
+				s_why = 0;
 				ok = run(l);
-				MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up)"
-				                                : "@err ? (ping state screen pic bk bkdump key app events up)");
+				if (!ok && s_why) {
+					char b[64];
+					put(put(b, "@err "), s_why);
+					MON_Line(b);
+				} else
+					MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up set boot)"
+				                                : "@err ? (ping state screen pic bk bkdump key app events up set boot)");
 				s_on_bt = false;
 			}
 			k->n = 0;

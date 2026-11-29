@@ -2,6 +2,7 @@
 #ifndef APP_PROGRAM_H
 #define APP_PROGRAM_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define PROGRAM_BAUD 115200u
@@ -44,6 +45,11 @@ void PROGRAM_Init(void);
  * PROGRAM_DONE_WRITTEN means the channels or settings changed and the app must reload them. */
 int  PROGRAM_Poll(void);
 /* the same with bytes already read from the cable (the debug monitor reads them first, app/monitor.h) */
+/* The power-on picture a piece at a time, for the remote link (app/remset.c). Writes gather in the sector buffer until
+ * another sector is touched or PictureEnd. */
+void PROGRAM_PictureRead(uint32_t off, uint8_t *d, uint32_t n);
+bool PROGRAM_PictureWrite(uint32_t off, const uint8_t *d, uint32_t n);
+bool PROGRAM_PictureEnd(void);
 int  PROGRAM_PollBytes(const uint8_t *b, int got);
 
 #endif

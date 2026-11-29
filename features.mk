@@ -142,7 +142,7 @@ endif
 # and the FM log on the cable UART. Crash readouts (screen and cable) stay in either way. Off for normal use.
 ENABLE_DEBUGGING    ?= 0
 # Remote control: the radio's screen text, state and keys from a PC or phone (web/remote.html, tools/radiomon.py),
-# over the cable and over Bluetooth once BT SERIAL's REMOTE is on (src/app/monitor.c). Reads and key presses only;
+# over the cable and over Bluetooth once BT SERIAL's REMOTE is on (src/app/monitor.c). Reads, key presses, settings and the power-on picture;
 # ENABLE_DEBUGGING adds memory and register writes.
 ENABLE_REMOTE       ?= 1
 # Receive priority: a call on the selected side closes any open app and plays on the main screen (an app that has the

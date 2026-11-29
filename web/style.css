@@ -277,6 +277,26 @@ label.add input { margin: 0; }
 .fold > summary .sub-h { display: inline; color: var(--ink); }
 .short { display: none; }
 
+/* the Tools tab: the radio's settings */
+.set-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 4; display: flex; gap: .8rem; align-items: center;
+  justify-content: space-between; background: var(--paper); padding-block: .4rem; }
+.set-top .msg { margin: 0; min-width: 0; }
+.set-top button { flex: none; padding: .5rem .8rem; }
+#s-rows { columns: 2 24rem; column-gap: 2.2rem; }
+.set-group { margin-bottom: 1.2rem; }
+.set-group .sub-h { margin-top: .6rem; break-after: avoid; }
+.set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .8rem; align-items: center; padding-block: .4rem;
+  border-bottom: 1px solid var(--rule); break-inside: avoid; min-height: 2.9rem; }
+.set-name { font-weight: 600; }
+.set-help { display: block; font-weight: 400; font-size: .8rem; line-height: 1.35; color: var(--muted); }
+.set-ctl { display: flex; align-items: center; gap: .4rem; }
+.set-ctl select, .set-ctl input[type="text"] { font: .9rem var(--f-body); padding: .35rem .45rem; border: 1px solid var(--rule); border-radius: 3px;
+  background: var(--surface); color: var(--ink); }
+.set-ctl select { max-width: 10rem; } .set-ctl input[type="text"] { width: 7.5rem; }
+.set-ctl button { padding: .45rem .8rem; }
+.set-val { min-width: 5rem; text-align: center; }
+.set-unit { font-size: .84rem; color: var(--muted); }
+
 /* phones: the page links become a bar at the bottom, things to press are at least 44 px high, rows that would wrap
    into a pile scroll sideways instead */
 @media (max-width: 44rem) {

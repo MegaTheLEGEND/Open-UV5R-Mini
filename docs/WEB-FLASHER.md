@@ -114,6 +114,10 @@ CHIRP, `uv5r_flasher.py`): close it first.
   screen and keys fit one view. Flashing needs a computer; Apps and Remote work over Bluetooth in Chrome on Android.
 - **Remote control**: `remote.html#remote` shows the radio's screen text and state and presses its keys, over the cable
   (Web Serial) or Bluetooth (Web Bluetooth, BT SERIAL open on the radio, 9 there keeps the link after leaving).
+- **Tools** (`remote.html#tools`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
+  Bluetooth. The radio lists its own settings (`!set`, `src/app/remset.h`): the page is built from that list, so it has
+  what the build and the installed apps have, and a new menu row shows up with no change here. The texts under the
+  names are in `tools.js` (`HELP`); a row without one just shows its name.
 - **Apps** (`remote.html#apps`, `apps.js`, `lib/updater.js`, `lib/patch.js`): all apps, also without a radio; with one,
   which are installed, which have an update, and how much room is left. Installs, updates and deletes are collected
   and sent together: one MENU press on the radio, one restart ([PATCH-UPDATE](PATCH-UPDATE.md)). Apps come ready-built

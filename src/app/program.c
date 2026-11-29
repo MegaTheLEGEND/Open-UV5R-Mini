@@ -355,6 +355,26 @@ static bool write_picture(uint32_t off, const uint8_t *d, uint32_t n)
 #endif
 }
 
+bool PROGRAM_PictureEnd(void)
+{
+	int r = flush();
+
+	s_sec_addr = -1;                     /* nothing kept: CHIRP's session or the next picture reads it fresh */
+	s_failed = false;
+	return r == 0;
+}
+
+bool PROGRAM_PictureWrite(uint32_t off, const uint8_t *d, uint32_t n)
+{
+	return write_picture(off, d, n);
+}
+
+void PROGRAM_PictureRead(uint32_t off, uint8_t *d, uint32_t n)
+{
+	flush();                             /* what was just written, from the flash itself */
+	EXTFLASH_Read(PIC_ADDR + off, d, n);
+}
+
 /* ------------------------------------------------------------------------------------------- the two links */
 #if PROGRAM_BT
 /* Bytes from Bluetooth, queued by PROGRAM_BtReceive (the Bluetooth stack's task) and taken here (the radio task):

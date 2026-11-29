@@ -110,6 +110,10 @@ check that first:
 
 - [ ] Web remote by cable: the real picture with colours, keys, long press
 - [ ] Web remote by Bluetooth
+- [ ] Tools tab by cable: every setting shows the value the radio has; change a few of each kind, look in the menu, switch off and on
+- [ ] Tools tab by Bluetooth: the same
+- [ ] Tools tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
+- [ ] Tools tab: read, upload and remove the power-on picture (cable, then Bluetooth)
 - [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view
 - [ ] On an Android phone by Bluetooth: connect, keys, hold a key, install an app
 - [ ] CHIRP read and write by cable, then by Bluetooth

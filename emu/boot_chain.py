@@ -2,10 +2,12 @@
 """OUR image's whole power-on in the emulator: the core, a system patch that waits (--patch: a made-up change of the
 running system, put in the stage and the journal as the updater does), the system's start, then the main loop.
 
-    python emu/boot_chain.py --isa ../pi32v2-isa [--patch] [--ticks 3] [--held]
+    python emu/boot_chain.py --isa ../pi32v2-isa [--patch] [--ticks 3] [--held] [--serve [--ext FILE]]
 
 Keys up (--held: PTT-A + = down, so the update mode must start). The flash functions, which drive the flash controller
 the emulator lacks, are Python here: the same calls, on a raw flash image with the stored bytes encrypted.
+--serve: then the main loop goes on, with stdin's lines as bytes from the cable and what the radio sends on stdout
+(tests/settings_emu.mjs drives the remote link's settings that way); the external flash is a blank one, or FILE.
 """
 import argparse
 import os
@@ -37,12 +39,18 @@ def main():
     ap.add_argument('--patch', action='store_true')
     ap.add_argument('--held', action='store_true')
     ap.add_argument('--ticks', type=int, default=3)
+    ap.add_argument('--serve', action='store_true')
+    ap.add_argument('--ext')
+    ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--limit', type=int, default=120_000_000)
     a = ap.parse_args()
     nm = os.path.join(a.tools, 'llvm-nm')
     binf = os.path.join(a.dir, 'firmware.bin')
     core, sysm = symbols(nm, os.path.join(a.dir, 'core', 'core.elf')), symbols(nm, os.path.join(a.dir, 'firmware.elf'))
     image = open(binf, 'rb').read()
+    if a.drop:
+        o = a.drop - 0x01E00100
+        image = image[:o] + bytes([255]) * 64 + image[o + 64:]
     m = E.Machine(a.isa, binf, log=lambda s: None)
     xip = bytearray(b'\xFF' * 0x100 + image)
     xip += b'\xFF' * (APP_END - APP - len(xip))
@@ -147,13 +155,71 @@ def main():
     def entered(c):
         note('the system starts')(c)
         state['sym'] = sysm
+    if a.serve:
+        ext = bytearray(open(a.ext, 'rb').read() if a.ext else bytes([255]) * 0x200000)
+        waiting = []
+
+        def ext_read(c):
+            bus.write(c.R[1], bytes(ext[c.R[0]:c.R[0] + c.R[2]]))
+            ret()
+
+        def ext_ok(at, n):
+            good = at + n <= 0xB000 or 0xC0000 <= at and at + n <= 0xC8000
+            if not good:
+                print('EXT WRITE OUTSIDE %x' % at, flush=True)
+            return good
+
+        def ext_erase(c):
+            at = c.R[0]
+            if ext_ok(at, 0x1000):
+                ext[at:at + 0x1000] = bytes([255]) * 0x1000
+            ret(0)
+
+        def ext_prog(c):
+            if ext_ok(c.R[0], c.R[2]):
+                for k, v in enumerate(bus.read(c.R[1], c.R[2])):
+                    ext[c.R[0] + k] &= v
+            ret(0)
+
+        def uart_rx(c):
+            if not waiting:
+                print('.', flush=True)           # nothing left: the next line
+                line = sys.stdin.readline()
+                if not line or line.startswith('QUIT'):
+                    raise StopIteration
+                waiting.extend(line.strip().encode() + bytes([13, 10]) if line.strip() else b'')
+            n = min(c.R[1], len(waiting))
+            if n:
+                bus.write(c.R[0], bytes(waiting[:n]))
+                del waiting[:n]
+            ret(n)
+
+        def uart_tx(c):
+            sys.stdout.write(bus.read(c.R[0], c.R[1]).decode('latin1'))
+            ret()
+        for n, f in (('EXTFLASH_Init', lambda c: ret()), ('EXTFLASH_ReadId', lambda c: ret(0xC46015)), ('EXTFLASH_Read', ext_read),
+                     ('EXTFLASH_Erase4K', ext_erase), ('EXTFLASH_Program', ext_prog), ('EXTFLASH_ReadStatus', lambda c: ret()),
+                     ('UART_Receive', uart_rx), ('UART_Send', uart_tx)):
+            m.observe[sysm[n]] = f
+        bk = {}
+        m.observe[sysm['BK4819_ReadRegister']] = lambda c: ret(bk.get(c.R[0], 0))
+
+        def bk_write(c):
+            bk[c.R[0]] = c.R[1]
+            ret()
+        m.observe[sysm['BK4819_WriteRegister']] = bk_write
+        for n in sysm:                           # not drawn: it takes most of the time
+            if n.startswith('ST7735S_') or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
+                m.observe[sysm[n]] = lambda c: ret()
+        p.read_hooks[0x1E5044] = lambda base: 0xF7FF          # PB11 low: the power switch is on
+        a.limit = 1 << 60
     m.observe[core['CORE_Main']] = note('the core')
     m.observe[core['UPDATE_Mode']] = note('the update mode', True)
     m.observe[sysm['_start']] = entered
 
     def tick(c):
         state['ticks'] += 1
-        if state['ticks'] > a.ticks:
+        if state['ticks'] > a.ticks and not a.serve:
             note('the main loop ran %d times' % a.ticks, True)(c)
     m.observe[sysm['APP_Init']] = note('APP_Init')
     m.observe[sysm['APP_Tick']] = tick

@@ -1,7 +1,7 @@
 /* Open-UV5R-Mini: the remote-control monitor on the cable, and on the Bluetooth serial link once BT SERIAL's REMOTE
  * is on (Sean asked 2026-11-27 for "full control" from the PC while the radio runs, 2026-11-28 for the web page:
  * web/remote.html). In every build with ENABLE_REMOTE (on by default) and in ENABLE_DEBUGGING builds. Without
- * DEBUGGING the memory commands (!r !rb !w) and BK4819 writes are left out: the rest only reads and presses keys.
+ * DEBUGGING the memory commands (!r !rb !w) and BK4819 writes are left out: the rest reads, presses keys and changes settings.
  *
  * It shares the cable with CHIRP: every byte goes to both, and a monitor command is a text line that starts with '!'
  * (CHIRP's own bytes never form one). Works on every screen, in the main loop (not while transmitting).
@@ -20,6 +20,7 @@
  *   !key K [MS]               hold key K for MS ms (default 120) as if pressed: 0-9 * # MENU UP DOWN EXIT VM AB LAMP EQ;
  *                             MS 800 gives the held (long) action
  *   !app ...                  to the open app (the APRS app: !app help)
+ *   !set ..., !boot ...       settings and the power-on picture (app/remset.h)
  *   !up ...                   updates while the radio runs (app/updater.h)
  *   !events 0|1               '#' messages on or off (on at start)
  */

@@ -59,10 +59,9 @@ uint32_t TONE_Golay(uint16_t code)
 	return data | (r & 0x7FFu) << 12;
 }
 
-uint16_t TONE_Step(uint16_t t, int dir)
+/* positions: 0 off, 1..51 CTCSS, 52..156 DCS N, 157..261 DCS I */
+int TONE_Index(uint16_t t)
 {
-	/* positions: 0 off, 1..51 CTCSS, 52..156 DCS N, 157..261 DCS I */
-	const int n = 1 + (int)TONE_CTCSS_COUNT + 2 * (int)TONE_DCS_COUNT;
 	int pos = 0;
 
 	switch (TONE_Kind(t)) {
@@ -78,7 +77,14 @@ uint16_t TONE_Step(uint16_t t, int dir)
 	default:
 		break;
 	}
-	pos = ((pos + dir) % n + n) % n;
+	return pos;
+}
+
+uint16_t TONE_Step(uint16_t t, int dir)
+{
+	const int n = TONE_INDEXES;
+	int pos = ((TONE_Index(t) + dir) % n + n) % n;
+
 	if (pos == 0)
 		return 0;
 	if (pos <= (int)TONE_CTCSS_COUNT)

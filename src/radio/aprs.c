@@ -1,94 +1,15 @@
 /* Open-UV5R-Mini: APRS position reports out, heard packets described. See radio/aprs.h. */
 #include "radio/aprs.h"
+#include "radio/aprsconf.h"
 #include "radio/ax25.h"
-
-static const struct { char table, code; const char *name; } ICONS[APRS_ICONS] = {
-	{ '/', '[', "PERSON" }, { '/', '>', "CAR" }, { '/', '-', "HOUSE" }, { '/', 'b', "BIKE" },
-	{ '/', 'k', "TRUCK" },  { '/', 'R', "RV" },  { '/', 'Y', "BOAT" },  { '/', 'j', "JEEP" },
-};
 
 const char *APRS_IconName(uint8_t i)
 {
-	return ICONS[i % APRS_ICONS].name;
+	return APRSCONF_ICONS[i % APRS_ICONS].name;
 }
 
-/* ------------------------------------------------------------------ settings in 10 bytes (80 bits)
- * call 6 x 6 bits (0 space, 1-26 A-Z, 27-36 0-9), SSID 4, latitude in 1/10 minute + 54000 (17 bits),
- * longitude + 108000 (18), icon 3, beacon every 2 */
-static void put_bits(uint8_t *o, unsigned *at, uint32_t v, unsigned n)
-{
-	for (unsigned k = 0; k < n; k++, (*at)++)
-		if (v >> k & 1u)
-			o[*at >> 3] |= (uint8_t)(1u << (*at & 7u));
-}
-
-static uint32_t get_bits(const uint8_t *in, unsigned *at, unsigned n)
-{
-	uint32_t v = 0;
-	for (unsigned k = 0; k < n; k++, (*at)++)
-		if (in[*at >> 3] >> (*at & 7u) & 1u)
-			v |= 1u << k;
-	return v;
-}
-
-static int32_t clamp(int32_t v, int32_t lim)
-{
-	return v > lim ? lim : v < -lim ? -lim : v;
-}
-
-static int32_t div10(int32_t v)          /* rounded, either sign */
-{
-	return v >= 0 ? (v + 5) / 10 : -((-v + 5) / 10);
-}
-
-void APRS_Pack(const AprsConf_t *c, uint8_t out[APRS_PACK_LEN])
-{
-	unsigned at = 0;
-
-	for (unsigned i = 0; i < APRS_PACK_LEN; i++)
-		out[i] = 0;
-	for (unsigned i = 0; i < 6; i++) {
-		char ch = c->call[i];
-		uint32_t v = 0;
-		if (ch >= 'A' && ch <= 'Z')
-			v = (uint32_t)(ch - 'A' + 1);
-		else if (ch >= '0' && ch <= '9')
-			v = (uint32_t)(ch - '0' + 27);
-		if (!ch)
-			for (; i < 6; i++)
-				put_bits(out, &at, 0, 6);
-		else
-			put_bits(out, &at, v, 6);
-		if (!ch)
-			break;
-	}
-	put_bits(out, &at, c->ssid & 15u, 4);
-	put_bits(out, &at, (uint32_t)(div10(clamp(c->lat, APRS_LAT_MAX)) + 54000), 17);
-	put_bits(out, &at, (uint32_t)(div10(clamp(c->lon, APRS_LON_MAX)) + 108000), 18);
-	put_bits(out, &at, c->icon % APRS_ICONS, 3);
-	put_bits(out, &at, c->every & 3u, 2);
-}
-
-void APRS_Unpack(const uint8_t in[APRS_PACK_LEN], AprsConf_t *c)
-{
-	unsigned at = 0, n = 0;
-
-	for (unsigned i = 0; i < 6; i++) {
-		uint32_t v = get_bits(in, &at, 6);
-		if (v >= 1u && v <= 26u)
-			c->call[n++] = (char)('A' + v - 1u);
-		else if (v >= 27u && v <= 36u)
-			c->call[n++] = (char)('0' + v - 27u);
-	}
-	c->call[n] = 0;
-	c->ssid = (uint8_t)get_bits(in, &at, 4);
-	c->lat = clamp(((int32_t)get_bits(in, &at, 17) - 54000) * 10, APRS_LAT_MAX);
-	c->lon = clamp(((int32_t)get_bits(in, &at, 18) - 108000) * 10, APRS_LON_MAX);
-	c->icon = (uint8_t)get_bits(in, &at, 3);
-	c->every = (uint8_t)get_bits(in, &at, 2);
-	if (!n)                               /* all bytes 0 (never set): no position either */
-		c->lat = c->lon = 0;
-}
+void APRS_Pack(const AprsConf_t *c, uint8_t out[APRS_PACK_LEN]) { aprsconf_pack(c, out); }
+void APRS_Unpack(const uint8_t in[APRS_PACK_LEN], AprsConf_t *c) { aprsconf_unpack(in, c); }
 
 static char *put_num(char *b, uint32_t v, unsigned digits)
 {
@@ -139,9 +60,9 @@ unsigned APRS_PositionInfo(const AprsConf_t *c, char *out, unsigned max)
 		return 0;
 	*o++ = '!';                           /* position, no time, no messaging */
 	o = APRS_LatText(o, c->lat);
-	*o++ = ICONS[c->icon % APRS_ICONS].table;
+	*o++ = APRSCONF_ICONS[c->icon % APRS_ICONS].table;
 	o = APRS_LonText(o, c->lon);
-	*o++ = ICONS[c->icon % APRS_ICONS].code;
+	*o++ = APRSCONF_ICONS[c->icon % APRS_ICONS].code;
 	while (*cm)
 		*o++ = *cm++;
 	*o = 0;

@@ -18,6 +18,10 @@
 #include "app/keytest.h"
 #endif
 #include "app/monitor.h"
+#include "app/remset.h"
+#if MON_ENABLE && APP_APRS_ENABLE
+#include "radio/aprsconf.h"
+#endif
 #include "driver/uart.h"
 #include "app/program.h"
 #include "app/version.h"
@@ -105,7 +109,7 @@ static bool     s_ptt_down, s_tx_refused;
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
-static bool     s_lock_ptt;              /* the key lock also locks PTT (MENU -> LOCK PTT) */
+static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU -> LOCK PTT) */
 static bool     s_boot_eq;               /* switched on with = held */
 static bool     s_duty_on;               /* the receiver's duty cycle is running (battery save or sleep) */
 static uint8_t  s_batt_show;             /* 0 icon, 1 percent, 2 volts; saved in gStock.ext[EXT_BATT] */
@@ -608,11 +612,14 @@ static const char *const MENU_NAMES[M_SET0] = {
 	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO",
 };
 
-/* Stock setting bytes with a menu row each. Values as stock and CHIRP's UV-5R Mini driver have them (settings_obj in
- * chirp/drivers/baofeng_uv17Pro.py): a list of names, or a number shown as add + mul x value with a unit. */
+/* Settings with a menu row each, kept in one byte: a list of names, or a number shown as add + mul x value with a unit
+ * (stock's bytes: values as CHIRP's UV-5R Mini driver has them, settings_obj in chirp/drivers/baofeng_uv17Pro.py).
+ * A new one needs a row here (at the end), its M_ name, its place in a section below, and for a byte of our own a
+ * place in gStock.ext (save_now, start_from_stock). The menu and the web page's Tools tab (app/remset.h) then have it. */
 typedef struct {
 	const char        *name;
-	uint8_t            off, count;
+	uint8_t           *var;
+	uint8_t            count;
 	const char *const *list;      /* names, or 0 for a number */
 	uint16_t           mul, add;
 	const char        *unit;
@@ -625,45 +632,6 @@ static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
-static const SetItem_t SET_ITEMS[] = {
-	{ "BACKLIGHT",  SET_BACKLIGHT, 5,  L_BACKLIGHT, 0,   0,   0,    false },
-	{ "BEEP",       SET_BEEP,      2,  L_ONOFF,     0,   0,   0,    false },
-	{ "TX TIMEOUT", SET_TOT,       13, 0,           15,  0,   "S",  true },
-	{ "BUSY LOCK",  SET_BCL,       2,  L_ONOFF,     0,   0,   0,    false },
-	{ "ROGER",      SET_ROGER,     2,  L_ONOFF,     0,   0,   0,    false },
-	{ "TAIL ELIM",  SET_STE,       2,  L_ONOFF,     0,   0,   0,    false },
-	{ "RPT TAIL",   SET_RPT_CLEAR, 11, 0,           100, 0,   "MS", false },
-	{ "PTT ID",     SET_PTT_ID,    4,  L_PTTID,     0,   0,   0,    false },
-	{ "SIDETONE",   SET_DTMF_MON,  4,  L_SIDETONE,  0,   0,   0,    false },
-	{ "VOX",        0x3A,          2,  L_ONOFF,     0,   0,   0,    false },
-	{ "VOX LEVEL",  0x02,          9,  0,           1,   1,   "",   false },
-	{ "VOX DELAY",  0x20,          16, 0,           100, 500, "MS", false },
-	{ "DTMF HOLD",  0x39,          8,  0,           1,   3,   "S",  false },
-	{ "AUTO LOCK",  SET_AUTO_LOCK, 2,  L_ONOFF,     0,   0,   0,    false },
-	{ "MENU EXIT",  0x21,          11, L_MENU_EXIT, 0,   0,   0,    false },
-	{ "SHOW A AS",  SET_DISP_A,    3,  L_DISP,      0,   0,   0,    false },   /* a channel's name, frequency, number */
-	{ "SHOW B AS",  SET_DISP_B,    3,  L_DISP,      0,   0,   0,    false },
-};
-#define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
-#define M_SETEND   (M_SET0 + SET_COUNT)  /* first item after the setting bytes */
-/* Items are numbered by position (draw_menu), so one left out of the build leaves no gap in the numbers. */
-#define M_BATT     M_SETEND             /* battery on the status bar: icon, percent or volts (our own byte) */
-#define M_SLEEP    (M_BATT + 1)         /* sleep after this long idle (our own byte) */
-#define M_SLEEPNOW (M_BATT + 2)         /* sleep at once */
-#define M_BSAVE    (M_BATT + 3)         /* battery save: the receiver's duty cycle while awake (our own byte) */
-#define M_EQ_PRESS (M_BATT + 4)         /* what the = key does: one press, two presses, held (our own bytes) */
-#define M_EQ_DBL   (M_BATT + 5)
-#define M_EQ_HOLD  (M_BATT + 6)
-#define M_LOCKPTT  (M_BATT + 7)         /* the key lock locks PTT too */
-#if KEYTEST_ENABLE
-#define M_KEYTEST  (M_LOCKPTT + 1)
-#define M_TASKS    (M_KEYTEST + 1)
-#define M_ABOUT    (M_TASKS + 1)
-#else
-#define M_TASKS    (M_LOCKPTT + 1)
-#define M_ABOUT    (M_TASKS + 1)        /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
-#endif
-
 /* = key actions (K5 features 1.13 monitor, 4.18 assignable keys). MONITOR held: open while = is held; MONITOR on a
  * press: on until pressed again. While transmitting, = held always sends 1750 Hz. */
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SPECTRUM, KA_METER,
@@ -688,6 +656,53 @@ static const uint8_t BSAVE_OFF[] = { 0, 1, 2, 4 };       /* off time in 100 ms *
 static uint8_t s_bsave = 3;              /* 1:4; from the stock byte when ours is not set */
 static bool    s_sleep_now;              /* SLEEP NOW chosen: sleep once the keys are let go */
 static uint8_t s_sleep_set = SLEEP_DEFAULT;
+
+#define RAW(o) &gStock.raw[o]
+static const SetItem_t SET_ITEMS[] = {
+	{ "BACKLIGHT",  RAW(SET_BACKLIGHT), 5,  L_BACKLIGHT, 0,   0,   0,    false },
+	{ "BEEP",       RAW(SET_BEEP),      2,  L_ONOFF,     0,   0,   0,    false },
+	{ "TX TIMEOUT", RAW(SET_TOT),       13, 0,           15,  0,   "S",  true },
+	{ "BUSY LOCK",  RAW(SET_BCL),       2,  L_ONOFF,     0,   0,   0,    false },
+	{ "ROGER",      RAW(SET_ROGER),     2,  L_ONOFF,     0,   0,   0,    false },
+	{ "TAIL ELIM",  RAW(SET_STE),       2,  L_ONOFF,     0,   0,   0,    false },
+	{ "RPT TAIL",   RAW(SET_RPT_CLEAR), 11, 0,           100, 0,   "MS", false },
+	{ "PTT ID",     RAW(SET_PTT_ID),    4,  L_PTTID,     0,   0,   0,    false },
+	{ "SIDETONE",   RAW(SET_DTMF_MON),  4,  L_SIDETONE,  0,   0,   0,    false },
+	{ "VOX",        RAW(0x3A),          2,  L_ONOFF,     0,   0,   0,    false },
+	{ "VOX LEVEL",  RAW(0x02),          9,  0,           1,   1,   "",   false },
+	{ "VOX DELAY",  RAW(0x20),          16, 0,           100, 500, "MS", false },
+	{ "DTMF HOLD",  RAW(0x39),          8,  0,           1,   3,   "S",  false },
+	{ "AUTO LOCK",  RAW(SET_AUTO_LOCK), 2,  L_ONOFF,     0,   0,   0,    false },
+	{ "MENU EXIT",  RAW(0x21),          11, L_MENU_EXIT, 0,   0,   0,    false },
+	{ "SHOW A AS",  RAW(SET_DISP_A),    3,  L_DISP,      0,   0,   0,    false },   /* a channel's name, frequency, number */
+	{ "SHOW B AS",  RAW(SET_DISP_B),    3,  L_DISP,      0,   0,   0,    false },
+	{ "BATTERY",    &s_batt_show,       3,  L_BATT,      0,   0,   0,    false },   /* on the status bar */
+	{ "SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP, 0,  0,   0,    false },   /* after this long idle */
+	{ "BAT SAVE",   &s_bsave,           4,  L_BSAVE,     0,   0,   0,    false },   /* the receiver's duty cycle while awake */
+	{ "= PRESS",    &s_eq_act[0], KA_COUNT, L_KEYACT,    0,   0,   0,    false },   /* what the = key does */
+	{ "= DOUBLE",   &s_eq_act[1], KA_COUNT, L_KEYACT,    0,   0,   0,    false },
+	{ "= HOLD",     &s_eq_act[2], KA_COUNT, L_KEYACT,    0,   0,   0,    false },
+	{ "LOCK PTT",   &s_lock_ptt,        2,  L_ONOFF,     0,   0,   0,    false },   /* the key lock locks PTT too */
+};
+#undef RAW
+#define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
+#define M_SETEND   (M_SET0 + SET_COUNT)  /* first item after the setting bytes */
+#define M_BATT     (M_SET0 + 17)
+#define M_SLEEP    (M_SET0 + 18)
+#define M_BSAVE    (M_SET0 + 19)
+#define M_EQ_PRESS (M_SET0 + 20)
+#define M_EQ_DBL   (M_SET0 + 21)
+#define M_EQ_HOLD  (M_SET0 + 22)
+#define M_LOCKPTT  (M_SET0 + 23)
+/* Items are numbered by position (draw_menu), so one left out of the build leaves no gap in the numbers. */
+#define M_SLEEPNOW M_SETEND             /* sleep at once */
+#if KEYTEST_ENABLE
+#define M_KEYTEST  (M_SLEEPNOW + 1)
+#define M_TASKS    (M_KEYTEST + 1)
+#else
+#define M_TASKS    (M_SLEEPNOW + 1)     /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
+#endif
+#define M_ABOUT    (M_TASKS + 1)
 #define M_NORMAL   (M_ABOUT + 1)         /* the normal menu: items 1..M_NORMAL */
 /* Hidden items, after the normal ones: shown only when the radio was switched on with = held (the update mode's key
  * without PTT-A), which opens the menu at the first of them. They go again when the menu is left. */
@@ -790,14 +805,7 @@ static const char *menu_name(int i)
 #if KEYTEST_ENABLE
 	case M_KEYTEST: return "KEY TEST";
 #endif
-	case M_BATT:    return "BATTERY";
-	case M_SLEEP:   return "SLEEP";
 	case M_SLEEPNOW: return "SLEEP NOW";
-	case M_LOCKPTT: return "LOCK PTT";
-	case M_BSAVE:   return "BAT SAVE";
-	case M_EQ_PRESS: return "= PRESS";
-	case M_EQ_DBL:  return "= DOUBLE";
-	case M_EQ_HOLD: return "= HOLD";
 	case M_ABOUT:   return "ABOUT";
 	case M_TASKS:   return "TASK MANAGER";
 	case M_REGION:  return "REGION";
@@ -806,9 +814,8 @@ static const char *menu_name(int i)
 	}
 }
 
-static const char *set_value(const SetItem_t *it, char *b)
+static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 {
-	uint8_t v = gStock.raw[it->off] < it->count ? gStock.raw[it->off] : 0;
 	char *p;
 
 	if (it->list)
@@ -818,6 +825,21 @@ static const char *set_value(const SetItem_t *it, char *b)
 	p = put_num(b, (unsigned)(it->add + it->mul * v));
 	copy_text(p, it->unit, 4);
 	return b;
+}
+
+static uint8_t set_index(const SetItem_t *it) { return *it->var < it->count ? *it->var : 0; }
+
+static const char *set_value(const SetItem_t *it, char *b)
+{
+	return set_label(it, set_index(it), b);
+}
+
+static void set_changed(const SetItem_t *it)
+{
+	if (it->var == &gStock.raw[0x3A])
+		VOX_Reset();
+	if (it->list == L_KEYACT)
+		RADIO_Monitor(false);            /* a monitor left on by the old action ends */
 }
 
 /* Repeater shift: the TX frequency follows the RX one at a fixed offset. s_offset keeps the offset while the shift
@@ -874,18 +896,30 @@ static uint8_t  s_freq_n;
 static void scan_range(uint32_t *lo, uint32_t *hi);
 static void scan_range_set(bool low, uint32_t mhz);
 
+static const char *const L_MOD[] = { "AUTO", "FM", "AM" };
+static const char *const L_TSAVE[] = { "RX+TX", "RX", "TX" };
+static const char *const L_SCANMODE[] = { "TIME", "CARRIER", "SEARCH" };
+static const char *const L_AB[] = { "A", "B" };
+static const char *const L_MEM[] = { "VFO", "CHANNELS" };
+static const char *const L_BW[] = { "WIDE", "NARROW", "BROADCAST" };
+static const char *const L_SHIFT[] = { "OFF", "+", "-" };
+static const char *const L_POWER[] = { "HIGH", "LOW" };
+static uint8_t tsave_index(void) { return gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0; }
+static uint8_t scanmode_index(void) { return gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1; }
+static uint8_t bw_index(void) { return bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0; }
+/* WIDE, NARROW, and BROADCAST where the FM receiver reaches (64-108 MHz) */
+static uint8_t bw_count(void) { return APP_FM_ENABLE && gVfo.freq >= BCAST_MIN && gVfo.freq <= BCAST_MAX ? 3 : 2; }
+
 static const char *menu_value(int i, char *b)
 {
-	static const char *const MOD[] = { "AUTO", "FM", "AM" };
-
 	if (i >= M_SET0 && i < M_SETEND)
 		return set_value(&SET_ITEMS[i - M_SET0], b);
 	if (i >= M_APP0)
 		return menu_app(i) ? "OPEN" : "";
 	switch (i) {
-	case M_AB:      return s_active ? "B" : "A";
-	case M_DW:      return gStock.raw[SET_DUAL_WATCH] ? "ON" : "OFF";
-	case M_MEM:     return s_mr ? "CHANNELS" : "VFO";
+	case M_AB:      return L_AB[s_active ? 1 : 0];
+	case M_DW:      return L_ONOFF[gStock.raw[SET_DUAL_WATCH] ? 1 : 0];
+	case M_MEM:     return L_MEM[s_mr ? 1 : 0];
 	case M_SCAN:    return "START";
 	case M_SCANLO: case M_SCANHI: {
 		uint32_t lo, hi;
@@ -894,19 +928,13 @@ static const char *menu_value(int i, char *b)
 		return b;
 	}
 	case M_TSCAN:   return "START";
-	case M_TSCANSAVE: {
-		static const char *const TS[] = { "RX+TX", "RX", "TX" };
-		return TS[gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0];
-	}
-	case M_SCANMODE: {
-		static const char *const SM[] = { "TIME", "CARRIER", "SEARCH" };
-		return SM[gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1];
-	}
+	case M_TSCANSAVE: return L_TSAVE[tsave_index()];
+	case M_SCANMODE: return L_SCANMODE[scanmode_index()];
 	case M_SQL:     return UI_FormatDec(b, gVfo.squelch, 1);
 	case M_VOL:     return UI_FormatDec(b, gVfo.volume, 2);
 	case M_STEP:    return fmt_step(b, RADIO_Steps[gVfo.step]);
-	case M_BW:      return bc_mode(&gVfo) ? "BROADCAST" : gVfo.narrow ? "NARROW" : "WIDE";
-	case M_MOD:     return MOD[gVfo.mod];
+	case M_BW:      return L_BW[bw_index()];
+	case M_MOD:     return L_MOD[gVfo.mod];
 	case M_RXTONE:  return TONE_Format(b, gVfo.rx_tone);
 	case M_TXTONE:  return TONE_Format(b, gVfo.tx_tone);
 	case M_SHIFT:   return gVfo.rx_only ? "RX ONLY" : vfo_shift() > 0 ? "+" : vfo_shift() < 0 ? "-" : "OFF";
@@ -921,7 +949,7 @@ static const char *menu_value(int i, char *b)
 		*p = 0;
 		return b;
 	}
-	case M_POWER:   return gVfo.power == POWER_LOW ? "LOW" : "HIGH";
+	case M_POWER:   return L_POWER[gVfo.power == POWER_LOW ? 1 : 0];
 #if SETTINGS_ENABLE_SAVE
 	case M_CHSAVE: {
 		Channel_t c;
@@ -956,11 +984,7 @@ static const char *menu_value(int i, char *b)
 #else
 	case M_CHSAVE: case M_CHDEL: case M_SCANADD: return "NO SAVE";
 #endif
-	case M_BATT:    return L_BATT[s_batt_show < 3 ? s_batt_show : 0];
-	case M_SLEEP:   return L_SLEEP[s_sleep_set < SLEEP_N ? s_sleep_set : SLEEP_DEFAULT];
 	case M_SLEEPNOW: return "PRESS MENU";
-	case M_LOCKPTT: return s_lock_ptt ? "ON" : "OFF";
-	case M_BSAVE:   return L_BSAVE[s_bsave < 4 ? s_bsave : 0];
 	case M_CHNAME:
 		if (s_menu_edit)
 			return s_name_buf;
@@ -980,8 +1004,6 @@ static const char *menu_value(int i, char *b)
 			return b;
 		}
 		return UI_FormatFreq(b, gVfo.freq);
-	case M_EQ_PRESS: case M_EQ_DBL: case M_EQ_HOLD:
-		return L_KEYACT[s_eq_act[i - M_EQ_PRESS] < KA_COUNT ? s_eq_act[i - M_EQ_PRESS] : 0];
 	case M_ABOUT:   return FW_VERSION;
 	case M_REGION:  return TXLOCK_RegionName(TXLOCK_Region());
 	case M_TXLOCK:  return TXLOCK_ModeName(TXLOCK_Mode(), TXLOCK_Region());
@@ -1025,25 +1047,11 @@ static void menu_change(int i, int dir)
 {
 	if (i >= M_SET0 && i < M_SETEND) {
 		const SetItem_t *it = &SET_ITEMS[i - M_SET0];
-		uint8_t v = gStock.raw[it->off] < it->count ? gStock.raw[it->off] : 0;
-		gStock.raw[it->off] = (uint8_t)((v + it->count + dir) % it->count);
-		if (it->off == 0x3A)
-			VOX_Reset();
+		*it->var = (uint8_t)((set_index(it) + it->count + (dir ? dir : 1)) % it->count);
+		set_changed(it);
 		return;
 	}
 	switch (i) {
-	case M_BATT:
-		s_batt_show = (uint8_t)((s_batt_show + 3 + dir) % 3);
-		return;
-	case M_SLEEP:
-		s_sleep_set = (uint8_t)((s_sleep_set + SLEEP_N + dir) % SLEEP_N);
-		return;
-	case M_BSAVE:
-		s_bsave = (uint8_t)((s_bsave + 4 + dir) % 4);
-		return;
-	case M_LOCKPTT:
-		s_lock_ptt = !s_lock_ptt;
-		return;
 	case M_CHNAME:                       /* the last character, through what a name may have (ui/textentry.c) */
 		TEXT_Key(&s_name_te, dir > 0 ? KEY_UP : KEY_DOWN, SYSTEM_Ms());
 		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
@@ -1055,12 +1063,6 @@ static void menu_change(int i, int dir)
 		if (f >= FREQ_MIN && f <= FREQ_MAX)
 			vfo_retune(f);
 		break;
-	}
-	case M_EQ_PRESS: case M_EQ_DBL: case M_EQ_HOLD: {
-		uint8_t *a = &s_eq_act[i - M_EQ_PRESS];
-		*a = (uint8_t)((*a + KA_COUNT + (dir ? dir : 1)) % KA_COUNT);
-		RADIO_Monitor(false);            /* a monitor left on by the old action ends */
-		return;
 	}
 	case M_REGION:                       /* fixed by the build: no change */
 		if (TXLOCK_RegionFixed())
@@ -1092,7 +1094,7 @@ static void menu_change(int i, int dir)
 		gStock.raw[SET_DUAL_WATCH] = !gStock.raw[SET_DUAL_WATCH];
 		break;
 	case M_TSCANSAVE:
-		gStock.raw[0x2B] = (uint8_t)(((gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0) + 3 + dir) % 3);
+		gStock.raw[0x2B] = (uint8_t)((tsave_index() + 3 + dir) % 3);
 		break;
 	case M_SCANLO: case M_SCANHI: {      /* 1 MHz a step */
 		uint32_t lo, hi;
@@ -1101,15 +1103,14 @@ static void menu_change(int i, int dir)
 		return;
 	}
 	case M_SCANMODE:
-		gStock.raw[SET_SCAN_MODE] = (uint8_t)(((gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1)
-		                                       + 3 + dir) % 3);
+		gStock.raw[SET_SCAN_MODE] = (uint8_t)((scanmode_index() + 3 + dir) % 3);
 		break;
 	case M_SQL:   gVfo.squelch = (uint8_t)((gVfo.squelch + 10 + dir) % 10); break;
 	case M_VOL:   gVfo.volume = (uint8_t)((gVfo.volume + 16 + dir) % 16); break;
 	case M_STEP:  gVfo.step = (uint8_t)((gVfo.step + RADIO_StepCount + dir) % RADIO_StepCount); break;
-	case M_BW: {                         /* WIDE, NARROW, and BROADCAST where the FM receiver reaches (64-108 MHz) */
-		int n = APP_FM_ENABLE && gVfo.freq >= BCAST_MIN && gVfo.freq <= BCAST_MAX ? 3 : 2;
-		int i = bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0;
+	case M_BW: {
+		int n = bw_count();
+		int i = bw_index();
 		i = (i + n + dir) % n;
 		gVfo.wfm = i == 2;
 		if (i < 2)
@@ -2567,8 +2568,8 @@ static void start_from_stock(void)
 	 * Sean's VOX byte read OFF in the menu while the VOX code took any non-zero byte as on, and blowing on the mic
 	 * keyed the radio (2026-11-27). */
 	for (int i = 0; i < SET_COUNT; i++)
-		if (gStock.raw[SET_ITEMS[i].off] >= SET_ITEMS[i].count)
-			gStock.raw[SET_ITEMS[i].off] = 0;
+		if (*SET_ITEMS[i].var >= SET_ITEMS[i].count)
+			*SET_ITEMS[i].var = 0;
 	if (gStock.raw[SET_SQUELCH] <= 9)
 		gVfo.squelch = gStock.raw[SET_SQUELCH];
 	if (ext_ok() && gStock.ext[EXT_VOLUME] <= 15)
@@ -2578,7 +2579,7 @@ static void start_from_stock(void)
 		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)(gStock.ext[EXT_REGION] - 1u));
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
-	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u);
+	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
 	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
 		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
 	if (ext_ok()) {                      /* the FM radio's last station and volume */
@@ -3510,11 +3511,11 @@ void APP_Tick(void)
 		int mn = UART_Receive(mb, sizeof mb, 0);
 		int p;
 		MON_Feed(mb, mn);                /* the PC's monitor commands ('!' lines), then CHIRP sees the same bytes */
-		for (int more = 0; UPD_Busy() && mn > 0 && more < 64; more++) {   /* an update coming in: not 32 bytes a tick */
+		for (int more = 0; (UPD_Busy() || REMSET_Busy()) && mn > 0 && more < 64; more++) {   /* an update coming in: not 32 bytes a tick */
 			mn = UART_Receive(mb, sizeof mb, 0);
 			MON_Feed(mb, mn);
 		}
-		p = UPD_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
+		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif
@@ -3913,6 +3914,450 @@ void APP_Tick(void)
 		UI_StatusRefresh();
 	s_redraw = false;
 }
+
+#if MON_ENABLE
+/* ------------------------------------------------------------------------------------------- settings over the link
+ * app/remset.h: what the web page's Tools tab lists. The rows come from the menu's own sections, so a new menu row is
+ * there by itself: as a list if it is one of SET_ITEMS or known to list_info, else with a + and a - (menu_change).
+ * Settings an app keeps with the radio's (they are not in the menu) are in EXTRA, shown only while the app is in the
+ * radio. */
+enum { X_FM = 200, X_FMVOL, X_CALL, X_SSID, X_ICON, X_EVERY, X_LAT, X_LON };
+typedef struct { uint8_t id, bt, mod; const char *name; } Extra_t;   /* bt: under BLUETOOTH; mod: the app it needs, 0 = none */
+static const Extra_t EXTRA[] = {
+#if APP_FM_ENABLE
+	{ X_FM,    0, 0, "FM RADIO STATION" },
+	{ X_FMVOL, 0, 0, "FM RADIO VOLUME" },
+#endif
+#if APP_APRS_ENABLE
+	{ X_CALL,  0, MOD_APRS, "APRS CALL SIGN" },
+	{ X_SSID,  0, MOD_APRS, "APRS SSID" },
+	{ X_ICON,  0, MOD_APRS, "APRS ICON" },
+	{ X_EVERY, 0, MOD_APRS, "APRS BEACON" },
+	{ X_LAT,   0, MOD_APRS, "APRS LATITUDE" },
+	{ X_LON,   0, MOD_APRS, "APRS LONGITUDE" },
+#endif
+	{ 0, 0, 0, 0 },
+};
+
+static bool is_setting(int id)           /* a menu row that is a value to change, now */
+{
+	switch (id) {
+	case M_SCAN: case M_TSCAN: case M_CHSAVE: case M_CHDEL: case M_SLEEPNOW: case M_TASKS: case M_ABOUT:
+#if KEYTEST_ENABLE
+	case M_KEYTEST:
+#endif
+		return false;
+	case M_CHNAME: case M_SCANADD:       /* the channel the radio is on */
+		return SETTINGS_ENABLE_SAVE && s_xf_ok && s_mr && s_ch >= 0;
+	case M_REGION:
+		return !TXLOCK_RegionFixed();
+	default:
+		return true;
+	}
+}
+
+int         SETLIST_Sections(void) { return SEC_COUNT; }
+const char *SETLIST_Section(int sec) { return SECTIONS[sec].name; }
+
+int SETLIST_Row(int sec, int r)
+{
+	if (SECTIONS[sec].items) {
+		for (int i = 0; i < sec_len(sec); i++)
+			if (is_setting(sec_item(sec, i)) && r-- == 0)
+				return sec_item(sec, i);
+		return -1;
+	}
+	for (const Extra_t *x = EXTRA; x->name; x++)
+		if (x->bt == SECTIONS[sec].bt && (!x->mod || MODULES_Find(x->mod)) && r-- == 0)
+			return x->id;
+	return -1;
+}
+
+static const Extra_t *extra(int id)
+{
+	for (const Extra_t *x = EXTRA; x->name; x++)
+		if (x->id == id)
+			return x;
+	return 0;
+}
+
+static bool listed(int id)               /* one of the rows there are now */
+{
+	const Extra_t *x = extra(id);
+
+	if (x)
+		return !x->mod || MODULES_Find(x->mod);
+	for (int sec = 0; sec < SEC_COUNT; sec++)
+		for (int i = 0; SECTIONS[sec].items && i < sec_len(sec); i++)
+			if (sec_item(sec, i) == id)
+				return is_setting(id);
+	return false;
+}
+
+/* 1/100000 as text with a point: "145.5", "-12.25" (zeros at the end left out) */
+static char *put_dec(char *p, int32_t v)
+{
+	uint32_t a = (uint32_t)(v < 0 ? -v : v), f = a % 100000u, d = 10000u;
+
+	if (v < 0)
+		*p++ = '-';
+	p = put_num(p, (unsigned)(a / 100000u));
+	*p++ = '.';
+	do {
+		*p++ = (char)('0' + f / d);
+		f %= d;
+		d /= 10u;
+	} while (f);
+	*p = 0;
+	return p;
+}
+
+static bool get_dec(const char *s, int32_t *v)
+{
+	bool neg = *s == '-', any = false;
+	int32_t x = 0, d = 100000;
+
+	if (neg)
+		s++;
+	for (; *s >= '0' && *s <= '9'; s++, any = true)
+		if ((x = x * 10 + (*s - '0')) > 2000)
+			return false;
+	x *= 100000;
+	if (*s == '.')
+		for (s++; *s >= '0' && *s <= '9'; s++, any = true)
+			x += (*s - '0') * (d /= 10);
+	while (*s == ' ')
+		s++;
+	*v = neg ? -x : x;
+	return any && !*s;
+}
+
+static bool get_int(const char *s, int *v)
+{
+	int x = 0;
+
+	if (*s < '0' || *s > '9')
+		return false;
+	for (; *s >= '0' && *s <= '9'; s++)
+		if ((x = x * 10 + (*s - '0')) > 99999)
+			return false;
+	*v = x;
+	return !*s;
+}
+
+#if APP_APRS_ENABLE
+static AprsConf_t aprs_conf(void)
+{
+	AprsConf_t c;
+
+	aprsconf_unpack(s_aprs, &c);
+	return c;
+}
+static const char *const L_EVERY[] = { "OFF", "10 MIN", "20 MIN", "30 MIN" };
+#endif
+
+/* how many choices a list row has and which is set; 0 = not a list */
+static int list_info(int id, int *at)
+{
+	if (id >= M_SET0 && id < M_SETEND) {
+		*at = set_index(&SET_ITEMS[id - M_SET0]);
+		return SET_ITEMS[id - M_SET0].count;
+	}
+	switch (id) {
+	case M_AB:       *at = s_active; return 2;
+	case M_DW:       *at = gStock.raw[SET_DUAL_WATCH] ? 1 : 0; return 2;
+	case M_MEM:      *at = s_mr; return 2;
+	case M_SCANMODE: *at = scanmode_index(); return 3;
+	case M_TSCANSAVE: *at = tsave_index(); return 3;
+	case M_SQL:      *at = gVfo.squelch; return 10;
+	case M_VOL:      *at = gVfo.volume; return 16;
+	case M_STEP:     *at = gVfo.step; return RADIO_StepCount;
+	case M_BW:       *at = bw_index(); return bw_count();
+	case M_MOD:      *at = gVfo.mod; return 3;
+	case M_RXTONE:   *at = TONE_Index(gVfo.rx_tone); return TONE_INDEXES;
+	case M_TXTONE:   *at = TONE_Index(gVfo.tx_tone); return TONE_INDEXES;
+	case M_SHIFT:    *at = gVfo.rx_only ? -1 : vfo_shift() > 0 ? 1 : vfo_shift() < 0 ? 2 : 0; return 3;
+	case M_POWER:    *at = gVfo.power == POWER_LOW; return 2;
+	case M_SCANADD: {
+		Channel_t c;
+		*at = s_ch >= 0 && CHANNEL_Load((uint16_t)s_ch, &c) && c.scan;
+		return 2;
+	}
+	case X_FMVOL:    *at = s_fm_vol <= 15u ? s_fm_vol : -1; return 16;
+#if APP_APRS_ENABLE
+	case X_SSID:     *at = aprs_conf().ssid; return 16;
+	case X_ICON:     *at = aprs_conf().icon; return (int)APRS_ICONS;
+	case X_EVERY:    *at = aprs_conf().every; return 4;
+#endif
+	default:         return 0;
+	}
+}
+
+const char *SETLIST_Option(int id, int k, char b[24])
+{
+	if (id >= M_SET0 && id < M_SETEND)
+		return set_label(&SET_ITEMS[id - M_SET0], (uint8_t)k, b);
+	switch (id) {
+	case M_AB:       return L_AB[k];
+	case M_DW: case M_SCANADD: return L_ONOFF[k];
+	case M_MEM:      return L_MEM[k];
+	case M_SCANMODE: return L_SCANMODE[k];
+	case M_TSCANSAVE: return L_TSAVE[k];
+	case M_STEP:     return fmt_step(b, RADIO_Steps[k]);
+	case M_BW:       return L_BW[k];
+	case M_MOD:      return L_MOD[k];
+	case M_RXTONE: case M_TXTONE: return TONE_Format(b, TONE_Step(0, k));
+	case M_SHIFT:    return L_SHIFT[k];
+	case M_POWER:    return L_POWER[k];
+#if APP_APRS_ENABLE
+	case X_ICON:     return APRSCONF_ICONS[k].name;
+	case X_EVERY:    return L_EVERY[k];
+#endif
+	default:         *put_num(b, (unsigned)k) = 0; return b;   /* a plain number: squelch, volume, SSID */
+	}
+}
+
+bool SETLIST_Get(int id, SetRow_t *o)
+{
+	const Extra_t *x = extra(id);
+	uint32_t lo, hi;
+	int n, at = 0;
+
+	if (!listed(id))
+		return false;
+	dw_end();                            /* gVfo is the active side's */
+	o->name = x ? x->name : menu_name(id);
+	o->value = "";
+	o->buf[0] = 0;
+	o->a = o->b = 0;
+	n = list_info(id, &at);
+	if (n) {
+		o->kind = SETK_LIST;
+		o->a = n;
+		o->b = at;
+		o->value = at >= 0 ? SETLIST_Option(id, at, o->buf) : id < M_APP0 ? menu_value(id, o->buf) : "NOT SET";
+		return true;
+	}
+	o->kind = SETK_DEC;
+	switch (id) {
+	case M_FREQ:
+		o->a = (int)(FREQ_MIN / 100000u);
+		o->b = (int)(FREQ_MAX / 100000u);
+		copy_text(put_dec(o->buf, (int32_t)gVfo.freq), " MHZ", 5);
+		break;
+	case M_OFFSET:
+		o->b = 99;
+		copy_text(put_dec(o->buf, (int32_t)vfo_offset()), " MHZ", 5);
+		break;
+	case M_SCANLO: case M_SCANHI:
+		scan_range(&lo, &hi);
+		o->kind = SETK_NUM;
+		o->a = (int)(FREQ_MIN / 100000u);
+		o->b = (int)(FREQ_MAX / 100000u);
+		copy_text(put_num(o->buf, (unsigned)((id == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
+		break;
+	case M_CHNAME:
+		o->kind = SETK_TEXT;
+		o->a = 12;
+		o->value = s_ch_name;
+		return true;
+	case X_FM:
+		o->a = 64;
+		o->b = 108;
+		if (s_fm_10k)
+			copy_text(put_dec(o->buf, (int32_t)s_fm_10k * 1000), " MHZ", 5);
+		break;
+#if APP_APRS_ENABLE
+	case X_CALL:
+		o->kind = SETK_TEXT;
+		o->a = 6;
+		copy_text(o->buf, aprs_conf().call, 7);
+		break;
+	case X_LAT: case X_LON:              /* 1/100 minute to 1/100000 degree */
+		o->b = id == X_LAT ? 90 : 180;
+		o->a = -o->b;
+		n = id == X_LAT ? aprs_conf().lat : aprs_conf().lon;
+		put_dec(o->buf, (n * 50 + (n < 0 ? -1 : 1)) / 3);
+		break;
+#endif
+	default:                             /* a row this code has not heard of */
+		o->kind = SETK_STEP;
+		o->value = menu_value(id, o->buf);
+		return true;
+	}
+	o->value = o->buf;
+	return true;
+}
+
+static const char *put_list(int id, int k)
+{
+	int at = 0, n = list_info(id, &at);
+
+	if (k >= n)
+		return "not one of its values";
+	if (id >= M_SET0 && id < M_SETEND) {
+		*SET_ITEMS[id - M_SET0].var = (uint8_t)k;
+		set_changed(&SET_ITEMS[id - M_SET0]);
+		return 0;
+	}
+	switch (id) {
+	case M_RXTONE: gVfo.rx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
+	case M_TXTONE: gVfo.tx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
+	case M_STEP:   gVfo.step = (uint8_t)k; RADIO_Apply(); return 0;
+	case M_SQL:    gVfo.squelch = (uint8_t)k; RADIO_Apply(); return 0;
+	case M_VOL:    gVfo.volume = (uint8_t)k; RADIO_Apply(); return 0;
+	case M_SCANADD:
+#if SETTINGS_ENABLE_SAVE
+		{
+			Channel_t c;
+			if (!CHANNEL_Load((uint16_t)s_ch, &c))
+				return "no channel there";
+			c.scan = k != 0;
+			return CHANNEL_Save((uint16_t)s_ch, &c) ? "the flash did not take it" : 0;
+		}
+#else
+		return "built without saving";
+#endif
+	case X_FMVOL:  APP_SetFm(APP_FmKhz(), (uint8_t)k); return 0;
+#if APP_APRS_ENABLE
+	case X_SSID: case X_ICON: case X_EVERY: {
+		AprsConf_t c = aprs_conf();
+		uint8_t p[APRS_PACK_LEN];
+		*(id == X_SSID ? &c.ssid : id == X_ICON ? &c.icon : &c.every) = (uint8_t)k;
+		aprsconf_pack(&c, p);
+		APP_SetAprsConf(p);
+		return 0;
+	}
+#endif
+	default:                             /* as the menu does it, one step at a time */
+		for (int i = 0; i < n && at != k; i++) {
+			menu_change(id, 1);
+			list_info(id, &at);
+		}
+		return at == k ? 0 : "not possible now";
+	}
+}
+
+static const char *put_other(int id, const char *v)
+{
+	int32_t d = 0;
+	int n = 0;
+
+	switch (id) {
+	case M_FREQ:
+		if (!get_dec(v, &d) || d < (int32_t)FREQ_MIN || d > (int32_t)FREQ_MAX)
+			return "outside the receiver";
+		vfo_retune((uint32_t)d);
+		RADIO_Apply();
+		return 0;
+	case M_OFFSET:
+		if (!get_dec(v, &d) || d < 0 || d >= 10000000)
+			return "0 to 99 MHz";
+		n = vfo_shift();
+		s_offset = (uint32_t)d;
+		if (n)
+			shift_set(n);
+		RADIO_Apply();
+		return 0;
+	case M_SCANLO: case M_SCANHI: {
+		uint32_t lo, hi;
+		if (!get_int(v, &n))
+			return "whole MHz";
+		scan_range_set(id == M_SCANLO, (uint32_t)n);
+		scan_range(&lo, &hi);
+		return (id == M_SCANLO ? lo : hi) == (uint32_t)n * 100000u ? 0 : "outside the receiver, or past the other end";
+	}
+	case M_CHNAME: {
+#if SETTINGS_ENABLE_SAVE
+		Channel_t c;
+		for (n = 0; v[n]; n++)
+			if (n >= 12 || v[n] < 32 || v[n] > 126)
+				return "12 letters at most";
+		while (n && v[n - 1] == ' ')
+			n--;
+		if (!CHANNEL_Load((uint16_t)s_ch, &c))
+			return "no channel there";
+		for (int j = 0; j < 13; j++) {
+			c.name[j] = j < n ? v[j] : 0;
+			s_ch_name[j] = c.name[j];
+		}
+		return CHANNEL_Save((uint16_t)s_ch, &c) ? "the flash did not take it" : 0;
+#else
+		return "built without saving";
+#endif
+	}
+	case X_FM:
+		if (!get_dec(v, &d) || d < 6400000 || d > 10800000)
+			return "64 to 108 MHz";
+		APP_SetFm((uint32_t)d / 100u, s_fm_vol);
+		return 0;
+#if APP_APRS_ENABLE
+	case X_CALL: case X_LAT: case X_LON: {
+		AprsConf_t c = aprs_conf();
+		uint8_t p[APRS_PACK_LEN];
+		if (id == X_CALL) {
+			for (n = 0; v[n]; n++) {
+				char ch = v[n] >= 'a' && v[n] <= 'z' ? (char)(v[n] - 32) : v[n];
+				if (n >= 6 || !((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')))
+					return "6 letters and digits at most";
+				c.call[n] = ch;
+			}
+			c.call[n] = 0;
+		} else {
+			int32_t lim = id == X_LAT ? 9000000 : 18000000;
+			if (!c.call[0])
+				return "set the call sign first";   /* without one nothing is kept (aprsconf_unpack) */
+			if (!get_dec(v, &d) || d < -lim || d > lim)
+				return "degrees, as 12.345 or -12.345";
+			d = d * 3;
+			d = (d + (d < 0 ? -25 : 25)) / 50;
+			*(id == X_LAT ? &c.lat : &c.lon) = d;
+		}
+		aprsconf_pack(&c, p);
+		APP_SetAprsConf(p);
+		return 0;
+	}
+#endif
+	default:
+		if ((v[0] != '+' && v[0] != '-') || v[1])
+			return "+ or -";
+		menu_change(id, v[0] == '+' ? 1 : -1);
+		return 0;
+	}
+}
+
+const char *SETLIST_Put(int id, const char *v)
+{
+	const char *why;
+	int at, k;
+
+	if (!listed(id))
+		return "not in this radio";
+	if (RADIO_State() == RADIO_TX || s_ptt_down || s_tx_swapped)
+		return "the radio is transmitting";
+	if (SCAN_Active() || s_tscan)
+		return "the radio is scanning";
+	if (s_entry_len || (s_screen == SCREEN_MENU && s_menu_edit))
+		return "a value is being typed on the radio";
+	if (s_screen == SCREEN_APP && (id < M_SET0 || id >= M_APP0 || id == M_REGION || id == M_TXLOCK))
+		return "close the app on the radio first";   /* it has the VFO, or keeps its own copy */
+	sleep_wake();
+	held_drop();
+	dw_end();
+	sweep_end();
+	if (list_info(id, &at))
+		why = get_int(v, &k) ? put_list(id, k) : "a number";
+	else
+		why = put_other(id, v);
+	if (!why) {
+		s_redraw = true;
+#if SETTINGS_ENABLE_SAVE
+		save_soon();
+#endif
+	}
+	return why;
+}
+#endif
 
 #if MON_ENABLE
 void APP_MonRedraw(void) { s_redraw = true; }

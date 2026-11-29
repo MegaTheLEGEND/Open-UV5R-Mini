@@ -52,6 +52,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Bluetooth (BLE): scanner, beacon, info | **work on a radio** (2026-11-27) |
 | Bluetooth (BLE): serial link, CHIRP over Bluetooth, pairing | a phone connects to BT SERIAL and data goes both ways, but the link drops after a few seconds (2026-11-27); 1.0.1's fix not yet tried. CHIRP over Bluetooth and pairing: PC- and emulator-tested only |
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | written; PC- and emulator-tested only. What to test: [testing.md](testing.md) |
+| Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
 | Remote control from the PC over the cable (debug builds only) | works (screen text, keys, registers; also as MCP tools) |
 | Clock on the screen, voice prompts, digital voice, FM transmit | to do |
 

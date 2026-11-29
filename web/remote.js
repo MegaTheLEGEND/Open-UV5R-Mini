@@ -1,6 +1,7 @@
 // remote.html: the link to the radio, the Apps tab (apps.js) and the remote control. lib/remote.js does the protocol.
 import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { connected, disconnected, updating } from './apps.js';
+import * as tools from './tools.js';
 
 const $ = id => document.getElementById(id);
 let link = null, timer = null, polling = false, connecting = false;
@@ -71,6 +72,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
     connected(l, restarted);
+    tools.connected(l);
   } catch (e) {
     if (l) await l.close();
     link = null;
@@ -98,6 +100,7 @@ async function disconnect() {
   clearInterval(timer); timer = null;
   const l = link; link = null;
   disconnected();
+  tools.disconnected();
   if (l) await l.close();
   $('b-off').disabled = true;
   document.body.classList.remove('linked');
@@ -145,17 +148,20 @@ if (!navigator.serial && !navigator.bluetooth) {
 }
 if (!navigator.serial) $('b-ble').classList.add('primary');
 
-// the two tabs, by the address: remote.html#apps (the default) and remote.html#remote
+// the tabs, by the address: remote.html#apps (the default), #remote and #tools
+const TABS = { apps: 'Apps', remote: 'Remote control', tools: 'Tools' };
 function tab() {
-  const r = location.hash === '#remote';
-  $('p-remote').hidden = !r; $('p-apps').hidden = r;
-  $('t-remote').setAttribute('aria-selected', r); $('t-apps').setAttribute('aria-selected', !r);
-  for (const [id, on] of [['n-remote', r], ['n-apps', !r]]) on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current');
+  const now = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'apps';
+  for (const id in TABS) {
+    $('p-' + id).hidden = id !== now;
+    $('t-' + id).setAttribute('aria-selected', id === now);
+    id === now ? $('n-' + id).setAttribute('aria-current', 'page') : $('n-' + id).removeAttribute('aria-current');
+  }
   window.scrollTo(0, 0);
-  $('page-h').textContent = r ? 'Remote control' : 'Apps';
-  if (r) poll();
+  $('page-h').textContent = TABS[now];
+  tools.shown(now === 'tools');
+  if (now === 'remote') poll();
 }
-$('t-apps').addEventListener('click', () => { location.hash = '#apps'; });
-$('t-remote').addEventListener('click', () => { location.hash = '#remote'; });
+for (const id in TABS) $('t-' + id).addEventListener('click', () => { location.hash = '#' + id; });
 window.addEventListener('hashchange', tab);
 tab();
