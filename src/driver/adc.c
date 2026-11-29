@@ -32,36 +32,10 @@ static int wait_ready(void)
 	return 0;
 }
 
-static volatile bool s_fast;
-
-/* Stock's set-up has the longest start delay (CON bits 12-15 = 15, 8 ADC clocks each: JieLi's adc_api.c), which makes a
- * result take about 0.3 ms. 2 here: about 30 ADC clocks in all. */
-void ADC_FastOn(uint8_t channel)
-{
-	ADC_CON = 0x204Eu | (uint32_t)(channel & 15u) << 8;
-	ADC_CON |= 0x10u;
-	ADC_CON |= 0x40u;
-	s_fast = true;
-}
-
-void ADC_FastOff(void) { s_fast = false; }
-bool ADC_FastIsOn(void) { return s_fast; }
-
-bool ADC_FastTake(uint16_t *v)
-{
-	if (!s_fast || !(ADC_CON & 0x80u))
-		return false;
-	*v = (uint16_t)(ADC_RES & 0x3FFu);
-	ADC_CON |= 0x40u;
-	return true;
-}
-
 uint16_t ADC_Read(uint8_t channel, uint8_t n)
 {
 	uint32_t sum = 0;
 
-	if (s_fast)
-		return 0xFFFF;
 	if (!n)
 		n = 1;
 	ADC_CON = 0xF04Eu | (uint32_t)(channel & 15u) << 8;   /* stock 0xF06E without bit 5 */

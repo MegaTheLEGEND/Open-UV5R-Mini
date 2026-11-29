@@ -23,7 +23,6 @@
 #include "app/app.h"
 #include "app/bcast.h"
 #include "app/keys.h"
-#include "app/monitor.h"
 #include "platform/jl_sdk/fmrx.h"
 #if APP_FMTX_ENABLE
 #include "platform/jl_sdk/fmtx.h"
@@ -606,65 +605,20 @@ static void morse_tick(void)
 
 static void tx_text(void)
 {
-	static const char *const WHAT[] = { "CARRIER", "1KHZ TONE", "MORSE ID", "MICROPHONE" };
+	static const char *const WHAT[] = { "CARRIER", "1KHZ TONE", "MORSE ID" };
 	char *p = s_f.diag[0];
 	p = APPS_PutInt((char *)copy_to(p, "ON AIR  PWR "), s_tx_pwr);
 	*p = 0;
 	copy(s_f.diag[1], WHAT[s_tx_what], sizeof s_f.diag[1]);
-	if (s_tx_what == FMTX_MIC) {         /* "MIC 412-689 X 812": lowest, highest, crossings a second (fmtx.h) */
-		FmtxMic_t m;
-		FMTX_Mic(&m);
-		p = (char *)copy_to(s_f.diag[2], "MIC ");
-		p = APPS_PutInt(p, m.lo);
-		*p++ = '-';
-		p = APPS_PutInt(p, m.hi);
-		p = (char *)copy_to(p, " X ");
-		p = APPS_PutInt(p, m.cross);
-		*p = 0;
-	} else {
-		p = (char *)copy_to(s_f.diag[2], "RATE ");
-		p = APPS_PutInt(p, (int)FMTX_RateHz());
-		p = (char *)copy_to(p, "  T ");
-		p = APPS_PutInt(p, s_tx_s);
-		*p = 0;
-	}
+	p = (char *)copy_to(s_f.diag[2], "RATE ");
+	p = APPS_PutInt(p, (int)FMTX_RateHz());
+	p = (char *)copy_to(p, "  T ");
+	p = APPS_PutInt(p, s_tx_s);
+	*p = 0;
 	copy(s_f.bottom, "0 RX = SOUND * # PWR", sizeof s_f.bottom);
 	s_f.bottom_warn = true;
 	s_f.ps[0] = s_f.rt[0] = 0;
 }
-
-#if DEBUGGING || REMOTE_ENABLE
-/* what the mic's pin gives, on the cable once a second: "#mic lo hi crossings mic-rate frame-rate" and 40 samples in a row */
-static void mic_report(void)
-{
-	static const char HEX[] = "0123456789ABCDEF";
-	FmtxMic_t m;
-	uint16_t v[40];
-	char b[190], *p = b;
-
-	FMTX_Mic(&m);
-	FMTX_MicSamples(v, 40);
-	p = APPS_PutInt(p, m.lo);
-	*p++ = ' ';
-	p = APPS_PutInt(p, m.hi);
-	*p++ = ' ';
-	p = APPS_PutInt(p, m.cross);
-	*p++ = ' ';
-	p = APPS_PutInt(p, m.rate);
-	*p++ = ' ';
-	p = APPS_PutInt(p, (int)FMTX_RateHz());
-	*p++ = ' ';
-	for (unsigned i = 0; i < 40u; i++) {
-		*p++ = HEX[v[i] >> 8 & 15u];
-		*p++ = HEX[v[i] >> 4 & 15u];
-		*p++ = HEX[v[i] & 15u];
-	}
-	*p = 0;
-	MON_Event("mic", b);
-}
-#else
-#define mic_report() ((void)0)
-#endif
 
 static void tx_on(bool on)
 {
@@ -774,7 +728,7 @@ static AppsResult_t key(KEY_Code_t k)
 			return APPS_EXIT;
 		else {
 			if (k == KEY_EQUALS) {
-				s_tx_what = (uint8_t)((s_tx_what + 1u) % FMTX_WHATS);
+				s_tx_what = (uint8_t)((s_tx_what + 1u) % 3u);
 				FMTX_SetAudio(s_tx_what, 0);
 				FMTX_Key(false);
 			} else if (k == KEY_STAR && s_tx_pwr > 0)
@@ -860,8 +814,6 @@ static AppsResult_t tick(bool full)
 		if ((s_tx_ms = (uint16_t)(s_tx_ms + APP_TICK_MS)) >= 1000u) {
 			s_tx_ms = 0;
 			FMTX_Second();
-			if (s_tx_what == FMTX_MIC)
-				mic_report();
 			if (++s_tx_s >= TX_LIMIT_S) {
 				tx_on(false);
 				say("TX TIME LIMIT", true);

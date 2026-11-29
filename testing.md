@@ -169,9 +169,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 
 ## 7. Off by default, or another radio
 
-- \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only: carrier, tone and Morse ID
-- \[ \] FM transmit, `=` to MICROPHONE: the voice is heard on an FM radio. Note the MIC line while quiet, humming and talking (X in the hundreds while humming = the voice is there)
-- \[ \] FM transmit with the mic for 5 minutes: no restarts, keys answer, the switch turns the radio off
+- \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1
 - \[ \] NRFB: back to stock V0.04 from the page
