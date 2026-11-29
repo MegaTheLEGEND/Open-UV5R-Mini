@@ -5,6 +5,8 @@
  *   y 64-111  side B: the same
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
+ * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
+ *
  * The app fills a UiMain_t with what should be on screen and calls UI_MainDraw; only what changed is drawn again
  * (the LCD is slow). Nothing here reads the radio: the screen can be drawn on the PC (tests/ui_preview.py). */
 #ifndef UI_SCREEN_MAIN_H
@@ -29,6 +31,8 @@ typedef struct {
 	bool     am, narrow, high_power;
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
 	uint8_t  state;         /* UI_STATE_IDLE, UI_STATE_RX, UI_STATE_TX */
+	char     since[5];      /* how long ago something was heard there: "42S", "5M", "2H"; "" = not since power-on */
+	bool     since_new;     /* less than a minute */
 	int8_t   meter;         /* 0..UI_METER_BARS bars lit; -1 = this side isn't tuned now, no meter */
 } UiSide_t;
 
@@ -41,7 +45,8 @@ typedef struct {
 	bool     dual_watch, scan, scan_hold, lamp, strobe, warning, locked;
 	int8_t   battery;       /* 0..4 bars, -1 unknown */
 	bool     battery_low, battery_hide;
-	char     battery_text[5];   /* "84%" or "4.1V" shown instead of the battery icon; "" = the icon */
+	uint16_t timer;         /* as in UiStatus_t */
+	char     battery_text[6];   /* "84%" or "4.1V" shown instead of the battery icon; "" = the icon */
 	char     bottom[22];
 	uint16_t bottom_color;
 } UiMain_t;

@@ -84,7 +84,7 @@ MODULE_SRC += src/app/snake.c
 ifneq ($(ENABLE_APP_SNAKE),0)
 MODULE_LIST += snake
 endif
-$(BUILD)/mod/snake.elf: MOD_ARGS := --defsym=APP_DEF=APP_SNAKE --defsym=APP_AT=0x01E3C800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=12 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
+$(BUILD)/mod/snake.elf: MOD_ARGS := --defsym=APP_DEF=APP_SNAKE --defsym=APP_AT=0x01E3C800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=12 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0101
 $(BUILD)/mod/snake.elf: $(BUILD)/src/app/snake.o
 
 MODULE_SRC += src/app/btscan.c src/bt/le_adv.c
@@ -161,7 +161,7 @@ MODULE_SRC += src/app/timer.c
 ifneq ($(ENABLE_APP_TIMER),0)
 MODULE_LIST += timer
 endif
-$(BUILD)/mod/timer.elf: MOD_ARGS := --defsym=APP_DEF=APP_TIMER --defsym=APP_AT=0x01E41800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD80 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=23 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
+$(BUILD)/mod/timer.elf: MOD_ARGS := --defsym=APP_DEF=APP_TIMER --defsym=APP_AT=0x01E41800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD80 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=23 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/timer.elf: $(BUILD)/src/app/timer.o
 
 MODULE_SRC += src/app/hamref.c 

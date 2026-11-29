@@ -374,6 +374,22 @@ static bool bc_mode(const Vfo_t *v)
 	return APP_FM_ENABLE && v->wfm && v->freq >= BCAST_MIN && v->freq <= BCAST_MAX;
 }
 
+static uint32_t since_heard(uint32_t freq, int ch);
+
+/* "42S" under a minute, then "5M", from 100 minutes "2H"; "" = not heard since power-on */
+static void since_text(UiSide_t *u, uint32_t freq, int ch)
+{
+	uint32_t end = since_heard(freq, ch), s = (gAppsUptimeMs - end) / 1000u;
+	char *p = u->since;
+
+	u->since_new = end && s < 60u;
+	if (end && s < 360000u) {
+		p = put_num(p, (unsigned)(s < 60u ? s : s < 6000u ? s / 60u : s / 3600u));
+		*p++ = s < 60u ? 'S' : s < 6000u ? 'M' : 'H';
+	}
+	*p = 0;
+}
+
 static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, const char *name)
 {
 	char b[8], t[8];
@@ -444,9 +460,97 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	u->state = UI_STATE_IDLE;
 	u->meter = -1;
+	since_text(u, vf->freq, mr ? ch : -1);
 }
 
-/* gUiStatus (ui/status.h): F and the battery, for every screen's top bar */
+/* ---- TIMER going on in the background (Sean, 2026-11-29): the app hands over every change (apps.h), and this shows the
+ * time in the battery's place on every screen (3 s battery, 5 s timer), beeps at the countdown's end and starts it
+ * again. Nothing while the app is not in the radio. */
+#define TIMER_ENDED_MS 10000u            /* "0:00" in red this long after the end */
+static AppTimer_t s_timer[2];            /* stopwatch, countdown */
+static uint16_t   s_timer_end_ms, s_timer_beep_ms;
+static uint8_t    s_timer_beeps;
+
+void APP_TimerSet(uint8_t which, const AppTimer_t *v)
+{
+	if (which > 1u)
+		return;
+	s_timer[which] = *v;
+	if (which)
+		s_timer_end_ms = s_timer_beeps = 0;
+}
+
+static uint32_t timer_passed(const AppTimer_t *w) { return w->sum + (w->on ? gAppsUptimeMs - w->from : 0u); }
+
+/* true: the countdown has just ended */
+static bool timer_tick(void)
+{
+	AppTimer_t *c = &s_timer[1];
+	bool ended = false;
+	uint32_t p = timer_passed(c);
+
+	if (s_timer_end_ms)
+		s_timer_end_ms = s_timer_end_ms > APP_TICK_MS ? (uint16_t)(s_timer_end_ms - APP_TICK_MS) : 0;
+	if (c->on && c->total && p >= c->total) {
+		if (c->again) {
+			c->sum = 0;
+			c->from = gAppsUptimeMs - p % c->total;
+		} else {
+			c->sum = c->total;
+			c->on = 0;
+			s_timer_end_ms = TIMER_ENDED_MS;
+		}
+		s_timer_beeps = 4;
+		s_timer_beep_ms = 0;
+		ended = true;
+	}
+	if (s_timer_beeps && RADIO_State() != RADIO_TX) {
+		if (!s_timer_beep_ms) {
+			s_timer_beeps--;
+			s_timer_beep_ms = 300;
+			RADIO_Beep(1200, 150);
+		}
+		s_timer_beep_ms = s_timer_beep_ms > APP_TICK_MS ? (uint16_t)(s_timer_beep_ms - APP_TICK_MS) : 0;
+	}
+	return ended;
+}
+
+/* the running one's time as the battery's text ("M:SS", "MM:SS", "1H40" from 100 minutes), the countdown first */
+static void timer_text(UiStatus_t *v)
+{
+	const AppTimer_t *w = s_timer[1].on ? &s_timer[1] : &s_timer[0];
+	char *p = v->battery_text;
+	uint32_t s = timer_passed(w);
+
+	v->timer = 0;
+	if (!MODULES_Find(MOD_TIMER))
+		return;
+	if (s_timer_end_ms) {
+		v->timer = COLOR_TX;
+		s = 0;
+	} else if (w->on && gAppsUptimeMs % 8000u >= 3000u) {
+		v->timer = w == &s_timer[1] ? COLOR_WARN : COLOR_INFO;
+		if (w == &s_timer[1])            /* what is left, rounded up as the app has it */
+			s = s >= w->total ? 0 : w->total - s + 999u;
+		s /= 1000u;
+	} else
+		return;
+	if (s >= 6000u) {
+		uint32_t m = s / 60u;
+		p = put_num(p, (unsigned)(m / 60u % 100u));
+		*p++ = 'H';
+		*p++ = (char)('0' + m % 60u / 10u);
+		*p++ = (char)('0' + m % 60u % 10u);
+	} else {
+		p = put_num(p, (unsigned)(s / 60u));
+		*p++ = ':';
+		*p++ = (char)('0' + s % 60u / 10u);
+		*p++ = (char)('0' + s % 60u % 10u);
+	}
+	*p = 0;
+}
+
+/* gUiStatus (ui/status.h): F and the battery, for every screen's top bar (the call is call_tick's) */
 static void status_fill(void)
 {
 	UiStatus_t *v = &gUiStatus;
@@ -471,6 +575,7 @@ static void status_fill(void)
 		}
 		*p = 0;
 	}
+	timer_text(v);
 }
 
 static void main_view(UiMain_t *v)
@@ -527,6 +632,7 @@ static void main_view(UiMain_t *v)
 	v->battery = gUiStatus.battery;
 	v->battery_low = gUiStatus.battery_low;
 	v->battery_hide = gUiStatus.battery_hide;
+	v->timer = gUiStatus.timer;
 	copy_text(v->battery_text, gUiStatus.battery_text, sizeof v->battery_text);
 
 	/* bottom line, most important first */
@@ -1895,7 +2001,46 @@ static struct {
 	uint8_t n;
 } s_heard __attribute__((section(".ram2.heard")));
 
-void APP_HeardClear(void) { s_heard.n = 0; }
+/* when each channel and frequency was last heard, for the main screen: the 48 heard last */
+#define SINCE_MAX 48u
+typedef struct { uint32_t freq, end; int16_t ch; } Since_t;   /* end 0: free */
+static Since_t s_since[SINCE_MAX] __attribute__((section(".ram2.since")));
+
+void APP_HeardClear(void)
+{
+	s_heard.n = 0;
+	for (unsigned i = 0; i < SINCE_MAX; i++)
+		s_since[i].end = 0;
+}
+
+static void since_put(uint32_t freq, int ch, uint32_t now)
+{
+	Since_t *at = &s_since[0];
+
+	for (unsigned i = 0; i < SINCE_MAX; i++) {
+		Since_t *e = &s_since[i];
+		if (e->end && e->freq == freq && e->ch == ch) {
+			at = e;
+			break;
+		}
+		if (e->end < at->end)
+			at = e;                      /* a free one, or the one longest ago */
+	}
+	at->freq = freq;
+	at->ch = (int16_t)ch;
+	at->end = now;
+}
+
+/* a channel: heard as that channel; a frequency: heard there either way. 0 = never */
+static uint32_t since_heard(uint32_t freq, int ch)
+{
+	uint32_t end = 0;
+
+	for (unsigned i = 0; i < SINCE_MAX; i++)
+		if (s_since[i].end > end && s_since[i].freq == freq && (ch < 0 || s_since[i].ch == ch))
+			end = s_since[i].end;
+	return end;
+}
 
 bool APP_Heard(int i, Reception_t *h)
 {
@@ -1935,25 +2080,20 @@ static void heard_tick(void)
 	} else if (h->freq == gVfo.freq)
 		h->len_ms += APP_TICK_MS;
 	h->end = gAppsUptimeMs;
+	since_put(gVfo.freq, ch, gAppsUptimeMs);
 }
 
-/* ---- an app a call interrupted: opened again once the call is over (Sean, 2026-11-28). One that left the receiver
- * on gVfo just stops being ticked meanwhile (a game goes on where it was); one that had the receiver is left and
- * entered again. A key on the main screen means staying there. */
-#define HELD_MS 4000u                    /* quiet this long: the call is over */
-static const AppDef_t *s_held;
-static bool     s_held_live, s_held_text;
-static Screen_t s_held_from;
-static uint16_t s_held_ms;
-static int8_t   s_held_sec;              /* the menu page it was opened from */
+/* ---- a call while an app is open (call_tick below): the app's top bar shows it. One that has the receiver is left for
+ * the call with its picture kept (s_paused), and entered again after it. */
+#define CALL_MS 5000u                    /* the bar, and the pause, last this long after the call */
+static bool     s_paused, s_ptt_call;    /* s_ptt_call: PTT answers the call without leaving the app */
+static uint16_t s_call_ms, s_pause_ms;
 
-static void held_drop(void)
+static void app_leave(const AppDef_t *a)
 {
-	const AppDef_t *a = s_held;
-
-	s_held = 0;
-	if (a && s_held_live)
+	if (a && !s_paused)
 		a->leave();
+	s_paused = false;
 }
 
 static void app_open(const AppDef_t *a)
@@ -1963,7 +2103,7 @@ static void app_open(const AppDef_t *a)
 		RADIO_Beep(400, 120);
 		return;
 	}
-	held_drop();
+	s_paused = false;
 	sweep_end();                         /* before the app takes the receiver */
 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
 	dw_end();
@@ -1984,8 +2124,7 @@ static void app_close(AppsResult_t r)
 
 	s_app = 0;
 	TEXT_End();                          /* a field it was typing in is gone */
-	if (a)
-		a->leave();
+	app_leave(a);
 	if (r == APPS_TUNE) {                /* the VFO on that frequency (VFO mode, no shift) */
 		s_mr = false;
 		s_ch = -1;
@@ -2190,7 +2329,6 @@ static void menu_delete(void)
 		s_menu_say = "PRESS IT ON THE RADIO";
 		return;
 	}
-	held_drop();                             /* it may be the one a call put aside */
 	s_menu_say = UPD_Delete(a);
 	if (s_menu_say) {
 		RADIO_Beep(400, 120);
@@ -3463,11 +3601,12 @@ static void bc_tick(void)
 	BCAST_Tick();
 }
 
-/* Receive priority (ENABLE_RX_PRIORITY): a call on the selected side (or, with dual watch on, the other one) puts the
- * open app aside and shows the main screen, where it plays; HELD_MS after it the app is back (Sean, 2026-11-28). An
- * app that leaves the receiver on gVfo: the squelch opening (RADIO_RX_OPEN, tone included) is enough. An app that
- * has the receiver (spectrum, FM: RADIO_Probe*): once a second and side a few ms there (RADIO_ProbePeek), two hits in
- * a row. Programming over the cable is never interrupted (a CHIRP session runs inside PROGRAM_Poll); neither is
+/* Receive priority (ENABLE_RX_PRIORITY): a call on the selected side (or, with dual watch on, the other one) while an
+ * app is open takes over the app's top bar, and the app stays open (Sean, 2026-11-29; before, the main screen came up).
+ * An app that leaves the receiver on gVfo: the squelch opening (RADIO_RX_OPEN, tone included) is enough, and it goes on
+ * underneath. An app that has the receiver (spectrum, FM: RADIO_Probe*): once a second and side a few ms there
+ * (RADIO_ProbePeek), two hits in a row; it is left, so the call is heard, and entered again CALL_MS after it.
+ * Programming over the cable is never interrupted (a CHIRP session runs inside PROGRAM_Poll); neither is
  * transmitting. */
 #ifndef RX_PRIORITY
 #define RX_PRIORITY 1
@@ -3520,8 +3659,6 @@ static bool incoming(void)
 		hits[0] = hits[1] = 0;
 		return false;
 	}
-	if (!RADIO_Probing())
-		return gVfo.squelch && RADIO_State() == RADIO_RX_OPEN;   /* squelch 0 is always open */
 	if ((ms = (uint16_t)(ms + APP_TICK_MS)) < (dw ? 500u : 1000u))
 		return false;
 	ms = 0;
@@ -3544,51 +3681,94 @@ static bool incoming(void)
 	return true;
 }
 
-/* a call: the app aside, the main screen */
-static void app_suspend(void)
-{
-	const AppDef_t *a = s_app;
+static bool in_app(void) { return s_app && (s_screen == SCREEN_APP || s_screen == SCREEN_HELP); }
 
-	s_held = a;
-	s_held_live = !RADIO_Probing();
-	s_held_text = s_held_live && gTextActive;
-	s_held_from = s_app_from;
-	s_held_ms = 0;
-	s_held_sec = (int8_t)s_menu_sec;
-	s_app = 0;
-	if (!s_held_live)
-		a->leave();
-	go(SCREEN_MAIN);
+/* no ticks and keys for the app: it was left for a call, the call is on the other side and the app listens to the
+ * receiver itself (MORSE), or the call is being answered */
+static bool app_frozen(void) { return s_paused || s_ptt_call || (IS_MORSE && s_peek_held); }
+
+/* the games and the like: their keys have nothing to do with the sides, so a call on the other one goes on */
+static bool key_keeps_call(KEY_Code_t k)
+{
+	static const uint8_t IDS[] = { MOD_SNAKE, MOD_BREAKOUT, MOD_DODGE, MOD_REFLEX, MOD_TIMER, MOD_HAMREF };
+
+	if (s_screen != SCREEN_APP || !s_app || !s_peek_held || KEY_BASE(k) == KEY_ACT_EXIT)
+		return false;
+	for (unsigned i = 0; i < sizeof IDS; i++)
+		if (s_app == MODULES_Find(IDS[i]))
+			return true;
+	return false;
 }
 
-static void held_tick(bool ptt)
+/* the top bar: side and name or frequency, and the strength */
+static void call_show(void)
 {
-	const AppDef_t *a = s_held;
+	UiStatus_t *u = &gUiStatus;
+	const Side_t *o = &s_side[s_active ^ 1u];
+	bool mr = s_peek ? o->mr : s_mr;
+	const char *n = s_peek ? o->name : s_ch_name;
+	char b[12], *p = u->call;
 
-	if (!a)
-		return;
-	if (s_screen != SCREEN_MAIN) {
-		held_drop();
+	*p++ = (char)('A' + (s_active ^ (s_peek ? 1u : 0u)));
+	*p++ = ':';
+	*p++ = ' ';
+	if (!(mr && n[0])) {
+		int k = 8;
+		n = UI_FormatFreq(b, gVfo.freq);
+		while (*n == ' ')
+			n++;
+		while (k > 6 && b[k] == '0')     /* 462.5625, 146.520 */
+			b[k--] = 0;
+	}
+	copy_text(p, n, (unsigned)(u->call + sizeof u->call - p));
+}
+
+static void call_tick(bool ptt)
+{
+	UiStatus_t *u = &gUiStatus;
+	bool tx = RADIO_State() == RADIO_TX;
+
+	if (s_ptt_call && !ptt && !tx && !s_tx_swapped && !s_tail_ms && !s_eot)
+		s_ptt_call = false;
+	if (!RX_PRIORITY || !in_app()) {
+		s_call_ms = 0;
+		s_paused = s_ptt_call = false;
+		u->call[0] = 0;
 		return;
 	}
-	if (ptt || RADIO_State() != RADIO_RX || s_peek_held || s_tx_swapped || s_tail_ms || s_eot || SCAN_Active()) {
-		s_held_ms = 0;                   /* still talking, or answering */
+	if (s_ptt_call && tx) {
+		s_call_ms = CALL_MS;
+		call_show();
+		u->call_tx = true;
+		u->call_bars = UI_CALL_BARS;
+	} else if (!tx && !RADIO_Probing() && RADIO_State() == RADIO_RX_OPEN && gVfo.squelch && !RADIO_MonitorOn()
+	           && !(hears() && !s_peek_held)) {
+		s_call_ms = CALL_MS;
+		call_show();
+		u->call_tx = false;
+		u->call_bars = meter_bars();
+		s_pause_ms = 0;
+	} else if (s_call_ms) {
+		u->call_tx = false;
+		u->call_bars = 0;
+		if (!s_ptt_call)
+			s_call_ms = s_call_ms > APP_TICK_MS ? (uint16_t)(s_call_ms - APP_TICK_MS) : 0;
+	}
+	if (!s_call_ms)
+		u->call[0] = 0;
+	if (!s_paused)
+		return;
+	if (ptt || RADIO_State() != RADIO_RX || s_peek_held || s_tx_swapped || s_tail_ms || s_eot || s_screen != SCREEN_APP) {
+		s_pause_ms = 0;                  /* still talking, or answering */
 		return;
 	}
-	if ((s_held_ms = (uint16_t)(s_held_ms + APP_TICK_MS)) < HELD_MS)
+	if ((s_pause_ms = (uint16_t)(s_pause_ms + APP_TICK_MS)) < CALL_MS)
 		return;
-	s_held = 0;
+	s_paused = false;
 	dw_end();
-	s_app = a;
-	s_app_from = s_held_from;
-	s_menu_sec = s_held_sec;             /* EXIT goes back there, not to the first page */
-	if (s_held_live)
-		gTextActive = s_held_text;
-	else {
-		BCAST_Stop();
-		a->enter();
-	}
-	go(SCREEN_APP);
+	BCAST_Stop();
+	s_app->enter();
+	s_redraw = true;
 }
 
 static void app_result(AppsResult_t r)
@@ -3647,7 +3827,10 @@ void APP_Tick(void)
 		if (p == PROGRAM_DONE_WRITTEN)
 			start_from_stock();          /* new channels and settings */
 		if (p != PROGRAM_IDLE) {
-			held_drop();
+			if (s_paused) {              /* left for a call already */
+				s_app = 0;
+				s_paused = false;
+			}
 			go(SCREEN_MAIN);
 			return;
 		}
@@ -3657,11 +3840,10 @@ void APP_Tick(void)
 	if (POWER_SWITCH_OFF()) {             /* the FM transmitter drives PB11: read it as an input for a moment */
 		if ((s_off_ticks = (uint16_t)(s_off_ticks + APP_TICK_MS)) >= 200u) {
 			RADIO_EndTx();
-			held_drop();
 			if (s_app) {                 /* its leave puts back what it changed (the APRS app's VFO) */
 				const AppDef_t *a = s_app;
 				s_app = 0;
-				a->leave();
+				app_leave(a);
 			}
 #if SETTINGS_ENABLE_SAVE
 			if (s_save_due || s_fm_wait) {   /* a change not saved yet (key still held): save it now */
@@ -3698,14 +3880,18 @@ void APP_Tick(void)
 		ptt_a = ptt_b = false;
 	}
 	ptt = ptt_a || ptt_b;
-	if (ptt && s_screen == SCREEN_APP && s_app && s_app->ptt_stays)
+	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
+		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
+	if (s_ptt_call)
+		;
+	else if (ptt && s_screen == SCREEN_APP && s_app && s_app->ptt_stays)
 		s_ptt_here = true;               /* the signal meter: transmit on its side, the screen stays */
 	else if (ptt && s_screen == SCREEN_APP) { /* PTT leaves an app (the spectrum has the receiver) */
 		const AppDef_t *a = s_app;
+		bool tunes = a && a->ptt_tunes && !s_paused;
 		s_app = 0;
-		if (a)
-			a->leave();
-		if (a && a->ptt_tunes) {
+		app_leave(a);
+		if (tunes) {
 			/* the spectrum: transmit where it is tuned, on the selected side, whichever PTT (Sean, 2026-11-24) */
 			if (gAppsTune && gAppsTune != gVfo.freq) {
 				s_mr = false;
@@ -3776,7 +3962,7 @@ void APP_Tick(void)
 	if (s_tx_swapped && !ptt && !s_tail_ms && !s_eot && RADIO_State() != RADIO_TX) {
 		side_switch();                     /* the transmission on the other side is over: back to the selected one */
 		s_tx_swapped = false;
-		if (gStock.raw[SET_DUAL_WATCH] && s_screen == SCREEN_MAIN) {   /* the reply comes there: listen 2 s more */
+		if (gStock.raw[SET_DUAL_WATCH] && (s_screen == SCREEN_MAIN || s_ptt_call)) {   /* the reply comes there: listen 2 s more */
 			dw_begin();
 			s_peek_held = true;
 			DW_HoldOther();
@@ -3935,12 +4121,15 @@ void APP_Tick(void)
 		go(SCREEN_MAIN);
 	}
 	if (k != KEY_INVALID) {
-		dw_end();                          /* keys act on the active side */
+		if (!key_keeps_call(k))
+			dw_end();                      /* keys act on the active side */
 		sweep_end();                       /* and find the receiver tuned, scanning or not */
-		if (k != KEY_ACT_LAMP)
-			held_drop();                   /* a key on the main screen: stay there, not back to the app */
 	}
-	held_tick(ptt);
+	call_tick(ptt);
+	if (timer_tick()) {
+		sleep_wake();
+		light_wake();
+	}
 #if SETTINGS_ENABLE_SAVE
 	if (k != KEY_INVALID)
 		save_soon();
@@ -3977,7 +4166,12 @@ void APP_Tick(void)
 			else if (s_fkey && a == KEY_ACT_DOWN)
 				a = KEY_STAR;
 			s_fkey = false;                      /* F is for one key, then off */
-			r = s_app ? s_app->key(a) : APPS_EXIT;
+			if (s_app && app_frozen()) {     /* a call: EXIT closes the app, MENU to the main screen; the rest waits */
+				if (a == KEY_ACT_MENU)
+					s_app_from = SCREEN_MAIN;
+				r = a == KEY_ACT_EXIT || a == KEY_ACT_MENU ? APPS_EXIT : APPS_STAY;
+			} else
+				r = s_app ? s_app->key(a) : APPS_EXIT;
 			app_result(r);
 		} else if (s_screen == SCREEN_ABOUT) {
 			s_fkey = false;
@@ -4016,15 +4210,27 @@ void APP_Tick(void)
 	status_fill();
 	if (s_redraw)
 		UI_StatusHide();                   /* the screen draws its bar again, or has none */
-	if (s_screen == SCREEN_APP && s_app && incoming()) {   /* a call: the main screen, where it plays */
-		app_suspend();                   /* s_redraw stays: the main screen is drawn whole on the next tick */
+	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && incoming()) {   /* a call: the receiver goes to it */
+		TEXT_End();
+		s_app->leave();
+		s_paused = true;
+		s_pause_ms = 0;
 		if (s_asleep)
 			sleep_tick(true);            /* wake the screen for it */
-		return;
-	} else if (s_screen == SCREEN_APP) {   /* asleep too: the FM radio plays on */
-		bool full = s_redraw && !s_asleep;
-		s_redraw = false;                /* an app that closes here leaves the next screen to be drawn whole */
-		app_result(s_app ? s_app->tick(full) : APPS_EXIT);
+		light_wake();
+	}
+	if (s_screen == SCREEN_APP) {          /* asleep too: the FM radio plays on */
+		if (s_app && app_frozen() && !(s_redraw && !s_paused)) {
+			if (s_redraw && !s_asleep) {     /* back from the help page or sleep with the app left: a bar and nothing else */
+				ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+				UI_TitleBar(s_app->name, "");
+				s_redraw = false;
+			}
+		} else {
+			bool full = s_redraw && !s_asleep;
+			s_redraw = false;            /* an app that closes here leaves the next screen to be drawn whole */
+			app_result(s_app ? s_app->tick(full) : APPS_EXIT);
+		}
 		if (!s_asleep && s_screen == SCREEN_APP)
 			UI_StatusRefresh();
 		return;
@@ -4474,7 +4680,6 @@ const char *SETLIST_Put(int id, const char *v)
 	if (s_screen == SCREEN_APP && (id < M_SET0 || id >= M_APP0 || id == M_REGION || id == M_TXLOCK))
 		return "close the app on the radio first";   /* it has the VFO, or keeps its own copy */
 	sleep_wake();
-	held_drop();
 	dw_end();
 	sweep_end();
 	if (list_info(id, &at))

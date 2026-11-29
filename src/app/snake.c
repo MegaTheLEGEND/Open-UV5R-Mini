@@ -1,6 +1,6 @@
 /* Open-UV5R-Mini: a snake game (ENABLE_APP_SNAKE), our own, for the games corner F4HWN's firmware has.
  *
- * 21 x 19 cells. 2/UP, 8/DOWN, 4, 6 steer; each food makes the snake one longer and the game a little faster.
+ * 21 x 19 cells. 2/UP, 8/DOWN, 4, 6 steer (the first one starts it); each food makes the snake one longer and the game a little faster.
  * Hitting a wall or itself ends the game; MENU starts again, EXIT goes back to the menu. Receive keeps working
  * underneath. */
 #include "app/apps.h"
@@ -17,6 +17,7 @@ static uint16_t s_head, s_len;
 static int8_t   s_dx, s_dy, s_ndx, s_ndy;
 static uint8_t  s_fx, s_fy;
 static uint16_t s_ms, s_every, s_score;
+static bool     s_wait;                  /* a new game, until the first steering key */
 static bool     s_over, s_played;        /* s_played: a game is on the board (a redraw shows it, not a new one) */
 static uint32_t s_rand;
 
@@ -48,6 +49,11 @@ static void place_food(void)
 static void score(void)
 {
 	char t[12], *p = t;
+
+	if (s_wait) {
+		UI_GameScore("STEER: GO");
+		return;
+	}
 	*p++ = 'S'; *p++ = 'C'; *p++ = 'O'; *p++ = 'R'; *p++ = 'E'; *p++ = ' ';
 	APPS_PutInt(p, s_score);
 	UI_GameScore(t);
@@ -69,7 +75,7 @@ static void start(void)
 	s_every = 160;
 	s_score = 0;
 	s_over = false;
-	s_played = true;
+	s_played = s_wait = true;
 	score();
 	place_food();
 }
@@ -109,6 +115,13 @@ static AppsResult_t key(KEY_Code_t k)
 		}
 		return APPS_STAY;
 	}
+	if (s_wait) {
+		if (k != KEY_2 && k != KEY_4 && k != KEY_6 && k != KEY_8 && k != KEY_ACT_UP && k != KEY_ACT_DOWN)
+			return APPS_STAY;
+		s_wait = false;
+		s_ms = 0;
+		score();
+	}
 	/* a turn takes effect on the next step; no turning straight back */
 	if ((k == KEY_2 || k == KEY_ACT_UP) && s_dy == 0)
 		s_ndx = 0, s_ndy = -1;
@@ -133,7 +146,7 @@ static AppsResult_t tick(bool full)
 			start();
 		return APPS_STAY;
 	}
-	if (s_over || (s_ms = (uint16_t)(s_ms + APP_TICK_MS)) < s_every)
+	if (s_over || s_wait || (s_ms = (uint16_t)(s_ms + APP_TICK_MS)) < s_every)
 		return APPS_STAY;
 	s_ms = 0;
 	s_dx = s_ndx;

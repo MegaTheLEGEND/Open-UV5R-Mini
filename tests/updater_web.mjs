@@ -38,7 +38,7 @@ if (Object.keys(bare).length !== all.length + 1 || bare.SNAKE !== 'available' ||
 // another build of the same version is no update; a higher number is; without numbers the bytes count, unless the system is as new
 if (have.mods.some(m => !(m.ver >= 0x100))) throw new Error('the radio lists the versions');
 if (full.SNAKE !== 'installed') throw new Error('same version, other bytes');
-const up = all.map(m => m.name === 'SNAKE' ? { ...m, ver: 0x101 } : m);
+const up = all.map(m => m.name === 'SNAKE' ? { ...m, ver: m.ver + 1 } : m);
 if (st(shelf({ apps: up }, have)).SNAKE !== 'update') throw new Error('a newer version');
 const bareMods = { ...have, mods: have.mods.map(m => ({ ...m, ver: 0 })) };
 if (st(shelf(ver, bareMods)).SNAKE !== 'update' || st(shelf(ver, bareMods, true)).SNAKE !== 'installed') throw new Error('apps from before versions');

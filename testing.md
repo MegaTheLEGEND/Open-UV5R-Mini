@@ -41,14 +41,21 @@ By cable:
 - \[ \] Menu: hold EXIT on FM RADIO: nothing to delete; a short EXIT on an app still goes back
 - \[ \] Menu: the version under OPEN
 - \[ \] After deleting on the radio: install the app again from the page
-- \[ \] First flash the build with layout 3: cause of the deletes coming back found (writes went 4 KB too low). The apps damaged before are back after it
+- \[x\] First flash the build with layout 3: cause of the deletes coming back found (writes went 4 KB too low). The apps damaged before are back after it
 - \[ \] On an older build the Apps page says to flash once and offers nothing
-- \[ \] Menu delete and page delete: the app is still gone after switching off and on (Sean: it came back). If it fails, note the words it shows (`FLASH LEFT ...`, `FLASH ERASE ...`)
-- \[ \] Install an app that was deleted: it is in the menu after the restart (Sean: it did not show up)
+- \[-\] Menu delete and page delete: the app is still gone after switching off and on (Sean: it came back). If it fails, note the words it shows (`FLASH LEFT ...`, `FLASH ERASE ...`)
+- \[x\] Install an app that was deleted: it is in the menu after the restart (Sean: it did not show up)
 - \[ \] FM RADIO stays open once it plays, with no signal and with the squelch at 1 (Sean: it fell back to the main screen)
 - \[ \] WATERFALL runs past 42 rows without starting again (Sean: reset after 3 lines)
 - \[ \] SPECTRUM, WEATHER and MARINE stay open 5 minutes with no call
-- \[ \] A real call in FM RADIO, WATERFALL and BREAKOUT: the main screen comes up whole, nothing of the app left on it; the app is back 4 s after the call, WATERFALL with its rows
+- \[ \] A real call in BREAKOUT, HAM REF or another app: the top bar turns green with A or B, the name or frequency and the strength; you hear it; the app goes on; its own bar is back 5 s after
+- \[ \] The same in FM RADIO, SPECTRUM and WATERFALL: the picture waits, you hear the call, and 5 s after it the app goes on (WATERFALL with its rows)
+- \[ \] The same for a call on the other side with dual watch: the bar says that side, and keys in a game don't cut the call
+- \[ \] PTT during such a call answers on the right side (PTT-A on A, PTT-B on B), the bar is red, the app stays open
+- \[ \] EXIT and MENU during such a call in SPECTRUM: EXIT closes the app, MENU goes to the main screen
+- \[ \] Main screen: after a call each side shows how long ago it was (seconds up to 60, then minutes); change channel and back: still there; nothing on a channel not heard; `0` in HEARD clears it
+- \[ \] TIMER: start it, leave the app: its time takes turns with the battery (3 s battery, 5 s timer) on the main screen, in the menu and in other apps
+- \[ \] TIMER: the countdown beeps at zero with the app closed, also with the screen asleep; `#` (again) starts it over
 - \[ \] EXIT is back everywhere: typing, then a page (FM RDS, APRS details and settings, BLE SCAN details), then the app, then the menu page it was opened from
 - \[ \] EXIT while MORSE or CW BEACON sends: stops; EXIT again leaves. SPECTRUM listening: EXIT sweeps again
 - \[ \] SYSTEM INFO and BT INFO: only EXIT leaves
@@ -100,7 +107,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Reverse (listen on the repeater's input)
 - \[ \] Channel to VFO
 - \[ \] SHOW A / SHOW B in the menu
-- \[ \] A call closes the open app and the app comes back after it, with its state
+- \[ \] A call while an app is open leaves the app open, with its state (see the green bar boxes in section 3)
 - \[ \] Each VFO keeps its own squelch
 - \[ \] Battery save and sleep; wakes for a call
 - \[ \] Typing with the keys; `#` switches letters and numbers; caps
@@ -127,7 +134,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
 - \[ \] FM RADIO, its presets, and RDS on a strong station
 - \[x\] BREAKOUT
-- \[ \] SNAKE after the move to modules
+- \[ \] SNAKE after the move to modules; a new game waits for the first steering key
 - \[ \] WATERFALL: colours match what is on the air; the marker and MENU tune there; it keeps up
 - \[ \] FREQ LIST: MENU tunes the VFO
 - \[ \] MARINE: a channel is heard; `=` ship / coast; UP and DOWN skip to the next valid one

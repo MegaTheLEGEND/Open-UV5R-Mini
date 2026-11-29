@@ -145,8 +145,8 @@ ENABLE_DEBUGGING    ?= 0
 # over the cable and over Bluetooth once BT SERIAL's REMOTE is on (src/app/monitor.c). Reads, key presses, settings and the power-on picture;
 # ENABLE_DEBUGGING adds memory and register writes.
 ENABLE_REMOTE       ?= 1
-# Receive priority: a call on the selected side closes any open app and plays on the main screen (an app that has the
-# receiver checks the side once a second, a few ms each). Never during cable programming or transmitting.
+# Receive priority: a call while an app is open plays and takes over the app's top bar, the app stays open (one that has
+# the receiver checks the side once a second, a few ms each, and waits while the call lasts). Never during cable programming or transmitting.
 ENABLE_RX_PRIORITY  ?= 1
 # Morse heard on receive read live on the main screen, on the bottom line as DTMF ("CW ..."; src/radio/morse.c).
 ENABLE_CW_DECODE    ?= 1

@@ -200,6 +200,9 @@ def main():
                 if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
                     held[:] = [int(line[4:]), 60]
                     line = ''
+                if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none
+                    bk[0x0C], bk[0x67] = (2, 180) if line[3] == '1' else (0, 60)
+                    line = ''
                 waiting.extend(line.strip().encode() + bytes([13, 10]) if line.strip() else b'')
             n = min(c.R[1], len(waiting))
             if n:
@@ -223,6 +226,16 @@ def main():
             print('#menu %s|%s' % tuple(s(int.from_bytes(bus.read(c.R[0] + o, 4), 'little')) for o in (92, 96)), flush=True)
         m.observe[sysm['UI_MenuDraw']] = menu
         bk = {}
+        bar = ['']
+
+        def status(c):                           # what the top bar shows (UiStatus_t, ui/status.h), as an event line
+            u = bus.read(sysm['gUiStatus'], 31)
+            s = lambda b: b.split(b'\0')[0].decode('latin1')
+            t = '%s|%s|%d|%d' % (s(u[12:29]), s(u[4:10]), u[10] | u[11] << 8, u[29])
+            if t != bar[0]:
+                bar[0] = t
+                print('#bar ' + t, flush=True)
+        m.observe[sysm['sleep_tick' if 'sleep_tick' in sysm else 'BATTERY_Level']] = status
         m.observe[sysm['BK4819_ReadRegister']] = lambda c: ret(bk.get(c.R[0], 0))
 
         def bk_write(c):

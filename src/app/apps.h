@@ -168,6 +168,15 @@ typedef struct {
 bool        APP_Heard(int i, Reception_t *h);   /* false: no such one */
 void        APP_HeardClear(void);
 
+/* TIMER's two clocks, handed to the system at every change so they go on and show in the top bar with the app closed:
+ * which 0 = stopwatch, 1 = countdown. Running (on) since `from` (gAppsUptimeMs), `sum` ms before that; the countdown is
+ * `total` ms long and starts again by itself if `again`. The system beeps at its end. */
+typedef struct {
+	uint32_t from, sum, total;
+	uint8_t  on, again;
+} AppTimer_t;
+void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
+
 /* Set by app.c for the apps to read */
 extern bool     gAppsFlashOk;            /* the external flash answered (channels can be read) */
 extern uint32_t gAppsUptimeMs;           /* since power-on */

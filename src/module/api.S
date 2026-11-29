@@ -264,6 +264,8 @@
 	goto ST7735S_PushPixel
 	.balign 4
 	goto ST7735S_End
+	.balign 4
+	goto APP_TimerSet
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -526,5 +528,7 @@ ST7735S_SetWindow:
 ST7735S_PushPixel:
 	.weak ST7735S_End
 ST7735S_End:
+	.weak APP_TimerSet
+APP_TimerSet:
 	r0 = 0
 	rts

@@ -139,6 +139,7 @@ fn BTLE_Reports
 fn ST7735S_SetWindow
 fn ST7735S_PushPixel
 fn ST7735S_End
+fn APP_TimerSet
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -173,7 +174,7 @@ module morseapp   8 2      320   MORSE      radio  1.1  -
 module breakout   9 1      64    BREAKOUT   radio  1.0  -
 module cwbeacon  10 1      256   CWBEACON   radio  1.1  -
 module fcopy     11 2      224   FCOPY      radio  1.0  -
-module snake     12 1      0     SNAKE      radio  1.0  -
+module snake     12 1      0     SNAKE      radio  1.1  -
 module btscan    13 4      0     BTSCAN     bt     1.0  src/bt/le_adv.c
 module btbeacon  14 1      96    BTBEACON   bt     1.0  src/bt/le_adv.c
 module btserial  15 1      384   BTSERIAL   bt     1.0  -
@@ -184,7 +185,7 @@ module waterfall 19 1      0     WATERFALL  radio  1.1  -
 module freqlist  20 1      0     FREQLIST   radio  1.0  -
 module marine    21 1      0     MARINE     radio  1.0  -
 module antenna   22 1      0     ANTENNA    radio  1.0  -
-module timer     23 1      64    TIMER      radio  1.0  -
+module timer     23 1      64    TIMER      radio  1.1  -
 module hamref    24 1      0     HAMREF     radio  1.0  -
 module dodge     25 1      0     DODGE      radio  1.0  -
 module reflex    26 1      0     REFLEX     radio  1.0  -

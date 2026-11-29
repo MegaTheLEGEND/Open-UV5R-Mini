@@ -10,6 +10,8 @@ UiStatus_t gUiStatus = { .battery = -1 };
 static UiStatus_t s_drawn;
 static bool       s_bar;                 /* a UI_TitleBar bar is on screen */
 static uint8_t    s_title_end;           /* x after the title */
+static char       s_title[15], s_right[16];   /* the screen's own, for after a call */
+static uint16_t   s_right_color;
 
 static unsigned text_len(const char *s)
 {
@@ -24,6 +26,15 @@ static int differ(const char *a, const char *b)
 	while (*a && *a == *b)
 		a++, b++;
 	return *a != *b;
+}
+
+static void keep(char *d, const char *s, unsigned n)
+{
+	unsigned i = 0;
+
+	for (; s && i + 1u < n && s[i]; i++)
+		d[i] = s[i];
+	d[i] = 0;
 }
 
 void UI_DrawFKey(bool on)
@@ -45,7 +56,27 @@ void UI_DrawBattery(const UiStatus_t *v)
 	const uint8_t x = 109;
 	uint16_t c = v->battery_low ? COLOR_TX : COLOR_RX;
 
-	ST7735S_FillRect(102, 1, (uint8_t)(LCD_WIDTH - 102), 9, COLOR_BAR);   /* the text is wider than the icon */
+	ST7735S_FillRect(101, 1, (uint8_t)(LCD_WIDTH - 101), 9, COLOR_BAR);   /* the text is wider than the icon */
+	if (v->timer) {                         /* "12:34": the colon is 3 wide, so five characters fit */
+		const char *s = v->battery_text;
+		char c[2] = { 0, 0 };
+		uint8_t w = 0, p;
+		for (const char *q = s; *q; q++)
+			w = (uint8_t)(w + (*q == ':' ? 3 : 6));
+		p = (uint8_t)(LCD_WIDTH - w);
+		for (; *s; s++) {
+			if (*s == ':') {
+				ST7735S_FillRect(p, 4, 2, 1, v->timer);
+				ST7735S_FillRect(p, 7, 2, 1, v->timer);
+				p = (uint8_t)(p + 3);
+				continue;
+			}
+			c[0] = *s;
+			UI_PrintString(c, p, 2, v->timer, COLOR_BAR, 1);
+			p = (uint8_t)(p + 6);
+		}
+		return;
+	}
 	if (v->battery_hide)
 		return;
 	if (v->battery_text[0]) {               /* percent or volts, right-aligned */
@@ -58,11 +89,31 @@ void UI_DrawBattery(const UiStatus_t *v)
 		ST7735S_FillRect((uint8_t)(x + 2 + 3 * i), 3, 2, 5, i < v->battery ? c : COLOR_BAR);
 }
 
+/* the whole bar for a call; full = not only the bars */
+static void draw_call(const UiStatus_t *v, bool full)
+{
+	uint16_t c = v->call_tx ? COLOR_TX : COLOR_RX, faint = v->call_tx ? RGB565(160, 20, 20) : RGB565(0, 140, 50);
+
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, UI_BAR_H, c);
+		UI_PrintString(v->call, 3, 2, COLOR_BG, c, 1);
+	}
+	for (int i = 0; i < UI_CALL_BARS; i++) {
+		uint8_t h = (uint8_t)(3 + i);
+		ST7735S_FillRect((uint8_t)(105 + 3 * i), (uint8_t)(10 - h), 2, h, i < v->call_bars ? COLOR_BG : faint);
+	}
+}
+
 void UI_TitleRight(const char *right, uint16_t color)
 {
 	unsigned n = text_len(right), room;
 	char b[16];
 
+	if (right != s_right)
+		keep(s_right, right, sizeof s_right);
+	s_right_color = color;
+	if (gUiStatus.call[0])
+		return;
 	ST7735S_FillRect(s_title_end, 0, (uint8_t)(UI_BAR_RIGHT_END + 2u - s_title_end), UI_BAR_H, COLOR_BAR);
 	room = (UI_BAR_RIGHT_END - s_title_end - 3u) / 6u;
 	if (!n || !room)
@@ -83,17 +134,29 @@ void UI_TitleBar(const char *title, const char *right)
 
 	if (n > 14u)
 		n = 14u;
+	if (title != s_title)
+		keep(s_title, title, sizeof s_title);
+	if (right != s_right) {
+		keep(s_right, right, sizeof s_right);
+		s_right_color = COLOR_DIM;
+	}
+	s_bar = true;
+	if (gUiStatus.call[0]) {
+		s_drawn = gUiStatus;
+		s_title_end = (uint8_t)(12u + 6u * n);
+		draw_call(&s_drawn, true);
+		return;
+	}
 	ST7735S_FillRect(0, 0, LCD_WIDTH, UI_BAR_H, COLOR_BAR);
-	UI_PrintString(title, 12, 2, COLOR_TEXT, COLOR_BAR, 1);
+	UI_PrintString(s_title, 12, 2, COLOR_TEXT, COLOR_BAR, 1);
 	s_title_end = (uint8_t)(12u + 6u * n);
 	if (s_title_end > UI_BAR_RIGHT_END)
 		s_title_end = UI_BAR_RIGHT_END;
-	if (right)
-		UI_TitleRight(right, COLOR_DIM);
+	if (s_right[0])
+		UI_TitleRight(s_right, s_right_color);
 	s_drawn = gUiStatus;
 	UI_DrawFKey(s_drawn.fkey);
 	UI_DrawBattery(&s_drawn);
-	s_bar = true;
 }
 
 void UI_StatusRefresh(void)
@@ -102,10 +165,21 @@ void UI_StatusRefresh(void)
 
 	if (!s_bar)
 		return;
+	if (v->call[0]) {
+		bool full = differ(v->call, s_drawn.call) || v->call_tx != s_drawn.call_tx;
+		if (full || v->call_bars != s_drawn.call_bars)
+			draw_call(v, full);
+		s_drawn = *v;
+		return;
+	}
+	if (s_drawn.call[0]) {                  /* over: the screen's own bar again */
+		UI_TitleBar(s_title, s_right);
+		return;
+	}
 	if (v->fkey != s_drawn.fkey)
 		UI_DrawFKey(v->fkey);
 	if (v->battery != s_drawn.battery || v->battery_low != s_drawn.battery_low
-	    || v->battery_hide != s_drawn.battery_hide || differ(v->battery_text, s_drawn.battery_text))
+	    || v->battery_hide != s_drawn.battery_hide || v->timer != s_drawn.timer || differ(v->battery_text, s_drawn.battery_text))
 		UI_DrawBattery(v);
 	s_drawn = *v;
 }

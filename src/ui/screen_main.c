@@ -74,7 +74,8 @@ static void flag_icon(const Icon_t *icon, uint8_t x, bool on, uint16_t color)
 
 static void draw_battery(const UiMain_t *v)
 {
-	UiStatus_t s = { .battery = v->battery, .battery_low = v->battery_low, .battery_hide = v->battery_hide };
+	UiStatus_t s = { .battery = v->battery, .battery_low = v->battery_low, .battery_hide = v->battery_hide,
+	                 .timer = v->timer };
 
 	for (unsigned i = 0; i < sizeof s.battery_text; i++)
 		s.battery_text[i] = v->battery_text[i];
@@ -115,7 +116,7 @@ static void draw_status(const UiMain_t *v, bool full)
 	if (full || v->locked != o->locked)
 		flag_icon(&ICON_STATUS_LOCK, 92, v->locked, COLOR_WARN);
 	if (full || v->battery != o->battery || v->battery_low != o->battery_low || v->battery_hide != o->battery_hide
-	    || differ(v->battery_text, o->battery_text))
+	    || v->timer != o->timer || differ(v->battery_text, o->battery_text))
 		draw_battery(v);
 }
 
@@ -138,6 +139,21 @@ static void draw_meter(uint8_t y, int8_t lit, uint8_t state)
 }
 
 
+
+/* the time since the last reception goes where the icon and the meter are, while there is nothing to show there */
+static bool ago(const UiSide_t *s) { return s->since[0] && s->state == UI_STATE_IDLE && s->meter <= 0; }
+
+static void draw_ago(const UiSide_t *s, uint8_t y)
+{
+	char b[7] = "      ";
+	unsigned n = 0;
+
+	while (s->since[n])
+		n++;
+	for (unsigned i = 0; i < n; i++)
+		b[6u - n + i] = s->since[i];
+	UI_PrintString(b, 91, y, s->since_new ? COLOR_RX : COLOR_DIM, COLOR_BG, 1);
+}
 
 static uint16_t freq_color(const UiSide_t *s, bool active)
 {
@@ -194,14 +210,19 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 	}
 	if (full || active != was || differ(s->label, o->label))
 		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2), active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
-	if (full || s->state != o->state) {
+	bool a = ago(s), changed = full || a != ago(o);
+	if (changed)
+		ST7735S_FillRect(91, (uint8_t)(y + 1), 37, 9, COLOR_BG);
+	if (a && (changed || differ(s->since, o->since) || s->since_new != o->since_new))
+		draw_ago(s, (uint8_t)(y + 2));
+	if (!a && (changed || s->state != o->state)) {
 		if (s->state == UI_STATE_IDLE)
 			ST7735S_FillRect(92, (uint8_t)(y + 1), 9, 9, COLOR_BG);
 		else
 			UI_DrawIcon(s->state == UI_STATE_TX ? &ICON_STATE_TX : &ICON_STATE_RX, 92, (uint8_t)(y + 1),
 			            s->state == UI_STATE_TX ? COLOR_TX : COLOR_RX, COLOR_BG);
 	}
-	if (full || s->meter != o->meter || s->state != o->state)
+	if (!a && (changed || s->meter != o->meter || s->state != o->state))
 		draw_meter((uint8_t)(y + 1), s->meter, s->state);
 	if (typing) {
 		if (full || !typed || differ(v->entry, s_shown.entry))

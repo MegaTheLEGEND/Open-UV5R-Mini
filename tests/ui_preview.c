@@ -83,6 +83,7 @@ void     SYSTEM_WatchdogClear(void) {}
 char *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
 char *APPS_FormatMhz(char *b, uint32_t f) { return b + sprintf(b, "%u.%03u", (unsigned)(f / 100000u), (unsigned)(f / 100u % 1000u)); }
 static int n_heard = 4;
+void APP_TimerSet(uint8_t which, const AppTimer_t *t) { (void)which; (void)t; }
 bool APP_Heard(int i, Reception_t *h)
 {
 	static const Reception_t H[4] = { { 46256250u, 395000u, 4000u, -1, 0 }, { 14652000u, 370000u, 63000u, -1, 1 },
@@ -182,6 +183,41 @@ int main(int argc, char **argv)
 		UI_MainDraw(&w, true);
 		snprintf(path, sizeof path, "%s/main_wfm.ppm", dir);
 		dump(path);
+		/* the time since the last reception on both sides, a countdown in the battery's place; by changes as whole */
+		w = v;
+		side(&w.side[0], 14652000u, "", UI_TONE_NONE, "");
+		side(&w.side[1], 46256250u, "CH-003 OPEN", UI_TONE_CTCSS, "100.0");
+		w.side[0].high_power = w.side[1].high_power = true;
+		w.side[0].meter = 0;
+		w.side[1].shift = 1;
+		w.active = 0;
+		w.entry[0] = 0;
+		w.battery_low = false;
+		UI_MainDraw(&w, false);
+		strcpy(w.side[0].since, "42S");
+		w.side[0].since_new = true;
+		strcpy(w.side[1].since, "5M");
+		strcpy(w.battery_text, "09:58");
+		w.timer = COLOR_WARN;
+		w.bottom[0] = 0;
+		UI_MainDraw(&w, false);
+		snprintf(path, sizeof path, "%s/main_since.ppm", dir);
+		dump(path);
+		{
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UiMain_t x = w;
+			x.side[0].state = UI_STATE_RX;   /* heard again, then quiet with the time again */
+			x.side[0].meter = 5;
+			x.side[0].since[0] = 0;
+			UI_MainDraw(&x, false);
+			UI_MainDraw(&w, false);
+			memcpy(keep, fb, sizeof fb);
+			UI_MainDraw(&w, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: the time since a reception left something behind\n");
+				return 1;
+			}
+		}
 		UI_MainDraw(&v, true);           /* back to the scene the next checks expect */
 	}
 
@@ -364,6 +400,42 @@ int main(int argc, char **argv)
 		gUiStatus.fkey = false;
 		snprintf(path, sizeof path, "%s/app_fm.ppm", dir);
 		dump(path);
+
+		/* a call over an app's bar, answering it, and the app's own bar after it, changed meanwhile */
+		{
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UI_StatusRefresh();
+			strcpy(gUiStatus.call, "B: CITY RPTR 70");
+			gUiStatus.call_bars = 5;
+			UI_StatusRefresh();
+			snprintf(path, sizeof path, "%s/app_call.ppm", dir);
+			dump(path);
+			UI_TitleRight("MONO", COLOR_WARN);
+			strcpy(gUiStatus.call, "A: 462.5625");
+			gUiStatus.call_tx = true;
+			gUiStatus.call_bars = 7;
+			UI_StatusRefresh();
+			snprintf(path, sizeof path, "%s/app_call_tx.ppm", dir);
+			dump(path);
+			gUiStatus.call[0] = 0;
+			gUiStatus.call_tx = false;
+			UI_StatusRefresh();
+			memcpy(keep, fb, sizeof fb);
+			UI_TitleBar("FM RADIO", "");
+			UI_TitleRight("MONO", COLOR_WARN);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: the bar after a call\n");
+				return 1;
+			}
+			strcpy(gUiStatus.battery_text, "1:05");
+			gUiStatus.timer = COLOR_INFO;
+			UI_StatusRefresh();
+			snprintf(path, sizeof path, "%s/app_timerbar.ppm", dir);
+			dump(path);
+			gUiStatus.battery_text[0] = 0;
+			gUiStatus.timer = 0;
+			UI_StatusRefresh();
+		}
 
 		/* FM radio in a normal build: no diagnostics, RDS station name and radio text instead */
 		memset(fm.diag, 0, sizeof fm.diag);

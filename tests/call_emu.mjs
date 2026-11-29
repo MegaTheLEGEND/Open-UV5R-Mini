@@ -1,0 +1,94 @@
+// A call while an app is open, and TIMER in the background, in the built image in the emulator (emu/boot_chain.py
+// --serve: "RX 1" opens the BK4819's squelch, "#bar" lines say what the top bar shows).
+//   node tests/call_emu.mjs
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { LineLink } from '../web/lib/remote.js';
+
+const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+let bad = 0;
+const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
+let bars = [], call = '', text = '', timer = 0, strength = 0, gone = 0;
+class Emu extends LineLink {
+  constructor() {
+    super();
+    createInterface({ input: p.stdout }).on('line', l => {
+      if (l.startsWith('#bar ')) {
+        const was = call;
+        [call, text, timer, strength] = l.slice(5).split('|');
+        bars.push(l.slice(5));
+        if (was && !call) gone++;
+      } else if (l !== '.') this.gotText(l + '\n');
+    });
+  }
+  async write(b) { p.stdin.write(new TextDecoder().decode(b).replace(/\r\n/, '\n') + '\n\n'); }
+}
+const link = new Emu();
+const cmd0 = link.cmd.bind(link);
+link.cmd = c => cmd0(c, 300000);
+const state = async () => (await link.cmd('state'))[0];
+const up = async () => Number(/up_ms (\d+)/.exec(await state())[1]);
+const idle = async n => { for (let i = 0; i < n; i++) await link.cmd('ping'); };
+const wait = async ms => { const t = await up(); while (await up() - t < ms) await idle(40); };
+const until = async (f, ms) => { const t = await up(); while (!f() && await up() - t < ms) await idle(15); return f(); };
+const key = async (k, ms = 70) => { await link.cmd(`key ${k} ${ms}`); await idle(50); };
+const rx = async on => { p.stdin.write(`RX ${on}\n`); await idle(5); };
+const home = async () => { for (let i = 0; i < 4 && !(await state()).includes('screen MAIN'); i++) await key('EXIT'); };
+const open = async (name, tries) => {        // the menu remembers where it was: [sections down, rows down]
+  let s;
+  for (const [sec, row] of tries) {
+    await home();
+    await key('MENU');
+    for (let i = 0; i < sec; i++) await key('DOWN');
+    await key('MENU');
+    for (let i = 0; i < Math.abs(row); i++) await key(row > 0 ? 'DOWN' : 'UP');
+    await key('MENU');
+    s = await state();
+    if (s.includes('app ' + name)) break;
+  }
+  check(s.includes('app ' + name), 'open ' + name + ': ' + s);
+};
+
+await link.cmd('ping');
+await open('TIMER', [[3, -4]]);
+// the stopwatch goes on with the app closed, taking turns with the battery
+await key('MENU');
+await home();
+check((await state()).includes('screen MAIN'), 'TIMER left');
+bars = [];
+await wait(9000);
+check(bars.some(b => /^\|\d:\d\d\|(?!0$|0\|)/.test(b)), 'the time in the battery\'s place: ' + bars.slice(-3).join('  '));
+check(bars.some(b => /^\|[^|]*\|0\|/.test(b)), 'the battery between');
+// a call over it
+await open('TIMER', [[0, 0], [0, -4], [3, -4]]);
+await key('MENU');
+await rx(1);
+check(await until(() => call, 2000), 'a call: ' + call);
+check(/^A: \d+\.\d+$/.test(call), 'side and frequency');
+check((await state()).includes('app TIMER'), 'the app stays');
+await key('5');
+check((await state()).includes('app TIMER') && !!call, 'a key goes to the app');
+await rx(0);
+await wait(3000);
+check(!!call, 'still there 3 s after');
+check(await until(() => !call, 4000), 'gone 5 s after');
+await home();
+// one that has the receiver: waits, then goes on
+await open('SPECTRUM', [[0, 3], [0, 7], [3, 3]]);
+await rx(1);
+check(await until(() => call, 9000), 'SPECTRUM, a call: ' + call);
+check((await state()).includes('app SPECTRUM'), 'SPECTRUM stays');
+await rx(0);
+await wait(9000);
+check(!call && (await state()).includes('app SPECTRUM'), 'SPECTRUM goes on');
+await rx(1);
+check(await until(() => call, 9000), 'the next call');
+await key('EXIT');
+check(!(await state()).includes('app '), 'EXIT during it closes the app: ' + await state());
+await rx(0);
+await home();
+check((await state()).includes('screen MAIN'), 'main screen');
+p.stdin.write('QUIT\n');
+p.kill();
+console.log(bad ? bad + ' FAILED' : 'call_emu: all passed');
+process.exit(bad ? 1 : 0);

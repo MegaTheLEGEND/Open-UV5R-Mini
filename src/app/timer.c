@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: TIMER (ENABLE_APP_TIMER): a stopwatch and a countdown that can start again by itself (a reminder to
- * identify every ten minutes). Both go on while the app is closed; the beep comes only while it is open.
+ * identify every ten minutes). Both go on while the app is closed: the system shows the running one in the battery's place and
+ * beeps at zero (APP_TimerSet).
  *
  * Keys: = stopwatch or countdown, MENU start / stop, * back to the start; countdown: four digits MMSS, # start again at
  * zero or not. EXIT back. */
@@ -8,7 +9,6 @@
 #include "app/app.h"
 #include "app/keys.h"
 #include "driver/st7735s.h"
-#include "radio/radio.h"
 #include "ui/helper.h"
 #include "ui/status.h"
 #include "ui/theme.h"
@@ -19,7 +19,7 @@ static Watch_t  s_w[2];                  /* stopwatch, countdown */
 static uint32_t s_total = 600000u;       /* the countdown's length, ms */
 static bool     s_down, s_again, s_rang;
 static uint8_t  s_n;
-static uint16_t s_typed, s_ms, s_beeps;
+static uint16_t s_typed, s_ms;
 
 static uint32_t passed(const Watch_t *w) { return w->sum + (w->on ? gAppsUptimeMs - w->from : 0u); }
 
@@ -72,6 +72,14 @@ static void stop(Watch_t *w)
 	w->on = false;
 }
 
+static void report(void)                 /* the system's copies (app/apps.h) */
+{
+	for (uint8_t i = 0; i < 2u; i++) {
+		AppTimer_t t = { s_w[i].from, s_w[i].sum, s_total, s_w[i].on, s_again };
+		APP_TimerSet(i, &t);
+	}
+}
+
 static void enter(void) { s_n = 0; }
 static void leave(void) {}
 
@@ -114,6 +122,7 @@ static AppsResult_t key(KEY_Code_t k)
 			s_n = 0;
 		}
 	}
+	report();
 	draw(false);
 	return APPS_STAY;
 }
@@ -132,16 +141,10 @@ static AppsResult_t tick(bool full)
 			c->on = false;
 			s_rang = true;
 		}
-		s_beeps = 4;
 	}
 	s_ms = (uint16_t)(s_ms + APP_TICK_MS);
 	if (s_ms >= 100u || full) {
-		static uint8_t n;
 		s_ms = 0;
-		if (s_beeps && ++n % 3u == 0) {
-			s_beeps--;
-			RADIO_Beep(1200, 150);
-		}
 		draw(full);
 	}
 	return APPS_STAY;
