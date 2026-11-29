@@ -170,7 +170,55 @@ function codes(len) {
   });
   return out;
 }
-export function deflate(b) {
+// how often each code is used by tokens at..end: [literals and lengths, distances]
+function counts(toks, dist, at = 0, end = toks.length) {
+  const lf = new Array(286).fill(0), df = new Array(30).fill(0);
+  for (let i = at; i < end; i++) {
+    if (toks[i] < 256) lf[toks[i]]++;
+    else { lf[257 + symOf(LB, toks[i] - 256)]++; df[symOf(DB, dist[i])]++; }
+  }
+  lf[256] = 1;
+  if (!df.some(v => v)) df[0] = 1;
+  return [lf, df];
+}
+// the cheapest way through b by the code lengths of the way before (as zopfli does it): some seconds, 2 % smaller
+function cheapest(b, toks, dist) {
+  const n = b.length, HS = 1 << 15, head = new Int32Array(HS).fill(-1), prev = new Int32Array(n), at = new Array(n);
+  for (let p = 0; p + 3 <= n; p++) {             // for each place: the lengths there are, each with its nearest distance
+    const h = ((b[p] << 10 ^ b[p + 1] << 5 ^ b[p + 2]) * 2654435761 >>> 17) & (HS - 1), max = Math.min(258, n - p), found = [];
+    let bl = 2;
+    for (let q = head[h], k = 0; q >= 0 && p - q <= WINDOW && k < 2000 && bl < max; q = prev[q], k++) {
+      if (b[q + bl] !== b[p + bl]) continue;
+      let l = 0;
+      while (l < max && b[q + l] === b[p + l]) l++;
+      if (l > bl) { found.push(l, p - q); bl = l; }
+    }
+    at[p] = found;
+    prev[p] = head[h]; head[h] = p;
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const [lf, df] = counts(toks, dist), cost = (f, max) => { const len = lengths(f, max); return f.map((v, i) => len[i] || 13); };
+    const lc = cost(lf, 15), dc = cost(df, 15), lenCost = new Float64Array(259);
+    for (let l = 3; l <= 258; l++) { const s = symOf(LB, l); lenCost[l] = lc[257 + s] + LX[s]; }
+    const best = new Float64Array(n + 1).fill(1e12), len = new Uint16Array(n + 1), from = new Uint16Array(n + 1);
+    best[0] = 0;
+    for (let p = 0; p < n; p++) {
+      const c = best[p] + lc[b[p]], f = at[p] || [];
+      if (c < best[p + 1]) { best[p + 1] = c; len[p + 1] = 1; }
+      for (let i = 0, l = 3; i < f.length; i += 2) {
+        const d = symOf(DB, f[i + 1]), base = best[p] + dc[d] + DX[d];
+        for (; l <= f[i]; l++) if (base + lenCost[l] < best[p + l]) { best[p + l] = base + lenCost[l]; len[p + l] = l; from[p + l] = f[i + 1]; }
+      }
+    }
+    toks = []; dist = [];
+    for (let p = n; p > 0; p -= len[p]) {
+      if (len[p] === 1) { toks.push(b[p - 1]); dist.push(0); } else { toks.push(256 + len[p]); dist.push(from[p]); }
+    }
+    toks.reverse(); dist.reverse();
+  }
+  return [toks, dist];
+}
+export function deflate(b, hard = false) {
   const out = new Out();
   let acc = 0, nb = 0;
   const put = (v, n) => { acc += v * 2 ** nb; nb += n; while (nb >= 8) { out.byte(acc & 255); acc = Math.floor(acc / 256); nb -= 8; } };
@@ -190,8 +238,8 @@ export function deflate(b) {
     }
     return bl >= 4 || (bl === 3 && bd < 4096) ? [bl, bd] : [0, 0];
   };
-  const toks = [];                                // literal, or 256 + len (3..258) with the distance in dist
-  const dist = [];
+  let toks = [];                                  // literal, or 256 + len (3..258) with the distance in dist
+  let dist = [];
   let p = 0, m = find(0);
   while (p < b.length) {
     const here = m;
@@ -204,14 +252,9 @@ export function deflate(b) {
       m = p < b.length ? find(p) : [0, 0];
     } else { toks.push(b[p]); dist.push(0); p++; m = then; }
   }
-  for (let at = 0; at < toks.length || at === 0; at += 12000) {
-    const end = Math.min(toks.length, at + 12000), lf = new Array(286).fill(0), df = new Array(30).fill(0);
-    for (let i = at; i < end; i++) {
-      if (toks[i] < 256) lf[toks[i]]++;
-      else { lf[257 + symOf(LB, toks[i] - 256)]++; df[symOf(DB, dist[i])]++; }
-    }
-    lf[256] = 1;
-    if (!df.some(v => v)) df[0] = 1;
+  if (hard) [toks, dist] = cheapest(b, toks, dist);
+  for (let at = 0; at < toks.length || at === 0; at += 24000) {
+    const end = Math.min(toks.length, at + 24000), [lf, df] = counts(toks, dist, at, end);
     const ll = lengths(lf, 15), dl = lengths(df, 15);
     let nl = 286, nd = 30;
     while (nl > 257 && !ll[nl - 1]) nl--;
@@ -268,7 +311,8 @@ export function makePatch(old, neu, full = false, oldSum = null) {
   } else order = Array.from({ length: n }, (_, s) => s);
   const idx = full || !old ? null : indexOf(old);
   const tries = (idx ? [order.slice().reverse(), order] : [order]).map(o => deflate(steps(old || neu, neu, idx, o)));
-  const data = tries.reduce((a, b) => b.length < a.length ? b : a);
+  let data = tries.reduce((a, b) => b.length < a.length ? b : a);
+  if (data.length > STAGE_END - STAGE) data = deflate(steps(old || neu, neu, idx, order), true);
   if (data.length > STAGE_END - STAGE) throw new Error('too big for a patch: do a full cable update');
   return { data, crc: crc32(data), old: old ? sectorSum(old) : oldSum, new: sectorSum(neu), steps: order.length, kind: hn.kind, layout: hn.layout, build: hn.build };
 }

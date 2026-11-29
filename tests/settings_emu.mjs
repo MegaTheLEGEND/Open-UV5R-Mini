@@ -59,7 +59,9 @@ const put = async (n, v, want) => {
 await put('BACKLIGHT', 1, '5S');
 await put('BEEP', 0, 'OFF');
 await put('SLEEP', 2, '5 MIN');
-await put('= PRESS', 17, 'WEATHER');
+const keys = await readOptions(link, row('= PRESS'));
+check(keys[0] === 'NONE' && keys.includes('FM RADIO') && keys.includes('BLE SCAN') && !keys.includes('SYSTEM INFO'), 'BUTTON MAP has the apps: ' + keys.join(', '));
+await put('= PRESS', keys.indexOf('WEATHER'), 'WEATHER');
 await put('LOCK PTT', 1, 'ON');
 await put('SQUELCH', 7, '7');
 await put('RX TONE', 261, 'D754I');

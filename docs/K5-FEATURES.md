@@ -37,7 +37,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 1.10 | AM fix (gain control for AM) | todo | Fusion removed its old one; worth a look for airband |
 | 1.11 | More squelch sensitivity, better squelch and S-meter behaviour | partial | the stock thresholds today [3.4] |
 | 1.12 | More frequency steps | partial | 2.5 to 100 kHz; 8.33 kHz airband and finer SSB steps todo |
-| 1.13 | Monitor (squelch open while held) | have | `=` held by default (MENU → = HOLD); on a press it stays open until pressed again; PC-tested only |
+| 1.13 | Monitor (squelch open while held) | have | `=` held by default (MENU → SYSTEM → BUTTON MAP → = HOLD); on a press it stays open until pressed again; PC-tested only |
 | 1.14 | 1750 Hz tone burst | have | `=` held while transmitting; PC-tested only |
 | 1.15 | DTMF calling, scrambler | partial | DTMF send and decode, PTT-ID have; scrambler todo (Fusion turns both off) |
 

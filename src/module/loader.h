@@ -17,6 +17,7 @@ int              MODULES_Count(bool bt);        /* shown under APPS (false) or B
 const AppDef_t  *MODULES_At(bool bt, int i);
 const AppDef_t  *MODULES_Find(uint8_t id);      /* 0: not there */
 void             MODULES_Open(const AppDef_t *def);   /* before an app opens: the shared RAM is its own now */
+uint8_t          MODULES_Id(const AppDef_t *def);
 const ModHead_t *MODULES_HeadOf(const AppDef_t *def);   /* 0: part of the system, or not there */
 void             MODULES_Drop(const ModHead_t *h);      /* it was taken out of the flash: out of the list too */
 const char      *MODULES_Name(const ModHead_t *h);

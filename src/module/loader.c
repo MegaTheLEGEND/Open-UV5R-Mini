@@ -195,6 +195,14 @@ const AppDef_t *MODULES_Find(uint8_t id)
 	return 0;
 }
 
+uint8_t MODULES_Id(const AppDef_t *def)
+{
+	for (uint8_t i = 0; i < s_n; i++)
+		if (s_app[i].def == def)
+			return s_app[i].id;
+	return 0;
+}
+
 const char *MODULES_Name(const ModHead_t *h)     /* the AppDef_t's first field */
 {
 	return (const char *)(uintptr_t)*(const uint32_t *)(uintptr_t)h->def;

@@ -200,6 +200,9 @@ def main():
                 if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
                     held[:] = [int(line[4:]), 60]
                     line = ''
+                if line.startswith('EXT '):      # the external flash as it is now, into a file
+                    open(line[4:].strip(), 'wb').write(ext)
+                    line = ''
                 if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
                     signal[0] = int(line[3:])
                     line = ''

@@ -9,7 +9,11 @@ firmware.bin is the whole app slot from 0x01E00100 (build/fw/firmware.bin). The 
 (web/lib/patch.js); tests/patch_host.py checks both.
 """
 import argparse
+import json
+import pathlib
+import shutil
 import struct
+import subprocess
 import sys
 import zlib
 
@@ -148,6 +152,21 @@ def deflate(b):
     return c.compress(b) + c.flush()
 
 
+def deflate_hard(b):
+    """smaller, with the web page's own packer (needs node); None without it"""
+    node = shutil.which('node')
+    if not node:
+        return None
+    js = ("import { deflate } from %s; const a = []; for await (const c of process.stdin) a.push(c);"
+          "process.stdout.write(deflate(new Uint8Array(Buffer.concat(a)), true));"
+          % json.dumps(pathlib.Path(__file__).resolve().parent.parent.joinpath('web/lib/patch.js').as_uri()))
+    out = subprocess.run([node, '--input-type=module', '-e', js], input=b, stdout=subprocess.PIPE, check=True).stdout
+    d = zlib.decompressobj(-WBITS)
+    if d.decompress(out) + d.flush() != b:
+        raise SystemExit('the packer is wrong')
+    return out
+
+
 def make(old, new, full=False):
     """old, new: system areas. -> (patch bytes, info). full: new bytes only (old is then only named by its sum)."""
     ho, hn = head_of(old), head_of(new)
@@ -162,6 +181,8 @@ def make(old, new, full=False):
     idx = None if full else index(old)
     tries = [deflate(steps(old, new, idx, o)) for o in ((change,) if full else (change[::-1], change))]
     data = min(tries, key=len)
+    if len(data) > STAGE_LEN:
+        data = deflate_hard(steps(old, new, idx, change)) or data
     if len(data) > STAGE_LEN:
         raise SystemExit('the patch is too big (%d bytes): a full cable update is needed' % len(data))
     return data, {'len': len(data), 'crc': zlib.crc32(data), 'old': sector_sum(old), 'new': sector_sum(new),

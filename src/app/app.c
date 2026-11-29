@@ -738,15 +738,21 @@ static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
-/* = key actions (K5 features 1.13 monitor, 4.18 assignable keys). MONITOR held: open while = is held; MONITOR on a
- * press: on until pressed again. While transmitting, = held always sends 1750 Hz. */
-enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SPECTRUM, KA_METER,
-       KA_SQL_UP, KA_SQL_DOWN, KA_FCOPY, KA_REVERSE, KA_TOVFO, KA_WEATHER, KA_COUNT };   /* saved by number: new ones at the end */
-static const char *const L_KEYACT[KA_COUNT] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
-                                                "LAMP", "DUAL WATCH", "KEY LOCK", "SPECTRUM", "SIG METER",
-                                                "SQUELCH +", "SQUELCH -", "FREQ COPY",
-                                                "REVERSE", "CH TO VFO", "WEATHER" };
-static uint8_t s_eq_act[3] = { KA_NONE, KA_NONE, KA_MONITOR };   /* press, double press, hold */
+/* What a key of BUTTON MAP does (K5 features 1.13 monitor, 4.18 assignable keys): one of these, or KA_APP0 + an app's id.
+ * Saved in 6 bits as the number + 1 (EXT_EQ), so new ones go in at the end, below KA_APP0, and app ids end at 39. The gaps
+ * are SPECTRUM, SIG METER, FREQ COPY and WEATHER from before any app could be picked (start_from_stock). MONITOR on a key
+ * that is held: open while it is; else on until pressed again. While transmitting, = held always sends 1750 Hz. */
+enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SQL_UP = 12, KA_SQL_DOWN,
+       KA_REVERSE = 15, KA_TOVFO, KA_APP0 = 23, KA_MAX = 63 };
+static const char *const L_KEYACT[] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
+                                        "LAMP", "DUAL WATCH", "KEY LOCK",
+                                        "SQUELCH +", "SQUELCH -", "REVERSE", "CH TO VFO" };
+static const uint8_t KA_IDS[] = { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK,
+                                  KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO };   /* as L_KEYACT */
+#define KA_N ((int)sizeof KA_IDS)
+enum { K_EQ, K_EQ2, K_EQHOLD, K_LAMP, K_AB, K_VM, K_MENU, K_COUNT };
+static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAMP };
+static KEY_Code_t s_mon_held = KEY_INVALID;   /* the key MONITOR is open for while held (not =) */
 static const char *const L_BATT[] = { "ICON", "PERCENT", "VOLTS" };
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
 static const char *const L_SLEEP[] = { "OFF", "1 MIN", "5 MIN", "10 MIN", "15 MIN", "30 MIN", "1 HOUR",
@@ -785,10 +791,14 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "BATTERY",    &s_batt_show,       3,  L_BATT,      0,   0,   0,    false },   /* on the status bar */
 	{ "SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP, 0,  0,   0,    false },   /* after this long idle */
 	{ "BAT SAVE",   &s_bsave,           4,  L_BSAVE,     0,   0,   0,    false },   /* the receiver's duty cycle while awake */
-	{ "= PRESS",    &s_eq_act[0], KA_COUNT, L_KEYACT,    0,   0,   0,    false },   /* what the = key does */
-	{ "= DOUBLE",   &s_eq_act[1], KA_COUNT, L_KEYACT,    0,   0,   0,    false },
-	{ "= HOLD",     &s_eq_act[2], KA_COUNT, L_KEYACT,    0,   0,   0,    false },
+	{ "= PRESS",    &s_key_act[K_EQ],     KA_MAX, L_KEYACT, 0, 0, 0,    false },   /* BUTTON MAP: choices are ka_at's */
+	{ "= DOUBLE",   &s_key_act[K_EQ2],    KA_MAX, L_KEYACT, 0, 0, 0,    false },
+	{ "= HOLD",     &s_key_act[K_EQHOLD], KA_MAX, L_KEYACT, 0, 0, 0,    false },
 	{ "LOCK PTT",   &s_lock_ptt,        2,  L_ONOFF,     0,   0,   0,    false },   /* the key lock locks PTT too */
+	{ "LAMP PRESS", &s_key_act[K_LAMP],   KA_MAX, L_KEYACT, 0, 0, 0,    false },   /* the flashlight key, main screen */
+	{ "A/B HOLD",   &s_key_act[K_AB],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
+	{ "V/M HOLD",   &s_key_act[K_VM],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
+	{ "MENU HOLD",  &s_key_act[K_MENU],   KA_MAX, L_KEYACT, 0, 0, 0,    false },
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -808,7 +818,8 @@ static const SetItem_t SET_ITEMS[] = {
 #else
 #define M_TASKS    (M_SLEEPNOW + 1)     /* no KEY TEST in this build (features.mk ENABLE_KEYTEST) */
 #endif
-#define M_ABOUT    (M_TASKS + 1)
+#define M_BTNMAP   (M_TASKS + 1)         /* the BUTTON MAP page */
+#define M_ABOUT    (M_BTNMAP + 1)
 #define M_NORMAL   (M_ABOUT + 1)         /* the normal menu: items 1..M_NORMAL */
 /* Hidden items, after the normal ones: shown only when the radio was switched on with = held (the update mode's key
  * without PTT-A), which opens the menu at the first of them. They go again when the menu is left. */
@@ -827,12 +838,13 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT,
-                                   SI(14), M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD, M_TASKS,
+                                   SI(14), M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
 #endif
                                    M_REGION, M_TXLOCK };
 #define HIDDEN_N 2                       /* the hidden items at the end of SEC_SYS */
+static const uint8_t SEC_KEYS[] = { M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD, SI(24), SI(25), SI(26), SI(27) };
 
 /* APPS and BLUETOOTH: one row per app found in flash (module/loader.h); menu ids M_APP0 + n, the radio apps first,
  * then the Bluetooth ones, which have their own top-level section (Sean, 2026-11-27) */
@@ -856,11 +868,15 @@ static const Section_t SECTIONS[] = {
 	{ "TRANSMIT", SEC_TX,   sizeof SEC_TX, 0 },
 	{ "APPS",      0, 0, 0 },
 	{ "BLUETOOTH", 0, 0, 1 },
-	{ "SYSTEM",   SEC_SYS,  sizeof SEC_SYS, 0 },     /* last: the hidden items are at its end */
+	{ "SYSTEM",   SEC_SYS,  sizeof SEC_SYS, 0 },     /* the hidden items are at its end */
+	{ "BUTTON MAP", SEC_KEYS, sizeof SEC_KEYS, 0 },  /* a page of SYSTEM's, not on the first one */
 };
 #define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
+#define SEC_MAP    (SEC_COUNT - 1)       /* BUTTON MAP */
+#define SEC_SYSTEM (SEC_COUNT - 2)
+#define SEC_TOP    SEC_MAP               /* how many are on the first page, before ABOUT */
 static int8_t  s_menu_sec = -1;          /* the section open; -1 = the first page */
-static uint8_t s_menu_page_sel;          /* the first page's selected row (SEC_COUNT = ABOUT) */
+static uint8_t s_menu_page_sel;          /* the first page's selected row (SEC_TOP = ABOUT) */
 static bool    s_menu_del;               /* an app is about to be deleted: MENU does it (EXIT held on it) */
 static const char *s_menu_say;           /* what came of it, until the next key */
 static uint8_t s_menu_num, s_menu_num_len;   /* an item number being typed */
@@ -876,7 +892,7 @@ static int sec_len(int sec)
 {
 	if (!SECTIONS[sec].items)
 		return MODULES_Count(SECTIONS[sec].bt);
-	return SECTIONS[sec].n - (sec == SEC_COUNT - 1 && !s_menu_hidden ? HIDDEN_N : 0);
+	return SECTIONS[sec].n - (sec == SEC_SYSTEM && !s_menu_hidden ? HIDDEN_N : 0);
 }
 
 static int sec_first_num(int sec)
@@ -922,16 +938,29 @@ static const char *menu_name(int i)
 	case M_SLEEPNOW: return "SLEEP NOW";
 	case M_ABOUT:   return "ABOUT";
 	case M_TASKS:   return "TASK MANAGER";
+	case M_BTNMAP:  return "BUTTON MAP";
 	case M_REGION:  return "REGION";
 	case M_TXLOCK:  return "TX LOCK";
 	default:        return "";
 	}
 }
 
+/* BUTTON MAP's choices: KA_IDS, then the apps in the radio as the menu lists them */
+static int set_count(const SetItem_t *it)
+{
+	return it->list == L_KEYACT ? KA_N + MODULES_Count(false) + MODULES_Count(true) : it->count;
+}
+
+static uint8_t ka_at(int i) { return i < KA_N ? KA_IDS[i] : (uint8_t)(KA_APP0 + MODULES_Id(menu_app(M_APP0 + i - KA_N))); }
+
 static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 {
 	char *p;
 
+	if (it->list == L_KEYACT && v >= KA_N) {
+		const AppDef_t *a = menu_app(M_APP0 + v - KA_N);
+		return a ? a->name : "";
+	}
 	if (it->list)
 		return it->list[v];
 	if (it->zero_off && !v)
@@ -941,11 +970,23 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 	return b;
 }
 
-static uint8_t set_index(const SetItem_t *it) { return *it->var < it->count ? *it->var : 0; }
+static int set_index(const SetItem_t *it)        /* -1: an app that is not in the radio (now) */
+{
+	if (it->list == L_KEYACT) {
+		int i = set_count(it);
+		while (--i >= 0 && ka_at(i) != *it->var)
+			;
+		return i;
+	}
+	return *it->var < it->count ? *it->var : 0;
+}
+
+static void set_to(const SetItem_t *it, int i) { *it->var = it->list == L_KEYACT ? ka_at(i) : (uint8_t)i; }
 
 static const char *set_value(const SetItem_t *it, char *b)
 {
-	return set_label(it, set_index(it), b);
+	int i = set_index(it);
+	return i < 0 ? "NO SUCH APP" : set_label(it, (uint8_t)i, b);
 }
 
 static void set_changed(const SetItem_t *it)
@@ -1098,7 +1139,7 @@ static const char *menu_value(int i, char *b)
 #else
 	case M_CHSAVE: case M_CHDEL: case M_SCANADD: return "NO SAVE";
 #endif
-	case M_SLEEPNOW: return "PRESS MENU";
+	case M_SLEEPNOW: case M_BTNMAP: return "PRESS MENU";
 	case M_CHNAME:
 		if (s_menu_edit)
 			return s_name_buf;
@@ -1161,7 +1202,8 @@ static void menu_change(int i, int dir)
 {
 	if (i >= M_SET0 && i < M_SETEND) {
 		const SetItem_t *it = &SET_ITEMS[i - M_SET0];
-		*it->var = (uint8_t)((set_index(it) + it->count + (dir ? dir : 1)) % it->count);
+		int n = set_count(it), at = set_index(it);
+		set_to(it, ((at < 0 ? 0 : at) + n + (dir ? dir : 1)) % n);
 		set_changed(it);
 		return;
 	}
@@ -1274,7 +1316,7 @@ static void draw_menu(void)
 	UiMenu_t m;
 	char b[14];
 	char ver[12];
-	static char rng[SEC_COUNT][8];
+	static char rng[SEC_TOP][8];
 	char *p;
 
 	m.edit = s_menu_edit != 0;
@@ -1289,9 +1331,9 @@ static void draw_menu(void)
 	}
 	if (s_menu_sec < 0) {                /* the first page: the sections with their number ranges, then ABOUT */
 		m.title = "MENU";
-		m.count = (uint8_t)(SEC_COUNT + 1);
+		m.count = (uint8_t)(SEC_TOP + 1);
 		m.sel = s_menu_page_sel;
-		for (int i = 0; i < SEC_COUNT; i++) {
+		for (int i = 0; i < SEC_TOP; i++) {
 			int a = sec_first_num(i);
 			p = put_num(rng[i], (unsigned)a);
 			*p++ = '-';
@@ -1300,10 +1342,10 @@ static void draw_menu(void)
 		m.top = UI_MenuTop(m.sel);
 		for (int r = 0; r < UI_MENU_ROWS && m.top + r < m.count; r++) {
 			int i = m.top + r;
-			m.name[r] = i < SEC_COUNT ? SECTIONS[i].name : "ABOUT";
-			m.right[r] = i < SEC_COUNT ? rng[i] : 0;
+			m.name[r] = i < SEC_TOP ? SECTIONS[i].name : "ABOUT";
+			m.right[r] = i < SEC_TOP ? rng[i] : 0;
 		}
-		if (m.sel < SEC_COUNT) {             /* "14 ITEMS" */
+		if (m.sel < SEC_TOP) {             /* "14 ITEMS" */
 			copy_text(put_num(b, (unsigned)sec_len(m.sel)), " ITEMS", 7);
 			m.value = b;
 		} else
@@ -1688,9 +1730,7 @@ static void key_action(uint8_t a);
 #if SETTINGS_ENABLE_SAVE
 static void save_soon(void);
 #endif
-#if APP_FM_ENABLE
 static void app_open(const AppDef_t *a);
-#endif
 
 /* The flashlight key, on every screen: off, on, strobe (stock 0x01E537C8: RAM 0x198C0+2831, mod 3) */
 static void lamp_step(void)
@@ -1720,8 +1760,8 @@ static bool key_fn(KEY_Code_t k, bool held)
 	}
 	case KEY_2: key_action(KA_AB); return true;
 	case KEY_3: key_action(KA_VM); return true;
-	case KEY_4: key_action(APP_FCOPY_ENABLE ? KA_FCOPY : KA_METER); return true;   /* as the UV-K5 */
-	case KEY_5: key_action(KA_SPECTRUM); return true;
+	case KEY_4: app_open(MODULES_Find(APP_FCOPY_ENABLE ? MOD_FCOPY : MOD_METER)); return true;   /* as the UV-K5 */
+	case KEY_5: app_open(MODULES_Find(MOD_SPECTRUM)); return true;
 	case KEY_6:
 		key_action(KA_POWER);
 		note(gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH", COLOR_INFO);
@@ -1755,8 +1795,20 @@ static bool key_fn(KEY_Code_t k, bool held)
 		else if (!s_mr)
 			tscan_start();
 		return true;
-	case KEY_ACT_AB: key_action(KA_REVERSE); return true;
-	case KEY_ACT_VM: key_action(KA_TOVFO); return true;
+	case KEY_ACT_AB: case KEY_ACT_VM: case KEY_ACT_MENU:
+		if (held) {                      /* BUTTON MAP */
+			uint8_t a = s_key_act[k == KEY_ACT_AB ? K_AB : k == KEY_ACT_VM ? K_VM : K_MENU];
+			if (a == KA_MONITOR) {
+				s_mon_held = k;          /* open while held (eq_tick) */
+				RADIO_Monitor(true);
+			} else
+				key_action(a);
+			return true;
+		}
+		if (k == KEY_ACT_MENU)
+			return false;
+		key_action(k == KEY_ACT_AB ? KA_REVERSE : KA_TOVFO);
+		return true;
 	case KEY_ACT_UP: key_action(KA_SQL_UP); return true;
 	case KEY_ACT_DOWN: key_action(KA_SQL_DOWN); return true;
 	case KEY_ACT_EXIT: return true;      /* F off, nothing else */
@@ -2154,6 +2206,8 @@ static void app_close(AppsResult_t r)
 		go(a != 0 && (s_app_from == SCREEN_MENU || s_app_from == SCREEN_ABOUT) ? s_app_from : SCREEN_MAIN);
 }
 
+static void menu_open(int sec, int id);
+
 /* MENU on a row: rows that act at once, rows that ask first (SAVE CH, DEL CH), or edit with UP/DOWN. */
 static void menu_enter(void)
 {
@@ -2173,6 +2227,9 @@ static void menu_enter(void)
 		return;
 	case M_TASKS:
 		app_open(&APP_TASKS);
+		return;
+	case M_BTNMAP:
+		menu_open(SEC_MAP, M_EQ_PRESS);
 		return;
 	case M_SLEEPNOW:
 		s_sleep_now = true;              /* sleep_tick sleeps once MENU is let go */
@@ -2398,13 +2455,13 @@ static void key_menu(KEY_Code_t k)
 		if (k == KEY_ACT_EXIT)
 			go(SCREEN_MAIN);
 		else if (k == KEY_ACT_MENU) {
-			if (s_menu_page_sel >= SEC_COUNT)
+			if (s_menu_page_sel >= SEC_TOP)
 				go(SCREEN_ABOUT);
 			else
 				menu_open(s_menu_page_sel, sec_item(s_menu_page_sel, 0));
 		} else if (k == KEY_ACT_UP || k == KEY_ACT_DOWN)
-			s_menu_page_sel = (uint8_t)((s_menu_page_sel + SEC_COUNT + 1 + (k == KEY_ACT_UP ? -1 : 1))
-			                            % (SEC_COUNT + 1));
+			s_menu_page_sel = (uint8_t)((s_menu_page_sel + SEC_TOP + 1 + (k == KEY_ACT_UP ? -1 : 1))
+			                            % (SEC_TOP + 1));
 		if (s_screen == SCREEN_MENU)
 			draw_menu();
 		return;
@@ -2416,7 +2473,9 @@ static void key_menu(KEY_Code_t k)
 				TEXT_End();
 			s_menu_edit = 0;                 /* a name or typed frequency being edited is dropped */
 			s_freq_n = 0;
-		} else {
+		} else if (s_menu_sec == SEC_MAP)
+			menu_open(SEC_SYSTEM, M_BTNMAP);
+		else {
 			s_menu_page_sel = (uint8_t)s_menu_sec;
 			s_menu_sec = -1;
 			s_redraw = true;
@@ -2526,14 +2585,15 @@ static bool       s_wait_release;
 
 /* Most keys act when pressed. Keys with a second job held act when let go if they were let go soon enough, or as
  * KEY_LONG(key) once held KEY_LONG_MS (as on the UV-K5): the lamp (help), # (F; held: the key lock), and on the
- * main screen the digits and * (key_fn); EXIT on an app in the menu (held: delete it). */
+ * main screen the digits, * and the keys with a hold in BUTTON MAP (key_fn); EXIT on an app in the menu (held: delete it). */
 static bool key_holds(KEY_Code_t k)
 {
 	if (k == KEY_HASH || k == KEY_ACT_LAMP)
 		return true;
 	if (s_screen == SCREEN_MENU && k == KEY_ACT_EXIT)
 		return menu_on_app() && !s_menu_del && !s_menu_num_len;
-	return s_screen == SCREEN_MAIN && (KEY_Digit(k) >= 0 || k == KEY_STAR);
+	return s_screen == SCREEN_MAIN && (KEY_Digit(k) >= 0 || k == KEY_STAR || (k == KEY_ACT_AB && s_key_act[K_AB])
+	                                   || (k == KEY_ACT_VM && s_key_act[K_VM]) || (k == KEY_ACT_MENU && s_key_act[K_MENU]));
 }
 
 static KEY_Code_t key_event(void)
@@ -2707,12 +2767,14 @@ enum {
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
 	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
 	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT */
-	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13); 0 = the default */
+	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
+	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
+	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
 	EXT_SLEEP = 14,                  /* sleep time index + 1 (L_SLEEP); 0 = the default */
 	EXT_BSAVE = 15,                  /* battery save ratio + 1 (L_BSAVE); 0 = from stock's on/off byte */
 	EXT_FM = 16,                     /* the FM radio's station, 10 kHz, little-endian (16, 17); 0 = not set */
 	EXT_FM_VOL = 18,                 /* the FM radio's volume + 1; 0 = not set */
-	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds); 0 = not set (on) */
+	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds), bits 0-1; 0 = not set (on) */
 	EXT_APRS = 20,                   /* the APRS settings, 10 bytes (20-29, radio/aprs.h APRS_Pack); 0s = not set */
 	EXT_MAGIC_VALUE = 0xA5,
 };
@@ -2840,8 +2902,8 @@ static void start_from_stock(void)
 			s_fm_10k = f;
 		if (gStock.ext[EXT_FM_VOL] && gStock.ext[EXT_FM_VOL] <= 16u)
 			s_fm_vol = (uint8_t)(gStock.ext[EXT_FM_VOL] - 1u);
-		if (DEBUGGING && gStock.ext[EXT_DEBUG] && gStock.ext[EXT_DEBUG] <= 2u)
-			gDebug = gStock.ext[EXT_DEBUG] == 2u;   /* as it was left (Sean, 2026-11-27) */
+		if (DEBUGGING && (gStock.ext[EXT_DEBUG] & 3u))
+			gDebug = (gStock.ext[EXT_DEBUG] & 3u) == 2u;   /* as it was left (Sean, 2026-11-27) */
 		for (int i = 0; i < 10; i++)
 			s_aprs[i] = gStock.ext[EXT_APRS + i];
 	}
@@ -2849,9 +2911,18 @@ static void start_from_stock(void)
 		s_bsave = (uint8_t)(gStock.ext[EXT_BSAVE] - 1u);
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
-	for (int i = 0; i < 3; i++)
-		if (ext_ok() && gStock.ext[EXT_EQ + i] && gStock.ext[EXT_EQ + i] <= KA_COUNT)
-			s_eq_act[i] = (uint8_t)(gStock.ext[EXT_EQ + i] - 1u);
+	if (ext_ok()) {
+		const uint8_t *e = gStock.ext;
+		const uint8_t c[K_COUNT] = { e[EXT_EQ] & 63u, e[EXT_EQ + 1] & 63u, e[EXT_EQ + 2] & 63u, e[EXT_DEBUG] >> 2,
+		                             e[EXT_MOD_A] >> 2, e[EXT_MOD_A + 1] >> 2,
+		                             (uint8_t)(e[EXT_EQ] >> 6 | (e[EXT_EQ + 1] >> 6) << 2 | (e[EXT_EQ + 2] >> 6) << 4) };
+		for (int i = 0; i < K_COUNT; i++)
+			if (c[i]) {
+				uint8_t a = (uint8_t)(c[i] - 1u);      /* four apps had numbers of their own */
+				s_key_act[i] = a == 10u ? KA_APP0 + MOD_SPECTRUM : a == 11u ? KA_APP0 + MOD_METER
+				             : a == 14u ? KA_APP0 + MOD_FCOPY : a == 17u ? KA_APP0 + MOD_WEATHER : a;
+			}
+	}
 	s_side[0].vfo = s_side[1].vfo = gVfo;
 	s_side[0].ch = s_side[1].ch = -1;
 	for (uint8_t side = 0; side < 2; side++) {
@@ -2888,8 +2959,8 @@ static void start_side(uint8_t side)
 		if (v->squelch <= 9u)            /* this side's own squelch (record byte 31); else the shared byte */
 			gVfo.squelch = v->squelch;
 	}
-	if (ext_ok() && gStock.ext[EXT_MOD_A + side] <= MOD_AM)
-		gVfo.mod = (Modulation_t)gStock.ext[EXT_MOD_A + side];
+	if (ext_ok() && (gStock.ext[EXT_MOD_A + side] & 3u) <= MOD_AM)
+		gVfo.mod = (Modulation_t)(gStock.ext[EXT_MOD_A + side] & 3u);
 	RADIO_Apply();
 	if ((gStock.raw[SET_WORK_MODE] >> (side ? 4 : 0) & 0xFu) == 1) {
 		int saved = ext_ok() ? (int)(gStock.ext[EXT_CH_A + 2 * side] | gStock.ext[EXT_CH_A + 2 * side + 1] << 8) : -1;
@@ -3002,19 +3073,18 @@ static void save_now(void)
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
 	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
-	if (DEBUGGING)
-		gStock.ext[EXT_DEBUG] = (uint8_t)(gDebug + 1u);
+	gStock.ext[EXT_DEBUG] = (uint8_t)((DEBUGGING ? gDebug + 1u : gStock.ext[EXT_DEBUG] & 3u) | (s_key_act[K_LAMP] + 1u) << 2);
 	for (int i = 0; i < 10; i++)
 		gStock.ext[EXT_APRS + i] = s_aprs[i];
 	s_fm_wait = 0;
 	gStock.raw[SET_POWER_SAVE] = s_bsave != 0;    /* stock's Save Mode as on/off, as CHIRP shows it */
 	for (int i = 0; i < 3; i++)
-		gStock.ext[EXT_EQ + i] = (uint8_t)(s_eq_act[i] + 1u);
+		gStock.ext[EXT_EQ + i] = (uint8_t)((s_key_act[i] + 1u) | ((s_key_act[K_MENU] + 1u) >> (2 * i) & 3u) << 6);
 	for (int i = 0; i < 2; i++) {
 		uint16_t ch = s_side[i].ch < 0 ? 0xFFFFu : (uint16_t)s_side[i].ch;
 		gStock.ext[EXT_CH_A + 2 * i] = (uint8_t)ch;
 		gStock.ext[EXT_CH_A + 2 * i + 1] = (uint8_t)(ch >> 8);
-		gStock.ext[EXT_MOD_A + i] = (uint8_t)s_side[i].vfo.mod;
+		gStock.ext[EXT_MOD_A + i] = (uint8_t)((unsigned)s_side[i].vfo.mod | (s_key_act[K_AB + i] + 1u) << 2);
 	}
 	gStock.raw[SET_SQUELCH] = gVfo.squelch;  /* the active side's, for stock and CHIRP; each side's in its VFO record */
 	gStock.raw[SET_ACTIVE_SIDE] = s_active;
@@ -3155,7 +3225,7 @@ void APP_Init(void)
 	go(SCREEN_MAIN);
 	if (hidden_menu) {
 		s_menu_hidden = true;
-		s_menu_sec = SEC_COUNT - 1;          /* SYSTEM, at the first hidden item */
+		s_menu_sec = SEC_SYSTEM;             /* SYSTEM, at the first hidden item */
 		s_menu_sel = M_REGION;
 		s_menu_edit = 0;
 		s_wait_release = true;               /* the = still held is not a press */
@@ -3225,7 +3295,7 @@ static void tot_tick(void)
 }
 
 /* The = key: one press, two presses (the second within EQ_DOUBLE_MS of letting go) and held (EQ_HOLD_MS), each
- * with the action chosen in the menu. Only on the main screen with the keys unlocked; a press waits EQ_DOUBLE_MS
+ * with the action chosen in BUTTON MAP. Only on the main screen with the keys unlocked; a press waits EQ_DOUBLE_MS
  * for a second one only when a double-press action is set. While transmitting, = sends 1750 Hz (app_tick). */
 #define EQ_HOLD_MS   500u
 #define EQ_DOUBLE_MS 300u
@@ -3243,7 +3313,7 @@ static void key_action(uint8_t a)
 	case KA_AB:    key_main(KEY_ACT_AB); break;
 	case KA_VM:    key_main(KEY_ACT_VM); break;
 	case KA_BW:    key_main(KEY_ACT_BW); break;
-	case KA_LAMP:  key_main(KEY_ACT_LAMP); break;
+	case KA_LAMP:  lamp_step(); break;
 	case KA_POWER: menu_change(M_POWER, 0); RADIO_Apply(); break;
 	case KA_DW:    menu_change(M_DW, 0); break;
 	case KA_LOCK:
@@ -3261,12 +3331,6 @@ static void key_action(uint8_t a)
 		note(t, COLOR_INFO);
 		break;
 	}
-	case KA_SPECTRUM:                    /* the app, if this build has it */
-		app_open(MODULES_Find(MOD_SPECTRUM));
-		return;
-	case KA_METER:
-		app_open(MODULES_Find(MOD_METER));
-		return;
 	case KA_REVERSE:                     /* listen on a repeater's input, send on its output; again: back */
 		if (gVfo.rx_only || !gVfo.tx_freq || gVfo.tx_freq == gVfo.freq) {
 			note("NO SHIFT HERE", COLOR_WARN);
@@ -3293,13 +3357,9 @@ static void key_action(uint8_t a)
 		s_ch_name[0] = 0;
 		note("CHANNEL TO VFO", COLOR_INFO);
 		break;
-	case KA_WEATHER:
-		app_open(MODULES_Find(MOD_WEATHER));
-		return;
-	case KA_FCOPY:
-		app_open(MODULES_Find(MOD_FCOPY));
-		return;
 	default:
+		if (a >= KA_APP0)
+			app_open(MODULES_Find((uint8_t)(a - KA_APP0)));
 		return;
 	}
 	if (gStock.raw[SET_BEEP])
@@ -3316,7 +3376,13 @@ static void eq_tick(bool ptt)
 	static uint8_t  taps;
 	static uint16_t ms;
 	static bool     held, was, block;
-	bool down = s_key_held == KEY_EQUALS && !s_wait_release && s_screen == SCREEN_MAIN && !ptt
+	bool down;
+
+	if (s_mon_held != KEY_INVALID && s_key_held != s_mon_held) {
+		s_mon_held = KEY_INVALID;
+		RADIO_Monitor(false);
+	}
+	down = s_key_held == KEY_EQUALS && !s_wait_release && s_screen == SCREEN_MAIN && !ptt
 	            && RADIO_State() != RADIO_TX && !gStock.raw[SET_KEY_LOCK] && !s_entry_len;
 
 	/* a = still down from something else (the 1750 Hz tone, the menu, the lock) counts only after it is let go */
@@ -3337,23 +3403,23 @@ static void eq_tick(bool ptt)
 	if (down && taps == 1 && !held && ms >= EQ_HOLD_MS) {
 		held = true;
 		taps = 0;
-		if (s_eq_act[2] == KA_MONITOR)
+		if (s_key_act[K_EQHOLD] == KA_MONITOR)
 			RADIO_Monitor(true);         /* open while held */
 		else
-			key_action(s_eq_act[2]);
+			key_action(s_key_act[K_EQHOLD]);
 	}
 	if (!down && held) {
 		held = false;
-		if (s_eq_act[2] == KA_MONITOR)
+		if (s_key_act[K_EQHOLD] == KA_MONITOR)
 			RADIO_Monitor(false);
 	}
 	if (!down && taps) {
 		if (taps >= 2) {
 			taps = 0;
-			key_action(s_eq_act[1]);
-		} else if (s_eq_act[1] == KA_NONE || ms >= EQ_DOUBLE_MS) {
+			key_action(s_key_act[K_EQ2]);
+		} else if (s_key_act[K_EQ2] == KA_NONE || ms >= EQ_DOUBLE_MS) {
 			taps = 0;
-			key_action(s_eq_act[0]);
+			key_action(s_key_act[K_EQ]);
 		}
 	}
 	was = down;
@@ -4174,7 +4240,8 @@ void APP_Tick(void)
 #endif
 		s_idle_ms = 0;
 		k = KEY_INVALID;
-	} else if (k != KEY_INVALID && gStock.raw[SET_KEY_LOCK] && k != KEY_ACT_LAMP && k != KEY_LONG(KEY_ACT_LAMP)
+	} else if (k != KEY_INVALID && gStock.raw[SET_KEY_LOCK] && !(k == KEY_ACT_LAMP && s_key_act[K_LAMP] == KA_LAMP)
+	           && k != KEY_LONG(KEY_ACT_LAMP)
 	           && !(s_screen == SCREEN_HELP && k == KEY_ACT_EXIT)) {
 		/* the flashlight and its help still work while locked */
 		if (k != KEY_HASH)
@@ -4228,9 +4295,12 @@ void APP_Tick(void)
 		/* = is eq_tick's on the main screen; an app gets it as a key */
 		if (gStock.raw[SET_BEEP])
 			RADIO_Beep(1000, 40);
-		if (k == KEY_ACT_LAMP)                   /* every screen: tap the light, hold for the keys */
-			lamp_step();
-		else if (k == KEY_LONG(KEY_ACT_LAMP))
+		if (k == KEY_ACT_LAMP) {                 /* tap: the light, on the main screen what BUTTON MAP says */
+			if (s_screen != SCREEN_MAIN)
+				lamp_step();
+			else if (!s_entry_len)
+				key_action(s_key_act[K_LAMP]);
+		} else if (k == KEY_LONG(KEY_ACT_LAMP))
 			help_open();
 		else if (s_screen == SCREEN_HELP) {
 			if (k == KEY_ACT_EXIT)
@@ -4361,7 +4431,7 @@ static const Extra_t EXTRA[] = {
 static bool is_setting(int id)           /* a menu row that is a value to change, now */
 {
 	switch (id) {
-	case M_SCAN: case M_TSCAN: case M_CHSAVE: case M_CHDEL: case M_SLEEPNOW: case M_TASKS: case M_ABOUT:
+	case M_SCAN: case M_TSCAN: case M_CHSAVE: case M_CHDEL: case M_SLEEPNOW: case M_TASKS: case M_BTNMAP: case M_ABOUT:
 #if KEYTEST_ENABLE
 	case M_KEYTEST:
 #endif
@@ -4480,7 +4550,7 @@ static int list_info(int id, int *at)
 {
 	if (id >= M_SET0 && id < M_SETEND) {
 		*at = set_index(&SET_ITEMS[id - M_SET0]);
-		return SET_ITEMS[id - M_SET0].count;
+		return set_count(&SET_ITEMS[id - M_SET0]);
 	}
 	switch (id) {
 	case M_AB:       *at = s_active; return 2;
@@ -4615,7 +4685,7 @@ static const char *put_list(int id, int k)
 	if (k >= n)
 		return "not one of its values";
 	if (id >= M_SET0 && id < M_SETEND) {
-		*SET_ITEMS[id - M_SET0].var = (uint8_t)k;
+		set_to(&SET_ITEMS[id - M_SET0], k);
 		set_changed(&SET_ITEMS[id - M_SET0]);
 		return 0;
 	}

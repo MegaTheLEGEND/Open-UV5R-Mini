@@ -240,7 +240,7 @@ int main(int argc, char **argv)
 		static const char *const PAGE_R[] = { "1-14", "15-21", "22-32", "33-40", "41-45", "46-59", 0 };
 		static const char *const CH[] = { "SHIFT", "OFFSET", "TX POWER", "BANDWIDTH", "MODULATION", "STEP",
 		                                  "SQUELCH" };
-		static const char *const SYS[] = { "AUTO LOCK", "LOCK PTT", "MENU EXIT", "= PRESS", "= DOUBLE", "= HOLD",
+		static const char *const SYS[] = { "AUTO LOCK", "LOCK PTT", "MENU EXIT", "BUTTON MAP", "TASK MANAGER", "SLEEP NOW",
 		                                   "KEY TEST", "REGION", "TX LOCK" };
 		UiMenu_t m;
 		memset(&m, 0, sizeof m);

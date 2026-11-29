@@ -123,6 +123,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 - **Bluetooth**: open BT SERIAL and press 9 (REMOTE), so the link stays when the app closes.
 - **On the radio**: hold EXIT on an app in the menu, then MENU: it is deleted, without a restart (battery at 20 % or more;
   only the radio's own MENU key counts). The menu shows each app's version under OPEN.
+- **A whole system that would not fit** is packed again with the slower packer (`cheapest` in `web/lib/patch.js`, 1 % smaller;
+  `mkpatch.py` uses it through node). If it still does not fit: more `-Oz` (Makefile `SMALL`) or less code.
 - **On the radio**: SYSTEM → TASK MANAGER shows memory, flash, what runs and the apps.
 
 ## What keeps it safe

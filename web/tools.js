@@ -26,7 +26,9 @@ const HELP = {
   'SHOW A AS': 'How side A shows a channel.', 'SHOW B AS': 'How side B shows a channel.',
   'BAT SAVE': 'The receiver sleeps part of the time when nothing happens.', 'SLEEP': 'Screen off after this long.',
   'LOCK PTT': 'The key lock also locks PTT.', 'MENU EXIT': 'The menu closes by itself after this long.',
-  '= PRESS': 'What the = key does.', '= DOUBLE': 'Two quick presses of =.', '= HOLD': 'Holding =.',
+  '= PRESS': 'What the = key does on the main screen.', '= DOUBLE': 'Two quick presses of =.', '= HOLD': 'Holding =.',
+  'LAMP PRESS': 'The flashlight key on the main screen. Everywhere else it is still the flashlight.',
+  'A/B HOLD': 'Holding A/B on the main screen.', 'V/M HOLD': 'Holding V/M on the main screen.', 'MENU HOLD': 'Holding MENU on the main screen.',
   'APRS LATITUDE': 'Degrees. South is negative.', 'APRS LONGITUDE': 'Degrees. West is negative.',
   'APRS BEACON': 'Only while the APRS app is open.',
 };
