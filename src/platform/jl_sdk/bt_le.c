@@ -650,6 +650,17 @@ int BT_Send(const uint8_t *data, uint16_t len)
 	return 0;
 }
 
+/* one notification, if the controller has room for it now */
+int BT_SendStart(const uint8_t *data, uint16_t len)
+{
+	uint8_t att[GATT_MTU];
+	int k = len > GATT_CHUNK ? GATT_CHUNK : len;
+
+	if (!s_conn || !GATT_NotifyOn())
+		return -1;
+	return k && l2cap_send(L2CAP_CID_ATT, att, GATT_Notify(data, k, att)) ? k : 0;
+}
+
 bool BT_LeScanStart(bool active)
 {
 	if (!start())

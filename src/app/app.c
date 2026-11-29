@@ -2261,13 +2261,41 @@ static void key_menu(KEY_Code_t k)
 /* press events, with repeat for UP/DOWN after 0.5 s */
 static KEY_Code_t s_key_held = KEY_INVALID;
 #if MON_ENABLE
-static KEY_Code_t s_mon_key = KEY_INVALID;
-static uint16_t   s_mon_key_ms;
+/* Keys pressed from the PC (!key), one after the other with a let-go between, so fast presses all count. */
+#define MON_KEYS   8u
+#define MON_GAP_MS 40u                   /* no key between two: longer than the debounce */
+static struct { KEY_Code_t k; uint16_t ms; } s_mon_keys[MON_KEYS];
+static uint8_t s_mon_w, s_mon_r;         /* counts of keys put in and done with */
+static uint16_t s_mon_gap;
 
 void APP_MonKey(KEY_Code_t k, uint16_t ms)
 {
-	s_mon_key = k;
-	s_mon_key_ms = ms;
+	if ((uint8_t)(s_mon_w - s_mon_r) >= MON_KEYS)
+		return;
+	s_mon_keys[s_mon_w % MON_KEYS].k = k;
+	s_mon_keys[s_mon_w % MON_KEYS].ms = ms;
+	s_mon_w++;
+}
+
+/* the key held for the PC now, else what the keypad says */
+static KEY_Code_t mon_key(KEY_Code_t raw)
+{
+	uint16_t *ms = &s_mon_keys[s_mon_r % MON_KEYS].ms;
+
+	if (s_mon_gap) {
+		s_mon_gap = s_mon_gap > APP_TICK_MS ? (uint16_t)(s_mon_gap - APP_TICK_MS) : 0;
+		return raw;
+	}
+	if (s_mon_r == s_mon_w)
+		return raw;
+	raw = s_mon_keys[s_mon_r % MON_KEYS].k;
+	if (*ms > APP_TICK_MS)
+		*ms = (uint16_t)(*ms - APP_TICK_MS);
+	else {
+		s_mon_r++;
+		s_mon_gap = MON_GAP_MS;
+	}
+	return raw;
 }
 #endif
 static bool       s_wait_release;
@@ -2290,10 +2318,7 @@ static KEY_Code_t key_event(void)
 	KEY_Code_t raw = KEYBOARD_Poll(), k, out = KEY_INVALID;
 
 #if MON_ENABLE
-	if (s_mon_key_ms) {                      /* a key pressed from the PC (!key): held for its time */
-		raw = s_mon_key;
-		s_mon_key_ms = s_mon_key_ms > APP_TICK_MS ? (uint16_t)(s_mon_key_ms - APP_TICK_MS) : 0;
-	}
+	raw = mon_key(raw);
 #endif
 
 	/* a new reading counts once it has stayed KEY_DEBOUNCE_MS (the loop polls every few ms now) */
@@ -3260,8 +3285,15 @@ static void sleep_tick(bool busy)
 		duty_stop();
 }
 
-/* A PTT pin counts as changed only after PTT_STABLE_MS of the same reading (it bounced on a radio). */
+/* A PTT pin counts as changed only after PTT_STABLE_MS of the same readings (it bounced on a radio). One reading never
+ * stands for more than PTT_READ_MS: after a slow tick a single low one used to be enough, and with the remote control
+ * busy PTT-B keyed by itself (Sean, radio, 2026-11-28). A press after a slow tick is looked at for 8 ms more, and while
+ * bytes come in on the cable (its contacts are beside the speaker-mic's PTT) it has to stay longer. */
 #define PTT_STABLE_MS 40u
+#define PTT_CABLE_MS  150u
+#define PTT_READ_MS   5u
+static uint32_t s_cable_ms;        /* when bytes last came in on the cable */
+static bool     s_cable_used;
 #define PTT_ARM_MS    1000u        /* both PTTs released this long after power-on before either works */
 static bool     s_ptt_armed;
 static bool     s_tx_swapped;      /* the side a PTT transmits on was swapped in; swapped back when TX ends */
@@ -3270,10 +3302,19 @@ static bool ptt_debounced(bool raw, unsigned i)
 {
 	static bool    state[2];
 	static uint8_t ms[2];
+	uint8_t step = (uint8_t)(APP_TICK_MS < PTT_READ_MS ? APP_TICK_MS : PTT_READ_MS);
+	uint8_t need = raw && s_cable_used && gAppsUptimeMs - s_cable_ms < 500u ? PTT_CABLE_MS : PTT_STABLE_MS;
 
+	if (raw && !state[i] && APP_TICK_MS > 2u * PTT_READ_MS) {
+		for (unsigned k = 0; k < 16u && raw; k++) {
+			SYSTEM_DelayUs(500);
+			raw = i ? KEYBOARD_IsPtt2Pressed() : KEYBOARD_IsPttPressed();
+		}
+		step = (uint8_t)(APP_TICK_MS < 20u ? APP_TICK_MS : 20u);
+	}
 	if (raw == state[i])
 		ms[i] = 0;
-	else if ((ms[i] += APP_TICK_MS) >= PTT_STABLE_MS) {
+	else if ((ms[i] = (uint8_t)(ms[i] + step)) >= need) {
 		state[i] = raw;
 		ms[i] = 0;
 	}
@@ -3510,6 +3551,10 @@ void APP_Tick(void)
 		uint8_t mb[32];
 		int mn = UART_Receive(mb, sizeof mb, 0);
 		int p;
+		if (mn > 0) {
+			s_cable_ms = gAppsUptimeMs;
+			s_cable_used = true;
+		}
 		MON_Feed(mb, mn);                /* the PC's monitor commands ('!' lines), then CHIRP sees the same bytes */
 		for (int more = 0; (UPD_Busy() || REMSET_Busy()) && mn > 0 && more < 64; more++) {   /* an update coming in: not 32 bytes a tick */
 			mn = UART_Receive(mb, sizeof mb, 0);
@@ -3519,6 +3564,8 @@ void APP_Tick(void)
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif
+		if (p == PROGRAM_IDLE)
+			MON_PUMP();
 		if (p == PROGRAM_DONE_WRITTEN)
 			start_from_stock();          /* new channels and settings */
 		if (p != PROGRAM_IDLE) {

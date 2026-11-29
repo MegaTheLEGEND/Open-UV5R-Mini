@@ -5,7 +5,7 @@ import * as tools from './tools.js';
 
 const $ = id => document.getElementById(id);
 let link = null, timer = null, polling = false, connecting = false;
-let pic = null, noPic = false, stateAt = 0;   // noPic: the radio's firmware only knows the text screen
+let pic = null, noPic = false, stateAt = 0, stream = false, streamAt = 0, seq = -1, dirty = false, noStream = false;   // noPic: the radio's firmware only knows the text screen
 
 function msg(t, kind = '') { $('rmsg').textContent = t; $('rmsg').className = 'msg ' + kind; }
 function log(t) { const l = $('rlog'); l.textContent += t + '\n'; if (l.textContent.length > 20000) l.textContent = l.textContent.slice(-15000); l.scrollTop = l.scrollHeight; }
@@ -22,11 +22,42 @@ function draw(rows) {
   for (const r of rows) for (let i = 0; i < r.text.length; i++) if (r.text[i] !== ' ') g.fillText(r.text[i], i * 12 + 1, r.y * 2);
 }
 
+// the radio sends what changed by itself (!pic s), which costs it far less than answering the whole time; older builds
+// only answer (!pic)
+function gotPic(l) {
+  if (!pic) return;
+  const n = parseInt(l[0], 16);
+  if (seq >= 0 && n !== (seq + 1 & 15)) streamAt = -1e9;   // one went missing: all of it again
+  seq = n;
+  if (!pic.feed([l.slice(1)]) || dirty) return;
+  dirty = true;
+  requestAnimationFrame(() => { dirty = false; if (pic) pic.draw($('lcd')); });
+}
+async function keepStream() {
+  const now = performance.now();
+  if (stream && now - streamAt < 2000) return true;
+  const again = !stream || streamAt < 0;
+  if (!pic) pic = new Picture();
+  seq = -1;
+  const l = await link.cmd(again ? 'pic s 1' : 'pic s');
+  if (!l.some(x => x.startsWith('stream'))) { noStream = true; pic = null; return false; }
+  stream = true; streamAt = now;
+  return true;
+}
+async function stopStream() {
+  if (!stream) return;
+  stream = false; pic = null;
+  try { await link?.cmd('pic 0'); } catch { /* it stops by itself */ }
+}
+
 async function poll() {
-  if (!link || polling || updating() || $('p-remote').hidden) return;
+  if (!link || polling || updating()) return;
+  if ($('p-remote').hidden || document.hidden) { polling = true; await stopStream(); polling = false; return; }
   polling = true;
   try {
-    if ($('live').checked && !noPic) {
+    if (!$('live').checked) await stopStream();
+    if ($('live').checked && !noStream && await keepStream()) { /* it comes by itself */ }
+    else if ($('live').checked && !noPic) {
       try {
         for (let i = 0, more = true; more && link && !updating() && i < 60; i++) {
           const l = await link.cmd(pic ? 'pic' : 'pic 1');
@@ -45,7 +76,7 @@ async function poll() {
       stateAt = performance.now();
       $('state').textContent = (await link.cmd('state')).join(' ');
     }
-  } catch (e) { pic = null; if (link) msg('No reply: ' + e.message + '. Is the radio on its normal screens, built with ENABLE_REMOTE?', 'bad'); }
+  } catch (e) { pic = null; stream = false; if (link) msg('No reply: ' + e.message + '. Is the radio on its normal screens, built with ENABLE_REMOTE?', 'bad'); }
   polling = false;
 }
 
@@ -61,6 +92,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     l = kind === 'ble' ? new BleRemote() : new SerialRemote();
     await l.open(port);
     l.onEvent = e => log('# ' + e);
+    l.onPic = gotPic;
     if (!port) msg('Waiting for the radio…');
     const pong = await l.cmd('ping');
     link = l;
@@ -68,7 +100,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
     document.body.classList.add('linked');
-    pic = null; noPic = false; stateAt = 0;
+    pic = null; noPic = noStream = stream = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
     connected(l, restarted);
@@ -120,10 +152,10 @@ for (const [k, label] of KEYS) {
   let down = 0;
   const press = ms => {
     if (!link) return msg('Connect first.', 'bad');
-    link.cmd(`key ${k} ${ms}`).then(() => setTimeout(poll, ms + 150)).catch(e => msg(e.message, 'bad'));
+    link.cmd(`key ${k} ${ms}`).then(() => stream || setTimeout(poll, ms + 150)).catch(e => msg(e.message, 'bad'));
   };
   b.addEventListener('pointerdown', () => { down = performance.now(); });
-  b.addEventListener('pointerup', () => { if (down) press(performance.now() - down > 500 ? 800 : 120); down = 0; });
+  b.addEventListener('pointerup', () => { if (down) press(performance.now() - down > 500 ? 800 : 70); down = 0; });
   b.addEventListener('pointerleave', () => { down = 0; });
   b.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') press(800); });   // a finger's hold ends in pointerup
   $('keypad').append(b);

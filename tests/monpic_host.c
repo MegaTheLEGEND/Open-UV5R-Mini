@@ -26,6 +26,7 @@ static void glyph(int x, int y, int scale, uint16_t fg, uint16_t bg)
 		}
 }
 
+static bool small;
 static void send(void)
 {
 	char b[128];
@@ -33,7 +34,7 @@ static void send(void)
 	puts(b);
 	while (PIC_Dirty()) {
 		unsigned tiles = 24;
-		while (tiles && PIC_TileLine(b, 126, &tiles))
+		while (tiles && PIC_TileLine(b, 126, &tiles, small))
 			puts(b);
 	}
 }
@@ -52,7 +53,12 @@ int main(void)
 			/* one ink a row of 16 pixels, so no tile needs a fifth colour */
 			glyph(rand() % (128 - 6 * s), row * 16 + (s == 1 ? rand() % 9 : 0), s, COL[2 + (row + frame / 5) % 9], 0);
 		}
+		small = frame & 1;                   /* both ways of sending two-colour tiles */
 		send();
+		if (frame == 7) {                    /* the same again: nothing to send */
+			fill(0, 0, 128, 11, COL[1]);
+			send();
+		}
 	}
 	puts("want");
 	for (int y = 0; y < 128; y++) {

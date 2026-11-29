@@ -207,6 +207,9 @@ other function keys; pressing each on a radio running a key-test build will sett
 | **PB10** | power hold latch (high = stay on) | driven high in board init, low on power-off |
 | PB2 | pulled-up input, no reader found yet | |
 
+With the cable in and the remote control busy, PTT-B keyed by itself (Sean, radio, 2026-11-28): our debounce took one low
+reading after a slow tick (fixed). Likely, not measured: cable data reaches PA12, as the K1 jacks carry both.
+
 Which of PA4/PA12 is the physical PTT and which is a side key needs a check on hardware.
 
 ### TX/RX switching

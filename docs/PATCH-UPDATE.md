@@ -40,6 +40,12 @@ at the end of `modules.def` moves none of the others.
 at `0x01E06080`, variables sit at fixed RAM addresses (`0x14000`), so an app built today runs on a later system with
 the same **major** number. Add new lines at the end; raise `major` when an argument or a shared struct changes.
 
+Every app has a version (`1.0`) in `modules.def` and in its header. The Apps page and TASK MANAGER show it, and an update
+is a higher number, not other bytes: two compilers make different bytes from the same source, and a radio was asked for
+the same update again and again (Sean, 2026-11-28). `src/module/appver.txt` has each app's version with a checksum of its
+source; `make check` fails when the source changes and the number doesn't. Apps from before there were numbers (0) are
+compared by bytes, and not at all when the radio's system is as new as the site's version.
+
 Apps with nothing to remember share one RAM area, cleared when the app opens; the others have a few bytes of their own.
 All of it is at `0x2A900`–`0x2BDC0`.
 
@@ -56,10 +62,14 @@ the slot's bytes may change; flash `0x3000` (the head) is never rewritten. Not t
 2. `!up ask` puts **UPDATE AVAILABLE** on the radio's screen. Nothing is written until MENU is pressed **on the radio**
    (the key matrix is read; keys sent over the link don't count) with the battery at 20 % or more. No transmitting
    during it.
+   The page sends what is new with it: `web/lib/news.js` for the system (by date), `news` in `web/lib/appinfo.js` for an app
+   (by version).
 3. An app: received whole in RAM, CRC and header checked, then it is written and read back, the header page
    last. A power cut leaves at worst no such app (nor its neighbour in the same sector).
 4. The system: the patch goes to the stage; the radio unpacks it once without writing and checks that the result is
    exactly the new system; only `!up done` writes the journal. Then the radio restarts.
+   Apps that need the new system may come in the same go: they wait for it, and the loader looks at each again at
+   power-on. So the system and every app are one MENU press and one restart.
 5. The core checks it all again, then makes one 4 KB sector at a time: into the spare sector, mark, into place, mark.
    A power cut anywhere goes on at the next power-on.
 
@@ -88,8 +98,9 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 
 | Command | What |
 | --- | --- |
-| `!up info` | `@sys kind= layout= api= sum= end= stage= batt= build=`, then `@mod ADDR ID SIZE CRC NAME` for each app |
+| `!up info` | `@sys kind= layout= api= sum= end= stage= batt= build=`, then `@mod ADDR ID SIZE CRC NAME` and `@ver ID VERSION` (`0102` = 1.2) for each app |
 | `!up ask SYS N LABEL` | the question on the radio's screen |
+| `!up note TEXT` | after `ask`: one more line of what is new, shown under the question (UP and DOWN scroll) |
 | `!up state` | `@up idle`, `ask`, `go`, `no` or `busy` |
 | `!up mod ADDR LEN CRC` | an app comes |
 | `!up sys LEN CRC OLD NEW STEPS KIND LAYOUT` | a system patch comes |

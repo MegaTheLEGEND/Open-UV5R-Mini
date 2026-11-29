@@ -22,14 +22,18 @@ export async function radioInfo(link) {
       const i = kv.indexOf('='), k = kv.slice(0, i), v = kv.slice(i + 1);
       d[k] = k === 'build' ? v : parseInt(v, k === 'batt' ? 10 : 16);
     } else if (w[0] === 'mod') {
-      d.mods.push({ at: parseInt(w[1], 16), id: parseInt(w[2], 16), size: parseInt(w[3], 16), crc: parseInt(w[4], 16), name: w.slice(5).join(' ') });
-    }
+      d.mods.push({ at: parseInt(w[1], 16), id: parseInt(w[2], 16), size: parseInt(w[3], 16), crc: parseInt(w[4], 16), name: w.slice(5).join(' '), ver: 0 });
+    } else if (w[0] === 'ver' && d.mods.length) d.mods[d.mods.length - 1].ver = parseInt(w[2], 16);
   }
   if (!('sum' in d)) throw new Refused('this firmware has no patch updates');
   return d;
 }
 
-export const askRadio = (link, system, apps, label) => cmd(link, `ask ${system ? 1 : 0} ${hex(apps)} ${label}`);
+// notes: lines of what is new, shown under the question (a radio with an older build shows the question alone)
+export async function askRadio(link, system, apps, label, notes = []) {
+  await cmd(link, `ask ${system ? 1 : 0} ${hex(apps)} ${label}`);
+  try { for (const n of notes.slice(0, 6)) await cmd(link, 'note ' + n.replace(/[^\x20-\x7e]/g, '').slice(0, 80)); } catch { /* */ }
+}
 export const radioState = async link => ((await cmd(link, 'state')).pop() || '').replace(/^up /, '');
 export const bye = link => cmd(link, 'bye').catch(() => {});
 
@@ -129,7 +133,10 @@ export async function install(link, have, c, { system, mods, removes = [], old =
   }
   for (const m of mods) {
     log(`Sending ${m.name}: ${m.size} bytes`);
-    await putModule(link, m, progress);
+    try { await putModule(link, m, progress); } catch (e) {
+      if (!system || e.message !== 'not for this system') throw e;
+      log(`${m.name} goes in after the restart`);   // a radio from before it could take the two together
+    }
   }
   await cmd(link, 'done');
 }

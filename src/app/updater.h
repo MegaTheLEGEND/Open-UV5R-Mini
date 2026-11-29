@@ -2,7 +2,8 @@
  * or the Bluetooth serial link (BT SERIAL's REMOTE), as monitor commands (app/monitor.h):
  *
  *   !up info                   @sys kind=.. layout=.. api=.. build=.. sum=.. stage=.. batt=..
- *                              @mod <address> <id> <size> <crc> <name>      one line a module
+ *                              @mod <address> <id> <size> <crc> <name>, then @ver <id> <version>: a module (hex, 0102 = 1.2)
+ *   !up note TEXT              one more line of what is new, for the question's screen (after ask)
  *   !up ask SYS N LABEL        shows UPDATE AVAILABLE on the radio: SYS 1 = the system too, N apps. The person at the
  *                              radio answers with its own keys (a key pressed over the link doesn't count)
  *   !up state                  @up idle | ask | go | no | busy

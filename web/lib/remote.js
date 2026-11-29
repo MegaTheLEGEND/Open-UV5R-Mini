@@ -9,7 +9,7 @@ const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // the radio notifies
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 export class LineLink {
-  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.onReply = () => {}; this.busy = Promise.resolve(); }
+  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.onReply = () => {}; this.onPic = null; this.busy = Promise.resolve(); }
   gotText(t) {
     this.buf += t;
     let i;
@@ -17,6 +17,7 @@ export class LineLink {
       const line = this.buf.slice(0, i); this.buf = this.buf.slice(i + (this.buf[i] === '\r' ? 2 : 1));
       if (!line) continue;
       this.onLine(line);
+      if (line[0] === '~') { this.onPic?.(line.slice(1)); continue; }   // the picture's changes, unasked (!pic s)
       if (line[0] === '#') { this.onEvent(line.slice(1)); continue; }
       if (line[0] !== '@') continue;
       if (!this.waiting) { this.onReply(line.slice(1)); continue; }
@@ -121,7 +122,15 @@ export class Picture {
         const t = this.tiles[parseInt(w.slice(0, 2), 16)];
         if (!t) continue;
         seen = true;
-        if (w.length === 3) { t.p = Array(4).fill(parseInt(w[2], 16)); t.b = new Uint8Array(16); }
+        if (w.length === 15) {               // two colours, one bit a pixel
+          t.p = [parseInt(w[3], 16), parseInt(w[2], 16), 0, 0];
+          const one = atob(w.slice(4));
+          for (let r = 0; r < 8; r++) {
+            let v = one.charCodeAt(r), o = 0;
+            for (let x = 0; x < 8; x++) o |= (v >> x & 1) << 2 * x;
+            t.b[2 * r] = o & 255; t.b[2 * r + 1] = o >> 8;
+          }
+        } else if (w.length === 3) { t.p = Array(4).fill(parseInt(w[2], 16)); t.b = new Uint8Array(16); }
         else if (w.length === 28) {
           const v = parseInt(w.slice(2, 6), 16);
           t.p = [v & 15, v >> 4 & 15, v >> 8 & 15, v >> 12];

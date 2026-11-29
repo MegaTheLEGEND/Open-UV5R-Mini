@@ -192,6 +192,20 @@ int main(void)
 	}
 	ot_works = 1;
 
+	/* 10. a send that doesn't wait: refused while the last one is out, up to 64 bytes, and UART_Send after it */
+	reset();
+	{
+		static const uint8_t line[100] = { '~', '0' };
+		CHECK(UART_SendStart(line, 100) == 64, "64 bytes taken");
+		CON0 &= ~0x8000u;
+		CHECK(UART_SendStart(line + 64, 36) == 0, "busy: none taken");
+		CON0 |= 0x8000u;
+		CHECK(UART_SendStart(line + 64, 36) == 36, "the rest");
+		queue((const uint8_t *)"!ping", 5, now + 2, 1);
+		CHECK(read_all(buf, 5, 100) == 5 && !memcmp(buf, "!ping", 5), "a command while the picture goes out");
+		UART_Send(ping, 7);
+	}
+
 	printf(fails ? "uart_host: %d FAILED\n" : "uart_host: all passed\n", fails);
 	return fails != 0;
 }

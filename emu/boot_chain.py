@@ -197,9 +197,13 @@ def main():
         def uart_tx(c):
             sys.stdout.write(bus.read(c.R[0], c.R[1]).decode('latin1'))
             ret()
+        def uart_start(c):
+            n = c.R[1]                           # whole lines: "." above would land in the middle of one
+            sys.stdout.write(bus.read(c.R[0], n).decode('latin1'))
+            ret(n)
         for n, f in (('EXTFLASH_Init', lambda c: ret()), ('EXTFLASH_ReadId', lambda c: ret(0xC46015)), ('EXTFLASH_Read', ext_read),
                      ('EXTFLASH_Erase4K', ext_erase), ('EXTFLASH_Program', ext_prog), ('EXTFLASH_ReadStatus', lambda c: ret()),
-                     ('UART_Receive', uart_rx), ('UART_Send', uart_tx)):
+                     ('UART_Receive', uart_rx), ('UART_Send', uart_tx), ('UART_SendStart', uart_start)):
             m.observe[sysm[n]] = f
         bk = {}
         m.observe[sysm['BK4819_ReadRegister']] = lambda c: ret(bk.get(c.R[0], 0))

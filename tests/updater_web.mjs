@@ -35,14 +35,21 @@ const all = modulesOf(new Uint8Array(img)), ver = { apps: all };
 const st = l => Object.fromEntries(l.map(x => [x.name, x.state]));
 const bare = st(shelf(ver, null)), full = st(shelf(ver, have));
 if (Object.keys(bare).length !== all.length + 1 || bare.SNAKE !== 'available' || bare['FM RADIO'] !== 'builtin') throw new Error('shelf without a radio');
-if (full.SNAKE !== 'update' || full.APRS !== 'installed') throw new Error('shelf with a radio ' + JSON.stringify(full));
+// another build of the same version is no update; a higher number is; without numbers the bytes count, unless the system is as new
+if (have.mods.some(m => m.ver !== 0x100)) throw new Error('the radio lists the versions');
+if (full.SNAKE !== 'installed') throw new Error('same version, other bytes');
+const up = all.map(m => m.name === 'SNAKE' ? { ...m, ver: 0x101 } : m);
+if (st(shelf({ apps: up }, have)).SNAKE !== 'update') throw new Error('a newer version');
+const bareMods = { ...have, mods: have.mods.map(m => ({ ...m, ver: 0 })) };
+if (st(shelf(ver, bareMods)).SNAKE !== 'update' || st(shelf(ver, bareMods, true)).SNAKE !== 'installed') throw new Error('apps from before versions');
+if (full.APRS !== 'installed') throw new Error('shelf with a radio ' + JSON.stringify(full));
 const part = st(shelf({ apps: all.filter(m => m.name !== 'APRS') }, { ...have, mods: have.mods.filter(m => m.name !== 'SNAKE') }));
 if (part.SNAKE !== 'available' || part.APRS !== 'unknown') throw new Error('shelf, other apps');
-if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, crc: 1 })) }, have)).SNAKE !== 'old') throw new Error('shelf, newer apps');
+if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, ver: m.ver + 1 })) }, have)).SNAKE !== 'old') throw new Error('shelf, newer apps');
 let refused = '';
 try { await install(link, have, c, { system: false, mods: c.changed }); } catch (e) { refused = e.message; }
 if (!refused.includes('ask first')) throw new Error('went without MENU: ' + refused);
-await askRadio(link, true, 1, 'TEST');
+await askRadio(link, true, 1, 'TEST', ['A line of what is new that takes more than one row of the screen', 'Two']);
 if (await waitMenu(link) !== 'go') throw new Error('no go');
 await install(link, have, c, { system: true, mods: c.changed, old: systemOf(new Uint8Array(readFileSync(image))), log: s => console.log('  ' + s) });
 await new Promise(r => setTimeout(r, 500));

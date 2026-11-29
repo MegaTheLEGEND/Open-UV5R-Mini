@@ -1,0 +1,21 @@
+// What is new, in a line each, for the question on the radio's screen and the Apps page: what matters to someone using
+// the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
+// new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
+export const SYSTEM_NEWS = [
+  { at: '2026-11-29T05:28:00Z', text: 'Remote screen is much faster, the radio stays quick' },
+  { at: '2026-11-29T05:28:00Z', text: 'PTT B no longer keys by itself with the cable in' },
+  { at: '2026-11-29T05:28:00Z', text: 'Updates say what is new and need one restart' },
+  { at: '2026-11-29T05:28:00Z', text: 'Apps have version numbers' },
+  { at: '2026-11-29T02:40:00Z', text: 'Settings and power-on picture from the web page' },
+  { at: '2026-11-29T00:20:00Z', text: 'New apps: waterfall, marine, timer, two games and more' },
+];
+const ms = s => Date.parse(s) / 1000;
+// from, to: commit times (seconds) of the radio's build and of the new one
+export const systemNews = (from, to) => SYSTEM_NEWS.filter(n => ms(n.at) > from && ms(n.at) <= to).map(n => n.text);
+
+// an app's lines between two version numbers (0x0102 = 1.2); from 0: only the newest
+export function appNews(info, from, to) {
+  const num = v => { const [a, b] = v.split('.'); return a * 256 + +b; };
+  const all = Object.entries(info.news || {}).map(([v, text]) => ({ v: num(v), text })).filter(x => x.v > from && x.v <= to).sort((a, b) => b.v - a.v);
+  return (from ? all : all.slice(0, 1)).map(x => x.text);
+}

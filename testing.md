@@ -1,30 +1,27 @@
 # To test on a radio
 
-What is written but nobody has tried on a radio yet, as of 2026-11-28. Tick a box when it works; write what happened
-next to it when it doesn't. How to flash, and the risks: [docs/TESTING.md](docs/TESTING.md).
+What is written but nobody has tried on a radio yet, as of 2026-11-28. Tick a box when it works; write what happened next to it when it doesn't. How to flash, and the risks: [docs/TESTING.md](docs/TESTING.md).
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
 ## 1. First: the new start-up (do this before anything else)
 
-The image is now in parts (core, system, apps) and starts in a new way. **It has never run on a radio. If the core
-doesn't start, the cable update may not work either and the only way back is the case-open rescue.** Have the rescue
-wires and a full backup ready. This build needs one full flash; after that updates go in parts.
+The image is now in parts (core, system, apps) and starts in a new way. **It has never run on a radio. If the core doesn't start, the cable update may not work either and the only way back is the case-open rescue.** Have the rescue wires and a full backup ready. This build needs one full flash; after that updates go in parts.
 
-- [ ] The radio starts and shows the main screen
-- [ ] It starts as fast as before
-- [ ] Switch off. Hold PTT-A + `=`, switch on: `UPDATE...` shows
-- [ ] A full cable update from there works (**prove this before testing any patch**)
-- [ ] Receive, transmit, menu, settings and channels are as before
-- [ ] Every app opens: APPS, BLUETOOTH, ABOUT → SYSTEM INFO
-- [ ] After a day of use: no restarts, nothing odd on the screen
+- \[-\] The radio starts and shows the main screen
+- \[-\] It starts as fast as before
+- \[-\] Switch off. Hold PTT-A + `=`, switch on: `UPDATE...` shows
+- \[ \] A full cable update from there works (**prove this before testing any patch**)
+- \[ \] Receive, transmit, menu, settings and channels are as before
+- \[ \] Every app opens: APPS, BLUETOOTH, ABOUT → SYSTEM INFO
+- \[ \] After a day of use: no restarts, nothing odd on the screen
 
 ## 2. Task manager (SYSTEM → TASK MANAGER)
 
-- [ ] MEMORY: the numbers make sense; no bar is full
-- [ ] STORAGE: core, system and apps
-- [ ] RUNNING: CPU moves when you open SPECTRUM or FM RADIO
-- [ ] APPS: the list is right; MENU opens one
+- \[ \] MEMORY: the numbers make sense; no bar is full
+- \[ \] STORAGE: core, system and apps
+- \[ \] RUNNING: CPU moves when you open SPECTRUM or FM RADIO
+- \[ \] APPS: the list is right; MENU opens one
 
 ## 3. Updates in parts (charge the battery first)
 
@@ -32,115 +29,122 @@ On the page: Apps → connect. Or `python tools/radio_update.py`.
 
 By cable:
 
-- [ ] Connecting shows the right apps and build
-- [ ] With an older build in the radio, the radio shows UPDATE AVAILABLE
-- [ ] EXIT on it: nothing changes
-- [ ] Pressing MENU on the **page's** keypad does not start it
-- [ ] Remove SNAKE: gone from the menu after the restart, all else there
-- [ ] Install SNAKE again: it plays
-- [ ] Several installs and deletes in one go: one MENU press, one restart
-- [ ] The page connects again by itself after the restart (cable)
-- [ ] Remove one small app: the one sharing its flash sector still opens (WEATHER and HEARD share one)
-- [ ] Update one small app: the same
-- [ ] Switch off right while an app is being written: the others still work (its sector neighbour may be gone)
-- [ ] Update all apps
-- [ ] Update one app
-- [ ] Update the system: progress on the screen, then the new build in ABOUT
-- [ ] Settings, channels and calibration are the same after it
-- [ ] PTT-A + `=` still shows `UPDATE...` after it
-- [ ] Pull the cable while an app is coming in: LINK LOST, the radio carries on
-- [ ] Pull the cable while the system is coming in: the same
-- [ ] Switch off in the middle of INSTALLING UPDATE, then on: it goes on and finishes
-- [ ] The same three times, at different points
-- [ ] With the battery under 20 %: refused
-- [ ] PTT during an update: NO TX: UPDATING
-- [ ] A long time without an answer: the question goes away
+- \[ \] Connecting shows the right apps and build
+- \[ \] With an older build in the radio, the radio shows UPDATE AVAILABLE
+- \[ \] EXIT on it: nothing changes
+- \[ \] Pressing MENU on the **page's** keypad does not start it
+- \[ \] The question says what is new; UP and DOWN scroll it
+- \[ \] Update everything (system and apps): one MENU press, one restart, and it does not ask again after
+- \[ \] Connect again after an update: no second question for the same thing
+- \[ \] Install all the others: one restart
+- \[ \] A write that fails: the radio and the page say why (note the words here)
+- \[ \] Remove SNAKE: gone from the menu after the restart, all else there
+- \[ \] Install SNAKE again: it plays
+- \[ \] Several installs and deletes in one go: one MENU press, one restart
+- \[ \] The page connects again by itself after the restart (cable)
+- \[ \] Remove one small app: the one sharing its flash sector still opens (WEATHER and HEARD share one)
+- \[ \] Update one small app: the same
+- \[ \] Switch off right while an app is being written: the others still work (its sector neighbour may be gone)
+- \[ \] Update all apps
+- \[ \] Update one app
+- \[ \] Update the system: progress on the screen, then the new build in ABOUT
+- \[ \] Settings, channels and calibration are the same after it
+- \[ \] PTT-A + `=` still shows `UPDATE...` after it
+- \[ \] Pull the cable while an app is coming in: LINK LOST, the radio carries on
+- \[ \] Pull the cable while the system is coming in: the same
+- \[ \] Switch off in the middle of INSTALLING UPDATE, then on: it goes on and finishes
+- \[ \] The same three times, at different points
+- \[ \] With the battery under 20 %: refused
+- \[ \] PTT during an update: NO TX: UPDATING
+- \[ \] A long time without an answer: the question goes away
 
-By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a few seconds; the fix is untried, so
-check that first:
+By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a few seconds; the fix is untried, so check that first:
 
-- [ ] BT SERIAL stays connected for five minutes
-- [ ] Connecting shows the apps
-- [ ] The question shows on the radio and the link stays
-- [ ] Update one app
-- [ ] Update the system as a patch
-- [ ] Update the whole system (1 to 2 minutes expected)
-- [ ] Walk out of range in the middle: the radio carries on
+- \[ \] BT SERIAL stays connected for five minutes
+- \[ \] Connecting shows the apps
+- \[ \] The question shows on the radio and the link stays
+- \[ \] Update one app
+- \[ \] Update the system as a patch
+- \[ \] Update the whole system (1 to 2 minutes expected)
+- \[ \] Walk out of range in the middle: the radio carries on
 
 ## 4. Everyday use
 
-- [ ] Dual watch: 2 s on a side after a signal or a transmission
-- [ ] The DW tag goes away while dual watch is paused and comes back
-- [ ] Dual watch while an app is open
-- [ ] Fast scan: faster, stops on a signal, doesn't skip weak ones
-- [ ] Scan: skip a channel while scanning
-- [ ] Scan from / scan to in the menu
-- [ ] Reverse (listen on the repeater's input)
-- [ ] Channel to VFO
-- [ ] SHOW A / SHOW B in the menu
-- [ ] A call closes the open app and the app comes back after it, with its state
-- [ ] Each VFO keeps its own squelch
-- [ ] Battery save and sleep; wakes for a call
-- [ ] Typing with the keys; `#` switches letters and numbers; caps
-- [ ] Power-off with the switch
-- [ ] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this
-      build, change, and stay after off and on (their code was rewritten for the Tools tab)
-- [ ] MENU: BANDWIDTH, MODULATION, SCAN MODE, TSCAN SAVE, RX TONE and TX TONE step through all values, both ways
+- \[ \] Dual watch: 2 s on a side after a signal or a transmission
+- \[ \] The DW tag goes away while dual watch is paused and comes back
+- \[ \] Dual watch while an app is open
+- \[ \] Fast scan: faster, stops on a signal, doesn't skip weak ones
+- \[ \] Scan: skip a channel while scanning
+- \[ \] Scan from / scan to in the menu
+- \[ \] Reverse (listen on the repeater's input)
+- \[ \] Channel to VFO
+- \[ \] SHOW A / SHOW B in the menu
+- \[ \] A call closes the open app and the app comes back after it, with its state
+- \[ \] Each VFO keeps its own squelch
+- \[ \] Battery save and sleep; wakes for a call
+- \[ \] Typing with the keys; `#` switches letters and numbers; caps
+- \[ \] Power-off with the switch
+- \[ \] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this build, change, and stay after off and on (their code was rewritten for the Tools tab)
+- \[ \] MENU: BANDWIDTH, MODULATION, SCAN MODE, TSCAN SAVE, RX TONE and TX TONE step through all values, both ways
 
 ## 5. Apps
 
-- [ ] WEATHER: finds the strongest channel; keys 1–7, up and down
-- [ ] HEARD: lists calls; MENU goes to one; 0 clears
-- [ ] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
-- [ ] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice
-- [ ] CW decode on the main screen: no false letters on noise
-- [ ] CW BEACON: one ID, then every 10 minutes
-- [ ] APRS: the call sign, position and beacon set before this build are still there
-- [ ] APRS: hears packets; sends a beacon that another station hears
-- [ ] SUB-GHZ: decodes a remote
-- [ ] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
-- [ ] FM RADIO, its presets, and RDS on a strong station
-- [x] BREAKOUT
-- [ ] SNAKE after the move to modules
-- [ ] WATERFALL: colours match what is on the air; the marker and MENU tune there; it keeps up
-- [ ] FREQ LIST: MENU tunes the VFO
-- [ ] MARINE: a channel is heard; `=` ship / coast; UP and DOWN skip to the next valid one
-- [ ] ANTENNA: typing a frequency, `*` the factor
-- [ ] TIMER: both keep counting while closed; the beep at zero is heard; `#` starts again by itself; PTT leaves it open
-- [ ] HAM REF: all four sections scroll to the end
-- [ ] DODGE: keys are fast enough to play; MENU plays again
-- [ ] REFLEX: green comes at random; the time looks right
+- \[ \] WEATHER: finds the strongest channel; keys 1–7, up and down
+- \[ \] HEARD: lists calls; MENU goes to one; 0 clears
+- \[ \] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
+- \[ \] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice
+- \[ \] CW decode on the main screen: no false letters on noise
+- \[ \] CW BEACON: one ID, then every 10 minutes
+- \[ \] APRS: the call sign, position and beacon set before this build are still there
+- \[ \] APRS: hears packets; sends a beacon that another station hears
+- \[ \] SUB-GHZ: decodes a remote
+- \[ \] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
+- \[ \] FM RADIO, its presets, and RDS on a strong station
+- \[x\] BREAKOUT
+- \[ \] SNAKE after the move to modules
+- \[ \] WATERFALL: colours match what is on the air; the marker and MENU tune there; it keeps up
+- \[ \] FREQ LIST: MENU tunes the VFO
+- \[ \] MARINE: a channel is heard; `=` ship / coast; UP and DOWN skip to the next valid one
+- \[ \] ANTENNA: typing a frequency, `*` the factor
+- \[ \] TIMER: both keep counting while closed; the beep at zero is heard; `#` starts again by itself; PTT leaves it open
+- \[ \] HAM REF: all four sections scroll to the end
+- \[ \] DODGE: keys are fast enough to play; MENU plays again
+- \[ \] REFLEX: green comes at random; the time looks right
 
 ## 6. Computer and phone
 
-- [ ] Web remote by cable: the real picture with colours, keys, long press
-- [ ] Web remote by Bluetooth
-- [ ] Tools tab by cable: every setting shows the value the radio has; change a few of each kind, look in the menu, switch off and on
-- [ ] Tools tab by Bluetooth: the same
-- [ ] Tools tab: change RX tone while on a channel: it does; CH NAME and SCAN ADD are listed, and work
-- [ ] Tools tab: change the squelch and frequency while dual watch is on: the right side changes
-- [ ] Tools tab: change something while the radio sleeps: it wakes and takes it
-- [ ] Tools tab: APRS and FM settings show up in the apps; a call sign set in the app shows on the page
-- [ ] Tools tab: reading all settings doesn't make receive audio stutter badly
-- [ ] Tools tab: a radio with a build from before it: the page says to update the system
-- [ ] Tools tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
-- [ ] Tools tab: read, upload and remove the power-on picture (cable, then Bluetooth);
-      it shows at power-on; pull the cable in the middle, then upload again
-- [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view, the Tools
-      settings
-- [ ] On an Android phone by Bluetooth: connect, keys, hold a key, install an app
-- [ ] CHIRP read and write by cable, then by Bluetooth
-- [ ] Power-on picture from the flash page (the older way, cable only): send, read back, remove
-- [ ] Flash stock V0.27 from the page, and your own `.ufw`
-- [ ] BT SCAN, BT BEACON, BT INFO after the move to modules
-- [ ] Pairing with a phone
-- [ ] Rescue mode: ABOUT, `*`: the PC sees the USB device
+- \[ \] Web remote by cable: the real picture with colours, keys, long press
+- \[ \] Web remote by Bluetooth
+- \[ \] Web remote by cable: the screen follows at once; the radio stays quick (games, scan, menu) while it is watched
+- \[ \] Web remote by Bluetooth: the same
+- \[ \] Web remote: press a key many times fast: every press counts
+- \[ \] **PTT-B does not key by itself** while you spam keys in the remote, during an update, or with the cable just plugged in (use a dummy load)
+- \[ \] PTT-A and PTT-B still key at once, with and without the cable, on the main screen, in SPECTRUM and in WATERFALL
+- \[ \] PTT-A and PTT-B let go: transmit ends at once
+- \[ \] TASK MANAGER, APPS: each app shows its version and size
+- \[ \] Tools tab by cable: every setting shows the value the radio has; change a few of each kind, look in the menu, switch off and on
+- \[ \] Tools tab by Bluetooth: the same
+- \[ \] Tools tab: change RX tone while on a channel: it does; CH NAME and SCAN ADD are listed, and work
+- \[ \] Tools tab: change the squelch and frequency while dual watch is on: the right side changes
+- \[ \] Tools tab: change something while the radio sleeps: it wakes and takes it
+- \[ \] Tools tab: APRS and FM settings show up in the apps; a call sign set in the app shows on the page
+- \[ \] Tools tab: reading all settings doesn't make receive audio stutter badly
+- \[ \] Tools tab: a radio with a build from before it: the page says to update the system
+- \[ \] Tools tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
+- \[ \] Tools tab: read, upload and remove the power-on picture (cable, then Bluetooth); it shows at power-on; pull the cable in the middle, then upload again
+- \[ \] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view, the Tools settings
+- \[ \] On an Android phone by Bluetooth: connect, keys, hold a key, install an app
+- \[ \] CHIRP read and write by cable, then by Bluetooth
+- \[ \] Power-on picture from the flash page (the older way, cable only): send, read back, remove
+- \[ \] Flash stock V0.27 from the page, and your own `.ufw`
+- \[ \] BT SCAN, BT BEACON, BT INFO after the move to modules
+- \[ \] Pairing with a phone
+- \[ \] Rescue mode: ABOUT, `*`: the PC sees the USB device
 
 ## 7. Off by default, or another radio
 
-- [ ] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
-- [ ] `ENABLE_DEBUGGING=1` build starts
-- [ ] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list
-      from section 1
-- [ ] NRFB: back to stock V0.04 from the page
-- [ ] Bluetooth edition inside JieLi's SDK, Wireless CPS
+- \[ \] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
+- \[ \] `ENABLE_DEBUGGING=1` build starts
+- \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1
+- \[ \] NRFB: back to stock V0.04 from the page
+- \[ \] Bluetooth edition inside JieLi's SDK, Wireless CPS

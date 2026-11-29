@@ -79,7 +79,9 @@ def info(link):
                 d[k] = v if k == 'build' else int(v, 10 if k == 'batt' else 16)
         elif w[0] == '@mod':
             d['mods'].append({'at': int(w[1], 16), 'id': int(w[2], 16), 'size': int(w[3], 16), 'crc': int(w[4], 16),
-                              'name': ' '.join(w[5:])})
+                              'name': ' '.join(w[5:]), 'ver': 0})
+        elif w[0] == '@ver' and d['mods']:
+            d['mods'][-1]['ver'] = int(w[2], 16)
     if 'sum' not in d:
         raise Refused('this radio has no patch updates: do a full cable update first')
     return d
@@ -119,6 +121,11 @@ def send_data(link, data, progress=lambda a, b: None):
 
 def ask(link, system, mods, label, wait=120.0, out=print):
     cmd(link, 'ask %X %X %s' % (1 if system else 0, len(mods), label))
+    if mods:
+        try:
+            cmd(link, 'note ' + ('APPS: ' + ', '.join(m['name'] for m in mods))[:150])
+        except Refused:
+            pass                                   # a build from before notes
     out('Press MENU on the radio.')
     end = time.time() + wait
     while time.time() < end:
@@ -219,7 +226,8 @@ def main():
             h = info(link)
             print('system %s, sum %08X, api %d.%d, battery %d %%' % (h['build'], h['sum'], h['api'] >> 16, h['api'] & 0xFFFF, h['batt']))
             for m in h['mods']:
-                print('%08X  id %2d  %5d bytes  %08X  %s' % (m['at'], m['id'], m['size'], m['crc'], m['name']))
+                print('%08X  id %2d  %5d bytes  %08X  %-12s %s' % (m['at'], m['id'], m['size'], m['crc'], m['name'],
+                                                                   'V%d.%d' % (m['ver'] >> 8, m['ver'] & 255) if m['ver'] else ''))
             return 0
         if a.what == 'remove':
             h = info(link)

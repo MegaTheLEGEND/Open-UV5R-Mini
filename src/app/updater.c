@@ -29,11 +29,14 @@ static bool     s_open, s_changed, s_patch;   /* the screen is up; something to 
 static bool     s_show;
 static uint32_t s_go_ms, s_last_ms, s_restart_ms;
 static char     s_label[22];
+#define NOTE_ROWS 18u
+static char     s_note[NOTE_ROWS][22];   /* what is new, as lines of the screen */
+static uint8_t  s_notes, s_note_top;
 static uint8_t  s_want_sys, s_want_mods;
 static uint32_t s_at, s_len, s_crc, s_off;
 static PatchHead_t s_head;
 static uint8_t  s_page[256] __attribute__((aligned(4)));
-static const char *s_msg;
+static const char *s_msg, *s_reason;
 
 bool UPD_Busy(void) { return s_kind != T_NONE || s_restart_ms; }
 bool UPD_WantsScreen(void) { return s_show && !s_open; }
@@ -88,6 +91,16 @@ static bool fail(const char *why)
 	return false;
 }
 
+static char s_fl[16] = "flash";          /* "flash erase 3": what the flash refused and its error (driver/flash.h) */
+
+static bool flash_no(const char *what, uint32_t err)
+{
+	char *o = put(put(s_fl, "flash "), what);
+
+	phex(o, err & 15u, 1);
+	return false;
+}
+
 static void drop(void)
 {
 	s_kind = T_NONE;
@@ -105,8 +118,9 @@ static bool erase(uint32_t fl, uint32_t len)
 {
 	for (uint32_t o = 0; o < len; o += MAP_SECTOR) {
 		SYSTEM_WatchdogClear();
-		if (FLASH_Erase4K(fl + o) != FLASH_OK)
-			return false;
+		uint32_t e = FLASH_Erase4K(fl + o);
+		if (e != FLASH_OK)
+			return flash_no("erase ", e);
 	}
 	return true;
 }
@@ -117,11 +131,14 @@ static bool page(uint32_t fl, const uint8_t *p)
 	uint8_t back[256] __attribute__((aligned(4)));
 
 	SYSTEM_WatchdogClear();
-	if (FLASH_Program(fl, p, 256) != FLASH_OK || FLASH_Read(fl, back, 256) != FLASH_OK)
-		return false;
+	uint32_t e = FLASH_Program(fl, p, 256);
+	if (e != FLASH_OK)
+		return flash_no("write ", e);
+	if ((e = FLASH_Read(fl, back, 256)) != FLASH_OK)
+		return flash_no("read ", e);
 	for (unsigned i = 0; i < 256u; i++)
 		if (back[i] != p[i])
-			return false;
+			return flash_no("check ", 0);
 	return true;
 }
 
@@ -169,6 +186,10 @@ static void info(void)
 		o = phex(o, PATCH_Crc32(0, (const uint8_t *)h, h->size), 8);
 		*o++ = ' ';
 		put(o, MODULES_Name(h));
+		MON_Line(b);
+		o = phex(put(b, "@ver "), h->id, 2);    /* a line of its own: older pages take all of @mod's end as the name */
+		*o++ = ' ';
+		phex(o, h->ver, 4);
 		MON_Line(b);
 		SYSTEM_WatchdogClear();
 	}
@@ -227,8 +248,9 @@ static bool unit_write(uint32_t fl, const uint8_t *p)
 	uint8_t *sec = gScratch + MAP_SECTOR;
 	uint32_t base = fl & ~(MAP_SECTOR - 1u), mine = fl - base;
 
-	if (FLASH_Read(base, sec, MAP_SECTOR) != FLASH_OK)
-		return false;
+	uint32_t e = FLASH_Read(base, sec, MAP_SECTOR);
+	if (e != FLASH_OK)
+		return flash_no("read ", e);
 	for (uint32_t i = 0; i < MAP_UNIT; i++)
 		sec[mine + i] = p ? p[i] : 0xFF;
 	if (!erase(base, MAP_SECTOR))
@@ -248,8 +270,8 @@ static const char *mod_write(void)
 	if (PATCH_Crc32(0, gScratch, s_len) != s_crc)
 		return "crc";
 	if (h->magic != MOD_MAGIC || h->layout != MAP_LAYOUT || h->size != s_len || h->def <= s_at || h->def >= s_at + s_len
-	    || h->api_major != API_MAJOR || h->api_count > API_COUNT)
-		return "not for this system";
+	    || (!s_patch && (h->api_major != API_MAJOR || h->api_count > API_COUNT)))
+		return "not for this system";       /* with a patch waiting it may be for the new one; the loader looks again at power-on */
 	if ((h->units != 1u && (h->units & 1u)) || !mod_room(s_at, h->units) || s_len > h->units * MAP_UNIT)
 		return "no room";
 	{                                        /* nor into another one's RAM; those that share take turns */
@@ -269,15 +291,15 @@ static const char *mod_write(void)
 		s_changed = true;
 		own(s_at, units);
 		if (units == 1u)
-			return unit_write(fl, gScratch) ? 0 : "flash";
+			return unit_write(fl, gScratch) ? 0 : s_fl;
 		if (!erase(fl, units * MAP_UNIT))
-			return "flash";
+			return s_fl;
 	}
 	for (uint32_t o = 256u; o < n; o += 256u)
 		if (!page(fl + o, gScratch + o))
-			return "flash";
+			return s_fl;
 	if (!page(fl, gScratch))                 /* its header last: until now there is no module */
-		return "flash";
+		return s_fl;
 	return 0;
 }
 
@@ -353,6 +375,34 @@ static bool data(const char *s)
 	return true;
 }
 
+/* one more line of what is new, broken at the spaces */
+static void note(const char *s)
+{
+	bool first = true;
+
+	while (*(s = skip(s)) && s_notes < NOTE_ROWS) {
+		char *o = s_note[s_notes++];
+		unsigned n = 0, cut = 0, k;
+
+		if (first)
+			*o++ = '-';
+		*o++ = ' ';
+		k = first ? 19u : 20u;
+		while (s[n] && n < k) {
+			if (s[n] == ' ')
+				cut = n;
+			n++;
+		}
+		if (s[n] && s[n] != ' ' && cut)
+			n = cut;
+		for (unsigned i = 0; i < n; i++)
+			*o++ = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i];
+		*o = 0;
+		s += n;
+		first = false;
+	}
+}
+
 static bool allowed(void)
 {
 	if (s_state != GO || gAppsUptimeMs - s_go_ms > CONSENT_MS)
@@ -395,7 +445,13 @@ bool UPD_Command(const char *s)
 			return true;                 /* already yes */
 		s_state = ASK;
 		s_msg = 0;
+		s_notes = s_note_top = 0;
 		s_show = true;
+		return true;
+	}
+	if (is(s, "note")) {
+		if (s_state == ASK)
+			note(s + 4);
 		return true;
 	}
 	if (is(s, "bye")) {
@@ -454,6 +510,7 @@ bool UPD_Command(const char *s)
 		s_crc = v[2];
 		s_off = 0;
 		s_kind = T_MOD;
+		s_reason = 0;
 		s_msg = "APP";
 		return true;
 	}
@@ -464,6 +521,7 @@ bool UPD_Command(const char *s)
 		s_kind = T_NONE;
 		s_last_ms = gAppsUptimeMs;
 		s_msg = why ? "FAILED" : "OK";
+		s_reason = why;
 		return why ? fail(why) : true;
 	}
 	if (is(s, "rm")) {
@@ -499,6 +557,8 @@ bool UPD_Command(const char *s) { (void)s; return false; }
 #endif
 
 /* ------------------------------------------------------------------ the screen */
+#define NOTE_SHOWN 5u
+
 static void draw(bool full)
 {
 	char b[24], *o;
@@ -519,6 +579,8 @@ static void draw(bool full)
 			ST7735S_FillRect(2, 66, (uint8_t)(pc * 124u / 100u + 1u), 6, COLOR_ACCENT);
 			ST7735S_FillRect((uint8_t)(3u + pc * 124u / 100u), 66, (uint8_t)(125u - pc * 124u / 100u), 6, COLOR_FAINT);
 		}
+		if (s_reason && !s_kind)
+			UI_PrintPadded(s_reason, 2, 80, COLOR_WARN, COLOR_BG, 21);
 		UI_PrintPadded("KEEP THE LINK AND", 2, 96, COLOR_DIM, COLOR_BG, 21);
 		UI_PrintPadded("THE RADIO ON", 2, 106, COLOR_DIM, COLOR_BG, 21);
 		return;
@@ -528,19 +590,24 @@ static void draw(bool full)
 		UI_PrintPadded("EXIT   CANCEL", 2, 118, COLOR_DIM, COLOR_BG, 21);
 		return;
 	}
-	UI_PrintPadded("UPDATE AVAILABLE", 2, 22, COLOR_WARN, COLOR_BG, 21);
-	UI_PrintPadded(s_label, 2, 38, COLOR_TEXT, COLOR_BG, 21);
-	UI_PrintPadded(s_want_sys ? "SYSTEM" : "", 2, 54, COLOR_INFO, COLOR_BG, 21);
-	b[0] = 0;
+	UI_PrintPadded("UPDATE AVAILABLE", 2, 15, COLOR_WARN, COLOR_BG, 21);
+	UI_PrintPadded(s_label, 2, 26, COLOR_TEXT, COLOR_BG, 21);
+	o = b;
+	for (const char *q = s_want_sys ? s_want_mods ? "SYSTEM + " : "SYSTEM" : ""; *q; )
+		*o++ = *q++;
 	if (s_want_mods) {
-		o = APPS_PutInt(b, s_want_mods);
+		o = APPS_PutInt(o, s_want_mods);
 		for (const char *q = s_want_mods == 1u ? " APP" : " APPS"; *q; )
 			*o++ = *q++;
-		*o = 0;
 	}
-	UI_PrintPadded(b, 2, 66, COLOR_INFO, COLOR_BG, 21);
-	UI_PrintPadded("MENU   INSTALL", 2, 92, COLOR_TEXT, COLOR_BG, 21);
-	UI_PrintPadded("EXIT   LATER", 2, 104, COLOR_TEXT, COLOR_BG, 21);
+	*o = 0;
+	UI_PrintPadded(b, 2, 36, COLOR_INFO, COLOR_BG, 21);
+	for (unsigned r = 0; r < NOTE_SHOWN; r++)
+		UI_PrintPadded(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2, (uint8_t)(49u + 10u * r), COLOR_TEXT, COLOR_BG, 21);
+	UI_PrintPadded("MENU INSTALL", 2, 107, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded("EXIT LATER", 2, 117, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(s_note_top ? "UP" : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
+	UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? "DOWN" : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
 }
 
 static void enter(void)
@@ -572,6 +639,10 @@ static AppsResult_t key(KEY_Code_t k)
 		draw(true);
 		return APPS_STAY;
 	}
+	if (s_state == ASK && k == KEY_ACT_DOWN && s_notes > s_note_top + NOTE_SHOWN)
+		s_note_top++;
+	else if (s_state == ASK && k == KEY_ACT_UP && s_note_top)
+		s_note_top--;
 	if (k == KEY_ACT_EXIT) {
 		s_state = s_state == ASK ? NO : IDLE;
 		return APPS_EXIT;
@@ -601,4 +672,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
-	"MENU    INSTALL\nEXIT    LATER\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };
+	"MENU    INSTALL\nEXIT    LATER\nUP/DOWN WHAT IS NEW\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };

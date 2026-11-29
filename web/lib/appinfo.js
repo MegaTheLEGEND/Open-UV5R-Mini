@@ -1,4 +1,5 @@
 // What the site says about each app: the build switch it goes by, the name the radio shows, a picture and a line or two.
+// news: what each version brought, { '1.1': 'in a few words' }, for the radio's question and the Apps page.
 // An app of a newer version that is missing here still shows, with its switch's help text. id: src/module/modules.def.
 
 export const APPS = [

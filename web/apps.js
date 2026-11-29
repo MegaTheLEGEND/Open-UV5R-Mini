@@ -5,7 +5,8 @@ import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
-import { roomOf } from './lib/patch.js';
+import { roomOf, verText } from './lib/patch.js';
+import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, appPicture } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { radioInfo, askRadio, waitMenu, radioState, bye, compare, install, commitOf } from './lib/updater.js';
@@ -25,6 +26,37 @@ function log(t) { const l = $('alog'); l.textContent += t + '\n'; l.scrollTop = 
 function bar(a, b) { $('abar').hidden = false; $('abar').max = b; $('abar').value = a; }
 const kb = n => (n / 1024).toFixed(1) + ' KB';
 const split = v => 'src/module/map.h' in v.files;
+// the radio's build and the site's newest, as commits of the site's index
+const here = () => (index && have && commitOf(index, have.build)) || null;
+const commit = sha => index?.commits.find(c => c.sha === sha) || null;
+function apps() {
+  const h = here(), v = version && commit(version.sha);
+  return shelf(version, have, !!(h && v && h.time >= v.time));
+}
+const sentKey = x => `${x.app.id}:${x.app.crc}`;
+const sentBefore = () => { try { return JSON.parse(localStorage.getItem('uv5r-sent') || '[]'); } catch { return []; } };
+function remember1(list) { try { localStorage.setItem('uv5r-sent', JSON.stringify([...new Set([...sentBefore(), ...list.map(sentKey)])].slice(-100))); } catch { /* */ } }
+// what there is to update: a newer system, apps (market ones). Apps that need the newer system count when it comes along.
+function pending() {
+  const sha = $('a-sysver').value, h = here(), then = commit(sha);
+  const system = !own && !!(h && then && h.sha !== then.sha && h.time < then.time && market?.versions.some(v => v.sha === sha && split2(v)));
+  const ups = apps().filter(x => x.state === 'update' || (system && version?.sha === sha && x.state === 'old' && x.mod));
+  return { system, ups, sha, h, then, name: market?.versions.find(v => v.sha === (system ? sha : version?.sha))?.name || '' };
+}
+const split2 = v => v.apps.length > 0;
+function newsOf(p) {
+  const n = p.system && p.h && p.then ? systemNews(p.h.time, p.then.time) : [];
+  for (const x of p.ups) for (const t of appNews(x, x.mod?.ver || 0, x.app.ver || 0x100)) n.push(`${x.name}: ${t}`);
+  const quiet = p.ups.filter(x => !appNews(x, x.mod?.ver || 0, x.app.ver || 0x100).length);
+  if (quiet.length) n.push((quiet.length === p.ups.length ? 'Apps: ' : 'Also: ') + quiet.map(x => x.title).join(', '));
+  if (p.system && !n.length) n.push('Fixes and small changes');
+  return n;
+}
+function showNews(n) {
+  $('a-news').textContent = '';
+  $('a-news').append(...n.map(t => el('li', null, t)));
+  $('a-newsbox').hidden = !n.length;
+}
 const kindOf = () => Object.keys(KINDS).find(k => KINDS[k].kind === have?.kind);
 
 // --- the shelf
@@ -44,9 +76,12 @@ function card(x) {
   if (badge) head.append(el('span', 'badge ' + x.state, badge));
   if (x.exp) head.append(el('span', 'exp', 'experimental'));
   b.append(head, el('p', 'app-text', x.text));
-  const bits = [x.cat];
+  const bits = [x.cat], now = verText(x.mod?.ver), then = verText(x.app.ver);
+  if (x.state === 'update' && then) bits.push(now ? `${now} → ${then}` : 'new version ' + then);
+  else if (now || then) bits.push('version ' + (now || then));
   if (x.app.size) bits.push(kb(x.app.size));
   if (x.state === 'unknown') bits.push('not in this version');
+  if (x.other) bits.push('built a little differently from the site\'s');
   if (x.bt) bits.push('needs a system built with Bluetooth');
   b.append(el('p', 'app-meta', bits.join(' · ')));
   const acts = el('div', 'app-acts');
@@ -59,17 +94,23 @@ function card(x) {
     acts.append(e);
   };
   if (x.state === 'available') btn('Install', 'add', true);
+  if (x.state === 'old' && !x.mod && canSystem()) btn('Install with the system', 'add', true);
   if (x.state === 'update') btn('Update', 'add', true);
   if (x.mod) btn('Delete', 'remove');
+  if (x.other) btn('Reinstall', 'add', false);
   if (acts.childNodes.length) b.append(acts);
+  if (x.state === 'update') {
+    const n = appNews(x, x.mod?.ver || 0, x.app.ver || 0x100);
+    if (n.length) head.after(el('p', 'app-new', 'New: ' + n.join('. ')));
+  }
   c.append(appPicture(x), b);
   return c;
 }
 
 function render() {
-  const list = shelf(version, have), box = $('a-cards');
-  for (const id of [...picked.keys()]) if (!list.some(x => x.id === id && (picked.get(id) === 'remove' ? x.mod : x.state === 'available' || x.state === 'update'))) picked.delete(id);
-  const ups = list.filter(x => x.state === 'update');
+  const list = apps(), box = $('a-cards');
+  for (const id of [...picked.keys()]) if (!list.some(x => x.id === id && (picked.get(id) === 'remove' ? x.mod : x.state === 'available' || x.state === 'update' || x.state === 'old' || x.other))) picked.delete(id);
+  const p = have ? pending() : { system: false, ups: [] }, ups = p.ups, free = list.filter(x => x.state === 'available');
   box.textContent = '';
   box.classList.toggle('no-radio', !have);
   const rows = list.filter(wanted);
@@ -101,9 +142,14 @@ function render() {
     $('a-fill').style.width = Math.min(100, 100 * after / APP_ROOM) + '%';
     $('a-space').textContent = `${have.mods.length} apps, ${after} of ${APP_ROOM} KB. System ${have.build} (${kindOf()?.toUpperCase() || 'unknown kind'})` + (have.batt >= 0 ? `, battery ${have.batt} %.` : '.');
   }
-  $('a-all').disabled = busy || !ups.length;
-  $('a-all').textContent = ups.length ? `Update all apps (${ups.length})` : 'All apps up to date';
+  $('a-all').disabled = busy || (!ups.length && !p.system);
+  $('a-all').textContent = p.system ? `Update everything (system${ups.length ? ` + ${ups.length} app${ups.length > 1 ? 's' : ''}` : ''})`
+    : ups.length ? `Update all apps (${ups.length})` : 'All up to date';
   $('a-all').hidden = !have;
+  $('a-every').hidden = !have || free.length < 2;
+  $('a-every').disabled = busy;
+  $('a-every').textContent = `Install all the others (${free.length})`;
+  showNews(have ? newsOf(p) : []);
   // what waits
   const n = picked.size, adds = [...picked.values()].filter(v => v === 'add').length;
   $('a-cart').hidden = !n || !have;
@@ -113,11 +159,12 @@ function render() {
   systemLine();
 }
 
+const canSystem = () => !!(have && version && commit(version.sha));
 function systemLine() {
   if (!have) { $('a-sysline').textContent = 'Connect a radio to see its version.'; return; }
-  const here = index && commitOf(index, have.build), sha = $('a-sysver').value, then = index?.commits.find(c => c.sha === sha);
-  $('a-sysline').textContent = own ? 'Your own firmware.bin is chosen.' : !then ? '' : here?.sha === then.sha ? 'The radio has this version.'
-    : here && here.time < then.time ? 'This version is newer than the radio\'s.' : here ? 'This version is older than the radio\'s.'
+  const h = here(), then = commit($('a-sysver').value);
+  $('a-sysline').textContent = own ? 'Your own firmware.bin is chosen.' : !then ? '' : h?.sha === then.sha ? 'The radio has this version.'
+    : h && h.time < then.time ? 'This version is newer than the radio\'s.' : h ? 'This version is older than the radio\'s.'
       : 'The site does not know the radio\'s build, so it can\'t tell which is newer.';
 }
 
@@ -129,8 +176,8 @@ async function run(fn) {
   busy = false; $('abar').hidden = true; render();
 }
 
-async function menu(system, n, label) {
-  await askRadio(link, system, n, label);
+async function menu(system, n, label, notes = []) {
+  await askRadio(link, system, n, label, notes);
   msg('Press MENU on the radio to go ahead.');
   const r = await waitMenu(link, () => !!link);
   if (r !== 'go') { await bye(link); throw new Error(r === 'no' ? 'Later was chosen on the radio. Nothing changed.' : 'Nobody pressed MENU on the radio. Nothing changed.'); }
@@ -144,19 +191,33 @@ function sent(system) {
 
 // the picked changes: deletes first, then the rest, one restart
 const apply = () => run(async () => {
-  const list = shelf(version, have).filter(x => picked.has(x.id));
+  const list = apps().filter(x => picked.has(x.id));
   const gone = list.filter(x => picked.get(x.id) === 'remove').map(x => x.mod), add = list.filter(x => picked.get(x.id) === 'add');
   msg('Getting the apps...');
   const mods = await Promise.all(add.map(x => fetchApp(BASE, version.sha, x.app)));
-  await menu(false, list.length, list.length === 1 ? (gone.length ? 'DELETE ' : '') + list[0].name : mods.length ? version.name : 'DELETE APPS');
+  if (add.some(x => x.state === 'old')) {              // they need the newer system: it comes along
+    const p = pending(), ups = p.ups.filter(x => picked.get(x.id) !== 'remove' && !add.includes(x));
+    const more = await Promise.all(ups.map(x => fetchApp(BASE, version.sha, x.app)));
+    await menu(true, mods.length + more.length, version.name, newsOf({ ...p, ups: [...add, ...ups] }));
+    await holding(async () => sendSystem(await buildSystem(version.sha), [...mods, ...more], gone), [...add, ...ups]);
+    return;
+  }
+  await menu(false, list.length, list.length === 1 ? (gone.length ? 'DELETE ' : '') + list[0].name : mods.length ? version.name : 'DELETE APPS', newsOf({ system: false, ups: add }));
   msg('Sending. Leave the radio on and the link open.');
   await install(link, have, null, { system: false, mods, removes: gone, log, progress: bar });
+  remember1(add);
   sent(false);
 });
 
-async function buildSystem() {
+// work that takes a while after MENU: the radio's screen stays open meanwhile
+async function holding(fn, list) {
+  const l = link, alive = setInterval(() => radioState(l).catch(() => {}), 10000);
+  try { await fn(); remember1(list); } finally { clearInterval(alive); }
+}
+
+async function buildSystem(sha = $('a-sysver').value) {
   if (own) return own;
-  const v = await loadVersion(BASE, index, $('a-sysver').value, log);
+  const v = await loadVersion(BASE, index, sha, log);
   if (!split(v)) throw new Error('that version is from before updates in parts: it needs a full cable update');
   const old = await recall(have.sum);      // the switches this radio's system was built with, if this browser built it
   const sw = { ...(old?.switches || {}) };
@@ -169,48 +230,65 @@ async function buildSystem() {
   return r.bin;
 }
 
-async function sendSystem(image) {
+// mods: the site's own builds of the apps to send (null: what differs in the image)
+async function sendSystem(image, mods = null, removes = []) {
   const c = compare(have, image), old = await recall(have.sum);
   msg('Sending. Leave the radio on and the link open.');
-  await install(link, have, c, { system: c.system, mods: c.changed, old: old?.sys, log, progress: bar });
+  await install(link, have, c, { system: c.system, mods: mods || c.changed, removes, old: old?.sys, log, progress: bar });
   sent(c.system);
 }
 
 const updateSystem = () => run(async () => {
-  const image = await buildSystem(), c = compare(have, image);
-  if (!c.system && !c.changed.length) { msg('The radio has exactly this already.', 'good'); return; }
-  await menu(c.system, c.changed.length, c.head.build.slice(0, 20));
-  await sendSystem(image);
+  const image = await buildSystem(), c = compare(have, image), p = pending();
+  const site = !own && version?.sha === p.sha;          // the apps come as the site has them, so nothing is left to update after
+  const ups = site ? apps().filter(x => x.mod && (x.state === 'update' || x.state === 'old')) : [];
+  const n = site ? ups.length : c.changed.length;
+  if (!c.system && !n) { msg('The radio has exactly this already.', 'good'); return; }
+  const mods = site ? await Promise.all(ups.map(x => fetchApp(BASE, version.sha, x.app))) : null;
+  await menu(c.system, n, c.head.build.slice(0, 20), own ? [] : newsOf({ ...p, system: c.system, ups }));
+  await sendSystem(image, mods);
+  remember1(ups);
+});
+
+// the newest system and every app update in one go: one MENU press, one restart
+async function installAll(p) {
+  const mods = await Promise.all(p.ups.map(x => fetchApp(BASE, version.sha, x.app)));
+  if (p.system) {
+    await holding(async () => sendSystem(await buildSystem(p.sha), mods), p.ups);
+    return;
+  }
+  msg('Sending. Leave the radio on and the link open.');
+  await install(link, have, null, { system: false, mods, log, progress: bar });
+  remember1(p.ups);
+  sent(false);
+}
+const updateAll = () => run(async () => {
+  const p = pending();
+  await menu(p.system, p.ups.length, p.name, newsOf(p));
+  await installAll(p);
 });
 
 // --- the radio's own UPDATE AVAILABLE screen, when it connects and the site has something newer
 async function offer() {
   if (!index || !market) return;
-  const sha = $('a-sysver').value, here = commitOf(index, have.build), then = index.commits.find(c => c.sha === sha);
-  const newer = !!(here && then && here.sha !== then.sha && here.time < then.time && market.versions.some(v => v.sha === sha));
-  const ups = shelf(version, have).filter(x => x.state === 'update');
-  if (!newer && !ups.length) { msg(here ? 'The radio has the newest version.' : 'Connected.', 'good'); return; }
-  const name = market.versions.find(v => v.sha === (newer ? sha : version.sha))?.name || '';
+  const p = pending(), { system: newer, ups, name } = p;
+  if (!newer && !ups.length) { msg(p.h ? 'The radio has the newest version.' : 'Connected.', 'good'); return; }
+  const before = sentBefore(), stuck = ups.filter(x => before.includes(sentKey(x)));
+  if (!newer && stuck.length === ups.length) {         // sent already, and the radio still has the old one: don't nag
+    msg(`${stuck.map(x => x.title).join(', ')}: sent before, but the radio still has the old one. "Update all apps" tries again; please tell us what the log says if it doesn't take.`, 'bad');
+    return;
+  }
   let later = {};
   try { later = JSON.parse(localStorage.getItem('uv5r-later') || '{}'); } catch { /* */ }
   const what = [newer && `Version ${name} is out`, ups.length && `${ups.length} app${ups.length > 1 ? 's have' : ' has'} an update`].filter(Boolean).join(', ');
   if (later[name] && Date.now() - later[name] < DAY) { msg(`${what}. You chose later on the radio today.`); return; }
   msg(`${what}. The radio is asking too: press MENU on it to install everything.`);
-  await askRadio(link, newer, newer ? 0 : ups.length, name);
+  await askRadio(link, newer, ups.length, name, newsOf(p));
   const l = link, r = await waitMenu(l, () => link === l && !busy, 90000);
   if (r === 'no') { try { localStorage.setItem('uv5r-later', JSON.stringify({ [name]: Date.now() })); } catch { /* */ } msg('Later was chosen on the radio.'); }
   if (link !== l || busy) return;
   if (r !== 'go') { await bye(l); return; }
-  await run(async () => {
-    const alive = setInterval(() => radioState(l).catch(() => {}), 10000);   // the radio's screen stays open meanwhile
-    try {
-      if (newer) { const image = await buildSystem(); clearInterval(alive); await sendSystem(image); return; }
-      const mods = await Promise.all(ups.map(x => fetchApp(BASE, version.sha, x.app)));
-      clearInterval(alive);
-      await install(l, have, null, { system: false, mods, log, progress: bar });
-      sent(false);
-    } finally { clearInterval(alive); }
-  });
+  await run(() => installAll(p));
 }
 
 // --- start, link up, link down
@@ -253,7 +331,8 @@ for (const id of ['all', 'in', 'up', 'out']) $('f-' + id).addEventListener('clic
 $('a-search').addEventListener('input', e => { search = e.target.value; render(); });
 $('a-apply').addEventListener('click', apply);
 $('a-clear').addEventListener('click', () => { picked.clear(); render(); });
-$('a-all').addEventListener('click', () => { for (const x of shelf(version, have)) if (x.state === 'update') picked.set(x.id, 'add'); render(); apply(); });
+$('a-all').addEventListener('click', updateAll);
+$('a-every').addEventListener('click', () => { for (const x of apps()) if (x.state === 'available') picked.set(x.id, 'add'); render(); });
 $('a-version').addEventListener('change', e => { version = market.versions.find(v => v.sha === e.target.value); picked.clear(); render(); });
 $('a-sysver').addEventListener('change', () => { own = null; $('a-file').value = ''; render(); });
 $('a-sys').addEventListener('click', updateSystem);

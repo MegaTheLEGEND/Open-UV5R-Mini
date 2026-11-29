@@ -18,15 +18,19 @@ export async function fetchApp(base, sha, app) {
 }
 
 // Every app of the market and of the radio (have: lib/updater.js radioInfo, or null without a radio).
+// Both with a version number: the higher one is the newer. Without (apps from before 1.0): another build is an update.
 // state: 'available' | 'installed' | 'update' | 'old' (needs a newer system) | 'builtin' | 'unknown' (only in the radio)
-export function shelf(version, have) {
+// sameBuild: the radio's system is this version or a newer one, so an app without a version number came with it and
+// only differs by the compiler it was made with (other: true; not an update)
+export function shelf(version, have, sameBuild = false) {
   const out = [];
   for (const a of version ? version.apps : []) {
     const info = appById(a.id) || { id: a.id, title: a.name, cat: 'Other', text: '', img: null };
     const mod = have?.mods.find(m => m.id === a.id) || null;
     const fits = !have || (a.api >>> 16 === have.api >>> 16 && (a.api & 0xFFFF) <= (have.api & 0xFFFF));
-    out.push({ ...info, name: a.name, app: a, mod,
-      state: mod && mod.crc === a.crc && mod.at === a.at ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
+    const equal = !!mod && mod.crc === a.crc && mod.at === a.at;
+    const same = equal || (!!mod && (mod.ver && a.ver ? mod.ver >= a.ver : sameBuild));
+    out.push({ ...info, name: a.name, app: a, mod, other: same && !equal && fits, state: same ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
   }
   for (const m of have?.mods || []) {
     if (out.some(x => x.app.id === m.id)) continue;

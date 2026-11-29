@@ -277,6 +277,8 @@ label.add input { margin: 0; }
 .fold > summary .sub-h { display: inline; color: var(--ink); }
 .short { display: none; }
 
+#a-news { margin: .3rem 0 0; padding-left: 1.2rem; } .app-new { font-size: .86rem; margin: .1rem 0 .3rem; }
+
 /* the Tools tab: the radio's settings */
 .set-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 4; display: flex; gap: .8rem; align-items: center;
   justify-content: space-between; background: var(--paper); padding-block: .4rem; }

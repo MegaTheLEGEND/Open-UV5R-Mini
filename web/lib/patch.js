@@ -36,10 +36,12 @@ export function moduleAt(b, base, at) {
   if (size < 64 || o + size > b.length) return null;
   const data = b.slice(o, o + size);
   return { at, id: data[32], flags: data[33], room: data[34] * (u32(data, 36) > 1 ? UNIT : SECTOR), size, crc: crc32(data), api: (data[4] | data[5] << 8) * 65536 + (data[6] | data[7] << 8),
+    ver: data[40] | data[41] << 8,        // its version, 0x0102 = 1.2; 0: from before there were any
     name: text(data, u32(data, def - at) - at, 24), data };
 }
 // the flash an app of this size takes: 2 KB, or whole 4 KB sectors
 export const roomOf = size => size <= UNIT ? UNIT : Math.ceil(size / SECTOR) * SECTOR;
+export const verText = v => v ? `${v >> 8}.${v & 255}` : '';
 export function modulesOf(image) {
   const out = [];
   for (let at = MODULES; at < MODULES_END;) {

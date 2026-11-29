@@ -40,6 +40,7 @@ bool BT_IsAvailable(void);               /* a serial link exists in this build (
 void BT_Init(BT_ReceiveHandler_t on_receive);
 bool BT_IsConnected(void);
 int  BT_Send(const uint8_t *data, uint16_t len); /* 0 on success */
+int  BT_SendStart(const uint8_t *data, uint16_t len); /* without waiting: the count taken, 0 = no room now, -1 = no link */
 void BT_WaitMs(uint32_t ms); /* wait while the Bluetooth stack runs (the SDK's OS delay; a plain delay without it) */
 
 /* Pairing (BLE: bt/smp.h). Pairing mode accepts a new phone or PC; a paired one reconnects encrypted any time. */

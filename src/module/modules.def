@@ -157,32 +157,34 @@ var gTextActive 4
 
 
 # the modules (new ones at the end, so the others keep their places): file in src/app, id (kept for ever: the menu order and the name
-# the system calls it by), flash units of 2 KB (1, or an even number), RAM, AppDef, menu, more sources. RAM: bytes of its own, kept while
+# the system calls it by), flash units of 2 KB (1, or an even number), RAM, AppDef, menu, version, more sources. RAM: bytes of its own, kept while
 # the radio is on; 0 = the shared area (cleared when the app opens), for apps with nothing to keep.
-#      name      id units   ram   def        menu   more sources
-module weather    1 1      0     WEATHER    radio  -
-module heard      2 1      0     HEARD      radio  -
-module spectrum   3 1      192   SPECTRUM   radio  -
-module meter      4 1      256   METER      radio  -
-module chbook     5 1      0     CHANNELS   radio  -
-module aprs       6 6      1216  APRS       radio  src/radio/aprs.c
-module subghz     7 4      160   SUBGHZ     radio  src/radio/ook.c
-module morseapp   8 2      320   MORSE      radio  -
-module breakout   9 1      64    BREAKOUT   radio  -
-module cwbeacon  10 1      256   CWBEACON   radio  -
-module fcopy     11 2      224   FCOPY      radio  -
-module snake     12 1      0     SNAKE      radio  -
-module btscan    13 4      0     BTSCAN     bt     src/bt/le_adv.c
-module btbeacon  14 1      96    BTBEACON   bt     src/bt/le_adv.c
-module btserial  15 1      384   BTSERIAL   bt     -
-module btchirp   16 1      96    BTCHIRP    bt     -
-module btinfo    17 1      0     BTINFO     bt     -
-module sysinfo   18 1      0     SYSINFO    hidden -
-module waterfall 19 1      0     WATERFALL  radio  -
-module freqlist  20 1      0     FREQLIST   radio  -
-module marine    21 1      0     MARINE     radio  -
-module antenna   22 1      0     ANTENNA    radio  -
-module timer     23 1      64    TIMER      radio  -
-module hamref    24 1      0     HAMREF     radio  -
-module dodge     25 1      0     DODGE      radio  -
-module reflex    26 1      0     REFLEX     radio  -
+# Version: raise it with every change people should get (1.0, 1.1, ... 1.10; at most 255.255). The radio and the Apps page show it and offer
+# an update when the site has a higher one. tools/mkapi.py says which app's source changed under the same number.
+#      name      id units   ram   def        menu   ver  more sources
+module weather    1 1      0     WEATHER    radio  1.0  -
+module heard      2 1      0     HEARD      radio  1.0  -
+module spectrum   3 1      192   SPECTRUM   radio  1.0  -
+module meter      4 1      256   METER      radio  1.0  -
+module chbook     5 1      0     CHANNELS   radio  1.0  -
+module aprs       6 6      1216  APRS       radio  1.0  src/radio/aprs.c
+module subghz     7 4      160   SUBGHZ     radio  1.0  src/radio/ook.c
+module morseapp   8 2      320   MORSE      radio  1.0  -
+module breakout   9 1      64    BREAKOUT   radio  1.0  -
+module cwbeacon  10 1      256   CWBEACON   radio  1.0  -
+module fcopy     11 2      224   FCOPY      radio  1.0  -
+module snake     12 1      0     SNAKE      radio  1.0  -
+module btscan    13 4      0     BTSCAN     bt     1.0  src/bt/le_adv.c
+module btbeacon  14 1      96    BTBEACON   bt     1.0  src/bt/le_adv.c
+module btserial  15 1      384   BTSERIAL   bt     1.0  -
+module btchirp   16 1      96    BTCHIRP    bt     1.0  -
+module btinfo    17 1      0     BTINFO     bt     1.0  -
+module sysinfo   18 1      0     SYSINFO    hidden 1.0  -
+module waterfall 19 1      0     WATERFALL  radio  1.0  -
+module freqlist  20 1      0     FREQLIST   radio  1.0  -
+module marine    21 1      0     MARINE     radio  1.0  -
+module antenna   22 1      0     ANTENNA    radio  1.0  -
+module timer     23 1      64    TIMER      radio  1.0  -
+module hamref    24 1      0     HAMREF     radio  1.0  -
+module dodge     25 1      0     DODGE      radio  1.0  -
+module reflex    26 1      0     REFLEX     radio  1.0  -

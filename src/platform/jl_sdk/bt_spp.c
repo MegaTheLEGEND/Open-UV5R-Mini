@@ -91,6 +91,18 @@ int BT_Send(const uint8_t *data, uint16_t len)
 	return -1;
 }
 
+int BT_SendStart(const uint8_t *data, uint16_t len)
+{
+	u32 r;
+
+	if (!connected)
+		return -1;
+	if (!len || len > SPP_SEND_MAX)
+		return 0;
+	r = user_send_cmd_prepare(USER_CTRL_SPP_SEND_DATA, len, (u8 *)data);
+	return r == 0 ? len : r == SPP_SEND_BUSY ? 0 : -1;
+}
+
 void BT_WaitMs(uint32_t ms)
 {
 	os_time_dly((ms + OS_TICK_MS - 1u) / OS_TICK_MS); /* lets the Bluetooth tasks run, unlike a spin */

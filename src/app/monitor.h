@@ -12,6 +12,10 @@
  *   !screen                   the text on the LCD as drawn (a shadow of every character drawn, rows of 4 px)
  *   !pic [1]                  the picture: the palette and the tiles changed since the last one (app/monpic.h), a
  *                             few a reply; 1 = all of them. @more: there are more. Kept while asked for (5 s)
+ *   !pic s [1]                the radio sends the changes by itself, between its other work, as lines "~N..." (N: a hex
+ *                             digit counting up, so a lost one shows; the rest as after '@'), while "!pic s" comes
+ *                             again at least every 5 s. @stream, or "@stream 1" when it starts new; 1 = all of it
+ *   !pic 0                    no more
  *   !r A [N]                  N 32-bit words of memory from A (hex; N up to 64)
  *   !w A V                    write a 32-bit word
  *   !rb A N                   N bytes (up to 256)
@@ -41,6 +45,7 @@
 void MON_Feed(const uint8_t *b, int n);  /* bytes from the cable */
 void MON_BtReceive(const uint8_t *b, uint16_t n);   /* bytes from the Bluetooth serial link (bt/bt.h handler) */
 extern bool gMonBt;                      /* BT SERIAL's REMOTE: the link stays on after the app, for the monitor */
+void MON_Pump(void);                     /* every tick: sends some of the picture, never waits */
 void MON_Line(const char *s);            /* one line to the PC, "\r\n" added */
 void MON_Event(const char *kind, const char *text);   /* "#kind text", when events are on */
 /* the LCD text shadow (ui/helper.c, driver/st7735s.c) */
@@ -49,11 +54,13 @@ void MON_Clear(uint8_t x, uint8_t y, uint8_t w, uint8_t h);
 /* an app's own commands ("!app ..."): it answers with MON_Line and returns false for "@err" */
 extern bool (*gMonApp)(const char *args);
 /* from app.c */
+#define MON_PUMP() MON_Pump()
 void APP_MonState(char *out, unsigned max);
 void APP_MonRedraw(void);
 void APP_MonKey(KEY_Code_t k, uint16_t ms);
 #else
 #define MON_Event(k, t) ((void)0)
+#define MON_PUMP()      ((void)0)
 #endif
 
 #endif

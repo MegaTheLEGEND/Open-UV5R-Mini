@@ -154,6 +154,16 @@ static void running(void)
 	line(r++, gStock.raw[0x3A] == 1u ? "VOX       ON" : "VOX       OFF", gStock.raw[0x3A] == 1u ? COLOR_INFO : COLOR_DIM);
 }
 
+static char *ver(char *o, const ModHead_t *h)   /* "1.0"; nothing for an app from before there were versions */
+{
+	if (h->ver) {
+		o = APPS_PutInt(o, h->ver >> 8);
+		*o++ = '.';
+		o = APPS_PutInt(o, h->ver & 255);
+	}
+	return o;
+}
+
 static void apps(void)
 {
 	const ModHead_t *h;
@@ -167,7 +177,11 @@ static void apps(void)
 			continue;
 		}
 		o = put(b, MODULES_Name(h));
-		while (o < b + 15)
+		while (o < b + 13)
+			*o++ = ' ';
+		o = ver(o, h);
+		*o++ = ' ';
+		while (o < b + 17)
 			*o++ = ' ';
 		kb(o, h->size);
 		line(r, b, top + r == s_sel ? COLOR_WARN : COLOR_TEXT);

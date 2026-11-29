@@ -66,7 +66,8 @@ typedef struct {
 	uint32_t data_load, data_start, data_end, bss_end;
 	uint8_t  id, flags, units, zero;        /* units: 1, or an even number from a 4 KB boundary */
 	uint32_t layout;
-	uint32_t reserved[6];
+	uint16_t ver, zero2;                /* its version, 0x0102 = 1.2; 0 = from before there were any */
+	uint32_t reserved[5];
 } ModHead_t;                            /* 64 bytes */
 
 #endif

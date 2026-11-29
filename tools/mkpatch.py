@@ -54,7 +54,7 @@ def modules_of(image):
         name_ptr = struct.unpack_from('<I', body, df - a)[0]
         name = body[name_ptr - a:].split(b'\0')[0].decode('latin1')
         out.append({'at': a, 'id': mid, 'flags': flags, 'room': units * unit, 'size': size, 'crc': zlib.crc32(body),
-                    'api': major << 16 | count, 'name': name, 'data': body})
+                    'api': major << 16 | count, 'ver': h[40] | h[41] << 8, 'name': name, 'data': body})
         a += units * unit
     return out
 

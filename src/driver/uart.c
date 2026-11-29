@@ -83,6 +83,7 @@ static uint8_t  s_tx[0x40] __attribute__((aligned(4)));
 static uint8_t  s_fifo[FIFO_LEN];
 static uint32_t s_head, s_tail;          /* FIFO write and read counts */
 static uint32_t s_tx_n;                          /* bytes in s_tx: the last chunk sent, for the echo check */
+static uint8_t  s_tx_going;                      /* UART_SendStart's bytes are on their way */
 static uint32_t s_otcnt, s_quiet_ms, s_dropped, s_flagged, s_backstops;
 
 static void rx_arm(void)
@@ -212,20 +213,43 @@ void UART_Init(uint32_t baud)
 	rx_arm();
 	route_usb_pins();
 	s_head = s_tail = s_quiet_ms = 0;
+	s_tx_going = 0;
 	CON0 |= CON_EN | CON_RXDMA;                   /* stock: 0x6D, with the TX/RX/time-out irqs; we poll */
+}
+
+static void tx_start(const uint8_t *data, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++)
+		s_tx[i] = data[i];
+	CON0 |= CON_CLR_TX;
+	TXADR = ADDR(s_tx);
+	s_tx_n = n;
+	TXCNT = n;
+}
+
+uint32_t UART_SendStart(const uint8_t *data, uint32_t len)
+{
+	if (s_tx_going && !(CON0 & CON_TXDONE))
+		return 0;
+	if (len > sizeof(s_tx))
+		len = sizeof(s_tx);
+	if (len)
+		tx_start(data, len);
+	s_tx_going = len != 0;
+	return len;
 }
 
 void UART_Send(const uint8_t *data, uint32_t len)
 {
+	if (s_tx_going) {
+		for (uint32_t w = TX_WAIT; !(CON0 & CON_TXDONE) && w; w--)
+			;
+		s_tx_going = 0;
+	}
 	rx_poll();                                    /* keep what came before we started talking */
 	while (len) {
 		uint32_t n = len < sizeof(s_tx) ? len : sizeof(s_tx);
-		for (uint32_t i = 0; i < n; i++)
-			s_tx[i] = data[i];
-		CON0 |= CON_CLR_TX;
-		TXADR = ADDR(s_tx);
-		s_tx_n = n;
-		TXCNT = n;
+		tx_start(data, n);
 		for (uint32_t w = TX_WAIT; !(CON0 & CON_TXDONE) && w; w--)
 			;
 		CON0 |= CON_CLR_TX;

@@ -17,6 +17,10 @@ static bool    s_on_bt;                  /* the command being run came over Blue
 static bool    s_events = true;
 static uint32_t s_pic_ms;                /* when !pic last came */
 bool           gMonBt;
+static uint8_t  s_stream;                /* the picture goes out by itself (!pic s): 1 cable, 2 Bluetooth */
+static uint8_t  s_seq;
+static char     s_out[132];              /* its line on the way out */
+static uint8_t  s_out_n, s_out_i;
 
 /* the LCD text shadow: 21 columns of 6 px, 32 rows of 4 px */
 #define SH_COLS 21u
@@ -50,6 +54,15 @@ void MON_Line(const char *s)
 	unsigned n = 0;
 	while (s[n])
 		n++;
+	if (s_out_i < s_out_n && s_stream == (s_on_bt ? 2u : 1u)) {   /* not into the middle of the picture's line */
+		const uint8_t *p = (const uint8_t *)s_out + s_out_i;
+		uint8_t k = (uint8_t)(s_out_n - s_out_i);
+		s_out_i = s_out_n;
+		if (s_on_bt)
+			(void)BT_Send(p, k);
+		else
+			UART_Send(p, k);
+	}
 	if (s_on_bt) {
 		(void)BT_Send((const uint8_t *)s, (uint16_t)n);
 		(void)BT_Send((const uint8_t *)"\r\n", 2);
@@ -186,9 +199,29 @@ static bool run(const char *s)
 	}
 	if (is(s, "pic")) {                  /* a line at most a couple of 100 ms long in all: the main loop waits for it */
 		unsigned tiles = s_on_bt ? 8u : 24u;
-		bool all = *after(s) == '1';
+		const char *arg = after(s);
+		bool all = *arg == '1';
 
+		if (*arg == '0') {
+			PIC_Stop();
+			s_stream = 0;
+			return true;
+		}
 		s_pic_ms = gAppsUptimeMs;
+		if (*arg == 's') {
+			bool fresh = !gPicOn || s_stream != (s_on_bt ? 2u : 1u);
+			if (!gPicOn) {
+				PIC_Start();
+				APP_MonRedraw();
+			} else if (fresh || *after(arg) == '1')
+				PIC_All();
+			if (fresh)
+				s_out_n = s_out_i = 0;
+			s_stream = s_on_bt ? 2u : 1u;
+			MON_Line(fresh ? "@stream 1" : "@stream");
+			return true;
+		}
+		s_stream = 0;
 		if (!gPicOn) {
 			PIC_Start();
 			APP_MonRedraw();             /* the screen draws everything again in this same tick */
@@ -200,7 +233,7 @@ static bool run(const char *s)
 		b[0] = '@';
 		PIC_PaletteLine(b + 1);
 		MON_Line(b);
-		for (n = s_on_bt ? 4u : 12u; n && tiles && PIC_TileLine(b + 1, sizeof b - 2u, &tiles); n--)
+		for (n = s_on_bt ? 4u : 12u; n && tiles && PIC_TileLine(b + 1, sizeof b - 2u, &tiles, false); n--)
 			MON_Line(b);
 		if (PIC_Dirty())
 			MON_Line("@more");
@@ -319,9 +352,47 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 
 void MON_Feed(const uint8_t *in, int got)
 {
-	if (gPicOn && gAppsUptimeMs - s_pic_ms > 5000u)
-		PIC_Stop();                      /* nobody watches any more */
 	feed(&s_cable, false, in, got);
+	if (gPicOn && gAppsUptimeMs - s_pic_ms > 5000u) {
+		PIC_Stop();                      /* nobody watches any more */
+		s_stream = 0;
+	}
+}
+
+void MON_Pump(void)
+{
+	if (!s_stream || !gPicOn || UPD_Busy() || REMSET_Busy())
+		return;
+	for (unsigned chunks = 0; chunks < 6u; chunks++) {
+		int k;
+
+		if (s_out_i >= s_out_n) {
+			unsigned tiles = 256, n;
+
+			s_out[0] = '~';
+			s_out[1] = "0123456789ABCDEF"[s_seq & 15u];
+			if (PIC_NewColors())
+				PIC_PaletteLine(s_out + 2);
+			else if (!PIC_TileLine(s_out + 2, sizeof s_out - 6u, &tiles, true))
+				return;
+			s_seq++;
+			for (n = 2; s_out[n]; n++)
+				;
+			s_out[n++] = '\r';
+			s_out[n++] = '\n';
+			s_out_n = (uint8_t)n;
+			s_out_i = 0;
+		}
+		k = s_stream == 2u ? BT_SendStart((const uint8_t *)s_out + s_out_i, (uint16_t)(s_out_n - s_out_i))
+		                   : (int)UART_SendStart((const uint8_t *)s_out + s_out_i, (uint32_t)(s_out_n - s_out_i));
+		if (k < 0) {                         /* the phone is gone */
+			s_stream = 0;
+			PIC_Stop();
+		}
+		if (k <= 0)
+			return;
+		s_out_i = (uint8_t)(s_out_i + k);
+	}
 }
 void MON_BtReceive(const uint8_t *in, uint16_t got) { feed(&s_bt, true, in, (int)got); }
 #endif

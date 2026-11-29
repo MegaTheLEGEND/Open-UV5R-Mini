@@ -3,12 +3,17 @@
 
     python tools/mkapi.py            write them
     python tools/mkapi.py --check    fail when they are out of date (make check)
+    python tools/mkapi.py --same     an app's source changed, but nothing people need an update for: keep its version
+
+src/module/appver.txt keeps each app's version with a checksum of its source: when the source changes and the version
+doesn't, both commands above say so.
 
 The system has one jump per function at a fixed address, so a module built against any system runs on every system
 with the same major number and enough functions (docs/PATCH-UPDATE.md).
 """
 import os
 import sys
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, 'src', 'module')
@@ -34,9 +39,11 @@ def parse(text):
         elif w[0] == 'var':
             d['var'].append((w[1], int(w[2])))
         elif w[0] == 'module':
-            name, mid, sec, ram, df, fl = w[1:7]
+            name, mid, sec, ram, df, fl, ver = w[1:8]
+            hi, lo = (int(x) for x in ver.split('.'))
+            assert 0 < hi < 256 and 0 <= lo < 256, name + ': version'
             d['module'].append({'name': name, 'id': int(mid), 'units': int(sec), 'ram': int(ram), 'def': df,
-                                'flags': FLAGS[fl], 'more': [] if w[7] == '-' else w[7:]})
+                                'flags': FLAGS[fl], 'ver': hi << 8 | lo, 'more': [] if w[8] == '-' else w[8:]})
         else:
             raise SystemExit('modules.def: ' + ln)
     assert len(set(d['fn'])) == len(d['fn']) and len({m['id'] for m in d['module']}) == len(d['module'])
@@ -102,8 +109,8 @@ def files(d):
         s += ['', 'MODULE_SRC += src/app/%s.c %s' % (n, ' '.join(m['more'])),
               'ifneq ($(ENABLE_APP_%s),0)' % swt, 'MODULE_LIST += %s' % n, 'endif',
               '$(BUILD)/mod/%s.elf: MOD_ARGS := --defsym=APP_DEF=APP_%s --defsym=APP_AT=0x%08X --defsym=APP_UNITS=%d '
-              '--defsym=APP_RAM=0x%08X --defsym=APP_RAM_LEN=%d --defsym=APP_ID=%d --defsym=APP_FLAGS=%d'
-              % (n, swt, m['at'], m['units'], m['ram_at'], m['ram_len'], m['id'], m['flags']),
+              '--defsym=APP_RAM=0x%08X --defsym=APP_RAM_LEN=%d --defsym=APP_ID=%d --defsym=APP_FLAGS=%d --defsym=APP_VER=0x%04X'
+              % (n, swt, m['at'], m['units'], m['ram_at'], m['ram_len'], m['id'], m['flags'], m['ver']),
               ('$(BUILD)/mod/%s.elf: $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))).rstrip()]
     out['modules.mk'] = '\n'.join(s) + '\n'
     s = ['/* %s: the whole app slot: core, system, modules (map.h). The rest of the slot stays 0xFF. */' % NOTE,
@@ -119,6 +126,43 @@ def files(d):
           '#define MOD_RAM_SHARED 0x%Xu' % RAM_SHARED, '#define MOD_RAM_END    0x%08Xu' % RAM_END, '', '#endif']
     out['modules.h'] = '\n'.join(s) + '\n'
     return out
+
+
+def ver_text(v):
+    return '%d.%d' % (v >> 8, v & 255)
+
+
+def sources(m):
+    c = 0
+    for p in ['src/app/%s.c' % m['name']] + m['more']:
+        with open(os.path.join(ROOT, p), 'rb') as f:
+            c = zlib.crc32(f.read().replace(b'\r\n', b'\n'), c)
+    return c
+
+
+def versions(d, check, same):
+    """appver.txt against the sources. -> 1 when an app changed under the same version"""
+    path, old, bad, lines = os.path.join(DIR, 'appver.txt'), {}, 0, []
+    if os.path.exists(path):
+        for ln in open(path, encoding='utf-8'):
+            w = ln.split()
+            if len(w) == 3 and w[0] != '#':
+                old[w[0]] = (w[1], w[2])
+    for m in d['module']:
+        ver, crc = ver_text(m['ver']), '%08X' % sources(m)
+        was = old.get(m['name'])
+        if was and was[0] == ver and was[1] != crc and not same:
+            print("%s: the app's source changed but its version is still %s: raise it in modules.def (and say what is new in "
+                  "web/lib/appinfo.js), then run python tools/mkapi.py; or --same if nobody needs an update for it" % (m['name'], ver))
+            bad, crc = 1, was[1]
+        elif check and was != (ver, crc):
+            print('appver.txt is out of date: run python tools/mkapi.py')
+            bad = 1
+        lines.append('%s %s %s\n' % (m['name'], ver, crc))
+    if not check:
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write("# made by tools/mkapi.py: each app's version and the CRC32 of its source\n" + ''.join(lines))
+    return bad
 
 
 def main():
@@ -139,7 +183,7 @@ def main():
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             print('wrote', os.path.relpath(p, ROOT))
-    return bad
+    return versions(d, '--check' in sys.argv, '--same' in sys.argv) or bad
 
 
 if __name__ == '__main__':

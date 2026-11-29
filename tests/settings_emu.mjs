@@ -3,7 +3,7 @@
 //   node tests/settings_emu.mjs [--picture] [--no-aprs]
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { LineLink } from '../web/lib/remote.js';
+import { LineLink, Picture } from '../web/lib/remote.js';
 import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot } from '../web/lib/settings.js';
 
 const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve',
@@ -89,6 +89,24 @@ try { await link.cmd('set put 250 1'); check(false, 'an unknown id is refused');
 for (const s of conf.sections) s.rows = await readSection(link, s.id);
 check(row('FREQUENCY').value === '146.94 MHZ' && row('RX TONE').value === 'D754I' && row('= PRESS').value === 'WEATHER' && row('APRS SSID').value === '7',
   'read again: the changes are there');
+
+// the screen: the radio sends it by itself
+{
+  const pic = new Picture(); let seq = -1, gaps = 0, tiles = 0, pal = 0;
+  link.onPic = l => {
+    const n = parseInt(l[0], 16); gaps += seq >= 0 && n !== (seq + 1 & 15); seq = n;
+    pal += l[1] === 'p'; tiles += l[1] === 't' ? l.split(' ').length - 1 : 0; pic.feed([l.slice(1)]);
+  };
+  const a = await link.cmd('pic s 1');
+  check(a[0] === 'stream 1', 'the screen starts');
+  for (let i = 0; i < 150 && tiles < 256; i++) await link.cmd("ping");
+  check(tiles === 256 && pal >= 1 && !gaps, `the whole screen came by itself: ${tiles} tiles, ${gaps} lines missing`);
+  check((await link.cmd('pic s'))[0] === 'stream', 'kept on');
+  await link.cmd('pic 0');
+  link.onPic = null;
+}
+for (let i = 0; i < 6; i++) await link.cmd('key EXIT 70');
+check(true, 'six keys at once taken');
 
 // the picture: all of it with --picture (slow), else that a blank one reads as blank
 const pix = Uint8Array.from({ length: 32768 }, (_, i) => (i * 7 + (i >> 8)) & 255);
