@@ -105,7 +105,7 @@ export function checkApp(bin, at, id, units) {
 export async function buildUser({ files, code, mods = null, taken = [], compile, link, log = () => {} }) {
   const name = nameOf(code), ver = versionOf(code);
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
-  if (!hasNeeds(files, code)) throw new Error(`${name} needs a newer system: update the radio first (Update everything, above)`);
+  if (!hasNeeds(files, code)) throw Object.assign(new Error(`${name} needs a newer system than this radio's`), { needs: code });
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
   if (mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
   const { job, step } = planUser(files);

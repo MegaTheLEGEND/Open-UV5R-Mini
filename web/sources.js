@@ -1,12 +1,12 @@
 // Apps from other repositories, on the Apps tab of remote.html: paste a GitHub link, see its apps, install them, keep them in step.
 // lib/repos.js reads the repositories, lib/ownbuild.js builds, apps.js sends. docs/MAKE-APPS.md.
 import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf } from './lib/repos.js';
-import { buildAll } from './lib/ownbuild.js';
+import { buildAll, versionHas } from './lib/ownbuild.js';
 import { APPS, appPicture } from './lib/appinfo.js';
 import { loadExtra } from './lib/extra.js';
 import { warnOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
-import { installOwn, removeOwn, radioApps, marketVersion } from './apps.js';
+import { installOwn, removeOwn, radioApps, marketVersion, chooseNewer } from './apps.js';
 
 const $ = id => document.getElementById(id);
 const STORE = 'uv5r-repos';                         // [{repo, sha, date, at, apps, skipped, error}]
@@ -86,7 +86,12 @@ const install = what => run(async () => {
   const mods = radioApps();
   if (!mods) throw new Error('connect a radio first');
   msg('Building. The first time downloads the compiler (21 MB).');
-  const made = await buildAll(what.map(x => x.a.code), marketVersion(), mods, log);
+  const made = await buildAll(what.map(x => x.a.code), marketVersion(), mods, log).catch(async e => {
+    if (!e.needs) throw e;
+    const name = await chooseNewer(sha => versionHas(sha, e.needs)).catch(() => '');
+    throw new Error(e.message + (name ? `. It needs ${name}. That one is chosen at the top of the page now: press "Update everything" there, then install the app again`
+      : '. Update the radio first: the newest version, or the newest from Build and flash'));
+  });
   msg('Press MENU on the radio to go ahead.');
   const bar = $(where + '-bar');
   await installOwn(made, msg, (a, b) => { bar.hidden = false; bar.max = b; bar.value = a; }, ours);

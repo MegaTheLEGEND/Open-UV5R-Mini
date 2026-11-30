@@ -24,6 +24,19 @@ export const marketVersion = () => {       // the newest of the site's that the 
   const fits = v => !have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF));
   return market?.versions.find(fits)?.sha || null;
 };
+// An app needs a newer system: the newest of the site's is chosen at the top, if this radio can go to it. -> its name, or ''
+// fits: async sha -> has that version what the app needs?
+export async function chooseNewer(fits) {
+  const v = market?.versions[0];
+  if (busy || own || !v || !have || !(await fits(v.sha))) return '';
+  const was = [version, $('a-sysver').value];
+  const set = (ver, sys) => { version = ver; $('a-version').value = ver?.sha || ''; $('a-sysver').value = sys; render(); };
+  set(v, v.sha);
+  if (!pending().system) { set(...was); return ''; }     // it has that one, or the site doesn't know the radio's
+  msg(`Version ${v.name} is chosen: "Update everything" puts it in.`);
+  $('a-all').scrollIntoView({ block: 'center' });
+  return v.name + (v.release ? '' : ', which is not released yet');
+}
 export const hasApp = id => !!have?.mods.some(m => m.id === id);   // in the connected radio
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

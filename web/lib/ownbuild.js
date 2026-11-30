@@ -1,7 +1,7 @@
 // Builds people's own apps on the page (userapp.js with the site's compiler): for make.js and sources.js.
 import { loadToolchain, startWorker } from './build.js';
 import { loadIndex, loadVersion } from './versions.js';
-import { buildUser, SRC, HEADER } from './userapp.js';
+import { buildUser, hasNeeds, SRC, HEADER } from './userapp.js';
 import { APPS } from './appinfo.js';
 
 const BASE = new URL('..', import.meta.url).href;
@@ -18,6 +18,9 @@ async function sources(sha) {
   }
   return files;
 }
+
+// does a version have what an app asks for (APP_NEEDS)?
+export const versionHas = async (sha, code) => hasNeeds(await sources(sha), code);
 
 // code: one app's source; sha: the version to build against; mods: the radio's apps (null: no radio). -> the module
 export async function buildOwn(code, sha, mods, log, out = () => {}) {
