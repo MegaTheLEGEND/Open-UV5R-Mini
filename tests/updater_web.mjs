@@ -40,10 +40,10 @@ if (have.mods.some(m => !(m.ver >= 0x100))) throw new Error('the radio lists the
 if (full.SNAKE !== 'installed') throw new Error('same version, other bytes');
 const up = all.map(m => m.name === 'SNAKE' ? { ...m, ver: m.ver + 1 } : m);
 if (st(shelf({ apps: up }, have)).SNAKE !== 'update') throw new Error('a newer version');
-const bareMods = { ...have, mods: have.mods.map(m => ({ ...m, ver: 0 })) };
+const only = mods => ({ ...have, mods, all: [...mods, ...have.ext] }), bareMods = only(have.mods.map(m => ({ ...m, ver: 0 })));
 if (st(shelf(ver, bareMods)).SNAKE !== 'update' || st(shelf(ver, bareMods, true)).SNAKE !== 'installed') throw new Error('apps from before versions');
 if (full.APRS !== 'installed') throw new Error('shelf with a radio ' + JSON.stringify(full));
-const part = st(shelf({ apps: all.filter(m => m.name !== 'APRS') }, { ...have, mods: have.mods.filter(m => m.name !== 'SNAKE') }));
+const part = st(shelf({ apps: all.filter(m => m.name !== 'APRS') }, only(have.mods.filter(m => m.name !== 'SNAKE'))));
 if (part.SNAKE !== 'available' || part.APRS !== 'unknown') throw new Error('shelf, other apps');
 if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, ver: m.ver + 1 })) }, have)).SNAKE !== 'old') throw new Error('shelf, newer apps');
 let refused = '';

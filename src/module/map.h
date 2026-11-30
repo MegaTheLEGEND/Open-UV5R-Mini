@@ -7,6 +7,8 @@
  *   modules  0x01E39000..0x01E52000  the apps, in units of 2 KB. A small app (one unit) may share a 4 KB sector with one other small
  *                                    app; a bigger one has whole sectors, so a power cut while one app is written can't leave
  *                                    half of another
+ *     run    0x01E42000..0x01E46000  in there: the app of the external flash that was opened last (module/shelf.h). No app has
+ *                                    its place here
  *   journal  0x01E52000..0x01E53000  the system patch waiting or under way
  *   spare    0x01E53000..0x01E54000  the copier's spare sector (the sector being replaced, kept against a power cut)
  *   stage    0x01E54000..0x01E77000  the system patch as received
@@ -28,6 +30,8 @@
 #define MAP_SYSTEM_END  0x01E39000u
 #define MAP_MODULES     0x01E39000u
 #define MAP_MODULES_END 0x01E52000u
+#define MAP_RUN         0x01E42000u
+#define MAP_RUN_LEN     0x4000u
 #define MAP_JOURNAL     0x01E52000u
 #define MAP_SPARE       0x01E53000u
 #define MAP_STAGE       0x01E54000u
@@ -59,6 +63,9 @@ typedef struct {
 #define MOD_F_BT        1u              /* under BLUETOOTH in the menu */
 #define MOD_F_HIDDEN    2u              /* not in the menu */
 #define MOD_F_SHARED    4u              /* its RAM is the shared area */
+#define MOD_F_RUN       8u              /* made for the run slot: on the shelf, or a copy of that */
+#define MOD_F_QUIET    16u              /* its keys leave dual watch alone (games) */
+#define MOD_F_CALL     32u              /* the shelf's: its AppDef_t has ptt_stays */
 typedef struct {
 	uint32_t magic;
 	uint16_t api_major, api_count;      /* built with: needs this major, at least this many entries */

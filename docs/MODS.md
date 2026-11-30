@@ -25,8 +25,8 @@ page lists the mods outside it and what was added for them. Read 2026-11-28; ide
 | Frequency copy | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_FCOPY` |
 | Morse decoder, live on the main screen | **new 2026-11-28**, not tried on a radio: the carrier keying (RSSI) only; tone keying reads REG_64, unproven | `ENABLE_CW_DECODE` |
 | Morse app: read, send, practice | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_MORSE` |
-| Beacon: Morse ID, timed | **new 2026-11-28**, not tried on a radio | `ENABLE_APP_CWBEACON` |
-| Games: Breakout | **new 2026-11-28** | `ENABLE_APP_BREAKOUT` |
+| Beacon: Morse ID, timed | **new 2026-11-28**, not tried on a radio | an app of UV-5R-Mini-Apps |
+| Games: Breakout | **new 2026-11-28** | an app of UV-5R-Mini-Apps |
 | Waterfall | **new 2026-11-28** | `ENABLE_APP_WATERFALL` |
 | Games: Snake | have | `ENABLE_APP_SNAKE` |
 | FM broadcast radio, RDS | have (on a radio) | `ENABLE_APP_FM` |

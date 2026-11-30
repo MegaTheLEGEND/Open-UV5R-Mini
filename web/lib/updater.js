@@ -1,6 +1,6 @@
 // Updates a running radio: single apps or the system (docs/PATCH-UPDATE.md). The same steps as tools/radio_update.py.
 // link: lib/remote.js's SerialRemote or BleRemote (cmd, exclusive, send, onReply).
-import { crc32, SYS_LEN, systemOf, headOf, modulesOf, sectorSum, makePatch, roomOf } from './patch.js';
+import { crc32, SYS_LEN, RUN, RUN_END, systemOf, headOf, modulesOf, sectorSum, makePatch, roomOf } from './patch.js';
 
 const CHUNK = 96;                        // bytes of data a line
 const hex = v => (v >>> 0).toString(16).toUpperCase();
@@ -20,7 +20,7 @@ async function cmd(link, line, ms = 5000) {
 }
 
 export async function radioInfo(link) {
-  const d = { mods: [] };
+  const d = { mods: [], ext: [], shelf: null };   // mods: in the main flash; ext: in the external one, if the system has a shelf there
   for (const l of await cmd(link, 'info', 8000)) {
     const w = l.split(' ');
     if (w[0] === 'sys') for (const kv of w.slice(1)) {
@@ -28,9 +28,14 @@ export async function radioInfo(link) {
       d[k] = k === 'build' ? v : parseInt(v, k === 'batt' ? 10 : 16);
     } else if (w[0] === 'mod') {
       d.mods.push({ at: parseInt(w[1], 16), id: parseInt(w[2], 16), size: parseInt(w[3], 16), crc: parseInt(w[4], 16), name: w.slice(5).join(' '), ver: 0 });
+    } else if (w[0] === 'shelf') {
+      d.shelf = Object.fromEntries(w.slice(1).map(kv => { const [k, v] = kv.split('='); return [k, parseInt(v, 16)]; }));
+    } else if (w[0] === 'xapp') {
+      d.ext.push({ ext: true, id: parseInt(w[1], 16), ver: parseInt(w[2], 16), size: parseInt(w[3], 16), crc: parseInt(w[4], 16), sectors: parseInt(w[5], 16), name: w.slice(6).join(' ') });
     } else if (w[0] === 'ver' && d.mods.length) d.mods[d.mods.length - 1].ver = parseInt(w[2], 16);
   }
   if (!('sum' in d)) throw new Refused('this firmware has no patch updates');
+  d.all = [...d.mods, ...d.ext];
   return d;
 }
 
@@ -39,6 +44,8 @@ export async function askRadio(link, system, apps, label, notes = []) {
   await cmd(link, `ask ${system ? 1 : 0} ${hex(apps)} ${label}`);
   try { for (const n of notes.slice(0, 6)) await cmd(link, 'note ' + n.replace(/[^\x20-\x7e]/g, '').slice(0, 80)); } catch { /* */ }
 }
+// an app of the main flash where the ones of the external flash run
+export const inSlot = m => !m.ext && m.at < RUN_END && RUN < m.at + roomOf(m.size);
 export const radioState = async link => ((await cmd(link, 'state')).pop() || '').replace(/^up /, '');
 export const bye = link => cmd(link, 'bye').catch(() => {});
 
@@ -99,7 +106,7 @@ async function again(fn, log) {
 }
 
 async function putModule(link, m, progress) {
-  await cmd(link, `mod ${hex(m.at)} ${hex(m.size)} ${hex(m.crc)}`);
+  await cmd(link, m.ext ? `xmod ${hex(m.size)} ${hex(m.crc)}` : `mod ${hex(m.at)} ${hex(m.size)} ${hex(m.crc)}`);
   await sendData(link, m.data, progress);
   await cmd(link, 'end', 15000);
 }
@@ -126,7 +133,7 @@ export function compare(have, image) {
 // Apps of the radio that must go before these can be put in: the same app at another place, or one in the way.
 export function inTheWay(have, mods, removes = []) {
   const gone = new Set(removes.map(m => m.at));
-  return have.mods.filter(x => !gone.has(x.at) && mods.some(m => m.id === x.id ? m.at !== x.at
+  return have.mods.filter(x => !gone.has(x.at) && mods.some(m => m.ext ? m.gone?.some(g => g.at === x.at) : m.id === x.id ? m.at !== x.at
     : m.at < x.at + roomOf(x.size) && x.at < m.at + (m.room || roomOf(m.size))));
 }
 
@@ -145,12 +152,12 @@ async function put(link, have, c, { system, mods, removes = [], old = null, log 
   const api = system ? c.head.api : have.api;
   for (const m of mods)
     if (m.api >>> 16 !== api >>> 16 || (m.api & 0xFFFF) > (api & 0xFFFF)) throw new Refused(`${m.name} needs the newer system: update everything`);
-  const way = inTheWay(have, mods, removes), other = way.find(x => !mods.some(m => m.id === x.id));
+  const way = inTheWay(have, mods, removes), other = way.find(x => !mods.some(m => m.id === x.id || m.gone?.some(g => g.at === x.at)));
   if (other) throw new Refused(`${other.name} is in the way: delete it first, or update all apps`);
   for (const m of way) await cmd(link, 'rm ' + hex(m.at));      // it comes back at its new place
   for (const m of removes) {
     log(`Deleting ${m.name}`);
-    await cmd(link, 'rm ' + hex(m.at));
+    await cmd(link, m.ext ? 'xrm ' + hex(m.id) : 'rm ' + hex(m.at));
   }
   if (system) {
     const base = old && old.length === SYS_LEN && sectorSum(old) === have.sum ? old : null;

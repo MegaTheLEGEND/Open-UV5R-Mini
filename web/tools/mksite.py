@@ -9,6 +9,8 @@ What goes in (all of it may be published; nothing from Baofeng):
                           index.json (what there is), <sha>.json (that commit's build files: Makefile, *.mk, src/).
                           Any other commit the page fetches from GitHub itself.
   sdk/                    JieLi's cpu.a, media.a, btctrler.a and their LICENSE (Apache-2.0; docs/THIRD-PARTY.md)
+  apps/                   our apps that aren't part of a build: index.json (their sources) and pictures/, from a clone of
+                          github.com/MegaTheLEGEND/UV-5R-Mini-Apps (--apps)
   market/                 our apps, built from those sources (index.json, <sha>/<id>.bin; web/tools/mkmarket.mjs)
   toolchain/              llvm.wasm (pi32v2-llvm's clang + ld.lld + llvm-objcopy, web/toolchain/build-wasm.sh),
                           the compiler's headers and compiler-rt's builtins, with LLVM's LICENSE.TXT
@@ -168,6 +170,28 @@ def make_versions(out, recent):
     return index
 
 
+def make_apps(out, src):
+    """apps/: the sources and pictures of the apps repository's checked-out commit."""
+    ad = os.path.join(out, 'apps')
+    os.makedirs(os.path.join(ad, 'pictures'))
+    if not os.path.isdir(src):
+        sys.exit('missing %s (git clone https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)' % src)
+    try:
+        sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=src, capture_output=True, text=True, check=True).stdout.strip()
+    except subprocess.CalledProcessError:
+        sha = ''
+    apps = []
+    for p in sorted(glob.glob(os.path.join(src, '*.c'))):
+        apps.append({'path': os.path.basename(p), 'code': open(p, encoding='utf-8').read()})
+    pics = []
+    for p in sorted(glob.glob(os.path.join(src, 'pictures', '*.png'))):
+        shutil.copy(p, os.path.join(ad, 'pictures'))
+        pics.append(os.path.basename(p))
+    with open(os.path.join(ad, 'index.json'), 'w', encoding='utf-8') as f:
+        json.dump({'sha': sha, 'pictures': pics, 'apps': apps}, f)
+    print('apps: %d from %s' % (len(apps), sha[:7] or 'a folder'))
+
+
 def fw_build():
     try:
         return subprocess.run(['git', 'describe', '--always', '--dirty', '--abbrev=7'], cwd=ROOT,
@@ -186,6 +210,8 @@ def main():
     ap.add_argument('--builtins', help='pi32v2 libclang_rt.builtins.a (default: from --llvm-release)')
     ap.add_argument('--llvm-release', default='E:/toolchains/pi32v2-llvm',
                     help='an unpacked pi32v2-llvm release (for the builtins and LICENSE.TXT)')
+    ap.add_argument('--apps', default=os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps'),
+                    help='a clone of UV-5R-Mini-Apps')
     ap.add_argument('--no-market', action='store_true', help='leave the ready-built apps out (they need node)')
     a = ap.parse_args()
     out = a.out
@@ -204,6 +230,8 @@ def main():
     index = make_versions(out, a.recent)
     meta = {'build': index['built'], 'repo': index['repo'], 'head': index['head']}
     json.dump(meta, open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8'), indent=1)
+
+    make_apps(out, a.apps)
 
     # JieLi's libraries with their licence
     os.makedirs(os.path.join(out, 'sdk'))

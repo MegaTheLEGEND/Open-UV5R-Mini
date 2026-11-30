@@ -45,7 +45,7 @@ def main():
                     os.path.join(SRC, 'ui', 'helper.c'), os.path.join(SRC, 'ui', 'font.c'),
                     os.path.join(SRC, 'ui', 'icons.c'),
                     os.path.join(SRC, 'app', 'weather.c'), os.path.join(SRC, 'app', 'heard.c'),
-                    *[os.path.join(SRC, 'app', n + '.c') for n in ('waterfall', 'freqlist', 'marine', 'antenna', 'timer', 'hamref', 'dodge', 'reflex')], '-o', exe], check=True)
+                    *[os.path.join(SRC, 'app', n + '.c') for n in ('waterfall', 'freqlist', 'marine', 'timer', 'hamref')], '-o', exe], check=True)
     r = subprocess.run([exe, OUT])
     for fn in sorted(os.listdir(OUT)):
         if fn.endswith('.ppm'):

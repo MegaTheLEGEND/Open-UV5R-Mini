@@ -11,6 +11,7 @@
 #include "bt/bt.h"
 #include "driver/st7735s.h"
 #include "module/loader.h"
+#include "module/shelf.h"
 #include "radio/radio.h"
 #include "radio/scan.h"
 #include "store/settings.h"
@@ -120,9 +121,10 @@ static uint32_t mods_flash(void)
 
 static int mods_count(void)
 {
+	ModRow_t m;
 	int n = 0;
 
-	while (MODULES_Head(n))
+	while (MODULES_Row(n, &m))
 		n++;
 	return n;
 }
@@ -154,7 +156,7 @@ static void running(void)
 	line(r++, gStock.raw[0x3A] == 1u ? "VOX       ON" : "VOX       OFF", gStock.raw[0x3A] == 1u ? COLOR_INFO : COLOR_DIM);
 }
 
-static char *ver(char *o, const ModHead_t *h)   /* "1.0"; nothing for an app from before there were versions */
+static char *ver(char *o, const ModRow_t *h)   /* "1.0"; nothing for an app from before there were versions */
 {
 	if (h->ver) {
 		o = APPS_PutInt(o, h->ver >> 8);
@@ -166,24 +168,24 @@ static char *ver(char *o, const ModHead_t *h)   /* "1.0"; nothing for an app fro
 
 static void apps(void)
 {
-	const ModHead_t *h;
+	ModRow_t h;
 	int top = s_sel > 7 ? s_sel - 7 : 0;
 
 	for (int r = 0; r < 8; r++) {
 		char b[24], *o;
-		h = MODULES_Head(top + r);
-		if (!h) {
+		if (!MODULES_Row(top + r, &h)) {
 			line(r, r == 0 ? "NO APPS" : "", COLOR_DIM);
 			continue;
 		}
-		o = put(b, MODULES_Name(h));
+		o = put(b, h.name);
 		while (o < b + 13)
 			*o++ = ' ';
-		o = ver(o, h);
+		o = ver(o, &h);
 		*o++ = ' ';
-		while (o < b + 17)
+		while (o < b + 16)
 			*o++ = ' ';
-		kb(o, h->size);
+		*o++ = h.shelf ? '+' : ' ';      /* in the external flash */
+		kb(o, h.size);
 		line(r, b, top + r == s_sel ? COLOR_WARN : COLOR_TEXT);
 	}
 }
@@ -210,7 +212,10 @@ static void draw(bool full)
 		bar(2, "CORE", MAP_SYSTEM - MAP_CORE, MAP_SYSTEM - MAP_CORE);
 		bar(3, "FREE", MAP_MODULES_END - MAP_MODULES - mods_flash() + MAP_SYSTEM_END - (sys->magic == SYS_MAGIC ? sys->end : MAP_SYSTEM),
 		    MAP_MODULES_END - MAP_SYSTEM);
-		UI_PrintPadded(gAppsFlashOk ? "EXT FLASH 2M OK" : "EXT FLASH MISSING", 2, 98, gAppsFlashOk ? COLOR_DIM : COLOR_WARN, COLOR_BG, 21);
+		if (gAppsFlashOk)
+			bar(4, "EXTERNAL APPS", (SHELF_SECTORS - SHELF_Free()) * MAP_SECTOR, SHELF_SECTORS * MAP_SECTOR);
+		else
+			UI_PrintPadded("EXT FLASH MISSING", 2, 98, COLOR_WARN, COLOR_BG, 21);
 	} else if (s_page == 2)
 		running();
 	else
@@ -230,13 +235,15 @@ const AppDef_t *TASKS_Chosen(void) { const AppDef_t *a = s_go; s_go = 0; return 
 
 static AppsResult_t key(KEY_Code_t k)
 {
+	ModRow_t m;
+
 	if (k == KEY_ACT_EXIT)
 		return APPS_EXIT;
 	if (k == KEY_EQUALS || k == KEY_STAR || k == KEY_HASH) {
 		s_page = (uint8_t)((s_page + 1u) % 4u);
 		draw(true);
-	} else if (s_page == 3 && k == KEY_ACT_MENU && MODULES_Head(s_sel)) {
-		s_go = (const AppDef_t *)(uintptr_t)MODULES_Head(s_sel)->def;
+	} else if (s_page == 3 && k == KEY_ACT_MENU && MODULES_Row(s_sel, &m)) {
+		s_go = m.def;
 		return APPS_EXIT;
 	} else if (k == KEY_ACT_UP || k == KEY_ACT_DOWN) {
 		if (s_page == 3) {

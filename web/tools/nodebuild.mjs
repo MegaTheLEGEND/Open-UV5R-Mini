@@ -5,7 +5,8 @@ import { gunzipSync } from 'node:zlib';
 import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { makePlan, SDK_LIBS, BUILTINS } from '../lib/plan.js';
-import { baseFS, link } from '../lib/buildcore.js';
+import { buildUser, hasNeeds, HEADER, SRC } from '../lib/userapp.js';
+import { baseFS, compile, link } from '../lib/buildcore.js';
 
 let module = null;
 
@@ -46,4 +47,19 @@ parentPort.on('message', job => { const r = compile(workerData.module, fs, job);
   if (r.code) throw new Error(`link FAILED (exit ${r.code})`);
   log(`${sha.slice(0, 7)} ${goal}: ${plan.compile.length} files, ${r.bin.length} bytes in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   return r.bin;
+}
+
+// One app for the external flash, against a version's sources; null: that system doesn't have what it needs. files: as in
+// versions/<sha>.json. A pretend radio with an empty shelf takes it, so its id is the first free one.
+export async function buildApp(site, files, code, shelf = { run: 0x1E42000, len: 0x4000, free: 255, of: 255, max: 32 }) {
+  const rd = p => new Uint8Array(readFileSync(`${site}/${p}`));
+  module = module || await WebAssembly.compile(gunzipSync(readFileSync(`${site}/toolchain/llvm.wasm.gz`)));
+  if (!files[HEADER] || !hasNeeds(files, code)) return null;
+  const inc = JSON.parse(readFileSync(`${site}/toolchain/clang-include.json`, 'utf8')), libs = {}, log = [];
+  for (const k of SDK_LIBS) libs[k] = new Uint8Array(0);
+  libs[BUILTINS] = rd('toolchain/libclang_rt.builtins.a');
+  const fs = baseFS({ ...files, ...libs, [SRC]: code }, inc);
+  return buildUser({ files, code, have: { mods: [], ext: [], all: [], shelf }, log: l => log.push(l),
+    compile: async job => compile(module, fs, job), link: async (plan, objs) => link(module, fs, plan, objs) })
+    .catch(e => { throw new Error(e.message + ' ' + log.join(' | ')); });
 }

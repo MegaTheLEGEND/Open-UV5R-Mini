@@ -14,11 +14,9 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/radio/radio
        src/app/monitor.c src/app/monpic.c src/app/remset.c src/app/aprs.c src/radio/ax25.c src/radio/aprs.c src/radio/fskrx.c \
        src/app/subghz.c src/radio/ook.c \
        src/app/weather.c src/app/heard.c src/app/morseapp.c \
-       src/app/breakout.c \
-       src/app/cwbeacon.c \
        src/app/fcopy.c \
        src/bt/le_adv.c src/app/btscan.c src/app/btinfo.c src/app/btbeacon.c src/app/btserial.c src/app/btchirp.c src/app/btpair.c \
-       src/app/scratch.c src/module/loader.c src/patch/patch.c src/app/updater.c src/app/taskman.c
+       src/app/scratch.c src/module/loader.c src/module/shelf.c src/patch/patch.c src/app/updater.c src/app/taskman.c
 FW_ASM := src/start.S src/update/handover.S
 
 ifeq ($(ENABLE_KEYTEST),0)
@@ -41,12 +39,6 @@ FW_SRC := $(filter-out src/app/aprs.c src/radio/aprs.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_FCOPY),0)
 FW_SRC := $(filter-out src/app/fcopy.c,$(FW_SRC))
-endif
-ifeq ($(ENABLE_APP_CWBEACON),0)
-FW_SRC := $(filter-out src/app/cwbeacon.c,$(FW_SRC))
-endif
-ifeq ($(ENABLE_APP_BREAKOUT),0)
-FW_SRC := $(filter-out src/app/breakout.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_WEATHER),0)
 FW_SRC := $(filter-out src/app/weather.c,$(FW_SRC))
@@ -87,20 +79,11 @@ endif
 ifeq ($(ENABLE_APP_MARINE),0)
 FW_SRC := $(filter-out src/app/marine.c,$(FW_SRC))
 endif
-ifeq ($(ENABLE_APP_ANTENNA),0)
-FW_SRC := $(filter-out src/app/antenna.c,$(FW_SRC))
-endif
 ifeq ($(ENABLE_APP_TIMER),0)
 FW_SRC := $(filter-out src/app/timer.c,$(FW_SRC))
 endif
 ifeq ($(ENABLE_APP_HAMREF),0)
 FW_SRC := $(filter-out src/app/hamref.c,$(FW_SRC))
-endif
-ifeq ($(ENABLE_APP_DODGE),0)
-FW_SRC := $(filter-out src/app/dodge.c,$(FW_SRC))
-endif
-ifeq ($(ENABLE_APP_REFLEX),0)
-FW_SRC := $(filter-out src/app/reflex.c,$(FW_SRC))
 endif
 # Bluetooth: the BLE backend on JieLi's controller instead of the stubs
 ifeq ($(ENABLE_BT_LE),1)

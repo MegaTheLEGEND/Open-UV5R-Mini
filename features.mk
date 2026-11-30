@@ -79,11 +79,6 @@ ENABLE_APP_BTCHIRP  ?= 1
 # FREQ COPY: find a nearby radio's frequency and tone with the BK4819's frequency counter, then save them to the
 # VFO, as the UV-5R's frequency copy (src/app/fcopy.c). Receive only.
 ENABLE_APP_FCOPY    ?= 1
-# CW BEACON: a line of Morse (MENU edits it) sent on the selected side once or every 1-30 min, through every
-# transmit check (src/app/cwbeacon.c), after F4HWN's Beacon app.
-ENABLE_APP_CWBEACON ?= 1
-# BREAKOUT: a brick-breaking game (src/app/breakout.c), after the UV-K5 firmwares' Breakout.
-ENABLE_APP_BREAKOUT ?= 1
 # MORSE app: Morse heard on the selected side as text (carrier or tone keyed), the typed text sent
 # on the air or played here, practice groups (src/app/morseapp.c, src/radio/morse.c).
 ENABLE_APP_MORSE    ?= 1
@@ -99,16 +94,10 @@ ENABLE_APP_WATERFALL ?= 1
 ENABLE_APP_FREQLIST ?= 1
 # MARINE: the VHF marine channels, receive only (src/app/marine.c).
 ENABLE_APP_MARINE   ?= 1
-# ANTENNA: how long an antenna for a frequency is (src/app/antenna.c).
-ENABLE_APP_ANTENNA  ?= 1
 # TIMER: stopwatch and countdown (src/app/timer.c).
 ENABLE_APP_TIMER    ?= 1
 # HAM REF: phonetic alphabet, Q codes, RST and Morse to look up (src/app/hamref.c).
 ENABLE_APP_HAMREF   ?= 1
-# DODGE: a game, stay out of the way (src/app/dodge.c).
-ENABLE_APP_DODGE    ?= 1
-# REFLEX: a game, how fast you press a key (src/app/reflex.c).
-ENABLE_APP_REFLEX   ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's
 # FM and DAC libraries from their public SDK in build/sdk/ (sh tools/sdk/fm_libs.sh <sdk clone>); without them it is
 # left out with a warning. The image then holds JieLi's closed (Apache-2.0) library code: docs/THIRD-PARTY.md.
@@ -167,9 +156,9 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_SPECTRUM_ENABLE=$(ENABLE_APP_SPECTRUM) -DAPP_METER_ENABLE=$(ENABLE_APP_METER) \
                  -DAPP_CHANNELS_ENABLE=$(ENABLE_APP_CHANNELS) -DAPP_SYSINFO_ENABLE=$(ENABLE_APP_SYSINFO) \
                  -DAPP_SNAKE_ENABLE=$(ENABLE_APP_SNAKE) -DAPP_FM_ENABLE=$(ENABLE_APP_FM) -DAPP_FMTX_ENABLE=$(ENABLE_APP_FMTX) \
-                 -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_MORSE_ENABLE=$(ENABLE_APP_MORSE) -DAPP_BREAKOUT_ENABLE=$(ENABLE_APP_BREAKOUT) -DAPP_CWBEACON_ENABLE=$(ENABLE_APP_CWBEACON) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) -DAPP_WEATHER_ENABLE=$(ENABLE_APP_WEATHER) -DAPP_HEARD_ENABLE=$(ENABLE_APP_HEARD) \
-                 -DAPP_WATERFALL_ENABLE=$(ENABLE_APP_WATERFALL) -DAPP_FREQLIST_ENABLE=$(ENABLE_APP_FREQLIST) -DAPP_MARINE_ENABLE=$(ENABLE_APP_MARINE) -DAPP_ANTENNA_ENABLE=$(ENABLE_APP_ANTENNA) \
-                 -DAPP_TIMER_ENABLE=$(ENABLE_APP_TIMER) -DAPP_HAMREF_ENABLE=$(ENABLE_APP_HAMREF) -DAPP_DODGE_ENABLE=$(ENABLE_APP_DODGE) -DAPP_REFLEX_ENABLE=$(ENABLE_APP_REFLEX) \
+                 -DAPP_APRS_ENABLE=$(ENABLE_APP_APRS) -DAPP_SUBGHZ_ENABLE=$(ENABLE_APP_SUBGHZ) -DAPP_MORSE_ENABLE=$(ENABLE_APP_MORSE) -DAPP_FCOPY_ENABLE=$(ENABLE_APP_FCOPY) -DAPP_WEATHER_ENABLE=$(ENABLE_APP_WEATHER) -DAPP_HEARD_ENABLE=$(ENABLE_APP_HEARD) \
+                 -DAPP_WATERFALL_ENABLE=$(ENABLE_APP_WATERFALL) -DAPP_FREQLIST_ENABLE=$(ENABLE_APP_FREQLIST) -DAPP_MARINE_ENABLE=$(ENABLE_APP_MARINE) \
+                 -DAPP_TIMER_ENABLE=$(ENABLE_APP_TIMER) -DAPP_HAMREF_ENABLE=$(ENABLE_APP_HAMREF) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_FINDHUB_ENABLE=$(ENABLE_APP_FINDHUB) -DAPP_TEXT_ENABLE=$(ENABLE_APP_TEXT) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \

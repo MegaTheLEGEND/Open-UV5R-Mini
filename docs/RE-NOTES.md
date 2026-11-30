@@ -381,11 +381,28 @@ V0.04); the V0.27 code agrees where checked here:
 The menu offers "High" and "Low" only (strings at `0x01E5C1EC`). Read with our own code (`src/store/calib.c`) from a dump of
 one radio: High 0xD7 / Low 0x96 at 145 MHz, High 0xD2 / Low 0x96 at 446 MHz, nothing at 350 MHz; squelch 3 opens at
 an RSSI count of 108 at 145 MHz (about −106 dBm if the count is in the RSSI register's 0.5 dB steps). It is unique
-to each radio: our code never writes the external flash (`src/driver/extflash.c` has no write or erase code).
+to each radio: our code writes nothing near it (`src/driver/extflash.c` refuses all but three areas).
 
 Internal flash `0x93000` (the sector before `VM`) is 4 KB of high-entropy data, not this table, and the app
 never reads it directly. It may be JieLi's own factory data. `VM` itself holds only a few short JieLi records
 (`0x94000`–`0x94174` on this radio). Keep both untouched (AGENTS.md rule 6).
+
+The other areas of one radio's dump (2026-11-21): `0x8C000`–`0xC0000` and `0xC9000`–`0x200000` are blank, the power-on picture is
+between them. Ours has apps at `0x100000`–`0x200000` ([PATCH-UPDATE](PATCH-UPDATE.md), "The shelf").
+
+### The instruction cache
+
+After each erase and program stock calls a routine in RAM (`0x020005D2`, flash `0x01E6B07E`) with the flash controller locked, which
+empties the cache lines of the changed addresses:
+
+| What | How |
+| --- | --- |
+| Lines | 128 sets × 4 ways of 32 bytes |
+| Tags | `0xFC000` + set × 16 + way × 4; the low 13 bits are address bits 12–24 |
+| A line's address | `(tag << 12 & 0x01FFF000) + (set << 5)`; a tag of 0 is an empty line |
+| Access | bits 8–10 of `0x101000` off first, the old value back after |
+
+Ours: `FLASH_DropCache` in `src/driver/flash.c`. Not tried on a radio yet.
 
 ### Audio: the MCU's DAC, FM radio inside the MCU
 

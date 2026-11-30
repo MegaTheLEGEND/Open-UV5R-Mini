@@ -2,6 +2,7 @@
 // and each version's apps; market/<sha>/<id>.bin is an app as it goes into the radio. One set does for both kinds.
 import { crc32 } from './patch.js';
 import { appById } from './appinfo.js';
+import { inSlot } from './updater.js';
 
 export async function loadMarket(base) {
   const r = await fetch(base + 'market/index.json', { cache: 'no-cache' });
@@ -29,13 +30,14 @@ export function shelf(version, have, sameBuild = false) {
     const mod = have?.mods.find(m => m.id === a.id) || null;
     const fits = !have || (a.api >>> 16 === have.api >>> 16 && (a.api & 0xFFFF) <= (have.api & 0xFFFF));
     const equal = !!mod && mod.crc === a.crc && mod.at === a.at;
-    const same = equal || (!!mod && (mod.ver && a.ver ? mod.ver >= a.ver : sameBuild));
-    out.push({ ...info, name: a.name, app: a, mod, other: same && !equal && fits, state: same ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
+    const moves = !!have?.shelf && !!mod && inSlot(mod) && mod.at !== a.at;   // it is where the external flash's apps run now
+    const same = !moves && (equal || (!!mod && (mod.ver && a.ver ? mod.ver >= a.ver : sameBuild)));
+    out.push({ ...info, name: a.name, app: a, mod, moves, other: same && !equal && fits, state: same ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
   }
-  for (const m of have?.mods || []) {
-    if (out.some(x => x.app.id === m.id)) continue;
+  for (const m of have?.all || []) {
+    if (out.some(x => x.mod === m)) continue;
     const info = appById(m.id) || { id: m.id, title: m.name, cat: 'Other', text: '', img: null };
-    out.push({ ...info, name: m.name, app: { id: m.id, size: m.size }, mod: m, state: 'unknown' });
+    out.push({ ...info, id: m.ext ? 'x:' + m.id : m.id, name: m.name, title: m.ext ? m.name : info.title, app: { id: m.id, size: m.size }, mod: m, state: 'unknown' });
   }
   if (version) out.push({ ...appById(0), app: { id: 0, size: 0 }, mod: null, state: 'builtin' });
   return out;

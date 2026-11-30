@@ -45,9 +45,11 @@ async function api(get, path) {
 
 // Two requests to GitHub's counted API, one to its file server for each file.
 // -> {sha, date, apps: [{name, ver, about, path, code}], skipped: [{path, why}]}
-export async function fetchRepo(repo, get = (u, o) => fetch(u, o)) {
+// known: commits whose files are here already: for one of those only {sha, same: true}
+export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
   const head = `${repo.owner}/${repo.name}`;
   const c = await api(get, `${head}/commits/${encodeURIComponent(repo.ref || 'HEAD')}`);
+  if (known.includes(c.sha)) return { sha: c.sha, same: true };
   const tree = await api(get, `${head}/git/trees/${c.sha}?recursive=1`);
   const under = repo.path ? repo.path + (repo.path.endsWith('.c') ? '' : '/') : '';
   let list = tree.tree.filter(t => t.type === 'blob' && t.mode !== '120000' && t.path.endsWith('.c') && t.path.startsWith(under)), skipped = [];
@@ -80,6 +82,6 @@ export async function fetchRepo(repo, get = (u, o) => fetch(u, o)) {
 // the state of an app of a repository: mods: the radio's apps, or null. 'available' | 'installed' | 'update' | 'taken'
 export function stateOf(app, mods, siteNames) {
   if (siteNames.includes(app.name)) return { state: 'taken', mod: null };
-  const mod = (mods || []).find(m => m.name === app.name && m.id >= 30 && m.id <= 39) || null;
+  const mod = (mods || []).find(m => m.name === app.name && m.id >= 30) || null;
   return { state: !mod ? 'available' : mod.ver < app.ver ? 'update' : 'installed', mod };
 }

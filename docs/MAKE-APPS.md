@@ -144,13 +144,11 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | DICE | drawing, random numbers, time without waiting |
 | WATCH | borrowing the receiver, levels, bars |
 
-The radio's own small apps are good to read too: [`src/app/reflex.c`](../src/app/reflex.c), [`src/app/dodge.c`](../src/app/dodge.c),
-[`src/app/weather.c`](../src/app/weather.c).
+### Our apps
 
-### Extra apps
-
-On the Apps page, and in [`web/extra`](../web/extra): apps of ours that the site builds the same way. Good to read, too. The ideas
-come from other firmwares; the code is our own (what was looked at: their feature lists and protocols only).
+The apps of ours that are not part of the firmware are in **[UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)**. The Apps page lists them
+with the others. Good to read, too. The ideas come from other firmwares; the code is our own (what was looked at: their feature
+lists and protocols only).
 
 | App | What | Idea from |
 | --- | --- | --- |
@@ -162,10 +160,11 @@ come from other firmwares; the code is our own (what was looked at: their featur
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
 | MINES | a game | many |
-| BITCHAT | the Bitchat mesh over Bluetooth, between radios and phones: the public chat, private ones, passing messages on; needs system 1.0.7 and 16 KB ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
-| AES TEXT | **research only, for a dummy load**: encrypted text in servers and channels; needs 1.0.4 and 12 KB ([TEXT.md](TEXT.md)) | Discord |
+| BITCHAT | the Bitchat mesh over Bluetooth, between radios and phones: the public chat, private ones, passing messages on; needs system 1.0.7 ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
+| AES TEXT | **research only, for a dummy load**: encrypted text in servers and channels ([TEXT.md](TEXT.md)) | Discord |
+| CW BEACON, ANTENNA, BREAKOUT, DODGE, REFLEX | were part of the firmware up to 1.0.7 | F4HWN's UV-K5 firmware (beacon, Breakout) |
 
-None has been tried on a radio. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
+BITCHAT and BREAKOUT were used on a radio; the others were not. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
 opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones, radios and the air for BITCHAT; `node tests/text_emu.mjs` uses AES TEXT in the emulator.
 
 ## When something goes wrong
@@ -174,7 +173,9 @@ opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones,
 | --- | --- |
 | `apps can't use this one` | the function isn't in `modules.def`; look for another way, or open an issue |
 | `too many variables` | more than 1,536 bytes; for big tables write `static const` (they stay in flash) |
-| `no room for ... KB in one piece` | delete an app on the Apps page |
+| `no room for ...` | delete an app on the Apps page |
+| `DELETE ...` when you open it | an app of the main flash is where this one runs: delete or move that one on the Apps page |
+| `UPDATE THE SYSTEM`, `APP IS DAMAGED` when you open it | it needs a newer system / install it again |
 | an app of the site is `in the way`, or yours is | two apps want the same place; delete one |
 | `needs the newer system` | update the system on the Apps page |
 | the app hangs the radio | switch it off and on, then delete the app. Apps only run while they are open |
@@ -187,7 +188,8 @@ Open **Details** under the buttons for the compiler's and the radio's own words.
 The page only sends what you built. The radio asks before it writes, checks every byte, and can't write to the update mode, the
 calibration or the settings while installing an app. But **an app that runs can do anything the firmware can**, and nobody has
 looked at yours. Don't install one you can't read. NRF and NRFB radios take the same app; the page builds it for the
-radio that is connected, for a place that is free there, so a built app can't be passed on, only its source.
+radio that is connected. On a system with room for apps in the external flash it goes there, on an older one into a free place of
+the main flash.
 
 ## Share it, and install other people's
 
@@ -206,15 +208,17 @@ GitHub allows 60 such requests an hour for one address; a repository takes two.
 
 ## Into the project
 
-A good one can become one of the site's apps: put it in `src/app/`, add a line to `modules.def`, run `python tools/mkapi.py`, add
-it to `features.mk`, `apps.h`, `loader.c` and `web/lib/appinfo.js` (look at how REFLEX is done), and open a pull request.
+A good one can become one of ours: open a pull request in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps). The few that belong in the
+firmware itself go to `src/app/`, with a line in `modules.def` (`python tools/mkapi.py`), `features.mk`, `apps.h`, `loader.c` and
+`web/lib/appinfo.js` (look at how HAM REF is done); the main flash has room for two small ones.
 
 ## For developers
 
 `web/make.js` is the page, `web/lib/userapp.js` the build: it takes the compile and link commands of the WEATHER app from the
-version's own Makefile and puts another file and place in. Ids 30 to 39 are people's own (BUTTON MAP ends at 39). It
-links twice, first for the size. A place is chosen that no site app wants, then one of an app that is off by default, then any
-free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
+version's own Makefile and puts another file and place in. Ids 30 to 39 (BUTTON MAP ends at 39) and then 64 to 95 are those of apps that
+are not in a build; the page picks a free one and writes it into the header. With a shelf ([PATCH-UPDATE](PATCH-UPDATE.md)) it links
+once, for the run slot. Without one it links twice, first for the size, and picks a place that no site app wants, then one of an app
+that is off by default, then any free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
 examples with the site's compiler (`--emu`: and puts one into the built image in the emulator). Repositories: `web/sources.js`,
 `web/lib/repos.js` (`node tests/repos_host.mjs`), `web/lib/ownbuild.js`.
 
@@ -224,4 +228,4 @@ examples with the site's compiler (`--emu`: and puts one into the built image in
 tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true)` again afterwards. At most 256 bytes of the app's RAM are kept, and the
 system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
-the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [`bitchat.c`](../web/extra/bitchat.c) does all of this.
+the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [`bitchat.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/bitchat.c) does all of this.

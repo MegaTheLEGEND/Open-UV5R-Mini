@@ -7,8 +7,7 @@ SECTIONS {
   .m_spectrum 0x01E3A000 : { *mod/spectrum.bin(.data) }
   .m_meter 0x01E3A800 : { *mod/meter.bin(.data) }
   .m_chbook 0x01E3B000 : { *mod/chbook.bin(.data) }
-  .m_breakout 0x01E3B800 : { *mod/breakout.bin(.data) }
-  .m_cwbeacon 0x01E3C000 : { *mod/cwbeacon.bin(.data) }
+  .m_hamref 0x01E3B800 : { *mod/hamref.bin(.data) }
   .m_snake 0x01E3C800 : { *mod/snake.bin(.data) }
   .m_btbeacon 0x01E3D000 : { *mod/btbeacon.bin(.data) }
   .m_btserial 0x01E3D800 : { *mod/btserial.bin(.data) }
@@ -18,11 +17,7 @@ SECTIONS {
   .m_waterfall 0x01E3F800 : { *mod/waterfall.bin(.data) }
   .m_freqlist 0x01E40000 : { *mod/freqlist.bin(.data) }
   .m_marine 0x01E40800 : { *mod/marine.bin(.data) }
-  .m_antenna 0x01E41000 : { *mod/antenna.bin(.data) }
   .m_timer 0x01E41800 : { *mod/timer.bin(.data) }
-  .m_hamref 0x01E42000 : { *mod/hamref.bin(.data) }
-  .m_dodge 0x01E42800 : { *mod/dodge.bin(.data) }
-  .m_reflex 0x01E43000 : { *mod/reflex.bin(.data) }
   .m_findhub 0x01E46000 : { *mod/findhub.bin(.data) }
   .m_text 0x01E47000 : { *mod/text.bin(.data) }
   .m_btscan 0x01E49000 : { *mod/btscan.bin(.data) }

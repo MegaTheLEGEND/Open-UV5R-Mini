@@ -1,17 +1,19 @@
 // Apps of people's own (web/lib/userapp.js): the examples built with the site's WebAssembly toolchain as the page does it, what
 // goes wrong said clearly, and the places they get. With --emu: HELLO put into the built image in the emulator and used.
 //   node tests/userapp_host.mjs [--site build/site] [--emu]
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createCipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, sign } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { baseFS, compile, link } from '../web/lib/buildcore.js';
 import { SDK_LIBS, BUILTINS } from '../web/lib/plan.js';
-import { makeRoom, hasNeeds, buildUser, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
+import { hasNeeds, buildUser, forShelf, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
 import { APPS } from '../web/lib/appinfo.js';
-import { EXTRA as LISTED } from '../web/lib/extra.js';
+import { entry, ourRows, fetchOurs, sumOf, OURS } from '../web/lib/ours.js';
+import { withApp } from '../web/lib/ownbuild.js';
+import { appNames, appCode, buildCode, extImage, APPS_DIR } from './userbuild.mjs';
 import { MODULES, UNIT, roomOf, crc32 } from '../web/lib/patch.js';
 
 let bad = 0;
@@ -37,8 +39,8 @@ async function make(code, mods = null, taken = []) {
     return { m, log };
   } catch (e) { return { err: e.message, log }; }
 }
-const EXTRA = readdirSync('web/extra').filter(n => n.endsWith('.c')).map(n => n.slice(0, -2));
-const ex = n => readFileSync(`web/${EXTRA.includes(n) ? 'extra' : 'examples'}/${n}.c`, 'utf8');
+const EXTRA = appNames();
+const ex = n => EXTRA.includes(n) ? appCode(n) : readFileSync(`web/examples/${n}.c`, 'utf8');
 const hello = ex('hello');
 
 const built = {};
@@ -46,13 +48,40 @@ for (const n of ['hello', 'dice', 'watch']) {
   const r = built[n] = await make(ex(n));
   check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
 }
-check([...LISTED].sort().join() === [...EXTRA].sort().join() && new Set(EXTRA.map(n => nameOf(ex(n)))).size === EXTRA.length, 'web/lib/extra.js lists every file of web/extra, names differ');
+// ours, from the apps repository: each for the external flash
+const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => entry(ex(n), n + '.c', readdirSync(APPS_DIR + '/pictures')));
+check(new Set(ents.map(e => e.name)).size === EXTRA.length && !ents.some(e => STD.includes(e.name)), `${EXTRA.length} apps, names differ`);
+for (const e of ents) check(e.cat !== 'Other' && e.title && e.text.length > 20 && e.pic && e.title !== e.name.toUpperCase() + '!', `${e.name}: "${e.title}", ${e.cat}`);
+check(ents.find(e => e.name === 'AES TEXT').cat === 'Digital', 'AES TEXT is with the digital ones');
+let radio = { mods: [], ext: [], all: [], shelf: { run: 0x1E42000, len: 0x4000, free: 255, of: 255, max: 32 } }, sect = 0;
 for (const n of EXTRA) {
-  const r = built[n] = await make(ex(n), null, APPS.map(a => a.name));
-  check(r.m && !r.log.some(l => /warning:/.test(l)), `${n}: ${r.m ? `${r.m.name}, ${r.m.size} bytes` : r.err}${r.log.length ? ' ' + r.log.join(' | ') : ''}`);
+  const m = built[n] = { m: await buildCode(ex(n)) }, x = m.m;
+  check(x.ext && x.at === 0x1E42000 && (x.flags & 12) === 12 && (!!(x.flags & 16) === /APP_QUIET/.test(ex(n))), `${n}: ${x.name}, ${x.size} bytes, number ${x.id}`);
+  radio = withApp(radio, forShelf(x.data, radio, x.name, ex(n)));
 }
+check(radio.ext.length === EXTRA.length && new Set(radio.ext.map(m => m.id)).size === EXTRA.length, 'all of them in one radio: ' + radio.ext.map(m => `${m.id} ${m.name}`).join(', '));
+check(radio.shelf.free === 255 - radio.ext.reduce((a, m) => a + m.sectors, 0), `${radio.shelf.free * 4} KB left`);
+check(forShelf(built.calc.m.data, radio, 'CALC', ex('calc')).id === radio.ext.find(m => m.name === 'CALC').id, 'the same one again: its number');
+const older = { ...radio, ext: [], mods: [{ at: 0x1E43000, id: 33, size: 5000, name: 'CALC', ver: 0x100 }, { at: 0x1E3B800, id: 9, size: 1500, name: 'BREAKOUT', ver: 0x100 }, { at: 0x1E46000, id: 29, size: 900, name: 'AES TEXT', ver: 0x100 }] };
+older.all = older.mods;
+older.shelf = { ...radio.shelf, free: 255 };
+for (const [n, name, id] of [['calc', 'CALC', 33], ['breakout', 'BREAKOUT', 9], ['aestext', 'AES TEXT', 30]]) {
+  const m = forShelf(built[n].m.data, older, name, ex(n));
+  check(m.id === id && m.gone.length === 1 && m.gone[0].name === name && m.data[32] === id && m.crc === crc32(m.data), `${name} in the main flash: number ${m.id}, the old one goes`);
+}
+let full = '';
+try { forShelf(built.bitchat.m.data, { ...radio, shelf: { ...radio.shelf, free: 0 }, ext: [], all: [] }, 'BITCHAT', ''); } catch (e) { full = e.message; }
+check(/no room for BITCHAT in the external/.test(full), 'full: ' + full);
+// the page's rows
+const market = { versions: [{ sha: 'a', api: 0x10000 | 5, apps: [] }, { sha: 'b', api: 0x10000 | 4, apps: [], extra: ents.filter(e => e.name !== 'SAT').map(e => ({ name: e.name, sum: e.sum, size: 900, crc: 1, api: 1, file: 'f' })) }] };
+const st = have => Object.fromEntries(ourRows(ents, market, have).map(x => [x.name, x.state + (x.move ? ' move' : '')]));
+check(st(null).CALC === 'available', 'no radio: there to look at');
+check(st({ ...older, api: 0x10004 }).CALC === 'update move' && st({ ...older, api: 0x10004 }).GLASS === 'available' && st({ ...older, api: 0x10004 }).SAT === 'old', 'a radio: can move, can be installed, needs a newer system');
+check(st({ ...older, shelf: null, api: 0x10004 }).CALC === 'installed' && st({ ...older, shelf: null, api: 0x10004 }).GLASS === 'old', 'a system from before: what it has stays, others need the newer one');
+check(st({ ...radio, api: 0x10004 }).CALC === 'installed', 'installed');
+check(OURS.name === 'UV-5R-Mini-Apps' && sumOf('a') !== sumOf('b'), 'the repository');
 const slots = siteSlots(files);
-check(slots.length > 25 && built.hello.m && !built.hello.m.over.length, 'HELLO is in no site app\'s place');
+check(slots.length > 20 && built.hello.m && !built.hello.m.over.length, 'HELLO is in no site app\'s place');
 
 // what goes wrong
 let r = await make(hello.replace('s_count++;', 's_count++'));
@@ -89,64 +118,32 @@ check(n >= 1, 'at least one');
 check(place(mods, 4, slots) === null, 'no room: none');
 check(place(mods.filter(m => m.id !== 6), 4, slots) !== null, 'APRS out: room again');
 const def = slots.filter(s => !s.off).map(s => ({ at: s.at, id: s.id, size: s.units * UNIT, name: 'X' + s.id }));
-const pads = []; for (let at = 0x1E43800; at < 0x1E46000; at += UNIT) pads.push({ at, id: 30, size: 9, name: 'A' });
-check(slots.filter(s => s.off).length >= 1 && place(def, 6, slots) === 0x1E44000 && slots.find(s => s.at === place([...def, ...pads], 1, slots))?.off, 'the next one where an app sits that is off by default, 12 KB in one piece without it');
+const pads = []; for (const at of [0x1E3C000, 0x1E41000]) pads.push({ at, id: 30, size: 9, name: 'A' });
+for (let at = 0x1E42000; at < 0x1E46000; at += UNIT) pads.push({ at, id: 30, size: 9, name: 'A' });
+check(slots.filter(s => s.off).length >= 1 && place(def, 6, slots) === 0x1E42000 && slots.find(s => s.at === place([...def, ...pads], 1, slots))?.off, 'the next one where an app sits that is off by default, 12 KB in one piece without it');
 mods = [{ at: MODULES, id: 30, size: 900, name: 'HELLO' }];
 check(pickId(mods, 'HELLO').id === 30 && pickId(mods, 'OTHER').id === 31 && place(mods, 1, slots, mods[0]) === MODULES, 'the same app again: its id and place');
 check(place([...mods, { at: MODULES + UNIT, id: 1, size: 800, name: 'B' }], 2, slots, mods[0]) !== MODULES, 'grown: another place');
 
-if (process.argv.includes('--emu') && built.hello.m) {
+if (process.argv.includes('--emu')) {
   const { LineLink } = await import('../web/lib/remote.js');
-  const { radioInfo, askRadio, waitMenu, install } = await import('../web/lib/updater.js');
-  const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
-  let ended = false;
-  p.on('exit', () => { ended = true; });
-  class Emu extends LineLink {
-    constructor() { super(); createInterface({ input: p.stdout }).on('line', l => { if (l !== '.' && l[0] !== '#') this.gotText(l + '\n'); }); }
-    async write(b) { const t = new TextDecoder().decode(b).replace(/\r\n/, '\n'); p.stdin.write(t + '\n\n' + (t.startsWith('!up state') ? 'KEY 5\n' + '\n'.repeat(30) : '')); }
-    cmd(c) { return super.cmd(c, 300000); }
-  }
-  mkdirSync('build/tmp', { recursive: true });
-  const l = new Emu();
-  let have = await radioInfo(l);
-  const g = await make(hello, have.mods), m = g.m;
-  check(m && !have.mods.some(x => x.at < m.at + m.room && m.at < x.at + roomOf(x.size)), `for this radio: at ${m?.at.toString(16)}, id ${m?.id}`);
-  await askRadio(l, false, 1, m.name, ['YOUR OWN APP']);
-  check(await waitMenu(l) === 'go', 'the question on the radio, MENU pressed');
-  const line = l.cmd.bind(l);
-  l.cmd = async c => c === 'up done' ? [] : line(c);      // look before the restart
-  await install(l, have, null, { system: false, mods: [m], log: t => console.log('      ' + t) });
-  l.cmd = line;
-  const now = await radioInfo(l), own = now.mods.find(x => x.at === m.at);
-  check(have.mods.every(x => now.mods.some(y => y.at === x.at && y.crc === x.crc)) && !own, 'written; every other app is as it was (a new app shows after the restart)');
-  p.stdin.write('QUIT\n');
-  p.kill();
+  const { radioInfo } = await import('../web/lib/updater.js');
 
   // after a restart, all used: the compiled code runs against the system's table of functions
   for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
     ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']],
-    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']], ['crypt', ['5']]]) {
+    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['breakout', ['5', '4', 'UP']], ['cwbeacon', ['2', '*']], ['antenna', ['1', '4', '6', 'MENU', '*']], ['dodge', ['4', '6', 'UP']], ['reflex', ['MENU', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']], ['crypt', ['5']]]) {
     if (process.env.ONLY && process.env.ONLY !== n) continue;
-    let code = n === 'crypt' ? readFileSync('tests/crypt_app.c', 'utf8') : ex(n);
-    const heard = [];
-    let g = await make(code, have.mods), with_ = have.mods, gone = [];
-    if (/no room/.test(g.err)) {                   // as the message says: delete those
-      gone = makeRoom(with_, unitsOf(13000));
-      check(gone.length && g.err.includes(gone.join(' and ')), g.err);
-      with_ = with_.filter(x => !gone.includes(x.name));
-      g = await make(code, with_);
-    }
-    if (!g.m) { check(false, n + ': ' + g.err + ' ' + g.log.join(' | ')); continue; }
-    const b = g.m;
-    writeFileSync('build/tmp/own.bin', b.data);
-    const q = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--add', `${b.at.toString(16)}=build/tmp/own.bin`], { stdio: ['pipe', 'pipe', 'inherit'] });
+    const code = n === 'crypt' ? readFileSync('tests/crypt_app.c', 'utf8') : ex(n);
+    const heard = [], b = await buildCode(code);
+    const q = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--ext', extImage([b])], { stdio: ['pipe', 'pipe', 'inherit'] });
     const e = new LineLink();
     createInterface({ input: q.stdout }).on('line', s => { if (/@sig/.test(s)) heard.push(s.slice(s.indexOf('@sig') + 5).trim()); if (s !== '.' && s[0] !== '#') e.gotText(s + '\n'); });
     e.write = async x => { q.stdin.write(new TextDecoder().decode(x).replace(/\r\n/, '\n') + '\n\n'); };
     const cmd = c => e.cmd(c, 300000), state = async () => (await cmd('state'))[0];
     const key = async k => { await cmd(`key ${k} 70`); for (let i = 0; i < 80; i++) await cmd('ping'); };
-    const got = (await radioInfo({ cmd: c => cmd(c) })).mods.find(x => x.id === 30);
-    check(got && got.name === b.name && got.crc === crc32(b.data) && got.ver === b.ver, `${n}: in the radio after a restart`);
+    const got = (await radioInfo({ cmd: c => cmd(c) })).ext[0];
+    check(got && got.name === b.name && got.ver === b.ver && got.size === b.size, `${n}: in the radio after a restart`);
     const all = [];                          // as BUTTON MAP knows it: a key opens it
     for (const s of (await readConf({ cmd })).sections) all.push(...await readSection({ cmd }, s.id));
     const row = all.find(x => x.name === 'LAMP PRESS'), opts = await readOptions({ cmd }, row);

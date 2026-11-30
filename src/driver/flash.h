@@ -19,4 +19,7 @@ uint32_t FLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len);
 uint32_t FLASH_Erase4K(uint32_t addr);                                   /* only where flash.c WRITABLE says */
 uint32_t FLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len); /* only where flash.c WRITABLE says */
 
+/* The CPU's cache forgets what it has of these addresses (MAP_XIP...): after a write there, before running it. Not in the core */
+void     FLASH_DropCache(uint32_t xip, uint32_t len);
+
 #endif

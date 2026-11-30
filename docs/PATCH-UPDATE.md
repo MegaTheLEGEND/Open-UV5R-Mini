@@ -14,8 +14,9 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
 | Part | Address | Room | Written by |
 | --- | --- | --- | --- |
 | Core | `0x01E00100`–`0x01E06000` | 24 KB (13 KB used) | the full cable update only |
-| System | `0x01E06000`–`0x01E39000` | 204 KB (184 KB used) | the core, from a patch |
-| App modules | `0x01E39000`–`0x01E52000` | 100 KB in 50 units of 2 KB (39 used) | the running system |
+| System | `0x01E06000`–`0x01E39000` | 204 KB (185 KB used) | the core, from a patch |
+| App modules | `0x01E39000`–`0x01E52000` | 100 KB in 50 units of 2 KB, 16 KB of it the run slot; 38 of the other 42 units used (FIND HUB with them) | the running system |
+| … its run slot | `0x01E42000`–`0x01E46000` | 16 KB: the app of the external flash that was opened last | the running system |
 | Journal | `0x01E52000` | 4 KB | both |
 | Spare sector | `0x01E53000` | 4 KB | the core |
 | Stage (the patch waits here) | `0x01E54000`–`0x01E77000` | 140 KB | the running system |
@@ -33,6 +34,31 @@ A small app takes one unit and may share its 4 KB flash sector with one other sm
 Writing a small app rewrites its sector with the neighbour's bytes as they were. A power cut in that moment can lose
 both small apps, never leave half of one. Small apps fill the room from the start, big ones from the end, so a new app
 at the end of `modules.def` moves none of the others.
+
+### The shelf: apps in the external flash
+
+The apps of a build are in the main flash. Apps put in later go into the external flash (`src/module/shelf.c`), so that the main
+flash keeps room for the system and new built-in apps. (Sean asked, 2026-11-30.)
+
+| | |
+| --- | --- |
+| Where | `0x100000`–`0x200000`, 4 KB sectors. Blank on the radio whose dump was looked at; if it isn't, the radio says `memory in use` and leaves it alone |
+| First sector | `UV5R-MINI APPS1`: it is ours |
+| An app | whole sectors: a page with its header (`ShelfHead_t`, written last, with a CRC), then the image as a module |
+| How many | 32, 1020 KB |
+| Kept for other things | `0xC9000`–`0x100000`, 220 KB, for data of features to come |
+
+The CPU can't run code from there. Opening an app copies it into the **run slot** and runs it from that, in well under a second by the
+flash's data sheet; it stays there, so the same app again costs nothing. Every such app is linked for the slot (`MOD_F_RUN`) and uses
+the RAM the apps share, so all of them fit, one at a time. An app that goes on in the background (BITCHAT) is ended when another one
+needs the slot, and started again when no app is open.
+
+- The old copy of an app goes only after the new one is whole: with the power gone at any step one of them is there.
+- The image's CRC is checked before it is copied, and again as the CPU sees it.
+- After the copy the CPU's cache is told to forget the slot (`FLASH_DropCache`, [RE-NOTES](RE-NOTES.md)).
+- In the menu, BUTTON MAP (ids up to 39) and TASK MANAGER (with a `+`) they are like the others; holding EXIT deletes them.
+- An app of the main flash that still sits in the slot, from before there was one, stays and works, and the others say `DELETE NAME`.
+  The Apps page moves ours out of there (**Move**).
 
 ### The interface between system and apps
 
@@ -100,7 +126,7 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 
 | Command | What |
 | --- | --- |
-| `!up info` | `@sys kind= layout= api= sum= end= stage= batt= build=`, then `@mod ADDR ID SIZE CRC NAME` and `@ver ID VERSION` (`0102` = 1.2) for each app |
+| `!up info` | `@sys kind= layout= api= sum= end= stage= batt= build=`, then `@mod ADDR ID SIZE CRC NAME` and `@ver ID VERSION` (`0102` = 1.2) for each app; with an external flash `@shelf run= len= free= of= max=` (free and of: 4 KB sectors) and `@xapp ID VERSION SIZE CRC SECTORS NAME` for each app there |
 | `!up ask SYS N LABEL` | the question on the radio's screen; a label `DELETE NAME` or `DELETE APPS` makes it about deleting |
 | `!up note TEXT` | after `ask`: one more line of what is new, shown under the question (UP and DOWN scroll) |
 | `!up state` | `@up idle`, `ask`, `go`, `no` or `busy` |
@@ -109,6 +135,7 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
 | `!up d OFFSET BASE64=CCCC` | data, with the low half of its CRC32; `@up want OFFSET` after a lost or damaged line |
 | `!up end` | check it, and write it if it is an app |
 | `!up rm ADDR` | take an app out; it leaves the list only once the flash is seen to be empty there |
+| `!up xmod LEN CRC` / `!up xrm ID` | an app for the external flash comes / take one out of it |
 | `!up look` | for a radio where writes do not stick: `@flash` (chip id, status, controller registers) and an `@unit` line wherever the flash, the memory window and the app list disagree (`tools/radio_update.py look`), `@diff` where they differ in the system or an app, `@try` what two unused sectors hold |
 | `!up try` | after MENU on the radio: erase and write those two sectors, with the flash's answers |
 | `!up done` / `!up bye` | restart with it / forget it |

@@ -121,12 +121,20 @@ def main():
                     nor[R[0] + k] &= v
                 sync(R[0], R[2])
         ret()
+
+    def drop(at, n):                             # the code made from what was there: until then the old one runs, as with the CPU's cache
+        for d in (cpu.fast, cpu.cache, m.hot):
+            for pc in [x for x in d if at <= x < at + n]:
+                del d[pc]
     rom_call = m.rom.call
 
     def ram(c):
         s = state['sym']
         if c.pc in (s['FLASH_Read'], s['FLASH_Erase4K'], s['FLASH_Program']):
             flash(c)
+        elif c.pc == s.get('FLASH_DropCache'):
+            drop(cpu.R[0], cpu.R[1])
+            ret()
         elif s['__ramfunc_start'] <= c.pc < s['__ramfunc_end']:
             c.step()
         else:
@@ -182,7 +190,7 @@ def main():
             ret()
 
         def ext_ok(at, n):
-            good = at + n <= 0xB000 or 0xC0000 <= at and at + n <= 0xC8000
+            good = at + n <= 0xB000 or 0xC0000 <= at and at + n <= 0xC8000 or 0x100000 <= at and at + n <= 0x200000
             if not good:
                 print('EXT WRITE OUTSIDE %x' % at, flush=True)
             return good

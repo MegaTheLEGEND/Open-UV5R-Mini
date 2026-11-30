@@ -8,11 +8,13 @@
 #include "app/version.h"
 #include "bsp/ac695n.h"
 #include "driver/crash.h"
+#include "driver/extflash.h"
 #include "driver/flash.h"
 #include "driver/irq.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
 #include "module/loader.h"
+#include "module/shelf.h"
 #include "patch/patch.h"
 #include "ui/helper.h"
 #include "ui/status.h"
@@ -22,7 +24,7 @@
 #define SILENT_MS  20000u                /* nothing for this long: the transfer is over */
 
 enum { IDLE, ASK, GO, NO };
-enum { T_NONE, T_SYS, T_MOD };
+enum { T_NONE, T_SYS, T_MOD, T_SHELF };
 
 static uint8_t  s_state, s_kind;         /* the question; what is coming in */
 static bool     s_open, s_changed, s_patch;   /* the screen is up; something to restart for; a patch is ready */
@@ -213,6 +215,29 @@ static void info(void)
 		MON_Line(b);
 		SYSTEM_WatchdogClear();
 	}
+	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+		return;
+	o = phex(put(b, "@shelf run="), MAP_RUN, 8);
+	o = phex(put(o, " len="), MAP_RUN_LEN, 6);
+	o = phex(put(o, " free="), SHELF_Free(), 2);
+	o = phex(put(o, " of="), SHELF_SECTORS, 2);
+	phex(put(o, " max="), SHELF_MAX, 2);
+	MON_Line(b);
+	for (int i = 0; SHELF_App(i); i++) {
+		const ShelfApp_t *x = SHELF_App(i);
+		o = phex(put(b, "@xapp "), x->id, 2);
+		*o++ = ' ';
+		o = phex(o, x->ver, 4);
+		*o++ = ' ';
+		o = phex(o, x->size, 4);
+		*o++ = ' ';
+		o = phex(o, x->crc, 8);
+		*o++ = ' ';
+		o = phex(o, x->sectors, 2);
+		*o++ = ' ';
+		put(o, x->name);
+		MON_Line(b);
+	}
 }
 
 /* ------------------------------------------------------------------ what comes in */
@@ -254,6 +279,8 @@ static bool mod_room(uint32_t at, uint32_t units)
 		return false;
 	if (units > 1u && (at & (MAP_SECTOR - 1u)))
 		return false;
+	if (at < MAP_RUN + MAP_RUN_LEN && MAP_RUN < at + units * MAP_UNIT && !owned(at))
+		return false;                    /* the run slot: only an app from before there was one stays in its place */
 	u = (at - MAP_MODULES) / MAP_UNIT;
 	for (uint32_t i = u; i < u + units; i++)
 		if (s_own[i] && s_own[i] != u + 1u)
@@ -430,6 +457,12 @@ static void look(void)
 	}
 }
 
+/* The numbers of apps that the system has nothing of its own with: people's and ours, and some that were part of it once */
+static bool shelf_id(uint32_t id)
+{
+	return id >= 30u || id == 9u || id == 10u || id == 22u || id == 25u || id == 26u;
+}
+
 static const char *mod_write(void)
 {
 	const ModHead_t *h = (const ModHead_t *)(void *)gScratch;
@@ -465,6 +498,18 @@ static const char *mod_write(void)
 	return s_fl;
 }
 
+static const char *shelf_write(void)
+{
+	const ModHead_t *h = (const ModHead_t *)(void *)gScratch;
+
+	if (PATCH_Crc32(0, gScratch, s_len) != s_crc)
+		return "crc";
+	if (!SHELF_Fits(gScratch, s_len) || !shelf_id(h->id) || (!s_patch && (h->api_major != API_MAJOR || h->api_count > API_COUNT)))
+		return "not for this system";
+	s_changed = true;
+	return SHELF_Put(gScratch, s_len, s_crc);
+}
+
 static bool take_out(uint32_t at)
 {
 	uint32_t n = owned(at);
@@ -484,13 +529,19 @@ const char *UPD_Delete(const AppDef_t *app)
 {
 	const ModHead_t *h = MODULES_HeadOf(app);
 	uint32_t at = (uint32_t)(uintptr_t)h;
+	ModRow_t r;
+	const char *why;
 
-	if (!h)
+	if (!MODULES_RowOf(app, &r))
 		return "PART OF THE SYSTEM";
 	if (UPD_Busy() || s_open)
 		return "UPDATE UNDER WAY";
 	if (BATTERY_Raw() && BATTERY_Percent() < 20u)
 		return "BATTERY LOW";
+	if (r.shelf) {
+		why = SHELF_Remove(r.id);
+		return why ? "MEMORY ERROR" : 0;
+	}
 	return mod_room(at, 1) && take_out(at) ? 0 : s_fl;
 }
 
@@ -521,7 +572,7 @@ static bool take(uint8_t v)
 {
 	if (s_off >= s_len)
 		return false;
-	if (s_kind == T_MOD)
+	if (s_kind != T_SYS)
 		gScratch[s_off++] = v;
 	else {
 		s_page[s_off & 255u] = v;
@@ -728,10 +779,34 @@ bool UPD_Command(const char *s)
 		s_msg = "APP";
 		return true;
 	}
+	if (is(s, "xmod")) {                 /* an app for the external flash */
+		s += 4;
+		if (!hex(&s, &v[0]) || !hex(&s, &v[1]))
+			return false;
+		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_RUN_LEN || v[0] > SCRATCH_LEN)
+			return fail("no room");
+		s_len = v[0];
+		s_crc = v[1];
+		s_off = 0;
+		s_kind = T_SHELF;
+		s_reason = 0;
+		s_msg = "APP";
+		return true;
+	}
+	if (is(s, "xrm")) {
+		s += 3;
+		if (!hex(&s, &v[0]))
+			return false;
+		s_changed = true;
+		why = SHELF_Remove((uint8_t)v[0]);
+		s_msg = why ? "FAILED" : "DELETED";
+		s_reason = why;
+		return why ? fail(why) : true;
+	}
 	if (is(s, "end")) {
 		if (s_kind == T_NONE || s_off != s_len)
 			return fail("not all there");
-		why = s_kind == T_SYS ? sys_ready() : mod_write();
+		why = s_kind == T_SYS ? sys_ready() : s_kind == T_SHELF ? shelf_write() : mod_write();
 		s_kind = T_NONE;
 		s_last_ms = gAppsUptimeMs;
 		s_msg = why ? "FAILED" : "OK";

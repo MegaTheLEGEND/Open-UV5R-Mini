@@ -4,7 +4,8 @@
  * (RE-NOTES, "External SPI flash"). The calibration exists nowhere else. The erase and program commands are compiled
  * in only with SETTINGS_ENABLE_SAVE 1 (store/settings.h), and refuse anything outside 0x0000-0xAFFF
  * (EXTFLASH_WRITE_LO/HI: channels, the two stock settings logs, the DTMF block at 0xA000, all that CHIRP writes) and
- * the power-on picture 0x0C0000-0x0C7FFF (EXTFLASH_PIC_LO/HI, 128x128 RGB565, uploaded from the web page), so the
+ * the power-on picture 0x0C0000-0x0C7FFF (EXTFLASH_PIC_LO/HI, 128x128 RGB565, uploaded from the web page) and the apps at
+ * 0x100000-0x1FFFFF (EXTFLASH_APPS_LO/HI, module/shelf.h; blank on the radios looked at), so the
  * calibration at 0xF000 and the fonts can never be erased. Every program is read back. Bit-banged on CS PA3, SCK PB0, MOSI PB1, MISO PB2 (SPI1 port A, shared with the LCD, whose CS PB5 stays high),
  * the same way as tools/jl_extflash, which read a whole radio's flash in rescue mode.
  */
@@ -19,10 +20,12 @@ void     EXTFLASH_Init(void);
 uint32_t EXTFLASH_ReadId(void);
 void     EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len);
 
-#define EXTFLASH_WRITE_LO 0x0000u      /* the only area that may be erased or programmed */
+#define EXTFLASH_WRITE_LO 0x0000u      /* only these three areas may be erased or programmed */
 #define EXTFLASH_WRITE_HI 0xB000u
-#define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture: the only other area that may be written */
+#define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture */
 #define EXTFLASH_PIC_HI   0x0C8000u
+#define EXTFLASH_APPS_LO  0x100000u    /* apps: what is blank between the picture and here is kept for new features */
+#define EXTFLASH_APPS_HI  0x200000u
 
 /* 0 = done; -1 = refused (outside the fence, wrong chip) or failed (busy too long, read-back differs).
  * Program may cross 256-byte pages; it is split as stock does (sub_01E40526). Erase is one 4 KB sector. */

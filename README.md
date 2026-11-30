@@ -75,8 +75,8 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | Menu | What |
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
-| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, BREAKOUT, MORSE, CW BEACON, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, ANTENNA, TIMER, HAM REF, DODGE, REFLEX, TEXT ([docs/TEXT.md](docs/TEXT.md)) |
-| Extra apps | GLASS, LEVEL, SAT, MDC ID, TONECALL, CALC, METRONOME, MINES, BITCHAT, AES TEXT (research only, for a dummy load): not in a build, put in from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) ([list](docs/MAKE-APPS.md#extra-apps)) |
+| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, MORSE, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, TIMER, HAM REF, TEXT ([docs/TEXT.md](docs/TEXT.md)) |
+| Apps to add | BITCHAT, BREAKOUT, CW BEACON, ANTENNA, DODGE, REFLEX, GLASS, LEVEL, SAT, MDC ID, TONECALL, CALC, METRONOME, MINES, AES TEXT (research only, for a dummy load): put into the external flash from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps), source in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps) |
 | BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB (experimental, off by default, [docs/FINDHUB.md](docs/FINDHUB.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 

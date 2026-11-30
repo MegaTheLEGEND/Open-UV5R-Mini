@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""The sums in the extra apps (web/extra): MDC ID reads an encoded packet in every bit order and refuses a damaged one; SAT's pass
+"""The sums in the extra apps (UV-5R-Mini-Apps, or UV5R_APPS): MDC ID reads an encoded packet in every bit order and refuses a damaged one; SAT's pass
 length, elevation and Doppler against the same geometry worked out here; then
 each app drawn with a stand-in LCD, screens in build/ui/extra_*.ppm.   python tests/extra_host.py"""
 import math, os, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APPS = os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps')
 OUT = os.path.join(ROOT, 'build', 'extra_host')
 os.makedirs(OUT, exist_ok=True)
 
 def part(name, a, b):
-    t = open(os.path.join(ROOT, 'web', 'extra', name), encoding='utf-8').read()
+    t = open(os.path.join(APPS, name), encoding='utf-8').read()
     return t[t.index(a):t.index(b)]
 
 open(os.path.join(OUT, 'dec.h'), 'w').write(part('mdcid.c', 'static uint16_t crc', 'static void got'))
@@ -42,14 +43,15 @@ J = ['STAR', 'HASH'] + list('12345678') + ['MENU', '5t', 'MENU', '3', '5t']     
 RUNS = {
     'glass': ['2', '400t', 'STAR'], 'level': ['200t', '1', 'MENU', '100t', '2'], 'sat': ['HASH', 'MENU', '20000t'], 'mdcid': ['50t'],
     'tonecall': ['MENU', '50t'], 'metronome': ['MENU', '130t'], 'calc': ['1', '2', 'STAR', '5', 'AB', '8', 'MENU'], 'bitchat': ['3', '5t', 'EXIT', '1', '2', '2'], 'mines': ['5', '20t', '4', '4', '0'],
+    'breakout': ['5', '200t'], 'antenna': [], 'dodge': ['4', '300t'], 'cwbeacon': ['2'], 'reflex': ['MENU', '600t', '5'],
     'aestext': [J + x for x in (['EXIT', 'EXIT'], ['EXIT'], ['1', '4', '4', 'HASH'] + list('1234567890123456789') + ['MENU', '900t'], ['1', '2', '3'], ['3', 'DOWN', 'MENU'], ['EXIT', 'EXIT', '0'])],
 }
 for n, keys in RUNS.items():
     exe = os.path.join(OUT, n + '.exe')
-    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(ROOT, 'web', 'extra', n + '.c').replace(os.sep, '/'),
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(APPS, n + '.c').replace(os.sep, '/'),
                     '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC, '-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] +
-                   [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c', '../driver/crypt.c')], check=True)
-    for i, more in enumerate(keys if isinstance(keys[0], list) else [keys]):
+                   [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c', '../driver/crypt.c', 'screen_apps.c', '../radio/morse.c')], check=True)
+    for i, more in enumerate(keys if keys and isinstance(keys[0], list) else [keys]):
         r = subprocess.run([exe, os.path.join(UI, 'extra_%s%s.ppm' % (n, i or ''))] + more, stdout=subprocess.PIPE, text=True)
         print(n, r.stdout.strip())
         bad |= r.returncode != 0 or 'on_air 1' in r.stdout

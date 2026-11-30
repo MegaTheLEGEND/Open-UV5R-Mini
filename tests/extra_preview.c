@@ -1,4 +1,4 @@
-/* One extra app (web/extra, the file APPFILE) with a stand-in LCD and receiver: see tests/extra_host.py. */
+/* One extra app (of UV-5R-Mini-Apps, the file APPFILE) with a stand-in LCD and receiver: see tests/extra_host.py. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

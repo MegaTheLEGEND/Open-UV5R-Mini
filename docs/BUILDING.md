@@ -104,10 +104,8 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_APP_WATERFALL` | 1 | MENU → APPS → WATERFALL: the band over time as colours (`src/app/waterfall.c`) |
 | `ENABLE_APP_FREQLIST` | 1 | FREQ LIST: well-known frequencies, MENU tunes there (`src/app/freqlist.c`) |
 | `ENABLE_APP_MARINE` | 1 | MARINE: the VHF marine channels, receive only (`src/app/marine.c`) |
-| `ENABLE_APP_ANTENNA` | 1 | ANTENNA: lengths for a frequency (`src/app/antenna.c`) |
 | `ENABLE_APP_TIMER` | 1 | TIMER: stopwatch and countdown (`src/app/timer.c`) |
 | `ENABLE_APP_HAMREF` | 1 | HAM REF: phonetic alphabet, Q codes, RST, Morse (`src/app/hamref.c`) |
-| `ENABLE_APP_DODGE`, `ENABLE_APP_REFLEX` | 1 | two small games (`src/app/dodge.c`, `reflex.c`) |
 | `ENABLE_APP_SNAKE` | 1 | MENU → APPS → SNAKE (`src/app/snake.c`). With every app off the APPS section goes from the menu |
 | `ENABLE_APP_FM` | 1 | MENU → APPS → FM RADIO (`src/app/fmradio.c`); the receiver starts by itself. Plays through the speaker on Sean's radio (2026-11-26; ROADMAP 3.9). Needs JieLi's FM and DAC libraries from their public SDK: clone [fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK), then `sh tools/sdk/fm_libs.sh <clone>` from the repo root (copies `cpu.a`, `media.a` and the Bluetooth controller `btctrler.a` into `build/sdk/`). Without them the build leaves FM out with a warning. With them the image contains JieLi's closed library code (Apache-2.0; docs/THIRD-PARTY.md) |
 | `ENABLE_APP_APRS` | 1 | MENU → APPS → APRS: position beacon out, packets in through the BK4819's FSK modem (`src/app/aprs.c`, ROADMAP 3.14) |
@@ -118,8 +116,6 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_APP_HEARD` | 1 | MENU → APPS → HEARD: the last receptions, how long and how long ago (`src/app/heard.c`) |
 | `ENABLE_APP_MORSE` | 1 | MENU → APPS → MORSE: Morse heard on the selected side as text, the typed text sent on the air or played on the speaker, practice groups (`src/app/morseapp.c`, ROADMAP 3.18) |
 | `ENABLE_CW_DECODE` | 1 | Morse heard on receive read live on the main screen's bottom line, as DTMF is ("CW ..."; `src/radio/morse.c`, ROADMAP 3.18) |
-| `ENABLE_APP_CWBEACON` | 1 | MENU → APPS → CW BEACON: a line of Morse, once or repeated, through every transmit check (`src/app/cwbeacon.c`) |
-| `ENABLE_APP_BREAKOUT` | 1 | MENU → APPS → BREAKOUT, a game (`src/app/breakout.c`) |
 | `ENABLE_FAST_SCAN` | 1 | scanning looks only at the level (about 4 ms a frequency or channel) until something reaches the squelch's level (ROADMAP 3.8) |
 | `ENABLE_RX_PRIORITY` | 1 | a call while an app is open plays, and the app's top bar turns green with its side, name or frequency and strength until 5 s after it; never during cable programming or transmitting (ROADMAP 3.17) |
 | `ENABLE_REMOTE` | 1 | remote control: screen text, state, keys and settings over the cable and over Bluetooth (BLUETOOTH in the menu), for `web/remote.html`, `tools/radiomon.py` and `tools/radio_mcp.py`. Reads, key presses, settings and the power-on picture; memory and register writes need `ENABLE_DEBUGGING` |

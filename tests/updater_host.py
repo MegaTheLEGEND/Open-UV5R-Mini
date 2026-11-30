@@ -95,6 +95,135 @@ def plain(flash, at, n):
     return out[fl % 32:fl % 32 + n]
 
 
+RUN, RUN_LEN = 0x01E42000, 0x4000
+
+
+def shelf_app(api, name='TOY', aid=30, size=700, ver=0x100, flags=12, ptt=0, at=RUN, fill=0x5A):
+    """a module for the run slot, as the linker makes one"""
+    import struct
+    de = at + 64
+    h = struct.pack('<4sHHIIIIIIBBBBIHH5I', b'MOD1', api >> 16, api & 0xFFFF, de, size, at + size, 0x2A900, 0x2A900, 0x2A980,
+                    aid, flags, 8, 0, P.LAYOUT if hasattr(P, 'LAYOUT') else 3, ver, 0, 0, 0, 0, 0, 0)
+    d = struct.pack('<IIIIIBBBBII', at + 96, at + 1, at + 1, at + 1, at + 1, 0, ptt, 0, 0, at + 96, 0)
+    return (h + d + name.encode() + b'\0').ljust(size, bytes([fill]))
+
+
+def shelf_test(new_radio, mods):
+    import re
+    import zlib
+    r = new_radio()
+
+    def put(b, go=True):
+        if go:
+            U.cmd(r, 'ask 0 1 TEST')
+            r.raw('TICK 50')
+            r.raw('KEY MENU')
+        U.cmd(r, 'xmod %X %X' % (len(b), zlib.crc32(b)))
+        U.send_data(r, b)
+        U.cmd(r, 'end')
+
+    def no(f, why, what):
+        try:
+            f()
+            check(False, what + ': taken')
+        except U.Refused as e:
+            check(why in str(e), '%s: %s' % (what, e))
+
+    def shelf():
+        ls = U.cmd(r, 'info')
+        s = [l for l in ls if l.startswith('@shelf')]
+        free = int(re.search(r'free=(\w+)', s[0])[1], 16) if s else None
+        return free, {l.split(None, 6)[6]: (int(l.split()[1], 16), int(l.split()[2], 16), int(l.split()[4], 16)) for l in ls if l.startswith('@xapp')}
+
+    def opened(i):
+        r.lines = []
+        r.raw('OPEN %d' % i)
+        return [l for l in r.lines if l.startswith('OPENED')][0]
+    api = U.info(r)['api']
+    a, b = shelf_app(api), shelf_app(api, 'BIG ONE', 64, RUN_LEN, ptt=1)
+    check(shelf() == (255, {}), 'shelf: empty, 255 sectors free')
+    no(lambda: put(a, False), 'ask', 'shelf: before MENU')
+    put(a)
+    put(b)
+    want = {'TOY': (30, 0x100, zlib.crc32(a)), 'BIG ONE': (64, 0x100, zlib.crc32(b))}
+    check(shelf() == (255 - 1 - 5, want), 'shelf: two apps, 1 and 5 sectors')
+    check(opened(30).startswith('OPENED SLOT'), 'shelf: opened without a restart: ' + opened(30))
+    check(opened(30) == 'OPENED SLOT 0', 'again: nothing is written')
+    check(opened(64) == 'OPENED SLOT 4', 'the other one: four sectors')
+    check(opened(30) == 'OPENED SLOT 1', 'back: one sector')
+    r.raw('POWER')
+    check(shelf()[1] == want and opened(30) == 'OPENED SLOT 0', 'after a restart: both there, and the last one still in the slot')
+    check([m['id'] for m in U.info(r)['mods']] == [m['id'] for m in sorted(mods, key=lambda m: m['id'])], 'the slot is not a module of the main flash')
+    # refused
+    no(lambda: put(shelf_app(api, aid=27)), 'not for', 'shelf: an id of the system')
+    no(lambda: put(shelf_app(api + 1)), 'not for', 'shelf: needs a newer system')
+    no(lambda: put(shelf_app(api, at=0x01E39000)), 'not for', 'shelf: linked for another place')
+    no(lambda: put(shelf_app(api, flags=4)), 'not for', 'shelf: not made for the slot')
+    no(lambda: put(shelf_app(api, 'A NAME TOO LONG')), 'name', 'shelf: a long name')
+    no(lambda: U.cmd(r, 'mod %X %X 1' % (RUN, 800)), 'no room', 'shelf: no module of the main flash goes into the slot')
+    no(lambda: U.cmd(r, 'mod %X %X 1' % (RUN + 0x3800, 800)), 'no room', 'nor at its end')
+    no(lambda: U.cmd(r, 'mod %X %X 1' % (RUN - 0x1000, 0x1800)), 'no room', 'nor into it')
+    # a newer one, and the power gone at each step of that: the old or the new one, never none
+    news = shelf_app(api, ver=0x101, size=5000, fill=0x33)
+    n = bad = 0
+    while True:
+        r.raw('EXTCUT %d' % n)
+        try:
+            put(news)
+            done = True
+        except U.Refused:
+            done = False
+        r.raw('POWER')
+        s = shelf()[1]
+        ok = s.get('TOY') in (want['TOY'], (30, 0x101, zlib.crc32(news))) and opened(30).startswith('OPENED SLOT') and s.get('BIG ONE') == want['BIG ONE']
+        bad += not ok
+        n += 1
+        if done or n > 60:
+            break
+        if s['TOY'][1] == 0x101:
+            put(a)
+            r.raw('POWER')
+    check(n > 20 and not bad, 'the power gone at each of %d steps: there is always a whole one' % n)
+    check(shelf()[1]['TOY'] == (30, 0x101, zlib.crc32(news)), 'then the new one')
+    put(a)
+    # damaged copies
+    r.raw('POWER')
+    for f in range(0x100000, 0x200000, 0x1000):
+        pass
+    U.cmd(r, 'xrm 40')
+    check('BIG ONE' not in shelf()[1] and opened(64).startswith('OPENED NONE'), 'deleted')
+    no(lambda: U.cmd(r, 'xrm 40'), 'no app', 'twice')
+    check(opened(30).startswith('OPENED SLOT'), 'the other stays')
+    # full
+    k = 0
+    try:
+        for k in range(64):
+            put(shelf_app(api, 'F%d' % k, 100 + k, RUN_LEN))
+    except U.Refused as e:
+        check('too many' in str(e) and k == 31, 'shelf: 32 apps at most (%d, %s)' % (k, e))
+    check(len(shelf()[1]) == 32, 'all listed')
+    r.raw('POWER')
+    check(len(shelf()[1]) == 32, 'and after a restart')
+    put(shelf_app(api, 'F3', 103, RUN_LEN, ver=0x200))
+    check(shelf()[1]['F3'][1] == 0x200 and len(shelf()[1]) == 32, 'one of 32 replaced')
+    r.quit()
+    # a damaged copy, one in a main-flash app's way, memory that isn't ours, none
+    r = new_radio()
+    put(a)
+    for x in range(0x100000 + 0x1000 + 256, 0x100000 + 0x2000, 1000):
+        r.raw('EXTXOR %X' % x)
+    check(opened(30) == 'OPENED APP IS DAMAGED 0', 'a damaged copy is not put into the slot')
+    r.quit()
+    r = new_radio()
+    r.raw('EXTXOR 180000')
+    no(lambda: put(a), 'memory in use', 'something else in the external flash')
+    r.raw('NOEXT 1')
+    r.raw('POWER')
+    check(shelf() == (None, {}), 'no external flash: no shelf')
+    no(lambda: put(a), 'no memory', 'and nothing goes there')
+    r.quit()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', default=os.path.join(ROOT, 'build', 'fw', 'firmware.bin'))
@@ -106,9 +235,9 @@ def main():
     exe = os.path.join(d, 'u.exe')
     src = lambda *p: os.path.join(ROOT, 'src', *p)
     subprocess.run(['gcc', '-std=gnu11', '-O1', '-Wall', '-Wextra', '-Wno-int-to-pointer-cast', '-Wno-attributes', '-DSPLIT_IMAGE=1',
-                    '-DUPD_HOST=1', '-DREMOTE_ENABLE=1', '-DAPP_FM_ENABLE=0', '-I', os.path.join(ROOT, 'src'),
+                    '-DUPD_HOST=1', '-DSETTINGS_ENABLE_SAVE=1', '-DREMOTE_ENABLE=1', '-DAPP_FM_ENABLE=0', '-I', os.path.join(ROOT, 'src'),
                     os.path.join(ROOT, 'tests', 'updater_host.c'), src('app', 'updater.c'), src('app', 'scratch.c'),
-                    src('module', 'loader.c'), src('patch', 'patch.c'), '-o', exe], check=True)
+                    src('module', 'loader.c'), src('module', 'shelf.c'), src('patch', 'patch.c'), '-o', exe], check=True)
     image = open(a.image, 'rb').read()
     mods = P.modules_of(image)
     old = P.system_of(image)
@@ -122,6 +251,8 @@ def main():
     check([(m['at'], m['crc'], m['name']) for m in h['mods']] == sorted([(m['at'], m['crc'], m['name']) for m in mods],
           key=lambda t: next(x['id'] for x in mods if x['at'] == t[0])), 'info: all %d modules' % len(mods))
     check(U.update(r, image, out=quiet) is False, 'the same image: nothing to do')
+
+    shelf_test(new_radio, mods)
 
     # without a press on the radio nothing goes
     m = mods[0]

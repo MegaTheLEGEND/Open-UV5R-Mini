@@ -124,7 +124,9 @@ CHIRP, `uv5r_flasher.py`): close it first.
   older build is asked the whole time instead (`!pic`).
 - **Make an app** (`remote.html#make`, `make.js`, `lib/userapp.js`): an editor, the compiler, and the app put into the connected
   radio ([MAKE-APPS.md](MAKE-APPS.md)). Kept in the browser (`localStorage`); nothing is uploaded.
-- **Extra apps** (on the Apps page, `web/extra/*.c`, `lib/extra.js`): ours, built on the page like one's own.
+- **Our apps that aren't in a build** (`lib/ours.js`): from [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps), in the same list as the others. The site has a copy
+  (`apps/`, made by `mksite.py --apps`; the Pages run is repeated daily) and each one built (`market/<sha>/x-*.bin`, `mkmarket.mjs`); what the
+  repository has newer is read from GitHub at most once in ten minutes and built on the page. They go into the external flash.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
 - **Tools** (`remote.html#tools`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or

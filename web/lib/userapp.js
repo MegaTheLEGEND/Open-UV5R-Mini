@@ -5,7 +5,10 @@ import { MODULES, MODULES_END, UNIT, crc32, moduleAt } from './patch.js';
 import { modulesOfVersion } from './appinfo.js';
 
 export const SRC = 'src/user/app.c', HEADER = 'src/app/userapp.h';
-export const ID_MIN = 30, ID_MAX = 39;              // the ids of people's own apps: the site's are below (BUTTON MAP ends at 39)
+export const ID_MIN = 30, ID_MAX = 39;              // the ids of apps that aren't in a build: the site's are below (BUTTON MAP ends at 39)
+const ID_MORE = [64, 95];                           // and these, when the radio has a shelf
+const MOVED = [9, 10, 22, 25, 26];                  // apps that were in a build once and kept their ids
+const F_SHARED = 4, F_RUN = 8, F_QUIET = 16;        // src/module/map.h
 export const MAX_SIZE = 0x4000;                     // what a radio takes in one go (SCRATCH_LEN)
 const RAM = 0x2A900, RAM_LEN = 1536;                // the RAM apps share, cleared when one opens
 
@@ -31,6 +34,12 @@ export function hasNeeds(files, code) {
 // #define APP_WARN "...": shown on the app's card, or ''
 export const warnOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_WARN[ \t]+"([^"\n]{1,120})"/m.exec(code)?.[1] || '';
 
+// #define APP_ID 9: ours that were in a build once; 0: none
+const idOf = code => { const id = +(/^[ \t]*#[ \t]*define[ \t]+APP_ID[ \t]+(\d+)/m.exec(code)?.[1] || 0); return MOVED.includes(id) ? id : 0; };
+const quiet = code => /^[ \t]*#[ \t]*define[ \t]+APP_QUIET[ \t]+1/m.test(code);
+// #define APP_TITLE "..." and the like, or ''
+export const word = (code, what) => new RegExp(`^[ \\t]*#[ \\t]*define[ \\t]+APP_${what}[ \\t]+"([^"\\n]{1,60})"`, 'm').exec(code)?.[1] || '';
+
 // What to run: the WEATHER app's own compile and link, with another file and another place.
 export function planUser(files) {
   const plan = makePlan(files, {}, 'user');
@@ -39,9 +48,9 @@ export function planUser(files) {
   if (!one || !ld) throw new Error('this version can\'t build single apps');
   const obj = 'build/user/app.o';
   const job = { src: SRC, obj, args: one.args.map(a => a === one.src ? SRC : a === one.obj ? obj : a) };
-  const step = (at, units, id, ver) => {
+  const step = (at, units, id, ver, flags = F_SHARED) => {
     const set = { APP_DEF: 'APP_USER', APP_AT: '0x' + at.toString(16), APP_UNITS: units, APP_RAM: '0x' + RAM.toString(16), APP_RAM_LEN: RAM_LEN,
-      APP_ID: id, APP_FLAGS: 4, APP_VER: ver };
+      APP_ID: id, APP_FLAGS: flags, APP_VER: ver };
     const args = ld.args.filter(a => !a.startsWith('--defsym=') && a !== one.obj);
     const o = args.indexOf('-o');
     args.splice(o, 2, ...Object.entries(set).map(([k, v]) => `--defsym=${k}=${v}`), obj, BUILTINS, '-o', 'build/user/app.elf');
@@ -85,6 +94,33 @@ export function makeRoom(mods, units) {
   return best?.names || null;
 }
 
+// The id of an app for the shelf: the one it has in the radio, its own from when it was in a build, or the first free one.
+// all: every app of the radio. -> {id, gone}: gone: copies of it in the main flash, which this one is instead of
+export function shelfId(all, name, code = '') {
+  const is = all.filter(m => m.name === name), gone = is.filter(m => !m.ext), ok = id => MOVED.includes(id) || (id >= ID_MIN && id <= ID_MAX) || (id >= ID_MORE[0] && id <= ID_MORE[1]);
+  const old = is.find(m => m.ext && ok(m.id)) || is.find(m => ok(m.id));
+  if (old) return { id: old.id, gone };
+  const free = id => !all.some(m => m.id === id && m.name !== name);
+  const own = idOf(code);
+  if (own && free(own)) return { id: own, gone };
+  for (const [a, b] of [[ID_MIN, ID_MAX], ID_MORE]) for (let id = a; id <= b; id++) if (free(id)) return { id, gone };
+  throw new Error('the radio has no number left for another app');
+}
+
+// what a built one takes of the external flash, in its 4 KB sectors
+export const sectorsOf = size => Math.ceil((size + 256) / 4096);
+
+// A built one for this radio: its id in it (the one place that has it is its header), and is there room
+export function forShelf(bin, have, name, code) {
+  const { id, gone } = shelfId(have.all, name, code), data = bin.slice();
+  data[32] = id;
+  const m = { ...checkApp(data, have.shelf.run, id, have.shelf.len / UNIT), ext: true, gone };
+  const back = have.ext.find(x => x.id === id)?.sectors || 0;
+  if (sectorsOf(m.size) > have.shelf.free + back) throw new Error(`no room for ${name} in the external flash: delete an app first`);
+  if (!back && have.ext.length >= have.shelf.max) throw new Error(`the external flash has ${have.shelf.max} apps already: delete one first`);
+  return m;
+}
+
 // its id: the one it has in the radio, else the first free one
 export function pickId(mods, name) {
   const old = (mods || []).find(m => m.id >= ID_MIN && m.id <= ID_MAX && m.name === name) || null;
@@ -101,32 +137,38 @@ export function checkApp(bin, at, id, units) {
   return { ...m, room: units * UNIT };
 }
 
-// build: async (job) -> {code, log, obj}; link: async (plan, objs) -> {code, log, bin}. mods: the radio's apps or null.
-export async function buildUser({ files, code, mods = null, taken = [], compile, link, log = () => {} }) {
+// build: async (job) -> {code, log, obj}; link: async (plan, objs) -> {code, log, bin}. mods: the main flash's apps or null; have: what
+// radioInfo says of a radio. With a shelf (src/module/shelf.h) the app is made for that, else for a free place of the main flash.
+export async function buildUser({ files, code, have = null, mods = have?.mods || null, taken = [], compile, link, log = () => {} }) {
   const name = nameOf(code), ver = versionOf(code);
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
   if (!hasNeeds(files, code)) throw Object.assign(new Error(`${name} needs a newer system than this radio's`), { needs: code });
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
-  if (mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
+  if (!have?.shelf && mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
   const { job, step } = planUser(files);
   const c = await compile(job);
   for (const l of c.log) log(l);
   if (c.code || !c.obj) throw new Error('the compiler found mistakes');
-  const objs = { [job.obj]: c.obj }, { id, old } = pickId(mods, name), slots = siteSlots(files);
-  const run = async (at, units) => {
-    const r = await link(step(at, units, id, ver), objs);
+  const objs = { [job.obj]: c.obj };
+  const run = async (at, units, id, flags) => {
+    const r = await link(step(at, units, id, ver, flags), objs);
     if (r.code || !r.bin) {
       for (const l of r.log) log(explain(l));
       throw new Error('the app could not be put together');
     }
     return r.bin;
   };
+  if (have?.shelf) {
+    const bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0));
+    return { ...forShelf(bin, have, name, code), over: [] };
+  }
+  const { id, old } = pickId(mods, name), slots = siteSlots(files);
   // once for its size, in a place that has room for the biggest, then where it goes
-  const size = (await run(0x1E39000, MAX_SIZE / UNIT)).length;
+  const size = (await run(0x1E39000, MAX_SIZE / UNIT, id)).length;
   if (size > MAX_SIZE) throw new Error(`the app has ${size} bytes: at most ${MAX_SIZE}`);
   const units = unitsOf(size), at = place(mods, units, slots, old);
   if (at === null) throw new Error(`no room for ${name}, it takes ${units * UNIT / 1024} KB in one piece: delete ${makeRoom(mods || [], units)?.join(' and ') || 'an app'} first`);
-  const m = checkApp(await run(at, units), at, id, units);
+  const m = checkApp(await run(at, units, id), at, id, units);
   const over = slots.filter(s => s.at < at + units * UNIT && at < s.at + s.units * UNIT);
   return { ...m, over };
 }

@@ -96,6 +96,24 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Update the whole system (1 to 2 minutes expected)
 - \[ \] Walk out of range in the middle: the radio carries on
 
+Apps in the external flash (after 1.0.7). Keep the last cable-installable file at hand.
+
+- \[ \] After the system update everything that was in the radio still opens, before anything is moved
+- \[ \] The Apps page shows two memories; CALC and BITCHAT in the main flash say *Can move*; **Update everything** moves them, HAM REF too; all open after the restart
+- \[ \] The external flash's data is as before: calibration (power, squelch), channels, settings, power-on picture
+- \[ \] CALC, BREAKOUT, GLASS opened one after the other: each opens within a second (how long?), the right one, and works
+- \[ \] The same app again opens at once; after switching off and on too
+- \[ \] Thirty times back and forth between two of them: never a wrong screen, a hang or a restart
+- \[ \] Bluetooth on and the remote linked while one is opened: the link stays, or comes back
+- \[ \] FM radio playing, then an app opened from a key: the sound stops and it opens
+- \[ \] BITCHAT in the background, BREAKOUT opened and left: BITCHAT is back by itself
+- \[ \] A message for TEXT or AES TEXT by its calling tone opens it, AES TEXT from the external flash
+- \[ \] EXIT held on such an app in the menu, MENU: deleted; installed again from the page
+- \[ \] BUTTON MAP: a key on an app of the external flash opens it
+- \[ \] All fifteen of ours installed; TASK MANAGER: both bars, the apps with +, MENU opens one
+- \[ \] Power switched off while an app is being sent, and while one is opened: the radio starts, the app is the old or the new one, or says so
+- \[ \] The page: an app changed in UV-5R-Mini-Apps is offered within ten minutes
+
 ## 4. Everyday use
 
 - \[ \] Dual watch: 2 s on a side after a signal, half a second after a transmission
@@ -209,7 +227,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Radio name: changed on the radio and on the web page's Tools tab; kept after switching off; channels, settings and DTMF codes are as before
 - \[ \] Radio name: BT SERIAL, BT CHIRP and BT BEACON show up under it on a phone
 - \[ \] TEXT: messages start with the name; 3 leaves it out; TEXT still opens after the update (its place in the flash moved)
-- \[ \] AES TEXT: installs from the extra apps on the Apps page; an older AES TEXT has to be deleted first, and the page says so
+- \[ \] AES TEXT: installs from the Apps page, under Digital; an older AES TEXT is replaced
 - \[ \] AES TEXT, into dummy loads only: it opens (the AES block passes its test), two radios with the same password read each other, another password shows nothing
 - \[ \] AES TEXT, dummy loads: 3 changes the speed on both; which of 150 to 4800 baud get through, and which are the most reliable
 - \[ \] AES TEXT, dummy load and a meter: LOW and HIGH power

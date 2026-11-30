@@ -3,19 +3,17 @@
 //   make ufw ...; node tests/bg_emu.mjs   (needs build/site)
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { LineLink } from '../web/lib/remote.js';
-import { radioInfo } from '../web/lib/updater.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
-import { buildExtra } from './userbuild.mjs';
+import { buildExtra, extImage } from './userbuild.mjs';
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); return ok; };
 class Emu extends LineLink {
-  constructor(add = [], drop = 0) {
+  constructor(ext) {
     super();
     this.bt = []; this.mark = 0; this.fsk = 0;
-    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--bt', '--calib', ...add.flatMap(a => ['--add', a]), ...(drop ? ['--drop', drop.toString(16)] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--bt', '--calib', '--ext', ext], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('#bt ')) this.bt.push(+l.slice(4));
       else if (l.startsWith('#mark ')) this.mark = +l.slice(6);
@@ -36,15 +34,7 @@ class Emu extends LineLink {
   say(l) { this.p.stdin.write(l + '\n'); }
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
-let r = new Emu();
-let mods = (await radioInfo(r)).mods;
-r.end();
-const out = mods.find(m => m.name === 'REFLEX');       // room for it
-mods = mods.filter(m => m !== out);
-const app = await buildExtra('bitchat', mods);
-mkdirSync('build/tmp', { recursive: true });
-writeFileSync('build/tmp/bitchat.bin', app.data);
-r = new Emu([`${app.at.toString(16)}=build/tmp/bitchat.bin`], out.at);
+let r = new Emu(extImage([await buildExtra('bitchat')]));
 await r.cmd('ping');
 for (const x of await r.rows()) if (x.name === 'DUAL WATCH') await putSetting(r, x.id, 0);
 for (const c of '145520') await r.key(c);

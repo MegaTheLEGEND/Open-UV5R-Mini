@@ -15,12 +15,16 @@
 #include "app/keys.h"
 #include "app/monitor.h"
 #include "app/updater.h"
+#include "driver/extflash.h"
 #include "driver/flash.h"
 #include "module/loader.h"
+#include "module/shelf.h"
 #include "patch/patch.h"
 #include "variant.h"
 
-static uint8_t flash[0x100000];
+static uint8_t flash[0x100000], ext[0x200000], *xip;
+static int no_ext, ext_cut = -1;         /* ext_cut: so many erases and programs of it still work, then the power is gone */
+static unsigned erases;
 static int bad_erase, batt = 90, key_down, restarted;
 uint16_t gAppTickMs = 10;
 uint32_t gAppsUptimeMs = 5000;
@@ -40,6 +44,7 @@ uint32_t FLASH_Erase4K(uint32_t a)
 	if (bad_erase && bad_erase--) return FLASH_OK;      /* a flash that says yes and does nothing */
 	if (!may(a, 0x1000)) { printf("BAD ERASE %X\n", a); return FLASH_ERR_ADDR; }
 	memset(flash + a, 0xFF, 0x1000);
+	erases++;
 	return FLASH_OK;
 }
 uint32_t FLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
@@ -48,7 +53,37 @@ uint32_t FLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
 	for (uint32_t i = 0; i < n; i++) flash[a + i] &= b[i];
 	return FLASH_OK;
 }
+/* what the CPU sees there: from now on what the flash has */
+void FLASH_DropCache(uint32_t at, uint32_t len)
+{
+	memcpy((void *)(uintptr_t)at, flash + MAP_FL(at), len);
+	PATCH_Crypt(MAP_FL(at), (void *)(uintptr_t)at, len);
+}
+uint32_t EXTFLASH_ReadId(void) { return no_ext ? 0xFFFFFF : EXTFLASH_ID; }
+void EXTFLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { memcpy(b, ext + a, n); }
+static int ext_may(uint32_t a, uint32_t n)
+{
+	if (a >= EXTFLASH_APPS_LO && a + n <= EXTFLASH_APPS_HI)
+		return 1;
+	printf("BAD EXT %X\n", a);
+	return 0;
+}
+int EXTFLASH_Erase4K(uint32_t a)
+{
+	if (!ext_may(a, 0x1000) || (a & 0xFFF)) return -1;
+	if (ext_cut >= 0 && ext_cut-- <= 0) { ext_cut = 0; return -1; }
+	memset(ext + a, 0xFF, 0x1000);
+	return 0;
+}
+int EXTFLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
+{
+	if (!ext_may(a, n)) return -1;
+	if (ext_cut >= 0 && ext_cut-- <= 0) { ext_cut = 0; return -1; }
+	for (uint32_t i = 0; i < n; i++) ext[a + i] &= b[i];
+	return 0;
+}
 void APP_BackgroundEnd(void) { }
+void APP_Evicted(const AppDef_t *a) { (void)a; printf("EVICTED\n"); }
 void MON_Line(const char *s) { printf("%s\n", s); }
 uint8_t BATTERY_Percent(void) { return (uint8_t)batt; }
 uint8_t BATTERY_Raw(void) { return 100; }
@@ -88,7 +123,7 @@ static void ticks(int n)
 int main(int c, char **v)
 {
 	static char l[400];
-	uint8_t *xip = VirtualAlloc((void *)(uintptr_t)MAP_XIP, 0x80000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+	xip = VirtualAlloc((void *)(uintptr_t)MAP_XIP, 0x80000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 	uint8_t *ram = VirtualAlloc((void *)(uintptr_t)0x20000u, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 	FILE *f;
 
@@ -98,6 +133,7 @@ int main(int c, char **v)
 	}
 	setvbuf(stdout, 0, _IONBF, 0);
 	memset(flash, 0xFF, sizeof flash);
+	memset(ext, 0xFF, sizeof ext);
 	memset(xip, 0xFF, 0x80000);
 	f = fopen(v[1], "rb");
 	fread(xip + 0x100, 1, 0x77000, f);
@@ -105,6 +141,8 @@ int main(int c, char **v)
 	memcpy(flash + MAP_FLASH, xip, 0x78000);
 	PATCH_Crypt(MAP_FLASH, flash + MAP_FLASH, 0x78000);
 	MODULES_Init();
+	SHELF_Init();
+	MODULES_Reshelve();
 	printf("READY\n");
 	while (fgets(l, sizeof l, stdin)) {
 		l[strcspn(l, "\r\n")] = 0;
@@ -114,6 +152,25 @@ int main(int c, char **v)
 			ticks(atoi(l + 5));
 		else if (!strncmp(l, "BADERASE ", 9))
 			bad_erase = atoi(l + 9);
+		else if (!strcmp(l, "POWER")) {      /* off and on */
+			ext_cut = -1;
+			FLASH_DropCache(MAP_MODULES, MAP_MODULES_END - MAP_MODULES);
+			MODULES_Init();
+			SHELF_Init();
+			MODULES_Reshelve();
+		} else if (!strncmp(l, "OPEN ", 5)) {
+			const char *why = 0;
+			const AppDef_t *d = MODULES_Find((uint8_t)atoi(l + 5)), *a = 0;
+			unsigned e = erases;
+			if (d)
+				a = MODULES_Ready(d, &why);
+			printf("OPENED %s %u\n", !d ? "NONE" : !a ? why : (uintptr_t)a >= MAP_RUN && (uintptr_t)a < MAP_RUN + MAP_RUN_LEN ? "SLOT" : "MAIN", erases - e);
+		} else if (!strncmp(l, "EXTCUT ", 7))
+			ext_cut = atoi(l + 7);
+		else if (!strncmp(l, "NOEXT ", 6))
+			no_ext = atoi(l + 6);
+		else if (!strncmp(l, "EXTXOR ", 7))
+			ext[strtoul(l + 7, 0, 16)] ^= 0x10;
 		else if (!strncmp(l, "BATT ", 5))
 			batt = atoi(l + 5);
 		else if (!strncmp(l, "KEY ", 4) || !strncmp(l, "FAKE ", 5)) {

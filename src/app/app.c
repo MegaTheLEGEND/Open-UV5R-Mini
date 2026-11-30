@@ -39,6 +39,7 @@
 #include "app/updater.h"
 #include "app/taskman.h"
 #include "module/loader.h"
+#include "module/shelf.h"
 #include "board.h"
 #include "bt/bt.h"
 #if BT_LE_ENABLE
@@ -948,7 +949,9 @@ static int sec_row(int sec, int id)              /* the row of item id in sec, o
 /* an app that can be deleted is selected */
 static bool menu_on_app(void)
 {
-	return s_menu_sec >= 0 && s_menu_sel >= M_APP0 && menu_app(s_menu_sel) && MODULES_HeadOf(menu_app(s_menu_sel));
+	ModRow_t r;
+
+	return s_menu_sec >= 0 && s_menu_sel >= M_APP0 && menu_app(s_menu_sel) && MODULES_RowOf(menu_app(s_menu_sel), &r);
 }
 
 static const char *menu_name(int i)
@@ -973,13 +976,35 @@ static const char *menu_name(int i)
 	}
 }
 
-/* BUTTON MAP's choices: KA_IDS, then the apps in the radio as the menu lists them */
-static int set_count(const SetItem_t *it)
+/* BUTTON MAP's choices: KA_IDS, then the apps in the radio as the menu lists them (those with numbers it has room for) */
+#define KA_APP_MAX 39u
+static int ka_apps(void)
 {
-	return it->list == L_KEYACT ? KA_N + MODULES_Count(false) + MODULES_Count(true) : it->count;
+	const AppDef_t *a;
+	int n = 0;
+
+	for (int i = 0; (a = menu_app(M_APP0 + i)) != 0; i++)
+		n += MODULES_Id(a) <= KA_APP_MAX;
+	return n;
 }
 
-static uint8_t ka_at(int i) { return i < KA_N ? KA_IDS[i] : (uint8_t)(KA_APP0 + MODULES_Id(menu_app(M_APP0 + i - KA_N))); }
+static int set_count(const SetItem_t *it)
+{
+	return it->list == L_KEYACT ? KA_N + ka_apps() : it->count;
+}
+
+static uint8_t ka_at(int i)
+{
+	const AppDef_t *a;
+
+	if (i < KA_N)
+		return KA_IDS[i];
+	i -= KA_N;
+	for (int n = 0; (a = menu_app(M_APP0 + n)) != 0; n++)
+		if (MODULES_Id(a) <= KA_APP_MAX && i-- == 0)
+			return (uint8_t)(KA_APP0 + MODULES_Id(a));
+	return KA_NONE;
+}
 
 static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 {
@@ -1423,14 +1448,15 @@ static void draw_menu(void)
 		}
 		m.value = menu_value(s_menu_sel, b);
 		if (s_menu_sel >= M_APP0 && menu_app(s_menu_sel)) {   /* the version, small */
-			const ModHead_t *h = MODULES_HeadOf(menu_app(s_menu_sel));
-			if (h && h->ver) {
+			ModRow_t r;
+			bool mod = MODULES_RowOf(menu_app(s_menu_sel), &r);
+			if (mod && r.ver) {
 				copy_text(ver, "V", 2);
-				p = put_num(ver + 1, h->ver >> 8);
+				p = put_num(ver + 1, r.ver >> 8);
 				*p++ = '.';
-				*put_num(p, h->ver & 255u) = 0;
+				*put_num(p, r.ver & 255u) = 0;
 				m.note = ver;
-			} else if (!h)
+			} else if (!mod)
 				m.note = "V" FW_VERSION;
 		}
 		if (s_menu_del) {
@@ -2245,6 +2271,14 @@ void APP_BackgroundEnd(void)
 	s_bg = 0;
 }
 
+void APP_Evicted(const AppDef_t *a)
+{
+	if (s_bg == a)
+		APP_BackgroundEnd();
+	if (s_news == a)
+		s_news = 0;
+}
+
 uint8_t *SCRATCH_Get(uint32_t *len)
 {
 	APP_BackgroundEnd();                 /* who had it */
@@ -2313,13 +2347,37 @@ static void find_free(const AppDef_t *but)
 #endif
 }
 
+/* An app of the external flash is copied where it can run first. 0: it can't, and the screen says why */
+static const AppDef_t *app_ready(const AppDef_t *a)
+{
+	const char *why;
+	ModRow_t r;
+
+	if (s_app || s_paused)               /* never what is open */
+		return MODULES_HeadOf(a) || !MODULES_RowOf(a, &r) ? a : 0;
+	a = MODULES_Ready(a, &why);
+	if (!a) {
+		note(why, COLOR_WARN);
+		s_menu_say = why;
+		s_redraw = true;
+		RADIO_Beep(400, 120);
+	}
+	return a;
+}
+
 static void app_open(const AppDef_t *a)
 {
+	ModRow_t r;
+
 	if (!a) {                            /* not in this radio */
 		note("APP NOT INSTALLED", COLOR_WARN);
 		RADIO_Beep(400, 120);
 		return;
 	}
+	if (!s_app && !MODULES_HeadOf(a) && MODULES_RowOf(a, &r))
+		UI_PrintPadded("OPENING...", 2, 118, COLOR_INFO, COLOR_BG, 21);
+	if (!(a = app_ready(a)))
+		return;
 	s_paused = false;
 	find_free(a);
 	if (a == &APP_UPDATE)
@@ -2349,22 +2407,23 @@ static void app_open(const AppDef_t *a)
 /* "D123D" heard on the main screen: the app it is for, for half a minute if nothing comes */
 static void call_app(const char *d)
 {
-	const ModHead_t *h;
+	ModRow_t r;
 	unsigned n = 0;
 
 	if (d[0] != 'D' || d[4] != 'D' || s_screen != SCREEN_MAIN || s_app || SCAN_Active() || s_tscan)
 		return;
 	for (int i = 1; i < 4; i++)
 		n = n * 10u + (unsigned)(d[i] - '0');
-	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {
-		const AppDef_t *a = (const AppDef_t *)(uintptr_t)h->def;
-		if (!a->ptt_stays || app_code(a->name) != n)
+	for (int i = 0; MODULES_Row(i, &r); i++) {
+		if (!(r.shelf ? (r.flags & MOD_F_CALL) != 0 : r.def->ptt_stays) || app_code(r.name) != n)
 			continue;
 		if (s_peek) {                    /* the other side's */
 			dw_end();
 			side_switch();
 		}
-		app_open(a);
+		app_open(r.def);
+		if (!s_app)
+			return;
 		s_call_app = 30000;
 		sleep_wake();
 		light_wake();
@@ -2448,7 +2507,7 @@ static void bg_tick(void)
 	else if (s_bg_again && !s_app && !taken) {
 		const AppDef_t *a = MODULES_Find(s_bg_again);
 		s_bg_again = 0;
-		if (a) {
+		if (a && (a = app_ready(a)) != 0) {
 			MODULES_Open(a);
 			a->enter();
 			app_leave(a);
@@ -3447,6 +3506,8 @@ void APP_Init(void)
 #endif
 	EXTFLASH_Init();
 	s_xf_ok = EXTFLASH_ReadId() == EXTFLASH_ID;
+	SHELF_Init();
+	MODULES_Reshelve();
 	gAppsFlashOk = s_xf_ok;
 	if (s_xf_ok) {
 		static uint8_t cal[CALIB_LEN];
@@ -4120,14 +4181,17 @@ static bool app_frozen(void) { return s_paused || s_ptt_call || (IS_MORSE && s_p
  * looking there (in a game keys come faster than DW_ACTIVE_MS: it never got to look) */
 static bool key_keeps_call(KEY_Code_t k)
 {
-	static const uint8_t IDS[] = { MOD_SNAKE, MOD_BREAKOUT, MOD_DODGE, MOD_REFLEX, MOD_TIMER, MOD_HAMREF };
+	static const uint8_t IDS[] = { MOD_SNAKE, MOD_TIMER, MOD_HAMREF };
 
 	if (s_screen != SCREEN_APP || !s_app || KEY_BASE(k) == KEY_ACT_EXIT)
 		return false;
 	for (unsigned i = 0; i < sizeof IDS; i++)
 		if (s_app == MODULES_Find(IDS[i]))
 			return true;
-	return false;
+	{
+		const ModHead_t *h = MODULES_HeadOf(s_app);
+		return h && (h->flags & MOD_F_QUIET);
+	}
 }
 
 /* the top bar: side and name or frequency, and the strength */

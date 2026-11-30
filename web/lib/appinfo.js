@@ -1,5 +1,6 @@
 // What the site says about each app: the build switch it goes by, the name the radio shows, a picture and a line or two.
 // news: what each version brought, { '1.1': 'in a few words' }, for the radio's question and the Apps page.
+// moved: in builds up to 1.0.7 only, now one of the external flash's (lib/ours.js).
 // An app of a newer version that is missing here still shows, with its switch's help text. id: src/module/modules.def.
 
 export const APPS = [
@@ -25,9 +26,9 @@ export const APPS = [
   { id: 8, sw: 'ENABLE_APP_MORSE', name: 'MORSE', title: 'Morse', cat: 'Digital', img: 'app_morse',
     text: 'Reads Morse off the air, sends what you type, and gives you practice groups.',
     news: { '1.1': 'EXIT stops sending first, then leaves' } },
-  { id: 9, sw: 'ENABLE_APP_BREAKOUT', name: 'BREAKOUT', title: 'Breakout', cat: 'Games', img: 'app_breakout',
+  { moved: true, id: 9, sw: 'ENABLE_APP_BREAKOUT', name: 'BREAKOUT', title: 'Breakout', cat: 'Games', img: 'app_breakout',
     text: 'Bricks, a ball and a paddle.' },
-  { id: 10, sw: 'ENABLE_APP_CWBEACON', name: 'CW BEACON', title: 'CW beacon', cat: 'Digital', img: 'app_cwbeacon',
+  { moved: true, id: 10, sw: 'ENABLE_APP_CWBEACON', name: 'CW BEACON', title: 'CW beacon', cat: 'Digital', img: 'app_cwbeacon',
     text: 'Sends a line of Morse once, or every 1 to 30 minutes.',
     news: { '1.1': 'EXIT stops sending first, then leaves' } },
   { id: 11, sw: 'ENABLE_APP_FCOPY', name: 'FREQ COPY', title: 'Frequency copy', cat: 'Tools', img: 'app_fcopy',
@@ -64,19 +65,21 @@ export const APPS = [
     text: 'Calling frequencies, APRS, the ISS, marine, air and licence-free channels. Pick one and the VFO goes there.' },
   { id: 21, sw: 'ENABLE_APP_MARINE', name: 'MARINE', title: 'Marine', cat: 'Listen', img: 'app_marine',
     text: 'The marine channels, ship and coast side. Receive only.' },
-  { id: 22, sw: 'ENABLE_APP_ANTENNA', name: 'ANTENNA', title: 'Antenna', cat: 'Tools', img: 'app_antenna',
+  { moved: true, id: 22, sw: 'ENABLE_APP_ANTENNA', name: 'ANTENNA', title: 'Antenna', cat: 'Tools', img: 'app_antenna',
     text: 'Type a frequency and it tells you how long to cut the wire, in centimetres and inches.' },
   { id: 23, sw: 'ENABLE_APP_TIMER', name: 'TIMER', title: 'Timer', cat: 'Tools', img: 'app_timer',
     text: 'Stopwatch and countdown. The countdown can repeat, handy for the ten-minute ID.',
     news: { '1.1': 'Goes on in the background, shown by the battery' } },
   { id: 24, sw: 'ENABLE_APP_HAMREF', name: 'HAM REF', title: 'Ham reference', cat: 'Tools', img: 'app_hamref',
     text: 'Phonetic alphabet, Q codes, RST and Morse to look up.' },
-  { id: 25, sw: 'ENABLE_APP_DODGE', name: 'DODGE', title: 'Dodge', cat: 'Games', img: 'app_dodge',
+  { moved: true, id: 25, sw: 'ENABLE_APP_DODGE', name: 'DODGE', title: 'Dodge', cat: 'Games', img: 'app_dodge',
     text: 'Stay out of the way of the red, catch the green. It keeps getting faster.' },
-  { id: 26, sw: 'ENABLE_APP_REFLEX', name: 'REFLEX', title: 'Reflex', cat: 'Games', img: 'app_reflex',
+  { moved: true, id: 26, sw: 'ENABLE_APP_REFLEX', name: 'REFLEX', title: 'Reflex', cat: 'Games', img: 'app_reflex',
     text: 'Wait for green, hit a key. Keeps your best time and your average.' },
 ];
-export const APP_ROOM = 100;             // KB of flash for apps (src/module/map.h)
+export const APP_ROOM = 100;             // KB of the main flash for apps (src/module/map.h)
+export const RUN_KB = 16;                // of them: where the external flash's apps run, on systems that can have those
+export const roomOfVersion = files => APP_ROOM - (/\bMAP_RUN\b/.test(files['src/module/map.h'] || '') ? RUN_KB : 0);
 
 const bySw = new Map(APPS.map(a => [a.sw, a])), byId = new Map(APPS.map(a => [a.id, a]));
 export const appBySwitch = sw => bySw.get(sw) || null;
@@ -97,9 +100,9 @@ export function modulesOfVersion(files) {
 
 // an app's picture, or a tile with its first letters (the radio's own screen colours)
 export function appPicture(a) {
-  if (a.img) {
+  if (a.img || a.pic) {
     const i = document.createElement('img');
-    i.src = `img/${a.img}.png`; i.width = i.height = 96; i.alt = ''; i.loading = 'lazy';
+    i.src = a.pic || `img/${a.img}.png`; i.width = i.height = 96; i.alt = ''; i.loading = 'lazy';
     i.className = 'app-pic';
     return i;
   }

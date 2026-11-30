@@ -1,4 +1,4 @@
-// TEXT (src/app/text.c) and AES TEXT (web/extra/aestext.c, built as the page does it) in the built image in the emulator: what goes into the modem's FIFO, what
+// TEXT (src/app/text.c) and AES TEXT (of UV-5R-Mini-Apps, built as the page does it) in the built image in the emulator: what goes into the modem's FIFO, what
 // comes out of it, replies, sending again, the K5 packets; the AES block's model in emu/aes.py, checked here with node's AES.
 //   make ufw ...; node tests/text_emu.mjs
 import { spawn } from 'node:child_process';
@@ -6,8 +6,7 @@ import { createInterface } from 'node:readline';
 import { createCipheriv } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { LineLink } from '../web/lib/remote.js';
-import { radioInfo } from '../web/lib/updater.js';
-import { buildExtra } from './userbuild.mjs';
+import { buildExtra, extImage } from './userbuild.mjs';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
 
 let bad = 0;
@@ -63,10 +62,10 @@ function openA(k, hex) {
 }
 
 class Emu extends LineLink {
-  constructor(ext, add = null) {
+  constructor(ext) {
     super();
     this.air = []; this.text = []; this.at = 0;
-    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--calib', '--ext', ext, ...(add ? ['--add', add] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--calib', '--ext', ext], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('#fsk ')) { const [, f, pa, hex, r72, ms] = l.split(' '); this.air.push({ f: +f, pa: +pa, hex, r72: +r72, ms: +ms }); return; }
       if (l.startsWith('#text ')) this.text.push(l.slice(6));
@@ -103,11 +102,10 @@ await r.cmd('events 1');
 for (const x of await r.rows()) if (x.name === 'DUAL WATCH') await putSetting(r, x.id, 0);
 let me = (await r.row('RADIO NAME')).value;
 check(/^[A-Z]{4} [A-Z]{4} [1-9]\d$/.test(me), 'the radio has a name: ' + me);
-const mods = (await radioInfo(r)).mods;
 await r.key('MENU');                     // MENU, SYSTEM (the last before ABOUT), RADIO NAME
 await r.key('UP'); await r.key('UP');
 await r.key('MENU');
-for (let i = 0; i < 13; i++) await r.key('DOWN');
+for (let i = 0; i < 14; i++) await r.key('DOWN');
 await r.key('MENU');
 for (let i = 0; i < 12; i++) await r.key('*');
 await r.key('2');
@@ -193,13 +191,12 @@ r.end();
 check(r.air[0].pa >> 8 === 100, `power: TEXT the side's: ${r.air[0].pa >> 8}`);
 
 // ------------------------------------------------------------------ AES TEXT
-const app = await buildExtra('aestext', mods);
-writeFileSync('build/tmp/aestext.bin', app.data);
-const ADD = `${app.at.toString(16)}=build/tmp/aestext.bin`;
-console.log(`      AES TEXT: ${app.size} bytes at ${app.at.toString(16)}`);
+const app = await buildExtra('aestext');
+console.log(`      AES TEXT: ${app.size} bytes`);
 async function start(file, env = {}) {
   Object.assign(process.env, env);
-  const e = new Emu(file, ADD);
+  extImage([app], file, readFileSync(file));
+  const e = new Emu(file);
   await e.cmd('ping');
   await e.cmd('events 1');
   for (const x of await e.rows()) if (x.name === 'DUAL WATCH') await putSetting(e, x.id, 0);
@@ -385,7 +382,7 @@ q.end();
 
 // an AES block that gives a wrong answer: the app does nothing
 process.env.EMU_AES_BAD = '1';
-const b = new Emu('build/tmp/text_ext2.bin', ADD);
+const b = new Emu('build/tmp/text_ext2.bin');
 await b.cmd('ping');
 await b.set('LAMP PRESS', 'AES TEXT');
 await b.key('LAMP');

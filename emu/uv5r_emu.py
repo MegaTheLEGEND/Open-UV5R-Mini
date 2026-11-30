@@ -592,6 +592,7 @@ class Machine:
         """step() until cpu.steps reaches limit (an observer ends it earlier with StopIteration). Observers are
         not taken out or added once it runs."""
         cpu, observe, step, hot = self.cpu, self.observe, self.step, {}
+        self.hot = hot
         get = hot.get
         while cpu.steps < limit:
             pc = cpu.pc

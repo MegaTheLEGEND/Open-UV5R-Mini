@@ -1,4 +1,4 @@
-/* The BITCHAT app (web/extra/bitchat.c) on the PC, its Bluetooth link on stdin and stdout: see tests/bitchat_host.mjs. */
+/* The BITCHAT app (bitchat.c of UV-5R-Mini-Apps) on the PC, its Bluetooth link on stdin and stdout: see tests/bitchat_host.mjs. */
 #define OWN_BT
 #define OWN_LL
 #define main preview_main

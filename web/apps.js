@@ -6,20 +6,24 @@ import { loadIndex, loadVersion, buildName } from './lib/versions.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
 import { roomOf, verText } from './lib/patch.js';
+import { loadOurs, newerOurs, ourRows, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
+import { buildOwn, withApp } from './lib/ownbuild.js';
 import { systemNews, appNews } from './lib/news.js';
-import { APP_ROOM, appPicture } from './lib/appinfo.js';
+import { APP_ROOM, RUN_KB, appPicture } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
-import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, bye, compare, install, commitOf } from './lib/updater.js';
+import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, install, commitOf } from './lib/updater.js';
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
 const DAY = 24 * 3600 * 1000;
-let link = null, have = null, index = null, market = null, version = null, busy = false, own = null;
+let link = null, have = null, index = null, market = null, version = null, busy = false, own = null, ours = [];
 let after = () => {};                    // what to do when the radio restarts (remote.js)
 let show = 'all', search = '';
 const picked = new Map();                // app id -> 'add' | 'remove': changes waiting to be sent in one go
 export const updating = () => busy;
-export const radioApps = () => have?.mods || null;
+export const radioApps = () => have?.all || null;
+export const radioHave = () => have;
+export const ourNames = () => ours.map(a => a.name);
 export const marketVersion = () => {       // the newest of the site's that the connected radio can run apps of
   const fits = v => !have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF));
   return market?.versions.find(fits)?.sha || null;
@@ -37,7 +41,7 @@ export async function chooseNewer(fits) {
   $('a-all').scrollIntoView({ block: 'center' });
   return v.name + (v.release ? '' : ', which is not released yet');
 }
-export const hasApp = id => !!have?.mods.some(m => m.id === id);   // in the connected radio
+export const hasApp = id => !!have?.all.some(m => m.id === id);   // in the connected radio
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function msg(t, kind = '') { for (const id of ['amsg', 'upmsg']) { $(id).textContent = t; $(id).className = 'msg ' + kind; } }
@@ -50,7 +54,29 @@ const here = () => (index && have && commitOf(index, have.build)) || null;
 const commit = sha => index?.commits.find(c => c.sha === sha) || null;
 function apps() {
   const h = here(), v = version && commit(version.sha);
-  return shelf(version, have, !!(h && v && h.time >= v.time));
+  const std = shelf(version, have, !!(h && v && h.time >= v.time));
+  // some of ours are a part of older versions: those count while the radio has no room for apps in the external flash
+  const here_ = have ? !!have.shelf : !!shelfVersion(market, null), mine = ourRows(ours, market, have);
+  return here_ ? [...std.filter(x => !mine.some(o => o.name === x.name)), ...mine]
+    : [...std.filter(x => !(x.state === 'unknown' && mine.some(o => o.name === x.name))), ...mine.filter(o => !std.some(x => x.name === o.name && x.state !== 'unknown'))];
+}
+// the chosen ones as they go to the radio, in order; gone: what is deleted first
+async function getApps(list, gone = []) {
+  let now = { ...have, mods: have.mods.filter(m => !gone.includes(m)), ext: have.ext.filter(m => !gone.includes(m)), all: have.all.filter(m => !gone.includes(m)) };
+  if (now.shelf) now.shelf = { ...now.shelf, free: now.shelf.of - now.ext.reduce((a, m) => a + m.sectors, 0) };
+  const out = [];
+  for (const x of list) {
+    if (!x.ours) { out.push(await fetchApp(BASE, version.sha, x.app)); continue; }
+    const v = shelfVersion(market, have);
+    let m = await fetchOurs(BASE, v, x, now);
+    if (!m) {
+      msg(`Building ${x.name}, which is newer than this page. The first time downloads the compiler (21 MB).`);
+      m = await buildOwn(x.code, v.sha, now, log, () => {}, []);
+    }
+    now = withApp(now, m);
+    out.push(m);
+  }
+  return out;
 }
 const sentKey = x => `${x.app.id}:${x.app.crc}`;
 const sentBefore = () => { try { return JSON.parse(localStorage.getItem('uv5r-sent') || '[]'); } catch { return []; } };
@@ -59,14 +85,18 @@ function remember1(list) { try { localStorage.setItem('uv5r-sent', JSON.stringif
 function pending() {
   const sha = $('a-sysver').value, h = here(), then = commit(sha);
   const system = !own && !!(h && then && h.sha !== then.sha && h.time < then.time && !(h.fw && h.fw === then.fw) && market?.versions.some(v => v.sha === sha && split2(v)));
-  const ups = apps().filter(x => x.state === 'update' || (system && version?.sha === sha && x.state === 'old' && x.mod));
+  const ups = apps().filter(x => x.state === 'update' || (system && version?.sha === sha && x.state === 'old' && x.mod && !x.ours));
   return { system, ups, sha, h, then, name: market?.versions.find(v => v.sha === (system ? sha : version?.sha))?.name || '' };
 }
 const split2 = v => v.apps.length > 0;
+const newsLines = x => {
+  const n = appNews(x, x.mod?.ver || 0, x.app.ver || 0x100);
+  return n.length || !x.move ? n : ['goes to the external flash'];
+};
 function newsOf(p) {
   const n = p.system && p.h && p.then ? systemNews(p.h.time, p.then.time) : [];
-  for (const x of p.ups) for (const t of appNews(x, x.mod?.ver || 0, x.app.ver || 0x100)) n.push(`${x.name}: ${t}`);
-  const quiet = p.ups.filter(x => !appNews(x, x.mod?.ver || 0, x.app.ver || 0x100).length);
+  for (const x of p.ups) for (const t of newsLines(x)) n.push(`${x.name}: ${t}`);
+  const quiet = p.ups.filter(x => !newsLines(x).length);
   if (quiet.length) n.push((quiet.length === p.ups.length ? 'Apps: ' : 'Also: ') + quiet.map(x => x.title).join(', '));
   if (p.system && !n.length) n.push('Fixes and small changes');
   return n;
@@ -84,22 +114,25 @@ const BADGE = { installed: 'Installed', update: 'Update', available: '', old: 'N
 function wanted(x) {
   const t = search.trim().toLowerCase();
   if (t && !`${x.title} ${x.name} ${x.cat} ${x.text}`.toLowerCase().includes(t)) return false;
-  return show === 'all' || (show === 'in' && x.mod) || (show === 'up' && (x.state === 'update' || (x.state === 'old' && x.mod))) || (show === 'out' && !x.mod && x.state !== 'builtin');
+  return show === 'all' || (show === 'in' && x.mod) || (show === 'up' && (x.state === 'update' || (x.state === 'old' && x.mod && !x.ours))) || (show === 'out' && !x.mod && x.state !== 'builtin');
 }
 
 function card(x) {
   const c = el('article', 'app-card' + (picked.has(x.id) ? ' picked' : '')), b = el('div', 'app-body');
   const head = el('div', 'app-head');
   head.append(el('h3', null, x.title));
-  const badge = BADGE[x.state];
+  const badge = x.move && x.mod.ver >= x.app.ver ? 'Can move' : x.moves ? 'Must move' : x.ours && x.state === 'old' ? 'Update the system first' : BADGE[x.state];
   if (badge) head.append(el('span', 'badge ' + x.state, badge));
   if (x.exp) head.append(el('span', 'exp', 'experimental'));
   b.append(head, ...(x.warn ? [el('p', 'app-warn', x.warn)] : []), el('p', 'app-text', x.text));
   const bits = [x.cat], now = verText(x.mod?.ver), then = verText(x.app.ver);
-  if (x.state === 'update' && then) bits.push(now ? `${now} → ${then}` : 'new version ' + then);
+  if (x.state === 'update' && then && x.app.ver > (x.mod?.ver || 0)) bits.push(now ? `${now} → ${then}` : 'new version ' + then);
   else if (now || then) bits.push('version ' + (now || then));
   if (x.app.size) bits.push(kb(x.app.size));
-  if (x.state === 'unknown') bits.push(x.id >= 30 && x.id <= 39 ? 'your own' : 'not in this version');
+  if (have?.shelf && x.mod) bits.push(x.mod.ext ? 'in the external flash' : 'in the main flash');
+  if (x.state === 'unknown') bits.push(x.app.id >= 30 ? 'not one of ours' : 'not in this version');
+  if (x.move) bits.push('moving it makes room in the main flash');
+  if (x.moves) bits.push('the apps of the external flash run in its place');
   if (x.other) bits.push('built a little differently from the site\'s');
   if (x.bt) bits.push('needs a system built with Bluetooth');
   b.append(el('p', 'app-meta', bits.join(' · ')));
@@ -113,13 +146,13 @@ function card(x) {
     acts.append(e);
   };
   if (x.state === 'available') btn('Install', 'add', true);
-  if (x.state === 'old' && !x.mod && canSystem()) btn('Install with the system', 'add', true);
-  if (x.state === 'update') btn('Update', 'add', true);
+  if (x.state === 'old' && !x.mod && !x.ours && canSystem()) btn('Install with the system', 'add', true);
+  if (x.state === 'update') btn(x.moves || (x.move && x.mod.ver >= x.app.ver) ? 'Move' : 'Update', 'add', true);
   if (x.mod) btn('Delete', 'remove');
   if (x.other) btn('Reinstall', 'add', false);
   if (acts.childNodes.length) b.append(acts);
   if (x.state === 'update') {
-    const n = appNews(x, x.mod?.ver || 0, x.app.ver || 0x100);
+    const n = x.move ? [] : newsLines(x);
     if (n.length) head.after(el('p', 'app-new', 'New: ' + n.join('. ')));
   }
   c.append(appPicture(x), b);
@@ -133,9 +166,8 @@ function render() {
   box.textContent = '';
   box.classList.toggle('no-radio', !have);
   const rows = list.filter(wanted);
-  const order = ['Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other'];
-  for (const cat of order) {
-    const r = rows.filter(x => x.cat === cat);
+  for (const cat of CATS) {
+    const r = rows.filter(x => x.cat === cat).sort((a, b) => a.title.localeCompare(b.title));
     if (!r.length) continue;
     box.append(el('h3', 'sub-h', cat));
     const g = el('div', 'app-grid');
@@ -152,14 +184,22 @@ function render() {
   // the radio
   $('a-off').hidden = !!have; $('a-on').hidden = !have;
   if (have) {
-    const used = have.mods.reduce((a, m) => a + roomOf(m.size) / 1024, 0);
-    let after = used;
+    const room = APP_ROOM - (have.shelf ? RUN_KB : 0), used = have.mods.filter(m => !have.shelf || !inSlot(m)).reduce((a, m) => a + roomOf(m.size) / 1024, 0);
+    const taken = m => m.sectors || Math.ceil((m.size + 256) / 4096), ext0 = have.ext.reduce((a, m) => a + taken(m), 0);
+    let after = used, ext = ext0;
     for (const x of list) if (picked.has(x.id)) {
-      if (picked.get(x.id) === 'remove') after -= roomOf(x.mod.size) / 1024;
-      else after += (roomOf(x.app.size) - (x.mod ? roomOf(x.mod.size) : 0)) / 1024;
+      const gone = picked.get(x.id) === 'remove';
+      if (x.mod) x.mod.ext ? ext -= taken(x.mod) : after -= have.shelf && inSlot(x.mod) ? 0 : roomOf(x.mod.size) / 1024;
+      if (!gone) x.ours ? ext += taken(x.app) : after += roomOf(x.app.size) / 1024;
     }
-    $('a-fill').style.width = Math.min(100, 100 * after / APP_ROOM) + '%';
-    $('a-space').textContent = `${have.mods.length} apps, ${after} of ${APP_ROOM} KB. System ${have.build} (${kindOf()?.toUpperCase() || 'unknown kind'})` + (have.batt >= 0 ? `, battery ${have.batt} %.` : '.');
+    $('a-fill').style.width = Math.min(100, 100 * after / room) + '%';
+    $('a-space').textContent = `Main flash: ${have.mods.length} apps, ${after} of ${room} KB.`;
+    $('a-ext').hidden = !have.shelf;
+    if (have.shelf) {
+      $('a-xfill').style.width = Math.min(100, 100 * ext / have.shelf.of) + '%';
+      $('a-xspace').textContent = `External flash: ${have.ext.length} apps, ${ext * 4} of ${have.shelf.of * 4} KB.`;
+    }
+    $('a-sysnow').textContent = `System ${have.build} (${kindOf()?.toUpperCase() || 'unknown kind'})` + (have.batt >= 0 ? `, battery ${have.batt} %.` : '.');
   }
   $('a-all').disabled = busy || (!ups.length && !p.system);
   $('a-all').textContent = p.system ? `Update everything (system${ups.length ? ` + ${ups.length} app${ups.length > 1 ? 's' : ''}` : ''})`
@@ -216,10 +256,10 @@ const apply = () => run(async () => {
   const list = apps().filter(x => picked.has(x.id));
   const gone = list.filter(x => picked.get(x.id) === 'remove').map(x => x.mod), add = list.filter(x => picked.get(x.id) === 'add');
   msg('Getting the apps...');
-  const mods = await Promise.all(add.map(x => fetchApp(BASE, version.sha, x.app)));
+  const mods = await getApps(add, gone);
   if (add.some(x => x.state === 'old')) {              // they need the newer system: it comes along
     const p = pending(), ups = p.ups.filter(x => picked.get(x.id) !== 'remove' && !add.includes(x));
-    const more = await Promise.all(ups.map(x => fetchApp(BASE, version.sha, x.app)));
+    const more = await getApps(ups, gone);
     await menu(true, mods.length + more.length, version.name, newsOf({ ...p, ups: [...add, ...ups] }));
     await holding(async () => sendSystem(await buildSystem(version.sha), [...mods, ...more], gone), [...add, ...ups]);
     return;
@@ -244,9 +284,9 @@ const ownMenu = async (n, label, notes) => {
   const r = await waitMenu(link, () => !!link);
   if (r !== 'go') { await bye(link); throw new Error(r === 'no' ? 'Later was chosen on the radio. Nothing changed.' : 'Nobody pressed MENU on the radio. Nothing changed.'); }
 };
-export const installOwn = (mods, say, progress, ours = false) => ownRun(async () => {
-  const one = mods.length === 1, same = have.mods.some(x => x.id === mods[0].id);
-  await ownMenu(mods.length, one ? mods[0].name : `${mods.length} ${ours ? 'EXTRA' : 'OWN'} APPS`, [...(one ? [ours ? 'EXTRA APP' : same ? 'YOUR OWN APP AGAIN' : 'YOUR OWN APP'] : mods.slice(0, 4).map(m => m.name)), ...(ours ? [] : ['NOT CHECKED BY US'])]);
+export const installOwn = (mods, say, progress) => ownRun(async () => {
+  const one = mods.length === 1, same = have.all.some(x => x.id === mods[0].id);
+  await ownMenu(mods.length, one ? mods[0].name : `${mods.length} OWN APPS`, [...(one ? [same ? 'YOUR OWN APP AGAIN' : 'YOUR OWN APP'] : mods.slice(0, 4).map(m => m.name)), 'NOT CHECKED BY US']);
   say('Sending. Leave the radio on and the link open.');
   await install(link, have, null, { system: false, mods, log, progress });
   say(`${mods.map(m => m.name).join(', ')}: sent. The radio is restarting; then look in MENU, APPS.`, 'good');
@@ -291,10 +331,10 @@ async function sendSystem(image, mods = null, removes = []) {
 const updateSystem = () => run(async () => {
   const image = await buildSystem(), c = compare(have, image), p = pending();
   const site = !own && version?.sha === p.sha;          // the apps come as the site has them, so nothing is left to update after
-  const ups = site ? apps().filter(x => x.mod && (x.state === 'update' || x.state === 'old')) : [];
+  const ups = site ? apps().filter(x => x.mod && (x.state === 'update' || (x.state === 'old' && !x.ours))) : [];
   const n = site ? ups.length : c.changed.length;
   if (!c.system && !n) { msg('The radio has exactly this already.', 'good'); return; }
-  const mods = site ? await Promise.all(ups.map(x => fetchApp(BASE, version.sha, x.app))) : null;
+  const mods = site ? await getApps(ups) : null;
   await menu(c.system, n, c.head.build.slice(0, 20), own ? [] : newsOf({ ...p, system: c.system, ups }));
   await sendSystem(image, mods);
   remember1(ups);
@@ -302,7 +342,7 @@ const updateSystem = () => run(async () => {
 
 // the newest system and every app update in one go: one MENU press, one restart
 async function installAll(p) {
-  const mods = await Promise.all(p.ups.map(x => fetchApp(BASE, version.sha, x.app)));
+  const mods = await getApps(p.ups);
   if (p.system) {
     await holding(async () => sendSystem(await buildSystem(p.sha), mods), p.ups);
     return;
@@ -345,6 +385,18 @@ async function offer() {
 const ready = (async () => {
   try { index = await loadIndex(BASE); } catch { /* a bare copy of the site */ }
   try { market = await loadMarket(BASE); market.versions = market.versions.filter(v => v.layout >= GOOD_LAYOUT); } catch (e) { msg(e.message + '.'); }
+  try {
+    const site = await loadOurs(BASE);
+    ours = site.apps;
+    newerOurs(site).then(n => {          // the repository has newer ones: a moment later
+      if (!n) return;
+      const was = new Map(site.apps.map(a => [a.name, a.sum]));
+      ours = n.apps.map(a => ({ ...a, fresh: was.get(a.name) !== a.sum }));
+      render();
+      document.dispatchEvent(new Event('our-apps'));
+    });
+    document.dispatchEvent(new Event('our-apps'));
+  } catch { /* a bare copy of the site */ }
   const pick = market?.versions.find(v => v.release) || market?.versions[0] || null;
   version = pick;
   for (const v of market?.versions || []) {

@@ -304,3 +304,30 @@ RAMFUNC uint32_t FLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len)
 	fl_unlock();
 	return r;
 }
+
+#ifndef CORE_BUILD
+/* The cache: 128 sets of 4 lines of 32 bytes; a line's tag word at 0xFC000 + set * 16 + way * 4 has the address's bits 12 to 24 in its
+ * low 13. 0 = the line is empty. The tags are reached with bits 8 to 10 of 0x101000 off. As stock does after each erase and program of
+ * its own, the controller paused (its RAM code 0x020005D2, flash 0x01E6B07E). */
+#define CACHE_CON  REG32(0x00101000u)
+#define CACHE_TAGS ((volatile uint32_t *)0x000FC000u)
+
+RAMFUNC void FLASH_DropCache(uint32_t xip, uint32_t len)
+{
+	uint32_t from = xip & 0x01FFFFE0u, to = (xip + len) & 0x01FFFFFFu, con;
+
+	if (fl_lock() != FLASH_OK)
+		return;
+	con = CACHE_CON;
+	CACHE_CON = con & ~0x700u;
+	for (uint32_t set = 0; set < 128u; set++)
+		for (uint32_t way = 0; way < 4u; way++) {
+			volatile uint32_t *t = &CACHE_TAGS[set * 4u + way];
+			uint32_t a = (*t << 12 & 0x01FFF000u) + (set << 5);
+			if (a >= from && a < to)
+				*t = 0;
+		}
+	CACHE_CON = con;
+	fl_unlock();
+}
+#endif

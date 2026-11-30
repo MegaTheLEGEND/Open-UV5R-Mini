@@ -59,19 +59,12 @@ endif
 $(BUILD)/mod/morseapp.elf: MOD_ARGS := --defsym=APP_DEF=APP_MORSE --defsym=APP_AT=0x01E4C000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002B7E0 --defsym=APP_RAM_LEN=320 --defsym=APP_ID=8 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/morseapp.elf: $(BUILD)/src/app/morseapp.o
 
-MODULE_SRC += src/app/breakout.c 
-ifneq ($(ENABLE_APP_BREAKOUT),0)
-MODULE_LIST += breakout
+MODULE_SRC += src/app/hamref.c 
+ifneq ($(ENABLE_APP_HAMREF),0)
+MODULE_LIST += hamref
 endif
-$(BUILD)/mod/breakout.elf: MOD_ARGS := --defsym=APP_DEF=APP_BREAKOUT --defsym=APP_AT=0x01E3B800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B920 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=9 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0100
-$(BUILD)/mod/breakout.elf: $(BUILD)/src/app/breakout.o
-
-MODULE_SRC += src/app/cwbeacon.c 
-ifneq ($(ENABLE_APP_CWBEACON),0)
-MODULE_LIST += cwbeacon
-endif
-$(BUILD)/mod/cwbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_CWBEACON --defsym=APP_AT=0x01E3C000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002B960 --defsym=APP_RAM_LEN=256 --defsym=APP_ID=10 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
-$(BUILD)/mod/cwbeacon.elf: $(BUILD)/src/app/cwbeacon.o
+$(BUILD)/mod/hamref.elf: MOD_ARGS := --defsym=APP_DEF=APP_HAMREF --defsym=APP_AT=0x01E3B800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=24 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
+$(BUILD)/mod/hamref.elf: $(BUILD)/src/app/hamref.o
 
 MODULE_SRC += src/app/fcopy.c 
 ifneq ($(ENABLE_APP_FCOPY),0)
@@ -150,40 +143,12 @@ endif
 $(BUILD)/mod/marine.elf: MOD_ARGS := --defsym=APP_DEF=APP_MARINE --defsym=APP_AT=0x01E40800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=21 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
 $(BUILD)/mod/marine.elf: $(BUILD)/src/app/marine.o
 
-MODULE_SRC += src/app/antenna.c 
-ifneq ($(ENABLE_APP_ANTENNA),0)
-MODULE_LIST += antenna
-endif
-$(BUILD)/mod/antenna.elf: MOD_ARGS := --defsym=APP_DEF=APP_ANTENNA --defsym=APP_AT=0x01E41000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=22 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
-$(BUILD)/mod/antenna.elf: $(BUILD)/src/app/antenna.o
-
 MODULE_SRC += src/app/timer.c 
 ifneq ($(ENABLE_APP_TIMER),0)
 MODULE_LIST += timer
 endif
 $(BUILD)/mod/timer.elf: MOD_ARGS := --defsym=APP_DEF=APP_TIMER --defsym=APP_AT=0x01E41800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD80 --defsym=APP_RAM_LEN=64 --defsym=APP_ID=23 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
 $(BUILD)/mod/timer.elf: $(BUILD)/src/app/timer.o
-
-MODULE_SRC += src/app/hamref.c 
-ifneq ($(ENABLE_APP_HAMREF),0)
-MODULE_LIST += hamref
-endif
-$(BUILD)/mod/hamref.elf: MOD_ARGS := --defsym=APP_DEF=APP_HAMREF --defsym=APP_AT=0x01E42000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=24 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
-$(BUILD)/mod/hamref.elf: $(BUILD)/src/app/hamref.o
-
-MODULE_SRC += src/app/dodge.c 
-ifneq ($(ENABLE_APP_DODGE),0)
-MODULE_LIST += dodge
-endif
-$(BUILD)/mod/dodge.elf: MOD_ARGS := --defsym=APP_DEF=APP_DODGE --defsym=APP_AT=0x01E42800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=25 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
-$(BUILD)/mod/dodge.elf: $(BUILD)/src/app/dodge.o
-
-MODULE_SRC += src/app/reflex.c 
-ifneq ($(ENABLE_APP_REFLEX),0)
-MODULE_LIST += reflex
-endif
-$(BUILD)/mod/reflex.elf: MOD_ARGS := --defsym=APP_DEF=APP_REFLEX --defsym=APP_AT=0x01E43000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=26 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
-$(BUILD)/mod/reflex.elf: $(BUILD)/src/app/reflex.o
 
 MODULE_SRC += src/app/text.c src/app/textcore.c src/radio/txt.c
 ifneq ($(ENABLE_APP_TEXT),0)

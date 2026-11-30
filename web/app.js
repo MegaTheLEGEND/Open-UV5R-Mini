@@ -5,7 +5,7 @@ import { buildFirmware } from './lib/build.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { remember } from './lib/buildcache.js';
-import { APP_ROOM, appBySwitch, appPicture, modulesOfVersion } from './lib/appinfo.js';
+import { roomOfVersion, appBySwitch, appPicture, modulesOfVersion } from './lib/appinfo.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
 
 const $ = id => document.getElementById(id);
@@ -277,7 +277,7 @@ function appRoom() {
   const on = feats.filter(x => isApp(x) && f[x.name]);
   const n = on.reduce((t, x) => t + (mods[x.name]?.kb || 0), 0);
   $('app-room').textContent = !Object.keys(mods).length ? `${on.length} apps picked. In this version apps can't be changed after flashing.`
-    : `${on.length} apps picked, ${n} of ${APP_ROOM} KB. You can add, update and delete apps later on the Apps page, without flashing again.`;
+    : `${on.length} apps picked, ${n} of ${roomOfVersion(version.files)} KB of the main flash. More apps are on the Apps page: they go into the external flash later, without flashing again.`;
 }
 $('app-picker').addEventListener('change', e => {
   const sw = e.target.id.replace(/^ft-/, ''), a = appBySwitch(sw);

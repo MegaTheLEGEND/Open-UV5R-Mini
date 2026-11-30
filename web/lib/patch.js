@@ -4,6 +4,7 @@
 export const BASE = 0x01E00100;
 export const SYSTEM = 0x01E06000, SYSTEM_END = 0x01E39000;
 export const MODULES = 0x01E39000, MODULES_END = 0x01E52000;
+export const RUN = 0x01E42000, RUN_END = 0x01E46000;   // where an app of the external flash runs (src/module/map.h)
 export const STAGE = 0x01E54000, STAGE_END = 0x01E77000;
 export const SECTOR = 0x1000, UNIT = 0x800;
 export const SYS_LEN = SYSTEM_END - SYSTEM;

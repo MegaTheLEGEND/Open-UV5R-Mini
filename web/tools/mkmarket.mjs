@@ -1,14 +1,17 @@
 // The site's ready-built apps: builds each version that has app modules (the newest commit, then the releases) with
-// every app in, and writes market/index.json and market/<sha>/<id>.bin. Run by mksite.py.
+// every app in, and writes market/index.json and market/<sha>/<id>.bin. Then our apps that aren't part of a build (SITE/apps, from
+// the UV-5R-Mini-Apps repository) for the external flash, market/<sha>/x-<name>.bin, for each version that has one. Run by mksite.py.
 //   node web/tools/mkmarket.mjs SITE
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { build } from './nodebuild.mjs';
+import { existsSync } from 'node:fs';
+import { build, buildApp } from './nodebuild.mjs';
+import { entry } from '../lib/ours.js';
 import { buildName } from '../lib/versions.js';
 import { systemOf, headOf, modulesOf } from '../lib/patch.js';
 
 const site = process.argv[2];
 const index = JSON.parse(readFileSync(`${site}/versions/index.json`, 'utf8'));
-const versions = [];
+const versions = [], ours = existsSync(`${site}/apps/index.json`) ? JSON.parse(readFileSync(`${site}/apps/index.json`, 'utf8')).apps.map(a => entry(a.code, a.path)) : [];
 for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])]) {
   const v = JSON.parse(readFileSync(`${site}/versions/${sha}.json`, 'utf8'));
   if (!('src/module/map.h' in v.files)) continue;
@@ -24,10 +27,21 @@ for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])])
     return rest;
   });
   if (!apps.length) throw new Error(sha + ': no apps in the image');
-  versions.push({ sha, name: name.replace(/-web$/, ''), date: c?.date || '', layout: h.layout, api: h.api, apps,
+  let extra;
+  if (/\bMAP_RUN\b/.test(v.files['src/module/map.h'])) {
+    extra = [];
+    for (const a of ours) {
+      const m = await buildApp(site, v.files, a.code);
+      if (!m) { console.log(`  ${name}: not ${a.name}, which needs a newer system`); continue; }
+      const file = `x-${a.path.replace(/^.*\//, '').replace(/\.c$/, '')}.bin`;
+      writeFileSync(`${site}/market/${sha}/${file}`, m.data);
+      extra.push({ name: a.name, sum: a.sum, size: m.size, crc: m.crc, api: m.api, file });
+    }
+  }
+  versions.push({ sha, name: name.replace(/-web$/, ''), date: c?.date || '', layout: h.layout, api: h.api, apps, extra,
     release: index.releases.some(r => r.sha === sha) });
 }
 // newest first: a release made from the newest commit counts as that release
 mkdirSync(`${site}/market`, { recursive: true });
 writeFileSync(`${site}/market/index.json`, JSON.stringify({ versions }, null, 1));
-console.log(`market: ${versions.map(v => `${v.name} (${v.apps.length} apps)`).join(', ') || 'none'}`);
+console.log(`market: ${versions.map(v => `${v.name} (${v.apps.length} apps${v.extra ? ` and ${v.extra.length}` : ''})`).join(', ') || 'none'}`);

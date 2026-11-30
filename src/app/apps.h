@@ -12,11 +12,8 @@
  *   ENABLE_APP_WATERFALL app/waterfall.c   WATERFALL: the band over time as colours, around the VFO
  *   ENABLE_APP_FREQLIST  app/freqlist.c    FREQ LIST: well-known frequencies, MENU tunes the VFO there
  *   ENABLE_APP_MARINE    app/marine.c      MARINE: the VHF marine channels, receive only
- *   ENABLE_APP_ANTENNA   app/antenna.c     ANTENNA: how long an antenna for a frequency is
  *   ENABLE_APP_TIMER     app/timer.c       TIMER: stopwatch and countdown
  *   ENABLE_APP_HAMREF    app/hamref.c      HAM REF: phonetic alphabet, Q codes, RST and Morse to look up
- *   ENABLE_APP_DODGE     app/dodge.c       DODGE: a game, stay out of the way
- *   ENABLE_APP_REFLEX    app/reflex.c      REFLEX: a game, how fast you press a key
  *   ENABLE_APP_MORSE     app/morseapp.c  Morse: read what is heard, send typed text, practice
  *   ENABLE_APP_FM        app/fmradio.c   FM broadcast radio (needs JieLi's libraries, features.mk)
  *   ENABLE_APP_BTSCAN    app/btscan.c    BLE devices nearby (needs a Bluetooth backend that scans; bt/bt.h)
@@ -61,12 +58,6 @@
 #ifndef APP_MORSE_ENABLE
 #define APP_MORSE_ENABLE 1
 #endif
-#ifndef APP_BREAKOUT_ENABLE
-#define APP_BREAKOUT_ENABLE 1
-#endif
-#ifndef APP_CWBEACON_ENABLE
-#define APP_CWBEACON_ENABLE 1
-#endif
 #ifndef APP_FCOPY_ENABLE
 #define APP_FCOPY_ENABLE 1
 #endif
@@ -85,20 +76,11 @@
 #ifndef APP_MARINE_ENABLE
 #define APP_MARINE_ENABLE 1
 #endif
-#ifndef APP_ANTENNA_ENABLE
-#define APP_ANTENNA_ENABLE 1
-#endif
 #ifndef APP_TIMER_ENABLE
 #define APP_TIMER_ENABLE 1
 #endif
 #ifndef APP_HAMREF_ENABLE
 #define APP_HAMREF_ENABLE 1
-#endif
-#ifndef APP_DODGE_ENABLE
-#define APP_DODGE_ENABLE 1
-#endif
-#ifndef APP_REFLEX_ENABLE
-#define APP_REFLEX_ENABLE 1
 #endif
 #ifndef APP_BTSCAN_ENABLE
 #define APP_BTSCAN_ENABLE 1
@@ -191,6 +173,7 @@ void APP_Notify(void);                   /* an app has news: the screen on, the 
  * with the RAM as it was. false: it can't */
 bool APP_Background(void (*tick)(bool run));
 void APP_BackgroundEnd(void);            /* the system: the scratch RAM or the app itself goes */
+void APP_Evicted(const AppDef_t *a);     /* the system: the run slot (module/shelf.h) is about to be written, and it is in there */
 /* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
 
@@ -237,12 +220,6 @@ extern const AppDef_t APP_SUBGHZ;
 #if APP_MORSE_ENABLE
 extern const AppDef_t APP_MORSE;
 #endif
-#if APP_BREAKOUT_ENABLE
-extern const AppDef_t APP_BREAKOUT;
-#endif
-#if APP_CWBEACON_ENABLE
-extern const AppDef_t APP_CWBEACON;
-#endif
 #if APP_FCOPY_ENABLE
 extern const AppDef_t APP_FCOPY;
 #endif
@@ -264,20 +241,11 @@ extern const AppDef_t APP_FREQLIST;
 #if APP_MARINE_ENABLE
 extern const AppDef_t APP_MARINE;
 #endif
-#if APP_ANTENNA_ENABLE
-extern const AppDef_t APP_ANTENNA;
-#endif
 #if APP_TIMER_ENABLE
 extern const AppDef_t APP_TIMER;
 #endif
 #if APP_HAMREF_ENABLE
 extern const AppDef_t APP_HAMREF;
-#endif
-#if APP_DODGE_ENABLE
-extern const AppDef_t APP_DODGE;
-#endif
-#if APP_REFLEX_ENABLE
-extern const AppDef_t APP_REFLEX;
 #endif
 #if APP_BTSCAN_ENABLE
 extern const AppDef_t APP_BTSCAN;

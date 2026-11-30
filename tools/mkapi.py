@@ -20,6 +20,7 @@ DIR = os.path.join(ROOT, 'src', 'module')
 API_FN, API_FN_END = 0x01E06080, 0x01E06800    # 4 bytes each: room for 480
 VARS, VARS_LEN = 0x00014000, 0x200             # the start of the system's .data
 MODS, MODS_END = 0x01E39000, 0x01E52000
+RUN, RUN_END = 0x01E42000, 0x01E46000          # the run slot (module/shelf.h): between the small ones and the big ones
 UNIT = 0x800
 RAM, RAM_SHARED, RAM_END = 0x0002A900, 0x600, 0x0002BDC0
 FLAGS = {'radio': 0, 'bt': 1, 'hidden': 2}
@@ -38,6 +39,8 @@ def parse(text):
             d['fn'].append(w[1])
         elif w[0] == 'var':
             d['var'].append((w[1], int(w[2])))
+        elif w[0] == 'gap':
+            d['module'].append({'gap': True, 'id': None, 'units': int(w[1]), 'ram': int(w[2])})
         elif w[0] == 'module':
             name, mid, sec, ram, df, fl, ver = w[1:8]
             hi, lo = (int(x) for x in ver.split('.'))
@@ -46,15 +49,16 @@ def parse(text):
                                 'flags': FLAGS[fl], 'ver': hi << 8 | lo, 'more': [] if w[8] == '-' else w[8:]})
         else:
             raise SystemExit('modules.def: ' + ln)
-    assert len(set(d['fn'])) == len(d['fn']) and len({m['id'] for m in d['module']}) == len(d['module'])
+    real = [m for m in d['module'] if 'gap' not in m]
+    assert len(set(d['fn'])) == len(d['fn']) and len({m['id'] for m in real}) == len(real)
     # the small ones (one unit of 2 KB, two to a 4 KB sector) from the start up, the others (whole sectors) from the end
     # down, so a new module at the end of the list moves none of those before it
     at, top, ram = MODS, MODS_END, RAM + RAM_SHARED
     for m in d['module']:
         n = m['units']
-        if n == 1:
+        if n <= 1:
             m['at'] = at
-            at += UNIT
+            at += n * UNIT
         else:
             assert n % 2 == 0, m['name'] + ': 1 unit or an even number'
             top -= n * UNIT
@@ -62,10 +66,11 @@ def parse(text):
         if m['ram']:
             m['ram_at'], m['ram_len'] = ram, (m['ram'] + 7) & ~7
             ram += m['ram_len']
-        else:
+        elif 'gap' not in m:
             m['ram_at'], m['ram_len'] = RAM, RAM_SHARED
             m['flags'] |= 4
-    if at > top:
+    d['module'] = real
+    if at > RUN or top < RUN_END:
         raise SystemExit('modules.def: too many module units')
     if ram > RAM_END:
         raise SystemExit('modules.def: too much module RAM (%d over)' % (ram - RAM_END))

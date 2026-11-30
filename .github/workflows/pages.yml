@@ -10,6 +10,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:                   # the apps repository may have changed: its apps are built in here
+    - cron: '17 9 * * *'
 
 permissions:
   contents: read
@@ -62,8 +64,11 @@ jobs:
           git fetch -q --depth 1 origin $JIELI_SDK_COMMIT && git checkout -q FETCH_HEAD
           cd $GITHUB_WORKSPACE && sh tools/sdk/fm_libs.sh ~/jieli
 
+      - name: Our apps
+        run: git clone -q --depth 1 https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps ~/apps
+
       - name: Make the site
-        run: python3 web/tools/mksite.py --toolchain-wasm ~/wasm/out --llvm-release ~/llvm-release -o build/site
+        run: python3 web/tools/mksite.py --apps ~/apps --toolchain-wasm ~/wasm/out --llvm-release ~/llvm-release -o build/site
 
       - name: Check the page's make against GNU make
         run: python3 tests/web_make_host.py --commits 20

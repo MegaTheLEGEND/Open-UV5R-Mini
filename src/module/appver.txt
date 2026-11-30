@@ -7,8 +7,7 @@ chbook 1.0 EB911FB1
 aprs 1.1 D3345EAD
 subghz 1.0 F263E217
 morseapp 1.1 F5E87944
-breakout 1.0 FDCF250E
-cwbeacon 1.1 4DE1D399
+hamref 1.0 F3E86B71
 fcopy 1.0 E1586399
 snake 1.1 B1A5690D
 btscan 1.0 9D2A7E90
@@ -20,10 +19,6 @@ sysinfo 1.1 D03DB211
 waterfall 1.2 D9DE2779
 freqlist 1.0 8C8826D2
 marine 1.0 CB55D503
-antenna 1.0 6DE56E4F
 timer 1.1 BDD55632
-hamref 1.0 F3E86B71
-dodge 1.0 4BF6AE81
-reflex 1.0 9F9DF862
 text 1.2 279D9364
 findhub 1.0 E978EF14

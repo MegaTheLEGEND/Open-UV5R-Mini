@@ -501,11 +501,8 @@ int main(int argc, char **argv)
 				{ &APP_WATERFALL, "waterfall", 1100, { KEY_INVALID } },
 				{ &APP_FREQLIST, "freqlist", 1, { KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_INVALID } },
 				{ &APP_MARINE, "marine", 1, { KEY_INVALID } },
-				{ &APP_ANTENNA, "antenna", 1, { KEY_INVALID } },
 				{ &APP_TIMER, "timer", 2, { KEY_EQUALS, KEY_MENU, KEY_INVALID } },
 				{ &APP_HAMREF, "hamref", 1, { KEY_2, KEY_INVALID } },
-				{ &APP_DODGE, "dodge", 420, { KEY_4, KEY_4, KEY_4, KEY_INVALID } },
-				{ &APP_REFLEX, "reflex", 1, { KEY_MENU, KEY_INVALID } },
 			};
 			gVfo.freq = 14652000u;
 			for (unsigned i = 0; i < sizeof APP / sizeof APP[0]; i++) {
@@ -518,49 +515,11 @@ int main(int argc, char **argv)
 					gAppsUptimeMs += 10u;
 					APP[i].a->tick(false);
 				}
-				if (APP[i].a == &APP_REFLEX) {
-					for (int t = 0, green = 0; t < 500 && green < 24; t++, gAppsUptimeMs += 10u) {
-						APP_REFLEX.tick(false);
-						green += fb[20][5] == COLOR_RX;
-					}
-					APP_REFLEX.key(KEY_5);
-				}
 				APP[i].a->tick(true);     /* drawn again whole (back from the help page) */
 				APP[i].a->leave();
 				snprintf(path, sizeof path, "%s/app_%s.ppm", dir, APP[i].file);
 				dump(path);
 			}
-		}
-
-		/* breakout, a few bricks gone */
-		{
-			static const uint16_t RC[5] = { COLOR_TX, COLOR_WARN, COLOR_ACCENT, COLOR_RX, COLOR_TEXT };
-			UI_GameFrame("BREAKOUT");
-			for (int r = 0; r < 5; r++)
-				for (int x = 0; x < UI_GAME_W; x++)
-					if (!(r >= 3 && x >= 7 && x <= 11) && !(r == 4 && (x == 2 || x == 16)))
-						UI_GameCell((uint8_t)x, (uint8_t)(2 + r), RC[r]);
-			for (int i = 0; i < 4; i++)
-				UI_GameCell((uint8_t)(9 + i), UI_GAME_H - 1, COLOR_TEXT);
-			UI_GameCell(12, 12, COLOR_ACCENT);
-			UI_GameScore("23 B3");
-			snprintf(path, sizeof path, "%s/app_breakout.ppm", dir);
-			dump(path);
-		}
-
-		/* CW BEACON, ready */
-		{
-			UiInfo_t b;
-			memset(&b, 0, sizeof b);
-			b.title = "CW BEACON";
-			b.label[0] = "TEXT";   b.value[0] = "VVV DE W1AW";
-			b.label[1] = "SPEED";  b.value[1] = "15 WPM";
-			b.label[2] = "REPEAT"; b.value[2] = "EVERY 10 MIN";
-			b.label[3] = "STATE";  b.value[3] = "NEXT 412 S";
-			b.hint = "1 SEND 2 REPEAT MENU";
-			UI_InfoDraw(&b, true);
-			snprintf(path, sizeof path, "%s/app_cwbeacon.ppm", dir);
-			dump(path);
 		}
 
 		/* FREQ COPY, as app/fcopy.c lays it out, a radio caught */

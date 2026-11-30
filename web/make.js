@@ -1,9 +1,10 @@
 // The Make tab of remote.html: write an app in C, build it here in the browser, put it into the connected radio. docs/MAKE-APPS.md.
 // apps.js has the radio and does the sending; lib/userapp.js builds.
 import { buildOwn } from './lib/ownbuild.js';
+import { APPS } from './lib/appinfo.js';
 import { complaints, nameOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
-import { installOwn, radioApps, marketVersion } from './apps.js';
+import { installOwn, radioApps, radioHave, ourNames, marketVersion } from './apps.js';
 
 const $ = id => document.getElementById(id);
 const STORE = 'uv5r-own-apps';                      // {draft, apps: {NAME: code}}
@@ -61,19 +62,19 @@ function list() {
 }
 
 // --- building
-async function build(mods) {
+async function build(have) {
   const text = code(), name = nameOf(text), out = [];
   $('mk-log').textContent = '';
   marks([]);
   msg('Building. The first time downloads the compiler (21 MB).');
   try {
-    const m = await buildOwn(text, marketVersion(), mods, log, l => out.push(l));
+    const m = await buildOwn(text, marketVersion(), have, log, l => out.push(l), [...APPS.filter(a => !a.moved).map(a => a.name), ...ourNames()]);
     const s = load();
     s.apps[name] = text;
     save(s);
     loaded = text;
     list();
-    log(`${m.name} ${verText(m.ver)}: ${m.size} bytes, at ${m.at.toString(16)}, number ${m.id}`);
+    log(`${m.name} ${verText(m.ver)}: ${m.size} bytes, ${m.ext ? 'for the external flash' : 'at ' + m.at.toString(16)}, number ${m.id}`);
     if (m.over.length) log('It sits where an app of the site would go, which can\'t be installed until this one is deleted.');
     return m;
   } finally {
@@ -96,12 +97,12 @@ function state() {
 }
 
 $('mk-build').addEventListener('click', () => run(async () => {
-  const m = await build(radioApps());
+  const m = await build(radioHave());
   msg(`${m.name} builds: ${m.size} bytes.${radioApps() ? '' : ' Connect a radio to install it.'}`, 'good');
 }));
 $('mk-put').addEventListener('click', () => run(async () => {
   if (!$('mk-ok').checked) { msg('Read the note above the buttons and tick it first.', 'bad'); return; }
-  const m = await build(radioApps());
+  const m = await build(radioHave());
   const back = radioApps()?.find(x => x.id === m.id);
   msg(`Press MENU on the radio to ${back ? 'replace' : 'install'} ${m.name}.`);
   await installOwn([m], (t, kind) => msg(t, kind), (a, b) => { $('mk-bar').hidden = false; $('mk-bar').max = b; $('mk-bar').value = a; });

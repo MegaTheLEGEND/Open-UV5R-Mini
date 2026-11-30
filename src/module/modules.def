@@ -189,7 +189,11 @@ var gRadioName 16
 # Version: raise it with every change people should get (1.0, 1.1, ... 1.10; at most 255.255). The radio and the Apps page show it and offer
 # an update when the site has a higher one. tools/mkapi.py says which app's source changed under the same number.
 #      name      id units   ram   def        menu   ver  more sources
-# ids: 39 at most (BUTTON MAP keeps them in 6 bits, app.c KA_APP0)
+# ids: 39 at most (BUTTON MAP keeps them in 6 bits, app.c KA_APP0). 30 to 39 and from 64 on are those of the external flash's apps.
+# 9 BREAKOUT, 10 CW BEACON, 22 ANTENNA, 25 DODGE, 26 REFLEX and 29 AES TEXT were here once and are apps of the external flash now
+# (github.com/MegaTheLEGEND/UV-5R-Mini-Apps): don't use their numbers again.
+# gap: units and RAM left free, so that what follows keeps its place (an app stays where a radio has it).
+# 0x01E42000 to 0x01E46000 is the run slot (map.h): nothing goes there.
 module weather    1 1      0     WEATHER    radio  1.0  -
 module heard      2 1      0     HEARD      radio  1.0  -
 module spectrum   3 1      192   SPECTRUM   radio  1.2  -
@@ -198,8 +202,9 @@ module chbook     5 1      0     CHANNELS   radio  1.0  -
 module aprs       6 6      1664  APRS       radio  1.1  src/radio/aprs.c
 module subghz     7 4      160   SUBGHZ     radio  1.0  src/radio/ook.c
 module morseapp   8 2      320   MORSE      radio  1.1  -
-module breakout   9 1      64    BREAKOUT   radio  1.0  -
-module cwbeacon  10 1      256   CWBEACON   radio  1.1  -
+module hamref    24 1      0     HAMREF     radio  1.0  -
+gap 0 64     # was BREAKOUT's RAM; HAM REF has its place (it had one that is in the run slot now)
+gap 1 256    # was CW BEACON: free
 module fcopy     11 2      224   FCOPY      radio  1.0  -
 module snake     12 1      0     SNAKE      radio  1.1  -
 module btscan    13 4      0     BTSCAN     bt     1.0  src/bt/le_adv.c
@@ -211,11 +216,7 @@ module sysinfo   18 1      0     SYSINFO    hidden 1.1  -
 module waterfall 19 1      0     WATERFALL  radio  1.2  -
 module freqlist  20 1      0     FREQLIST   radio  1.0  -
 module marine    21 1      0     MARINE     radio  1.0  -
-module antenna   22 1      0     ANTENNA    radio  1.0  -
+gap 1 0      # was ANTENNA: free
 module timer     23 1      64    TIMER      radio  1.1  -
-module hamref    24 1      0     HAMREF     radio  1.0  -
-module dodge     25 1      0     DODGE      radio  1.0  -
-module reflex    26 1      0     REFLEX     radio  1.0  -
 module text      28 4      0     TEXT       radio  1.2  src/app/textcore.c src/radio/txt.c
 module findhub   27 2      0     FINDHUB    bt     1.0  -
-# id 29 was AES TEXT, an extra app now (web/extra/aestext.c): don't use it again

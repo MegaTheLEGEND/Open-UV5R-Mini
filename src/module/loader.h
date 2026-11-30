@@ -9,7 +9,15 @@
 #include "module/map.h"
 #include "module/modules.h"
 
-#define MODULES_MAX 51
+#define MODULES_MAX 83                  /* 51 of the main flash, 32 of the external one */
+
+typedef struct {
+	const AppDef_t *def;                    /* an app of the shelf: only its name is there, until MODULES_Ready */
+	const char *name;
+	uint16_t    ver, size;
+	uint8_t     id, flags;                  /* MOD_F_* */
+	bool        shelf;                      /* kept in the external flash (shelf.h) */
+} ModRow_t;
 
 void             MODULES_Init(void);            /* at power-on: finds them and sets up their RAM */
 bool             MODULES_Good(const ModHead_t *h);
@@ -22,5 +30,13 @@ const ModHead_t *MODULES_HeadOf(const AppDef_t *def);   /* 0: part of the system
 void             MODULES_Drop(const ModHead_t *h);      /* it was taken out of the flash: out of the list too */
 const char      *MODULES_Name(const ModHead_t *h);
 const ModHead_t *MODULES_Head(int i);           /* the i-th module, 0 after the last */
+
+/* Apps of the shelf (module/shelf.h). The functions above give one's stand-in, and the real AppDef_t while it is in the run slot. */
+bool             MODULES_Row(int i, ModRow_t *r);       /* the i-th app that isn't part of the system, wherever it is; false after the last */
+bool             MODULES_RowOf(const AppDef_t *def, ModRow_t *r);
+/* What can be run: def itself, or the app copied into the run slot, which takes up to a second. 0: it can't, *why says so */
+const AppDef_t  *MODULES_Ready(const AppDef_t *def, const char **why);
+void             MODULES_Evict(void);           /* the run slot is about to be written */
+void             MODULES_Reshelve(void);        /* the shelf changed: the list again */
 
 #endif
