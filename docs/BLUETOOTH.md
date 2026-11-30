@@ -357,7 +357,9 @@ BT SERIAL with any TCP terminal (`ncat localhost 5005`).
 
 ### BLUETOOTH ON: the link that stays
 
-Asked for 2026-11-30: pair once, then it always works, without a name or an address anybody could follow. Emulator and PC tests only so far.
+Asked for 2026-11-30: pair once, then it always works, without a name or an address anybody could follow. On Sean's radio with a Windows PC (2026-11-30): 18 of 18 reconnects
+while waiting, also after a restart; 5 of 5 with BITCHAT in the background; a sleeping radio answers; an unpaired PC is refused. At 500 ms between
+adverts the PC's dongle got stuck after a few reconnects, so it is 100 ms. Not tried: phones, the 20 s, battery life.
 
 | Part | How |
 | --- | --- |
