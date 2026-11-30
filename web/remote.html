@@ -19,6 +19,7 @@
   .keypad button { padding: .55rem 0; font: 600 .9rem var(--f-label); touch-action: manipulation;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .keypad .wide { grid-column: span 2; }
+  .keypad small { display: block; font-size: .62rem; font-weight: 500; line-height: 1.1; letter-spacing: .06em; opacity: .7; }
   /* a phone: the screen and the keys together in one view */
   @media (max-width: 44rem) {
     #p-remote .intro { margin: 0; } #p-remote .intro span { display: none; }
@@ -102,7 +103,7 @@
       Bluetooth here and pick the radio. The phone asks for a code; it is on the radio's screen. That is all the setup there is.
       From then on the radio has Bluetooth on from power-on, answers only phones that were paired this way, and doesn't give away
       which radio it is.</p>
-    <p>The page comes back by itself when the radio was off or out of reach. Phones stop pages that have been in the background
+    <p>The page comes back by itself after a refresh, or when the radio was off or out of reach (Bluetooth after a refresh: only where the browser remembers the radio). Phones stop pages that have been in the background
       for a while; it connects again when you open it.</p></details>
 
   <section id="p-apps" role="tabpanel" aria-labelledby="t-apps">

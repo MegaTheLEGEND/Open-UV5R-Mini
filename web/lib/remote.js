@@ -100,7 +100,17 @@ export class BleRemote extends LineLink {
       .catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [NUS] }));
     this.onGone = () => { if (this.closed) return; this.closed = true; this.onEvent('Bluetooth link closed'); this.onClosed?.(); };
     this.dev.addEventListener('gattserverdisconnected', this.onGone);
-    const gatt = await this.dev.gatt.connect();
+    let gatt;
+    try { gatt = await this.dev.gatt.connect(); } catch (e) {     // one remembered from before a refresh has to be heard first
+      if (!dev?.watchAdvertisements) throw e;
+      const stop = new AbortController();
+      await new Promise((res, rej) => {
+        const t = setTimeout(() => rej(e), 12000);
+        dev.addEventListener('advertisementreceived', () => { clearTimeout(t); res(); }, { once: true });
+        dev.watchAdvertisements({ signal: stop.signal }).catch(() => rej(e));
+      }).finally(() => stop.abort());
+      gatt = await this.dev.gatt.connect();
+    }
     const svc = await gatt.getPrimaryService(NUS);
     this.rx = await svc.getCharacteristic(NUS_RX);
     this.tx = await svc.getCharacteristic(NUS_TX);

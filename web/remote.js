@@ -102,10 +102,10 @@ async function connect(kind, port = null) {       // port: one this page had ope
     const pong = await l.cmd('ping', kind === 'ble' && !port ? 30000 : 3000);   // the first time there is a code to type
     link = l;
     if (kind === 'ble') {
-      set('radio', l.dev.id);
       l.onClosed = () => { if (link === l) lost(l.dev); };
       keepAwake();
     }
+    set('last', JSON.stringify(kind === 'ble' ? { kind, id: l.dev.id } : { kind, usb: l.port.getInfo?.() }));
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
@@ -129,11 +129,11 @@ async function connect(kind, port = null) {       // port: one this page had ope
 // The radio went away (out of reach, switched off): it is looked for until it is back or Disconnect is pressed. A page in
 // the background gets to try once a minute at most; coming back to it tries at once.
 let want = null, wake = null;
-async function lost(dev) {
+async function lost(dev, why = 'The radio is out of reach. Looking for it…') {
   await disconnect(true);
   if (want) return;
   want = dev;
-  msg('The radio is out of reach. Looking for it…');
+  msg(why);
   $('b-off').disabled = false;
   for (let wait = 500; want === dev; wait = Math.min(wait * 2, 8000)) {
     await new Promise(r => { wake = r; setTimeout(r, wait); });
@@ -192,16 +192,17 @@ async function disconnect(gone) {
 }
 $('b-cable').addEventListener('click', () => connect('cable'));
 $('b-ble').addEventListener('click', () => connect('ble'));
-$('b-off').addEventListener('click', disconnect);
-$('b-off2').addEventListener('click', disconnect);
+for (const id of ['b-off', 'b-off2']) $(id).addEventListener('click', () => { set('last', ''); disconnect(); });   // asked for: not again by itself
 
 // keypad: the radio's keys, named as the monitor's !key takes them
 const KEYS = [['MENU', 'MENU'], ['UP', '▲'], ['DOWN', '▼'], ['EXIT', 'EXIT'],
   ['1', '1'], ['2', '2'], ['3', '3'], ['VM', 'V/M'], ['4', '4'], ['5', '5'], ['6', '6'], ['AB', 'A/B'],
   ['7', '7'], ['8', '8'], ['9', '9'], ['EQ', '='], ['*', '*'], ['0', '0'], ['#', '#'], ['LAMP', 'LAMP']];
+const LETTERS = { 1: '. , ?', 2: 'ABC', 3: 'DEF', 4: 'GHI', 5: 'JKL', 6: 'MNO', 7: 'PQRS', 8: 'TUV', 9: 'WXYZ', 0: 'space' };   // src/ui/textentry.c
 for (const [k, label] of KEYS) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = label;
+  if (LETTERS[k]) { const s = document.createElement('small'); s.textContent = LETTERS[k]; b.append(s); }
   let down = 0;
   const press = ms => {
     if (!link) return msg('Connect first.', 'bad');
@@ -257,5 +258,36 @@ for (const id in TABS) $('t-' + id).addEventListener('click', () => { location.h
 window.addEventListener('hashchange', tab);
 tab();
 
-// the radio from last time, without asking, where the browser remembers it
-if (navigator.bluetooth && get('radio')) BleRemote.known(get('radio')).then(d => { if (d && !link && !connecting) lost(d); });
+// After a refresh: the radio from last time again, without asking, unless Disconnect was pressed. Cables are remembered by every
+// browser that has them; Bluetooth radios only by some.
+async function cableAgain(usb) {
+  const ports = await navigator.serial.getPorts();
+  const same = p => { const i = p.getInfo?.() || {}; return i.usbVendorId === usb?.usbVendorId && i.usbProductId === usb?.usbProductId; };
+  const port = ports.find(same);
+  if (!port) return false;
+  msg('Connecting to the radio from last time…');
+  for (const wait of [0, 1500, 3000]) {        // the tab before may still be letting go of it
+    await new Promise(r => setTimeout(r, wait));
+    if (link || connecting || await connect('cable', port)) return true;
+  }
+  msg('The radio from last time did not answer. Turn it on and press Connect by cable.');
+  return false;
+}
+async function again() {
+  let last = null;
+  try { last = JSON.parse(get('last') ?? (get('radio') ? JSON.stringify({ kind: 'ble', id: get('radio') }) : 'null')); } catch { /* '' */ }
+  if (!last || link || connecting) return;
+  if (last.kind === 'cable' && navigator.serial) {
+    await cableAgain(last.usb);
+  } else if (last.kind === 'ble' && navigator.bluetooth) {
+    const d = await BleRemote.known(last.id);
+    if (d && !link && !connecting) lost(d, 'Looking for the radio from last time…');
+    else if (!d) msg('Press Connect by Bluetooth to get your radio back. This browser does not let a page do that by itself after a refresh'
+      + (navigator.bluetooth.getDevices ? '.' : ' (Chrome can: chrome://flags, “Use the new permissions backend for Web Bluetooth”).'));
+  }
+}
+again().catch(() => {});
+navigator.serial?.addEventListener('disconnect', async e => {    // the cable is pulled out of the PC, and put back
+  if (link instanceof SerialRemote && e.target === link.port) { await disconnect(true); msg('The cable is gone. Plug it in again.'); }
+});
+navigator.serial?.addEventListener('connect', () => { if (!link && !connecting && /"cable"/.test(get('last') || '')) again().catch(() => {}); });

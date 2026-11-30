@@ -244,6 +244,9 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] BLUETOOTH ON: how much sooner the battery is empty
 - \[ \] The page installed on an Android phone: it asks, opens on the remote control, starts without a network
 - \[ \] Installed app: radio off, or walk away and come back: it connects again by itself; screen of the phone off for ten minutes, then back
+- \[ \] Remote page refreshed while connected by cable: it connects again by itself; after Disconnect it does not; the cable pulled and put back: it connects again
+- \[ \] Remote page refreshed while connected by Bluetooth: it connects again by itself, or says that this browser cannot (say which browser)
+- \[ \] The letters on the remote's keys match what the radio types
 - \[ \] On an iPhone's home screen: opens on the remote control and says that Safari can't reach the radio
 - \[ \] Top bar: Bluetooth's sign, blue with a link, grey while waiting, gone when off; on the main screen and in apps; F still shows instead while on
 - \[ \] BT SERIAL, remote control linked, EXIT: the link stays and the remote works on every screen; it opens FM RADIO and comes back after it; five minutes after the PC goes, Bluetooth is off
