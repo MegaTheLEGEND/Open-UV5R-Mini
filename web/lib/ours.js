@@ -25,7 +25,7 @@ export async function loadOurs(base, get = u => fetch(u, { cache: 'no-cache' }))
   const r = await get(base + 'apps/index.json');
   if (!r.ok) throw new Error('our apps: ' + r.status);
   const d = await r.json();
-  return { sha: d.sha, pictures: d.pictures, apps: d.apps.map(a => entry(applyManifest(a.code, a.manifest), a.path, d.pictures)) };
+  return { sha: d.sha, time: d.time || 0, pictures: d.pictures, apps: d.apps.map(a => entry(applyManifest(a.code, a.manifest), a.path, d.pictures)) };
 }
 
 // What the repository has now, looked at once in ten minutes; null: nothing newer, or GitHub can't be asked
@@ -36,7 +36,8 @@ export async function newerOurs(site, now = Date.now(), get = (u, o) => fetch(u,
   if (kept && kept.at > now - EVERY && kept.from === site.sha) return open(kept);
   try {
     const r = await fetchRepo(OURS, get, kept?.apps ? [site.sha, kept.sha] : [site.sha]);
-    kept = { at: now, from: site.sha, sha: r.sha, apps: r.same ? (r.sha === site.sha ? null : kept.apps) : r.apps.map(a => ({ path: a.path, code: a.code })) };
+    const older = !r.same && r.time < (site.time || 0);      // GitHub answers with an older commit for a while after a push
+    kept = { at: now, from: site.sha, sha: r.sha, apps: older ? null : r.same ? (r.sha === site.sha ? null : kept.apps) : r.apps.map(a => ({ path: a.path, code: a.code })) };
     try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch { /* full, or a private window */ }
     return open(kept);
   } catch { return null; }

@@ -1,5 +1,6 @@
 // Apps from other repositories (web/lib/repos.js), with a made-up GitHub; nothing is fetched.
 //   node tests/repos_host.mjs
+import { newerOurs } from '../web/lib/ours.js';
 import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf, aboutOf } from '../web/lib/repos.js';
 
 let bad = 0;
@@ -50,6 +51,12 @@ r = await fetchRepo(parseRepo('me/apps'), github());
 check(r.apps.map(a => a.name).join() === 'FOUR,SEVEN' && r.apps[0].ver === 0x203 && r.apps[0].about.startsWith("Says 'four'"), 'with a manifest: ' + JSON.stringify(r.apps.map(a => [a.name, a.ver, a.about])));
 check(r.apps[0].code.startsWith(plain('FOUR')) && /APP_TITLE "Four"\n/.test(r.apps[0].code) && /APP_CATEGORY "Games"\n/.test(r.apps[0].code) && /APP_QUIET 1\n/.test(r.apps[0].code), 'its lines are after the source');
 check(r.skipped.map(s => s.path).sort().join() === 'five/five.c,huge.c,six/six.c', 'a wrong name, damaged JSON: left out: ' + JSON.stringify(r.skipped));
+
+const site = { sha: 's'.repeat(40), time: Date.parse('2026-11-29T01:00:00Z') / 1000, pictures: [] };
+let n = await newerOurs(site, 1e12, github());
+check(n?.sha === 'c'.repeat(40) && n.apps.map(a => a.name).join() === 'FOUR,SEVEN', 'our repository has a newer commit than the site');
+check(await newerOurs({ ...site, time: site.time + 3600 }, 1e12, github()) === null, 'an older one than the site\'s is left alone');
+check(await newerOurs({ ...site, sha: 'c'.repeat(40) }, 1e12, github()) === null && await newerOurs(site, 1e12, github({ status: 403 })) === null, 'the same commit, no answer');
 
 const mods = [{ id: 30, name: 'ONE', ver: 0x101, at: 1, size: 1 }, { id: 5, name: 'TWO', ver: 1 }];
 check(stateOf({ name: 'ONE', ver: 0x102 }, mods, []).state === 'update', 'a higher version: update');

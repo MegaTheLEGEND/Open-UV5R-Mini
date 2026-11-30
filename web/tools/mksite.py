@@ -177,9 +177,9 @@ def make_apps(out, src):
     if not os.path.isdir(src):
         sys.exit('missing %s (git clone https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)' % src)
     try:
-        sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=src, capture_output=True, text=True, check=True).stdout.strip()
+        sha, time = subprocess.run(['git', 'show', '-s', '--format=%H %ct', 'HEAD'], cwd=src, capture_output=True, text=True, check=True).stdout.split()
     except subprocess.CalledProcessError:
-        sha = ''
+        sha, time = '', 0
     apps = []
     pics = []
     for p in sorted(glob.glob(os.path.join(src, '*', 'manifest.json'))):     # a folder for each app
@@ -192,7 +192,7 @@ def make_apps(out, src):
             pics.append(os.path.basename(d) + '.png')
             shutil.copy(pic, os.path.join(ad, 'pictures', pics[-1]))
     with open(os.path.join(ad, 'index.json'), 'w', encoding='utf-8') as f:
-        json.dump({'sha': sha, 'pictures': pics, 'apps': apps}, f)
+        json.dump({'sha': sha, 'time': int(time), 'pictures': pics, 'apps': apps}, f)
     print('apps: %d from %s' % (len(apps), sha[:7] or 'a folder'))
 
 

@@ -48,7 +48,7 @@ export function aboutOf(code, name) {
 }
 
 async function api(get, path) {
-  const r = await get('https://api.github.com/repos/' + path, { headers: { Accept: 'application/vnd.github+json' } });
+  const r = await get('https://api.github.com/repos/' + path, { cache: 'no-cache', headers: { Accept: 'application/vnd.github+json' } });
   if (r.status === 404 || r.status === 409 || r.status === 422) throw new Error('GitHub has no such repository or branch, or it is empty or private');
   if (r.status === 403 || r.status === 429) {
     const reset = +r.headers.get('x-ratelimit-reset');
@@ -59,11 +59,12 @@ async function api(get, path) {
 }
 
 // Two requests to GitHub's counted API, one to its file server for each file.
-// -> {sha, date, apps: [{name, ver, about, path, code}], skipped: [{path, why}]}
+// -> {sha, time, date, apps: [{name, ver, about, path, code}], skipped: [{path, why}]}
 // known: commits whose files are here already: for one of those only {sha, same: true}
 export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
   const head = `${repo.owner}/${repo.name}`;
   const c = await api(get, `${head}/commits/${encodeURIComponent(repo.ref || 'HEAD')}`);
+  const time = Date.parse(c.commit?.committer?.date || '') / 1000 || 0;
   if (known.includes(c.sha)) return { sha: c.sha, same: true };
   const tree = await api(get, `${head}/git/trees/${c.sha}?recursive=1`);
   const under = repo.path ? repo.path + (repo.path.endsWith('.c') ? '' : '/') : '';
@@ -97,7 +98,7 @@ export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
   });
   apps.sort((a, b) => a.name < b.name ? -1 : 1);
   if (tree.truncated) skipped.push({ path: 'some files', why: 'GitHub sent only part of the list' });
-  return { sha: c.sha, date: (c.commit?.committer?.date || '').slice(0, 10), apps, skipped };
+  return { sha: c.sha, time, date: (c.commit?.committer?.date || '').slice(0, 10), apps, skipped };
 }
 
 // the state of an app of a repository: mods: the radio's apps, or null. 'available' | 'installed' | 'update' | 'taken'
