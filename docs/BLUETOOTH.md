@@ -88,9 +88,6 @@ build), over the Bluetooth queue (nothing may go out on the cable) and over the 
 Not tried with a real Bluetooth link, CHIRP on a Bluetooth COM port, or stock CPS. A session over Bluetooth waits
 in 10 ms OS ticks, so a download may take a few seconds longer than over the cable.
 
-Known small gap: the key test (`keytest.c`) calls `BT_Init` with its own loopback handler, so after it has run,
-Bluetooth bytes go to it, not to `program.c`, until the next power-on.
-
 The SDK build (2026-11-25): `ac635n_spp_and_le` with EDR on and our radio code **links** (`sdk.elf`): code
 272 KB, initialised data 65 KB in flash; `app.bin` (pi32v2-isa's `postbuild.sh`) 332 KB, inside stock's app slot
 (0x77AC8 = 479 KB). Our code survives link-time optimisation (`APP_Tick`, `UPDATE_Mode`, `BT_Send`,
@@ -188,8 +185,8 @@ Rough sizes: full stock-style Bluetooth about 150–250 KB; BLE-only about 60–
 
 ## Bluetooth API and Flipper-style apps (2026-11-27)
 
-An app can put a GATT server of its own in place of the serial one: `gBtRaw` and `BT_AclSend` in `src/bt/bt.h`, used by BITCHAT
-([BITCHAT.md](BITCHAT.md)).
+An app can put a GATT server of its own in place of the serial one: `gBtRaw` in `src/bt/bt.h`, used by BITCHAT
+([BITCHAT.md](BITCHAT.md)), which also connects to others itself.
 
 Sean asked for (1) the Bluetooth functions behind an API the apps can call, (2) whether the AC695N's Bluetooth radio
 can act like an SDR, and (3) as many of Flipper Zero's Bluetooth features as the hardware allows.

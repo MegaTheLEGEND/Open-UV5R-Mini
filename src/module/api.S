@@ -278,6 +278,16 @@
 	goto NAME_Set
 	.balign 4
 	goto STORE_Put
+	.balign 4
+	goto ll_hci_create_conn
+	.balign 4
+	goto ll_hci_create_conn_cancel
+	.balign 4
+	goto ll_hci_disconnect
+	.balign 4
+	goto le_hci_send_acl_packet
+	.balign 4
+	goto malloc
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -554,5 +564,15 @@ BT_AclSend:
 NAME_Set:
 	.weak STORE_Put
 STORE_Put:
+	.weak ll_hci_create_conn
+ll_hci_create_conn:
+	.weak ll_hci_create_conn_cancel
+ll_hci_create_conn_cancel:
+	.weak ll_hci_disconnect
+ll_hci_disconnect:
+	.weak le_hci_send_acl_packet
+le_hci_send_acl_packet:
+	.weak malloc
+malloc:
 	r0 = 0
 	rts

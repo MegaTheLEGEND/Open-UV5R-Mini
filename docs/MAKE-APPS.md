@@ -162,11 +162,11 @@ come from other firmwares; the code is our own (what was looked at: their featur
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
 | MINES | a game | many |
-| BITCHAT | the public chat of the Bitchat phone app over Bluetooth, through one phone; needs 1.0.4 and 16 KB ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
+| BITCHAT | the public chat of the Bitchat mesh over Bluetooth, between radios and phones, passing messages on; needs a system newer than 1.0.4 and 16 KB ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
 | AES TEXT | **research only, for a dummy load**: encrypted text in servers and channels; needs 1.0.4 and 12 KB ([TEXT.md](TEXT.md)) | Discord |
 
 None has been tried on a radio. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
-opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays a phone for BITCHAT; `node tests/text_emu.mjs` uses AES TEXT in the emulator.
+opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones, radios and the air for BITCHAT; `node tests/text_emu.mjs` uses AES TEXT in the emulator.
 
 ## When something goes wrong
 

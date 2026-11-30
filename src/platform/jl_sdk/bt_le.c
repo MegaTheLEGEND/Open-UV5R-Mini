@@ -48,8 +48,7 @@ extern void ll_hci_adv_set_params(uint16_t min, uint16_t max, uint8_t type, uint
 extern void ll_hci_adv_set_data(uint8_t len, const uint8_t *data);
 extern int  ll_hci_adv_enable(uint8_t enable);
 extern void ll_hci_adv_scan_response_set_data(uint8_t len, const uint8_t *data);
-extern int  ll_hci_disconnect(uint16_t handle, uint8_t reason);
-extern int  le_hci_send_acl_packet(const uint8_t *packet, uint16_t size);
+extern int config_btctler_le_roles, config_btctler_le_hw_nums;
 extern int  ll_hci_long_term_key_request_reply(uint16_t handle, const uint8_t *ltk);
 extern int  ll_hci_long_term_key_request_nagative_reply(uint16_t handle);
 
@@ -250,6 +249,8 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 		for (int i = 0; i < 11; i++)
 			l[1 + i] = i < size ? packet[i] : 0;
 	}
+	if (gBtRaw.evt && gBtRaw.evt(packet, size))   /* an app's own links */
+		return 0;
 	switch (packet[0]) {
 	case 0x3E:                           /* LE Meta */
 		if (size < 3)
@@ -461,6 +462,9 @@ static bool start(void)
 	bt_pll_para(OSC_HZ, SYS_HZ, 0, 0);
 #endif
 	bt_max_pwr_set(7, 5, 8, BLE_PWR);
+	/* an app with links of its own connects to others too (LE_INIT, LE_MASTER): only then, so nothing changes for the rest */
+	config_btctler_le_roles = gBtRaw.evt ? 0x1F : 0x0E;
+	config_btctler_le_hw_nums = gBtRaw.evt ? 4 : 2;
 	gBtLe.step = 3;
 	btctrler_task_init(hci_transport_h4_controller_instance(), 0);  /* records the transport; no task is made */
 	gBtLe.step = 4;
@@ -622,7 +626,7 @@ void BT_Init(BT_ReceiveHandler_t on_receive)
 {
 	s_rx = on_receive;
 	if (on_receive) {
-		if (s_ser || !start())
+		if ((s_ser && !gBtRaw.evt) || !start())   /* an app with links of its own: advertise again */
 			return;
 		s_ser = 1;
 		s_conn = 0;

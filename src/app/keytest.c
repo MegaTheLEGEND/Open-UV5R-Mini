@@ -1,15 +1,14 @@
 /* Open-UV5R-Mini: key test (menu item KEY TEST): runs until the radio is switched off.
  *
- * Shows the scan code of the key being pressed, both PTT inputs, the BK4819's REG_00, the RSSI and the
- * Bluetooth state, so the unknown keys and pins can be identified on a real radio. It never transmits.
- * Bytes received over Bluetooth are echoed back (a loopback test for the Bluetooth edition).
+ * Shows the scan code of the key being pressed, both PTT inputs, the BK4819's REG_00 and the RSSI, so the unknown
+ * keys and pins can be identified on a real radio. It never transmits. (Its Bluetooth echo went on 2026-11-30, for
+ * room: BT SERIAL has that.)
  */
 #include <stdbool.h>
 #include <stdint.h>
 #include "app/app.h"
 #include "app/keytest.h"
 #include "board.h"
-#include "bt/bt.h"
 #include "bsp/ac695n.h"
 #include "driver/bk4819.h"
 #include "driver/gpio.h"
@@ -30,13 +29,6 @@
 static KEY_Code_t last_key = KEY_INVALID;
 static uint16_t off_count;  /* ticks the power switch has read "off" */
 static uint32_t ticks; /* uptime: if it keeps dropping back to 0, something (the watchdog?) resets the chip */
-static uint16_t bt_rx_count __attribute__((unused));
-
-static void on_bt_receive(const uint8_t *data, uint16_t len)
-{
-	bt_rx_count += len;
-	BT_Send(data, len);
-}
 
 static void draw_static(void)
 {
@@ -45,7 +37,6 @@ static void draw_static(void)
 	UI_PrintString("KEY", 4, 28, WHITE, BLACK, 2);
 	UI_PrintString("PTT A", 4, 56, WHITE, BLACK, 1);
 	UI_PrintString("PTT B", 4, 66, WHITE, BLACK, 1);
-	UI_PrintString("BT", 70, 66, WHITE, BLACK, 1);
 	UI_PrintString("BK", 4, 76, WHITE, BLACK, 1);
 	UI_PrintString("RSSI", 58, 76, WHITE, BLACK, 1);
 }
@@ -58,11 +49,9 @@ static void keytest_init(void)
 	BK4819_Init();
 	BK4819_SetFrequency(TEST_FREQ_10HZ);
 	BK4819_SetMode(BK4819_MODE_RX);
-	BT_Init(on_bt_receive);
 
 	draw_static();
 	UI_PrintString(UI_FormatHex(buf, BK4819_ReadRegister(BK4819_REG_00), 4), 22, 76, GREEN, BLACK, 1);
-	UI_PrintString(BT_IsAvailable() ? "ON" : "--", 88, 66, GREY, BLACK, 1);
 }
 
 static void keytest_tick(void)

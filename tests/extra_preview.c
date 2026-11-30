@@ -82,8 +82,16 @@ void SYSTEM_WatchdogClear(void) {}
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_DelayMs(uint32_t ms) { (void)ms; }
 uint8_t BT_Caps(void) { return BT_CAP_LE_DATA; }
+#ifndef OWN_LL
 void BT_Init(BT_ReceiveHandler_t h) { (void)h; }
 bool BT_LePoll(BT_LeReport_t *r) { (void)r; return false; }
+bool BT_LeScanStart(bool a) { (void)a; return true; }
+void BT_LeScanStop(void) {}
+int ll_hci_create_conn(const uint8_t *c, const uint8_t *a) { (void)c; (void)a; return 0; }
+int ll_hci_create_conn_cancel(void) { return 0; }
+int ll_hci_disconnect(uint16_t h, uint8_t why) { (void)h; (void)why; return 0; }
+int le_hci_send_acl_packet(const uint8_t *p, uint16_t n) { (void)p; (void)n; return 0; }
+#endif
 #ifndef OWN_BT
 int BT_AclSend(const uint8_t *d, uint16_t n, bool first) { (void)d; (void)n; (void)first; return -1; }
 #endif

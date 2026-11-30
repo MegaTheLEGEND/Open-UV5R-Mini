@@ -1,9 +1,11 @@
-// BITCHAT: the public chat of the Bitchat phone app over Bluetooth LE, with one phone in range. Research, not tried on a radio.
+// BITCHAT: the public chat of the Bitchat mesh over Bluetooth LE, by itself: radios with this app and phones with Bitchat find each
+// other, and the radio passes messages on. Research, not tried on a radio.
 //
 // The protocol is the one of permissionlesstech/bitchat (public domain, Unlicense), worked out from its source; the code here is
-// ours. The radio is the Bluetooth peripheral: it advertises the Bitchat service and the phone connects. Its name and messages
-// are signed with Ed25519, with keys made new each time the app opens. Nothing is stored. Others' signatures are checked.
-// No private messages (the Noise part), groups or pictures, and nothing is passed on to a second phone: the radio has one link.
+// ours. The radio is both sides of Bluetooth: it advertises the Bitchat service, and looks for others that do and connects to them;
+// up to three links at once. What comes on one goes out on the others (ttl one less), also the kinds it doesn't read itself. Its name and
+// messages are signed with Ed25519, with keys made new each time the app opens. Nothing is stored. Others' signatures are checked.
+// No private messages (the Noise part), groups or pictures of its own.
 #include "app/userapp.h"
 #include "app/monitor.h"
 #include "app/scratch.h"
@@ -11,8 +13,8 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "1.1"
-#define APP_NEEDS   "NAME_Set"        // the system function that tells whether the system is new enough
+#define APP_VERSION "2.0"
+#define APP_NEEDS   "ll_hci_create_conn"      // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
 typedef uint64_t u64;
@@ -25,30 +27,44 @@ typedef struct { Fe x, y, z, t; } Ge;
 #define SAY      160                  // of others', shown
 #define MSGS     14
 #define PEERS    10
+#define LINKS    3
 #define PKT      1280                 // a packet with its padding
 #define MTU      517
 #define RING     4096u
-#define TXQ      2048
+#define TXQ      1536
+#define IN       1024                 // the longest packet taken
+#define FAST     24u                  // a connection interval (1.25 ms) below this is too quick for the radio
 #define ANN_MS   30000u
 
 enum { T_ANNOUNCE = 1, T_MESSAGE = 2, T_LEAVE = 3 };
 enum { F_TO = 1, F_SIGNED = 2, F_PACKED = 4, F_ROUTE = 8, F_RSR = 16 };
 
-typedef struct { uint8_t id[8], key[32]; char nick[NICK + 1]; } Peer_t;
+typedef struct { uint8_t id[8], key[32]; char nick[NICK + 1]; u32 ms; } Peer_t;
 typedef struct { char who[NICK + 1]; bool own; char text[SAY + 1]; } Msg_t;
 
+// one link. out: we connected to it, and use its GATT server; else it connected to us and uses ours
 typedef struct {
-	// from the controller: each ACL packet as its length, 1 if it starts a frame, its bytes
+	bool     up, out, radio, sub, exec, known;
+	uint8_t  stage, asked;            // of finding its characteristic, 0 at the end; how often a slower connection was asked for
+	uint8_t  sent;                    // ACL packets, and the controller's word that they are gone
+	volatile uint8_t done;
+	uint8_t  type, addr[6], id[8];    // id: of who is at the other end
+	uint16_t handle, mtu, last, value;   // of its server: the service's last handle, the characteristic's value
+	u32      since, tx_ms, in_ms;
+	uint16_t l2_n, in_n, tx_n, tx_at, tx_left;   // tx_left: of the frame that has started
+	uint8_t  l2[MTU + 8];             // the L2CAP frame coming in
+	uint8_t  in[IN];                  // the Bitchat packet coming in
+	uint8_t  txq[TXQ];                // L2CAP frames going out, one after another
+} Link_t;
+typedef struct { uint8_t addr[6]; u32 until; } Bar_t;   // not to connect to for a while
+
+typedef struct {
+	// from the controller, in its order: length, kind, connection handle (2), bytes
 	volatile uint16_t ring_w, ring_r;
 	volatile bool lost;
 	uint8_t  ring[RING];
-	uint8_t  l2[MTU + 8];             // the L2CAP frame coming in
-	uint16_t l2_n;
-	uint8_t  txq[TXQ];                // L2CAP frames going out, one after another
-	uint16_t tx_n, tx_at, tx_left;    // tx_left: of the frame that has started
-	uint8_t  in[PKT];                 // the Bitchat packet coming in
+	uint8_t  in[PKT];                 // the Bitchat packet being read
 	uint16_t in_n;
-	u32      in_ms;
 	uint8_t  out[PKT];
 	uint8_t  plain[1024];             // unpacked
 	// the hash
@@ -68,21 +84,28 @@ typedef struct {
 	// chat
 	Peer_t   peer[PEERS];
 	Msg_t    msg[MSGS];               // newest first
-	u64      seen[24];
+	u64      seen[24];                // shown already
+	u64      passed[64];              // come already
+	Bar_t    bar[6];
 	char     edit[TYPED + 1];
 } Work_t;
 _Static_assert(sizeof(Work_t) <= SCRATCH_LEN, "too much RAM");
 
 enum { V_CHAT, V_WRITE, V_NICK, V_PEERS };
 static Work_t     *W;
+static Link_t     *L, *s_l;                   // all of them; the one at work
 static TextEntry_t s_te;
-static uint8_t     s_view, s_peers, s_msgs, s_seen, s_scroll;
-static bool        s_dirty, s_full, s_link, s_sub, s_clock, s_remote, s_exec;
-static uint16_t    s_mtu, s_bad;
-static u32         s_conns, s_ann;
+static uint8_t     s_view, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll;
+static bool        s_dirty, s_full, s_remote;
+static bool        s_adv, s_scan;             // advertising, looking
+static uint8_t     s_try;                     // connecting to s_want; 2: called off
+static uint8_t     s_want[7], s_want_radio;   // its address type and address, least significant first
+static uint16_t    s_bad;
+static u32         s_ann, s_next, s_try_ms;
 static u64         s_last;
-static u64         s_time;                    // the phone's clock, ms since 1970, at s_time_at
+static u64         s_time;                    // ms since 1970 at s_time_at: the latest anybody said, or when this was written
 static u32         s_time_at;
+#define WRITTEN    1795996800000u             // 2026-11-30: the radio has no clock, and radios alone need no right one
 static const char *s_note;
 
 // ------------------------------------------------------------------ SHA-512, SHA-256
@@ -698,8 +721,8 @@ static int inflate(const uint8_t *p, unsigned n)
 
 // ------------------------------------------------------------------ Bluetooth: L2CAP and the GATT server
 
-// connectable advertising: flags and the service's UUID, F47B5E2D-4A9E-4C5A-9B3F-8E1D2C3A4B5C
-static const uint8_t ADV[] = { 2, 0x01, 0x06, 17, 0x07, 0x5C, 0x4B, 0x3A, 0x2C, 0x1D, 0x8E, 0x3F, 0x9B, 0x5A, 0x4C, 0x9E, 0x4A, 0x2D, 0x5E, 0x7B, 0xF4 };
+// connectable advertising: flags, the service's UUID, F47B5E2D-4A9E-4C5A-9B3F-8E1D2C3A4B5C, and that this is a radio (company FFFF: none)
+static const uint8_t ADV[] = { 2, 0x01, 0x06, 17, 0x07, 0x5C, 0x4B, 0x3A, 0x2C, 0x1D, 0x8E, 0x3F, 0x9B, 0x5A, 0x4C, 0x9E, 0x4A, 0x2D, 0x5E, 0x7B, 0xF4, 5, 0xFF, 0xFF, 0xFF, 'U', 'V' };
 #define SERVICE (ADV + 5)
 // the characteristic, A1B2C3D4-E5F6-4A5B-8C9D-0E1F2A3B4C5D: anything, to write and to be told about
 static const uint8_t CHAR[] = { 0x1C, 6, 0, 0x5D, 0x4C, 0x3B, 0x2A, 0x1F, 0x0E, 0x9D, 0x8C, 0x5B, 0x4A, 0xF6, 0xE5, 0xD4, 0xC3, 0xB2, 0xA1 };
@@ -721,53 +744,133 @@ static unsigned len_of(int h)                 // of handle h's value; the radio'
 	return n;
 }
 
-static bool acl(const uint8_t *p, uint16_t size)                // inside the controller: keep it
-{
-	uint16_t w = W->ring_w, n = size < 4 ? 0 : (uint16_t)(p[2] | p[3] << 8);
+enum { K_MORE, K_FIRST, K_UP, K_DOWN, K_FAILED, K_RATE };
 
-	if (n > size - 4 || n > 255)
-		return true;
-	if ((uint16_t)(w - W->ring_r) + n + 2u > RING) {
+// inside the controller: keep it. Events have 64 bytes that data can't take
+static void put(uint8_t kind, const uint8_t *handle, const uint8_t *p, unsigned n)
+{
+	uint16_t w = W->ring_w;
+	uint8_t h[4] = { (uint8_t)n, kind, handle[0], handle[1] & 0x0Fu };
+
+	if ((uint16_t)(w - W->ring_r) + n + 4u + (kind <= K_FIRST ? 64u : 0u) > RING) {
 		W->lost = true;
-		return true;
+		return;
 	}
-	W->ring[w++ & (RING - 1u)] = (uint8_t)n;
-	W->ring[w++ & (RING - 1u)] = (p[1] & 0x30u) != 0x10u;
-	for (unsigned i = 0; i < n; i++)
-		W->ring[w++ & (RING - 1u)] = p[4 + i];
+	for (unsigned i = 0; i < n + 4u; i++)
+		W->ring[w++ & (RING - 1u)] = i < 4 ? h[i] : p[i - 4];
 	W->ring_w = w;
+}
+
+static bool acl(const uint8_t *p, uint16_t size)
+{
+	unsigned n = size < 4 ? 0 : (unsigned)(p[2] | p[3] << 8);
+
+	if (n && n + 4u <= size && n < 256)
+		put((p[1] & 0x30u) != 0x10u ? K_FIRST : K_MORE, p, p + 4, n);
 	return true;
 }
 
-static uint8_t *frame(uint16_t cid, unsigned n)                 // room for one to go out; 0: none
+static Link_t *link_of(unsigned handle)
 {
+	for (int i = 0; i < LINKS; i++)
+		if (L[i].up && L[i].handle == handle)
+			return &L[i];
+	return 0;
+}
+
+static bool evt(const uint8_t *p, uint16_t n)
+{
+	if (p[0] == 0x13)                           // packets that are gone
+		for (int i = 0; i < p[2] && 7 + 4 * i <= n; i++) {
+			const uint8_t *e = p + 3 + 4 * i;
+			Link_t *l = link_of((unsigned)(e[0] | (e[1] & 15) << 8));
+			if (l)
+				l->done = (uint8_t)(l->done + e[2]);
+		}
+	else if (p[0] == 0x05 && n >= 6)
+		put(K_DOWN, p + 3, p, 0);
+	else if (p[0] == 0x3E && n >= 14 && p[2] == 1)   // role, its address
+		put(p[3] ? K_FAILED : K_UP, p + 4, p + 6, 8);
+	else if (p[0] == 0x3E && n >= 8 && p[2] == 3 && !p[3])
+		put(K_RATE, p + 4, p + 6, 2);
+	else
+		return false;
+	return true;
+}
+
+static uint8_t *frame(uint16_t cid, unsigned n)                 // room on s_l for one to go out; 0: none
+{
+	Link_t *l = s_l;
 	uint8_t *f;
 
-	if (W->tx_at == W->tx_n && !W->tx_left)
-		W->tx_at = W->tx_n = 0;
-	if (W->tx_n + n + 4u > TXQ)
+	if (l->tx_n + n + 4u > TXQ) {                               // what is gone makes room
+		for (unsigned i = l->tx_at; i < l->tx_n; i++)
+			l->txq[i - l->tx_at] = l->txq[i];
+		l->tx_n = (uint16_t)(l->tx_n - l->tx_at);
+		l->tx_at = 0;
+	}
+	if (l->tx_n + n + 4u > TXQ)
 		return 0;
-	f = W->txq + W->tx_n;
+	f = l->txq + l->tx_n;
 	f[0] = (uint8_t)n;
 	f[1] = (uint8_t)(n >> 8);
 	f[2] = (uint8_t)cid;
 	f[3] = 0;
-	W->tx_n = (uint16_t)(W->tx_n + n + 4u);
+	l->tx_n = (uint16_t)(l->tx_n + n + 4u);
 	return f + 4;
 }
 
-static void pump(void)
+static void pump(void)                                          // every link; the controller has 8 places
 {
-	while (W->tx_at < W->tx_n) {
-		const uint8_t *f = W->txq + W->tx_at;
-		bool first = !W->tx_left;
-		uint16_t left = first ? (uint16_t)(4 + (f[0] | f[1] << 8)) : W->tx_left, n = left > 27 ? 27 : left;
-		int r = BT_AclSend(f, n, first);
-		if (r <= 0)
-			return;
-		W->tx_at = (uint16_t)(W->tx_at + n);
-		W->tx_left = (uint16_t)(left - n);
+	static uint8_t b[31];
+	int all = 0;
+
+	for (int i = 0; i < LINKS; i++)
+		if (L[i].up)
+			all += (uint8_t)(L[i].sent - L[i].done);
+	for (Link_t *l = L; l < L + LINKS; l++)
+		while (l->up && l->tx_at < l->tx_n) {
+			const uint8_t *f = l->txq + l->tx_at;
+			bool first = !l->tx_left;
+			uint16_t left = first ? (uint16_t)(4 + (f[0] | f[1] << 8)) : l->tx_left, n = left > 27 ? 27 : left;
+			if (all >= 7 || (uint8_t)(l->sent - l->done) >= 4) {
+				if ((uint8_t)(l->sent - l->done) && gAppsUptimeMs - l->tx_ms > 1000u) {
+					l->done++;                  // its word never came: don't wait for ever
+					all--;
+				}
+				break;
+			}
+			b[0] = (uint8_t)l->handle;
+			b[1] = (uint8_t)(l->handle >> 8 | (first ? 0 : 0x10));
+			b[2] = (uint8_t)n;
+			b[3] = 0;
+			memcpy(b + 4, f, n);
+			l->sent++;
+			all++;
+			l->tx_ms = gAppsUptimeMs;
+			le_hci_send_acl_packet(b, (uint16_t)(n + 4));
+			l->tx_at = (uint16_t)(l->tx_at + n);
+			l->tx_left = (uint16_t)(left - n);
+		}
+}
+
+static void slower(void)                                        // the side that connected sets the rate: ask it
+{
+	static const uint8_t ASK[12] = { 0x12, 1, 8, 0, FAST, 0, 40, 0, 0, 0, 0x90, 1 };
+	uint8_t *f;
+
+	if (!s_l->out && s_l->asked < 3 && (f = frame(5, 12)) != 0) {
+		memcpy(f, ASK, 12);
+		f[1] = ++s_l->asked;
 	}
+}
+
+static void bar(const uint8_t *addr, u32 ms)
+{
+	Bar_t *b = &W->bar[s_bar++ % (sizeof W->bar / sizeof W->bar[0])];
+
+	memcpy(b->addr, addr, 6);
+	b->until = gAppsUptimeMs + ms;
 }
 
 static void answer(const uint8_t *p, unsigned n)
@@ -786,30 +889,99 @@ static void refuse(uint8_t op, uint16_t h, uint8_t why)
 
 static void packet(void);
 static int whole(const uint8_t *p, unsigned n);
+static bool same(const uint8_t *a, const uint8_t *b, unsigned n);
+static void got(const uint8_t *p, uint16_t n) { (void)p; (void)n; }
 
 // bytes written to the characteristic: packets, whole or in pieces
 static void written(const uint8_t *p, unsigned n)
 {
 	int want;
 
-	if (W->in_n && gAppsUptimeMs - W->in_ms > 4000u)
-		W->in_n = 0;
-	if (W->in_n + n > PKT) {
-		W->in_n = 0;
-		return;
-	}
-	memcpy(W->in + W->in_n, p, n);
-	W->in_n = (uint16_t)(W->in_n + n);
-	W->in_ms = gAppsUptimeMs;
-	want = whole(W->in, W->in_n);
+	Link_t *l = s_l;
+	if (l->in_n && gAppsUptimeMs - l->in_ms > 4000u)
+		l->in_n = 0;
+	if (n > IN - l->in_n)                       // more than any packet: padding
+		n = IN - l->in_n;
+	memcpy(l->in + l->in_n, p, n);
+	l->in_n = (uint16_t)(l->in_n + n);
+	l->in_ms = gAppsUptimeMs;
+	want = whole(l->in, l->in_n);
 	if (want < 0) {
-		W->in_n = 0;
+		l->in_n = 0;
 		s_bad++;
-	} else if (want && W->in_n >= want) {
-		W->in_n = (uint16_t)want;               // what follows is padding
+	} else if (want && l->in_n >= want) {
+		memcpy(W->in, l->in, (unsigned)want);   // what follows is padding
+		W->in_n = (uint16_t)want;
+		l->in_n = 0;
 		packet();
-		W->in_n = 0;
 	}
+}
+
+// ---- their server: one question after another until its characteristic is found
+enum { S_READY, S_MTU, S_SERVICE, S_CHAR, S_CCCD, S_ON };
+
+static void ask(uint8_t stage, uint8_t op, uint16_t a, uint16_t b, const uint8_t *more, unsigned n)
+{
+	uint8_t o[23] = { op, (uint8_t)a, (uint8_t)(a >> 8), (uint8_t)b, (uint8_t)(b >> 8) };
+
+	s_l->stage = stage;
+	memcpy(o + 5, more, n);
+	answer(o, (stage == S_MTU ? 3u : 5u) + n);
+}
+
+static const uint8_t CHARS[] = { 0x03, 0x28 };
+static void found(const uint8_t *p, unsigned n)
+{
+	Link_t *l = s_l;
+	uint8_t st = l->stage;
+	uint16_t a = n >= 3 ? (uint16_t)(p[1] | p[2] << 8) : 0, b = n >= 5 ? (uint16_t)(p[3] | p[4] << 8) : 0;
+
+	if (st == S_MTU && (p[0] == 3 || p[0] == 1)) {
+		if (p[0] == 3)
+			l->mtu = a < 23 ? 23 : a > MTU ? MTU : a;
+		uint8_t q[18] = { 0x00, 0x28 };
+		memcpy(q + 2, SERVICE, 16);
+		ask(S_SERVICE, 0x06, 1, 0xFFFF, q, 18);
+	} else if (st == S_SERVICE && p[0] == 7 && n >= 5) {
+		l->last = b;
+		ask(S_CHAR, 0x08, a, b, CHARS, 2);
+	} else if (st == S_CHAR && p[0] == 9 && n >= 9 && p[1] >= 7) {
+		uint16_t h = 0;
+		for (unsigned i = 2; i + p[1] <= n; i += p[1]) {
+			h = (uint16_t)(p[i] | p[i + 1] << 8);
+			bool is = p[1] == 21;
+			for (int k = 0; is && k < 16; k++)
+				is = p[i + 5 + k] == CHAR[3 + k];
+			if (is) {
+				l->value = (uint16_t)(p[i + 3] | p[i + 4] << 8);
+				ask(S_CCCD, 0x04, (uint16_t)(l->value + 1u), l->last, p, 0);
+				return;
+			}
+		}
+		if (h < l->last)
+			ask(S_CHAR, 0x08, (uint16_t)(h + 1u), l->last, CHARS, 2);
+		else
+			l->since = gAppsUptimeMs - 60000u;  // it hasn't it
+	} else if (st == S_CCCD && p[0] == 5 && n >= 6 && p[1] == 1) {
+		uint16_t h = 0;
+		for (unsigned i = 2; i + 4 <= n; i += 4) {
+			h = (uint16_t)(p[i] | p[i + 1] << 8);
+			if (p[i + 2] == 0x02 && p[i + 3] == 0x29) {
+				ask(S_ON, 0x12, h, 1, p, 0);
+				return;
+			}
+		}
+		if (h && h < l->last)
+			ask(S_CCCD, 0x04, (uint16_t)(h + 1u), l->last, p, 0);
+		else
+			l->since = gAppsUptimeMs - 60000u;
+	} else if (st == S_ON && p[0] == 0x13) {
+		l->stage = S_READY;
+		l->sub = true;
+		s_ann = gAppsUptimeMs;
+		s_dirty = true;
+	} else if (p[0] == 1)
+		l->since = gAppsUptimeMs - 60000u;
 }
 
 static void att(const uint8_t *p, unsigned n)
@@ -819,7 +991,7 @@ static void att(const uint8_t *p, unsigned n)
 	unsigned k = 0;
 
 	if (op == 0x02 && n >= 3) {                 // MTU
-		s_mtu = a < 23 ? 23 : a > MTU ? MTU : a;
+		s_l->mtu = a < 23 ? 23 : a > MTU ? MTU : a;
 		o[0] = 3;
 		o[1] = (uint8_t)MTU;
 		o[2] = MTU >> 8;
@@ -901,7 +1073,7 @@ static void att(const uint8_t *p, unsigned n)
 		else {
 			unsigned len = a == H_CCCD ? 2 : len_of(a);
 			o[0] = op + 1;
-			o[1] = s_sub;
+			o[1] = s_l->sub;
 			o[2] = 0;
 			if (a != H_CCCD && at < len)
 				memcpy(o + 1, DB[a - 1].data + at, len - at);
@@ -909,7 +1081,7 @@ static void att(const uint8_t *p, unsigned n)
 		}
 	} else if ((op == 0x12 || op == 0x52) && n >= 3) {   // write
 		if (a == H_CCCD && n >= 4) {
-			s_sub = p[3] & 1;
+			s_l->sub = p[3] & 1;
 			s_ann = gAppsUptimeMs;
 			s_dirty = true;
 		} else if (a != H_VALUE) {
@@ -924,17 +1096,17 @@ static void att(const uint8_t *p, unsigned n)
 		if (a == H_VALUE)
 			written(p + 3, n - 3);
 	} else if (op == 0x16 && n >= 5) {          // a long write, in pieces
-		if (a != H_VALUE || b + n - 5u > PKT) {
+		if (a != H_VALUE || b + n - 5u > IN) {
 			refuse(op, a, a != H_VALUE ? 0x03 : 0x09);
 			return;
 		}
-		if (!b && !s_exec)
-			W->in_n = 0;
-		s_exec = true;
-		memcpy(W->in + b, p + 5, n - 5u);
-		if (b + n - 5u > W->in_n)
-			W->in_n = (uint16_t)(b + n - 5u);
-		W->in_ms = gAppsUptimeMs;
+		if (!b && !s_l->exec)
+			s_l->in_n = 0;
+		s_l->exec = true;
+		memcpy(s_l->in + b, p + 5, n - 5u);
+		if (b + n - 5u > s_l->in_n)
+			s_l->in_n = (uint16_t)(b + n - 5u);
+		s_l->in_ms = gAppsUptimeMs;
 		uint8_t *f = frame(4, n);
 		if (f) {
 			memcpy(f, p, n);
@@ -943,12 +1115,23 @@ static void att(const uint8_t *p, unsigned n)
 	} else if (op == 0x18 && n >= 2) {
 		o[0] = 0x19;
 		answer(o, 1);
-		if (s_exec && p[1] == 1)
-			written(W->in, 0);                  // all there: see what it is
+		if (s_l->exec && p[1] == 1)
+			written(s_l->in, 0);                // all there: see what it is
 		else
-			W->in_n = 0;
-		s_exec = false;
-	} else if (!(op & 0x40) && op != 0x1E)
+			s_l->in_n = 0;
+		s_l->exec = false;
+	} else if (op == 0x1B && n > 3) {           // told, by theirs
+		if (a == s_l->value)
+			written(p + 3, n - 3);
+	} else if (op == 0x1D && n > 3) {
+		o[0] = 0x1E;
+		answer(o, 1);
+		if (a == s_l->value)
+			written(p + 3, n - 3);
+	} else if (op & 1 || op == 0x1E) {          // an answer
+		if (s_l->stage)
+			found(p, n);
+	} else if (!(op & 0x40))
 		refuse(op, 0, 0x06);
 }
 
@@ -973,33 +1156,166 @@ static void l2cap(const uint8_t *p, unsigned n)
 	}
 }
 
+static void off(Link_t *l, u32 ms)              // the link goes, and isn't made again for a while
+{
+	if (l->out)
+		bar(l->addr, ms);
+	ll_hci_disconnect(l->handle, 0x13);
+}
+
+static void arrived(unsigned handle, const uint8_t *d)
+{
+	Link_t *l = L;
+
+	if (!d[0])
+		s_try = 0;
+	else
+		s_adv = false;                          // it ends with a connection
+	while (l < L + LINKS && l->up)
+		l++;
+	if (l == L + LINKS) {
+		ll_hci_disconnect((uint16_t)handle, 0x13);
+		return;
+	}
+	memset(l, 0, sizeof *l);
+	l->handle = (uint16_t)handle;
+	l->out = !d[0];
+	l->radio = l->out && s_want_radio;
+	l->type = d[1];
+	memcpy(l->addr, d + 2, 6);
+	l->mtu = 23;
+	l->since = gAppsUptimeMs;
+	l->up = true;
+	s_l = l;
+	if (l->out)
+		ask(S_MTU, 0x02, MTU, 0, d, 0);
+	else
+		slower();
+	s_dirty = true;
+}
+
 static void receive(void)
 {
+	uint8_t d[8];
+
 	while (W->ring_r != W->ring_w) {
 		uint16_t r = W->ring_r;
-		unsigned n = W->ring[r++ & (RING - 1u)];
-		bool first = W->ring[r++ & (RING - 1u)];
-		if (first)
-			W->l2_n = 0;
-		if ((!first && !W->l2_n) || W->l2_n + n > sizeof W->l2)   // of a frame that was dropped, or too long
-			W->l2_n = 0;
-		else
-			for (unsigned i = 0; i < n; i++)
-				W->l2[W->l2_n++] = W->ring[(r + i) & (RING - 1u)];
+		unsigned n = W->ring[r & (RING - 1u)], kind = W->ring[(r + 1u) & (RING - 1u)];
+		unsigned handle = W->ring[(r + 2u) & (RING - 1u)] | (unsigned)W->ring[(r + 3u) & (RING - 1u)] << 8;
+		Link_t *l = s_l = link_of(handle);
+		r = (uint16_t)(r + 4u);
+		if (kind > K_FIRST)
+			for (unsigned i = 0; i < n && i < 8; i++)
+				d[i] = W->ring[(r + i) & (RING - 1u)];
+		else if (l) {
+			if (kind == K_FIRST)
+				l->l2_n = 0;
+			if ((kind != K_FIRST && !l->l2_n) || l->l2_n + n > sizeof l->l2)   // of a frame that was dropped, or too long
+				l->l2_n = 0;
+			else
+				for (unsigned i = 0; i < n; i++)
+					l->l2[l->l2_n++] = W->ring[(r + i) & (RING - 1u)];
+		}
 		W->ring_r = (uint16_t)(r + n);
-		if (W->l2_n >= 4) {
-			unsigned want = 4u + (unsigned)(W->l2[0] | W->l2[1] << 8);
-			if (W->l2_n >= want) {
-				W->l2_n = 0;
-				l2cap(W->l2, want - 4u);
+		if (kind == K_UP)
+			arrived(handle, d);
+		else if (kind == K_FAILED)
+			s_try = 0;
+		else if (l && kind == K_DOWN) {
+			if (l->out && !l->sub)
+				bar(l->addr, 30000);
+			l->up = false;
+			s_dirty = true;
+		} else if (l && kind == K_RATE) {
+			if ((d[0] | d[1] << 8) < (int)FAST)
+				slower();
+		} else if (l && kind <= K_FIRST && l->l2_n >= 4) {
+			unsigned want = 4u + (unsigned)(l->l2[0] | l->l2[1] << 8);
+			if (l->l2_n >= want) {
+				l->l2_n = 0;
+				l2cap(l->l2, want - 4u);
 				pump();
 			}
 		}
 	}
 	if (W->lost) {
 		W->lost = false;
-		W->l2_n = 0;
+		for (int i = 0; i < LINKS; i++)
+			L[i].l2_n = 0;
 		s_bad++;
+	}
+}
+
+// looks for others, connects to them, keeps itself to be found
+static void search(void)
+{
+	BT_LeReport_t r;
+	int n = 0, out = 0;
+
+	for (Link_t *l = L; l < L + LINKS; l++)
+		if (l->up) {
+			n++;
+			out += l->out;
+			// 15 s to find what is wanted, or for the other one to ask to be told
+			if (!l->sub && (int32_t)(gAppsUptimeMs - l->since) > 15000) {
+				off(l, 120000);
+				l->since = gAppsUptimeMs;
+			}
+		}
+	if (n < LINKS && !s_adv) {
+		BT_Init(got);
+		s_adv = true;
+	}
+	if (s_try) {
+		if (gAppsUptimeMs - s_try_ms > 6000u) { // nobody there: its failure comes as an event
+			if (s_try == 1) {
+				ll_hci_create_conn_cancel();
+				bar(s_want + 1, 30000);
+				s_try = 2;
+				s_try_ms += 2000u;
+			} else                              // no event came: never mind
+				s_try = 0;
+		}
+		return;
+	}
+	// alone: all the time. With links: four seconds in sixteen, so that they have their turn
+	bool want = n < LINKS && out < 2 && (int32_t)(gAppsUptimeMs - s_next) >= 0 && (!n || (gAppsUptimeMs & 0x3FFFu) < 0x1000u);
+	if (want != s_scan) {
+		if (want)
+			want = BT_LeScanStart(false);
+		else
+			BT_LeScanStop();
+		s_scan = want;
+	}
+	while (s_scan && BT_LePoll(&r)) {
+		bool is = false, radio = false, no = r.type != BT_ADV_IND;
+		uint8_t a[6];
+		for (unsigned i = 0; i + 1u < r.len && r.data[i] && i + r.data[i] < r.len; i += 1u + r.data[i]) {
+			const uint8_t *e = r.data + i;
+			if (e[0] >= 17 && (e[1] == 6 || e[1] == 7))
+				is = is || same(e + 2, SERVICE, 16);
+			if (e[0] == ADV[21] && same(e + 1, ADV + 22, 5))
+				radio = true;
+		}
+		for (int i = 0; i < 6; i++)
+			a[i] = r.addr[5 - i];
+		for (Link_t *l = L; l < L + LINKS; l++)
+			no = no || (l->up && same(l->addr, a, 6));
+		for (unsigned i = 0; i < sizeof W->bar / sizeof W->bar[0]; i++)
+			no = no || (same(W->bar[i].addr, a, 6) && (int32_t)(W->bar[i].until - gAppsUptimeMs) > 0);
+		if (!is || no)
+			continue;
+		static const uint8_t HOW[6] = { 36, 0, 0, 0, 0x90, 1 };   // 45 ms, 4 s
+		BT_LeScanStop();
+		s_scan = false;
+		s_want[0] = r.addr_type;
+		memcpy(s_want + 1, a, 6);
+		s_want_radio = radio;
+		s_try = 1;
+		s_try_ms = gAppsUptimeMs;
+		s_next = gAppsUptimeMs + 1000u + (u32)Random(2000);
+		(void)ll_hci_create_conn(HOW, s_want);
+		s_dirty = true;
 	}
 }
 
@@ -1093,7 +1409,15 @@ static Msg_t *add(const char *who)
 	return &W->msg[0];
 }
 
-static void announced(const uint8_t *p, unsigned n, const uint8_t *id, u64 at, uint8_t *pkt, unsigned len, const uint8_t *sig)
+static int memcmp_(const uint8_t *a, const uint8_t *b)
+{
+	for (int i = 0; i < 8; i++)
+		if (a[i] != b[i])
+			return a[i] - b[i];
+	return 0;
+}
+
+static void announced(const uint8_t *p, unsigned n, const uint8_t *id, u64 at, uint8_t *pkt, unsigned len, const uint8_t *sig, uint8_t ttl)
 {
 	const uint8_t *nick = 0, *noise = 0, *key = 0;
 	unsigned nick_n = 0;
@@ -1119,10 +1443,23 @@ static void announced(const uint8_t *p, unsigned n, const uint8_t *id, u64 at, u
 		s_bad++;
 		return;
 	}
-	if (!s_clock || at > now()) {               // the radio has no clock: theirs
+	if (at > now()) {                           // the radio has no clock: the latest anybody says
+		if (at > now() + 60000u)                // who we are, again: phones don't take what is old
+			s_ann = gAppsUptimeMs;
 		s_time = at;
 		s_time_at = gAppsUptimeMs;
-		s_clock = true;
+	}
+	if (ttl == 7) {                             // it is at the other end of this link
+		memcpy(s_l->id, id, 8);
+		s_l->known = true;
+		for (Link_t *l = L; l < L + LINKS; l++)
+			if (l != s_l && l->up && l->known && same(l->id, id, 8)) {   // twice: one is enough
+				Link_t *o = s_l->out ? s_l : l;
+				// two radios: the one with the lower id takes its own back, or both would
+				if (o->out && !(o->radio && memcmp_(W->id, id) > 0))
+					off(o, 300000);
+				break;
+			}
 	}
 	if (!e) {
 		if (s_peers == PEERS) {                 // the one longest here goes
@@ -1135,19 +1472,60 @@ static void announced(const uint8_t *p, unsigned n, const uint8_t *id, u64 at, u
 		memcpy(e->key, key, 32);
 		s_ann = gAppsUptimeMs;                  // say who we are
 	}
+	e->ms = gAppsUptimeMs;
 	text_of(e->nick, nick, nick_n, NICK);
 	s_dirty = true;
 }
 
+// a packet to the other end of s_l, in as many pieces as it takes
+static bool tell(const uint8_t *p, unsigned size)
+{
+	Link_t *l = s_l;
+	unsigned piece = l->mtu - 3u;
+
+	if (!l->up || !l->sub || (unsigned)(l->tx_n - l->tx_at) + size + 7u * (size / piece + 1u) > TXQ)
+		return false;
+	for (unsigned i = 0; i < size; i += piece) {
+		unsigned k = size - i < piece ? size - i : piece;
+		uint16_t h = l->out ? l->value : H_VALUE;
+		uint8_t *f = frame(4, 3u + k);
+		if (!f)
+			return false;
+		f[0] = l->out ? 0x52 : 0x1B;            // written, or told
+		f[1] = (uint8_t)h;
+		f[2] = (uint8_t)(h >> 8);
+		memcpy(f + 3, p + i, k);
+	}
+	return true;
+}
+
 static void packet(void)
 {
-	uint8_t *p = W->in, *body = p + header(p), flags = p[11], type = p[1], id[8], sig[64];
+	uint8_t *p = W->in, *body = p + header(p), flags = p[11], type = p[1], ttl = p[2], id[8], sig[64];
 	unsigned n, len = W->in_n - (flags & F_SIGNED ? 64u : 0u);
 	u64 at = stamp(p), tag;
 	Peer_t *e;
 
 	memcpy(id, p + header(p) - 8, 8);
-	if (same(id, W->id, 8) || (type != T_ANNOUNCE && type != T_MESSAGE && type != T_LEAVE))
+	tag = 0xCBF29CE484222325u;                  // one that came already, on another link: that's all. All but the ttl and the mark of an
+	for (unsigned i = 0; i < W->in_n; i++)      // answer to a sync request, which change on the way
+		tag = (tag ^ (i == 2 ? 0u : i == 11 ? p[i] & ~F_RSR : p[i])) * 0x100000001B3u;
+	for (unsigned i = 0; i < sizeof W->passed / sizeof W->passed[0]; i++)
+		if (W->passed[i] == tag)
+			return;
+	W->passed[s_passed++ % (sizeof W->passed / sizeof W->passed[0])] = tag;
+	if (same(id, W->id, 8))
+		return;
+	if (ttl > 1 && !(flags & F_TO && same(body, W->id, 8))) {   // the others' turn
+		Link_t *from = s_l;
+		p[2]--;
+		for (s_l = L; s_l < L + LINKS; s_l++)
+			if (s_l != from)
+				(void)tell(p, W->in_n);
+		s_l = from;
+		p[2] = ttl;
+	}
+	if (type != T_ANNOUNCE && type != T_MESSAGE && type != T_LEAVE)
 		return;
 	if (flags & F_TO) {                         // to everybody is eight times FF
 		for (int i = 0; i < 8; i++)
@@ -1180,11 +1558,11 @@ static void packet(void)
 	}
 	// the signature is over the bytes as they came, padded behind: the body stays where it is
 	if (type == T_ANNOUNCE)
-		announced(body, n, id, at, p, len, flags & F_SIGNED ? sig : 0);
+		announced(body, n, id, at, p, len, flags & F_SIGNED ? sig : 0, ttl);
 	else {
 		char who[NICK + 1];
 		e = find(id);
-		if (!e) {                               // passed on by the phone, its name not heard yet
+		if (!e) {                               // passed on, its name not heard yet
 			UI_FormatHex(who + 1, (u32)id[0] << 8 | id[1], 4);
 			who[0] = '?';
 		} else if (!(flags & F_SIGNED) || !ed_check(p, to_sign(p, len), sig, e->key)) {
@@ -1208,14 +1586,17 @@ static void packet(void)
 	W->seen[s_seen++ % (sizeof W->seen / sizeof W->seen[0])] = tag;
 }
 
-// a packet of ours: signed, then told to the phone, in as many pieces as it takes
+// a packet of ours: signed, then to all links
 static bool send(uint8_t type, const uint8_t *body, unsigned n)
 {
 	uint8_t *p = W->out, sig[64];
-	unsigned len = 22u + n, size = len + 64u, piece = s_mtu - 3u;
+	unsigned len = 22u + n;
 	u64 t = now();
+	bool any = false;
 
-	if (!s_sub || !s_clock || W->tx_n - W->tx_at + size + 7u * (size / piece + 1u) > TXQ)
+	for (int i = 0; i < LINKS; i++)
+		any = any || (L[i].up && L[i].sub);
+	if (!any)
 		return false;
 	if (t <= s_last)                            // never the same time twice
 		t = s_last + 1u;
@@ -1233,17 +1614,10 @@ static bool send(uint8_t type, const uint8_t *body, unsigned n)
 	p[2] = 7;                                   // ttl
 	p[11] = F_SIGNED;
 	memcpy(p + len, sig, 64);
-	for (unsigned i = 0; i < size; i += piece) {
-		unsigned k = size - i < piece ? size - i : piece;
-		uint8_t *f = frame(4, 3u + k);
-		if (!f)
-			return false;
-		f[0] = 0x1B;
-		f[1] = H_VALUE;
-		f[2] = 0;
-		memcpy(f + 3, p + i, k);
-	}
-	return true;
+	any = false;
+	for (s_l = L; s_l < L + LINKS; s_l++)
+		any = tell(p, len + 64u) || any;
+	return any;
 }
 
 static void announce(void)
@@ -1270,8 +1644,6 @@ static void announce(void)
 }
 
 // ------------------------------------------------------------------ the app
-
-static void got(const uint8_t *p, uint16_t n) { (void)p; (void)n; }
 
 static void enter(void)
 {
@@ -1303,21 +1675,46 @@ static void enter(void)
 	ed_key();
 	sha256_32(W->noise, W->plain);
 	memcpy(W->id, W->plain, 8);
-	s_conns = gBtLe.conns;
-	s_mtu = 23;
+	s_time = WRITTEN;
+	s_time_at = gAppsUptimeMs;
 	gBtRaw.adv = ADV;
 	gBtRaw.adv_len = sizeof ADV;
 	gBtRaw.addr = 0x42;
 	gBtRaw.acl = acl;
+	gBtRaw.evt = evt;
 	BT_Init(got);
+	L = malloc(LINKS * sizeof *L);              // of Bluetooth's heap, which goes with it
+	if (!L) {
+		BT_Init(0);
+		gBtRaw.acl = 0;
+		gBtRaw.evt = 0;
+		return;
+	}
+	memset(L, 0, LINKS * sizeof *L);
+	s_adv = true;
+	s_next = gAppsUptimeMs + (u32)Random(2000);
 }
 
 static void leave(void)
 {
 	TEXT_End();
-	if (!s_remote) {
-		BT_Init(0);
+	if (gBtRaw.acl == acl) {
+		if (s_scan)
+			BT_LeScanStop();
+		if (s_try)
+			ll_hci_create_conn_cancel();
+		for (int i = 0; i < LINKS; i++)
+			if (L[i].up)
+				ll_hci_disconnect(L[i].handle, 0x13);
+		for (int i = 0; i < 25; i++) {          // they get to say so
+			BT_LeReport_t none;
+			SYSTEM_WatchdogClear();
+			SYSTEM_DelayMs(10);
+			(void)BT_LePoll(&none);
+		}
 		gBtRaw.acl = 0;
+		gBtRaw.evt = 0;
+		BT_Init(0);
 		gBtRaw.adv = 0;
 		gBtRaw.addr = 0;
 	}
@@ -1334,11 +1731,7 @@ static void say(void)
 		n++;
 	if (!n)
 		return;
-	if (!s_sub || !s_clock) {
-		s_note = "NO PHONE CONNECTED";
-		return;
-	}
-	s_note = send(T_MESSAGE, (const uint8_t *)W->edit, n) ? 0 : "BUSY, TRY AGAIN";
+	s_note = send(T_MESSAGE, (const uint8_t *)W->edit, n) ? 0 : "NOBODY IN REACH";
 	if (s_note)
 		return;
 	m = add(gRadioName);
@@ -1431,17 +1824,24 @@ static void draw_chat(void)
 		Print(9, s_note, COLOR_WARN);
 		return;
 	}
-	if (!s_link)
-		Put(b, "WAITING FOR A PHONE");
-	else if (!s_sub || !s_clock)
+	int n = 0, ready = 0;
+	for (int i = 0; i < LINKS; i++) {
+		n += L[i].up;
+		ready += L[i].up && L[i].sub;
+	}
+	if (!n)
+		Put(b, s_try ? "CONNECTING..." : "LOOKING FOR OTHERS");
+	else if (!ready)
 		Put(b, "CONNECTED...");
 	else {
-		o = Put(PutInt(b, s_peers), " HERE  ");
-		o = PutInt(Put(o, "BAD "), s_bad % 1000);
+		o = Put(PutInt(b, ready), ready > 1 ? " LINKS " : " LINK ");
+		o = Put(PutInt(o, s_peers), " HERE");
 		if (!s_msgs)
 			Put(o, " 1 TALK");
+		else if (s_bad)
+			PutInt(Put(o, " BAD "), s_bad % 1000);
 	}
-	Print(9, b, s_sub ? COLOR_RX : COLOR_DIM);
+	Print(9, b, ready ? COLOR_RX : COLOR_DIM);
 }
 
 static void draw(void)
@@ -1479,21 +1879,20 @@ static AppsResult_t tick(bool full)
 	if (full)
 		s_full = true;
 	if (gBtRaw.acl == acl) {
-		bool link = BT_AclSend(0, 0, true) >= 0;
-		if (link != s_link || gBtLe.conns != s_conns) {   // a phone came or went: all from the start
-			s_conns = gBtLe.conns;
-			s_link = link;
-			s_sub = s_exec = false;
-			s_mtu = 23;
-			s_peers = 0;
-			W->tx_n = W->tx_at = W->tx_left = W->in_n = 0;
-			if (!link)
-				W->ring_r = W->ring_w;
-			s_dirty = true;
-		}
 		receive();
-		if (s_link && s_sub && s_clock && (int32_t)(gAppsUptimeMs - s_ann) >= 0 && W->tx_at == W->tx_n)
+		search();
+		for (int i = 0; i < s_peers; i++)       // gone without a word
+			if (gAppsUptimeMs - W->peer[i].ms > 120000u) {
+				for (int k = i; k + 1 < s_peers; k++)
+					W->peer[k] = W->peer[k + 1];
+				s_peers--;
+				s_dirty = true;
+				break;
+			}
+		if ((int32_t)(gAppsUptimeMs - s_ann) >= 0) {
+			s_ann = gAppsUptimeMs + 3000u;      // if it can't go now
 			announce();
+		}
 		pump();
 	}
 	if (s_dirty || s_full) {
@@ -1503,4 +1902,4 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-USER_APP("BITCHAT", enter, key, tick, leave, "1  WRITE\n2  WHO IS HERE\n3  YOUR NAME\n0  CLEAR\nUP DOWN  OLDER\n\nOPEN BITCHAT ON A\nPHONE NEAR THE RADIO");
+USER_APP("BITCHAT", enter, key, tick, leave, "1  WRITE\n2  WHO IS HERE\n3  YOUR NAME\n0  CLEAR\nUP DOWN  OLDER\n\nFINDS RADIOS WITH\nTHIS APP AND PHONES\nWITH BITCHAT ITSELF");

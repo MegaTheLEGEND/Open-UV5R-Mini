@@ -11,6 +11,7 @@ end without a crash or a hang and writes what stock writes, not that the radio w
 """
 import argparse
 import os
+import random
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +31,7 @@ def main():
     ap.add_argument('--filter', default='', help='comma list of address prefixes (hex) to print; default all')
     ap.add_argument('--adv', action='store_true', help='also start advertising')
     ap.add_argument('--serial', action='store_true', help='also open the serial link (connectable advertising)')
+    ap.add_argument('--mesh', action='store_true', help='also an app with links of its own (gBtRaw.evt): all roles, connecting, calling it off')
     ap.add_argument('--quiet', action='store_true', help='only the summary')
     a = ap.parse_args()
     sym = symbols(os.path.join(a.tools, 'llvm-nm'), a.elf)
@@ -55,6 +57,8 @@ def main():
 
     p = m.periph
     p.read_hooks[0x1E3100] = lambda base: p.regs[base] | 0x80          # SAR ADC: conversion always done
+    rnd = random.Random(1)
+    p.read_hooks[0x1E3B00] = lambda base: rnd.getrandbits(32)           # random numbers: a new link's access address is drawn until it is a good one
     filt = [f.lower() for f in a.filter.split(',') if f]
     log = []
     w = p.write
@@ -120,6 +124,8 @@ def main():
         q = int.from_bytes(m.bus.read(sym['gBtQPosts'], 4), 'little')
         log.append('  step %d last event %#x/%#x starts %d events %d msgs %d other %d queue posts %d'
                    % (b[0], b[1], b[2], u(4), u(8), u(12), u(16), q))
+        v = lambda n: int.from_bytes(m.bus.read(sym[n], 4), 'little')
+        log.append('  heap used %d, peak %d of %d' % (v('gBtHeapUsed'), v('gBtHeapPeak'), sym['__btram_heap_end'] - sym['__btram_heap_start']))
     stats()
     if ok:
         for _ in range(3):
@@ -138,6 +144,33 @@ def main():
                 call('BTLE_Tick', [])
             stats()
             call('BT_Init', [0])
+        if a.mesh:
+            call('BT_LeScanStop', [])
+            call('BT_LeAdvStop', [])
+            m.bus.write(sym['gBtRaw'] + 16, sym['BTLE_IsOn'].to_bytes(4, 'little'))   # any function that says "taken"
+            call('BT_Init', [sym['BTLE_IsOn']])
+            log.append('mesh: roles %#x, places %d' % tuple(m.bus.read(sym[n], 1)[0] for n in ('config_btctler_le_roles', 'config_btctler_le_hw_nums')))
+            for _ in range(3):
+                call('BTLE_Tick', [])
+            stats()
+            buf = sym['gScratch']
+            m.bus.write(buf, bytes([36, 0, 0, 0, 0x90, 1, 0, 0, 1, 1, 2, 3, 4, 5, 0xC6]))
+            call('BT_LeScanStart', [0])
+            call('BTLE_Tick', [])
+            call('BT_LeScanStop', [])
+            call('BTLE_Tick', [])
+            call('ll_hci_create_conn', [buf, buf + 8])
+            for _ in range(5):
+                call('BTLE_Tick', [])
+            stats()
+            call('BT_Init', [sym['BTLE_IsOn']])          # advertises again meanwhile
+            call('ll_hci_create_conn_cancel', [])
+            for _ in range(5):
+                call('BTLE_Tick', [])
+            stats()
+            call('BT_Init', [0])
+            log.append('mesh: after stop: step %d' % step_of())
+            m.bus.write(sym['gBtRaw'] + 16, bytes(4))
         call('BT_LeScanStop', [])
         log.append('after stop: step %d' % step_of())
     out = [l for l in log if not a.quiet or not l.startswith('w ')]

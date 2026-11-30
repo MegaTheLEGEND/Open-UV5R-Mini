@@ -33,8 +33,8 @@ const int config_btctler_hci_standard = 0;
 /* Not const for now: changeable over the cable (!w) before a Bluetooth start, to find which one stops advertising
  * on the radio (2026-11-27: no advertising with these on; it worked with features 0 and roles SCAN | ADV). */
 __attribute__((used)) uint64_t config_btctler_le_features = 1;   /* LE_ENCRYPTION: a paired link is encrypted (bt/smp.h) */
-__attribute__((used)) int config_btctler_le_roles = LE_SCAN | LE_ADV | LE_SLAVE;   /* slave: the serial link */
-const int config_btctler_le_hw_nums = 2;
+__attribute__((used)) int config_btctler_le_roles = LE_SCAN | LE_ADV | LE_SLAVE;   /* slave: the serial link; bt_le.c start(): all of them for an app with links of its own */
+__attribute__((used)) int config_btctler_le_hw_nums = 2;
 const int config_btctler_le_rx_nums = 8;
 const int config_btctler_le_acl_packet_length = 27;
 const int config_btctler_le_acl_total_nums = 8;

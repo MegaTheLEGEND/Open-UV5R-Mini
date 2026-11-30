@@ -146,6 +146,11 @@ fn BK4819_TakeFlags
 fn BT_AclSend
 fn NAME_Set
 fn STORE_Put
+fn ll_hci_create_conn
+fn ll_hci_create_conn_cancel
+fn ll_hci_disconnect
+fn le_hci_send_acl_packet
+fn malloc
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

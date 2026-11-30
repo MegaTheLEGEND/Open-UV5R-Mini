@@ -58,11 +58,21 @@ typedef struct {
 	uint8_t        adv_len;
 	uint8_t        addr;                 /* not 0: another device address, so that a phone doesn't take it for the serial link */
 	uint8_t        spare[6];
+	bool         (*evt)(const uint8_t *packet, uint16_t size);   /* an HCI event; true: taken. Set before BT_Init: the links are the app's own (it
+	                                       * sends with le_hci_send_acl_packet, connects with ll_hci_create_conn), and BT_Init again advertises again */
 } BtRaw_t;
 extern BtRaw_t gBtRaw;
 /* one ACL packet of up to 27 bytes (first: it starts an L2CAP frame). 1: on its way, 0: no room now, -1: no link.
  * Nothing to send (len 0): only whether there is one */
 int  BT_AclSend(const uint8_t *data, uint16_t len, bool first);
+
+/* the controller's calls for that. conn: interval (1.25 ms), latency, timeout (10 ms), 2 bytes each; addr: its type and 6 bytes, least
+ * significant first. malloc, while Bluetooth is on, is from its heap (gone when it is off) */
+int   ll_hci_create_conn(const uint8_t *conn, const uint8_t *addr);
+int   ll_hci_create_conn_cancel(void);
+int   ll_hci_disconnect(uint16_t handle, uint8_t reason);
+int   le_hci_send_acl_packet(const uint8_t *packet, uint16_t size);
+void *malloc(__SIZE_TYPE__ n);
 
 /* ------------------------------------------------------------------ BLE scanning (BT_CAP_LE_SCAN) */
 #define BT_ADV_MAX 31                    /* legacy advertising: up to 31 bytes of AD structures */

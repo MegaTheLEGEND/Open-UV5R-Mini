@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 139;
+API_COUNT = 144;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -140,6 +140,11 @@ BK4819_TakeFlags = 0x01E0629C;
 BT_AclSend = 0x01E062A0;
 NAME_Set = 0x01E062A4;
 STORE_Put = 0x01E062A8;
+ll_hci_create_conn = 0x01E062AC;
+ll_hci_create_conn_cancel = 0x01E062B0;
+ll_hci_disconnect = 0x01E062B4;
+le_hci_send_acl_packet = 0x01E062B8;
+malloc = 0x01E062BC;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;
