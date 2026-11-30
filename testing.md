@@ -225,6 +225,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[ \] BITCHAT: installs after the page says what to delete; opens at once; Bitchat open on a phone nearby connects (`CONNECTED`, then a count of people)
+- \[ \] Apps page: a 1.0.3 radio is offered 1.0.4; "Update everything" puts it in and the radio starts; then BITCHAT installs (or says what to delete)
 - \[ \] BITCHAT: the radio's name shows on the phone; 3 changes it everywhere; a message each way; say iPhone or Android, and what the bottom line says
 - \[ \] BITCHAT: stays connected for five minutes; after EXIT the radio receives as before and BT SERIAL still connects
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
