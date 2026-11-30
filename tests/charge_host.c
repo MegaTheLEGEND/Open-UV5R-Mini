@@ -14,7 +14,7 @@ static const struct { short s, mv; } REC[] = {
 static int bad, t;
 static void check(int ok, const char *what) { bad += !ok; printf("%s %s\n", ok ? "ok   " : "FAIL ", what); }
 static void feed(double mv, unsigned load) { t++; BATTERY_Watch((uint32_t)(mv * 1280 / 435 + .5), load); }
-static void fresh(void) { s_charging = false; s_load = s_peak_load = 0; s_still = s_rest = 0; s_mvs = s_longs = 0; t = 0; }
+static void fresh(void) { s_charging = false; s_load = s_peak_load = 0; s_still = s_rest = 0; s_mvs = s_longs = 0; t = 0; s_started = true; }
 static double noise(double a) { return a * (rand() % 2001 - 1000) / 1000.0; }
 
 int main(void)
@@ -110,6 +110,19 @@ int main(void)
 		;
 	check(n <= 2 && BATTERY_Charging(), "asleep, the charger comes: woken at once");
 	printf("      after %d readings of 100 ms\n", n + 1);
+	for (int ramp = 1; ramp < 7; ramp++) {           /* plugged in slowly, or readings taken meanwhile */
+		fresh();
+		BATTERY_Slept();
+		for (int i = 0; i < 200; i++)
+			(void)BATTERY_WatchSleep((uint32_t)(7600 * 640 / 435));
+		woke = 0;
+		for (int i = 1; i < ramp + 8; i++)
+			woke += BATTERY_WatchSleep((uint32_t)((7600 + (i < ramp ? 55 * i / ramp : 55) + noise(5)) * 640 / 435));
+		check(woke == 1, "asleep, plugged in over some readings: woken once");
+	}
+	fresh();
+	s_charging = true;
+	BATTERY_Slept();
 	woke = 0;
 	for (int i = 0; i < 6000; i++)
 		woke += BATTERY_WatchSleep((uint32_t)((7588 + i * .01 + noise(6)) * 640 / 435));
@@ -117,6 +130,21 @@ int main(void)
 	for (int i = 0; i < 30; i++)
 		woke += BATTERY_WatchSleep((uint32_t)((7588 + noise(6)) * 640 / 435));
 	check(!woke && !BATTERY_Charging(), "pulled asleep: seen, not woken");
+	/* a restart while charging: from what was kept */
+	static const struct { int mv; unsigned magic; bool want; const char *w; } K[] = {
+		{ 7660, KEPT, true, "restarted while charging: known" }, { 7645, KEPT, true, "the same, lit meanwhile" },
+		{ 7605, KEPT, false, "pulled during the restart: not charging" }, { 7660, 0, false, "nothing kept: not charging" } };
+	for (int k = 0; k < 4; k++) {
+		fresh();
+		s_charging = true;
+		keep(7665);
+		s_kept.magic = K[k].magic;
+		fresh();
+		s_started = false;
+		for (int i = 0; i < 9; i++)
+			feed(K[k].mv, 1);
+		check(BATTERY_Charging() == K[k].want, K[k].w);
+	}
 	/* the ADC doesn't answer */
 	BATTERY_Watch(0xFFFFFFFFu, 1);
 	check(!BATTERY_Charging(), "no reading: nothing");

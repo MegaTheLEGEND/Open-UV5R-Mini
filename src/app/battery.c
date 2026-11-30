@@ -97,6 +97,27 @@ static int16_t  s_mv[6], s_long[7];      /* the last seconds; every 30 s. Newest
 static uint8_t  s_mvs, s_longs;
 
 bool BATTERY_Charging(void) { return s_charging; }
+/* It was charging, at so many mV: over a restart (an update's), which happens without the plug's jump. Not cleared at start-up, at
+ * the same place in every build. */
+#define KEPT 0x43484721u
+static volatile struct { uint32_t magic; int32_t mv; uint32_t check; } s_kept __attribute__((section(".keepram"), used));
+static bool s_started;
+
+static void keep(int16_t mv)
+{
+	s_kept.magic = s_charging ? KEPT : 0;
+	s_kept.mv = mv;
+	s_kept.check = ~(KEPT ^ (uint32_t)(int32_t)mv);
+}
+
+/* the first reading after power-on: still about as high, it still charges. Without the charger it is 50 to 65 lower, with the light on 20 */
+static void start(int16_t mv)
+{
+	s_started = true;
+	if (s_kept.magic == KEPT && s_kept.check == ~(KEPT ^ (uint32_t)s_kept.mv) && mv > s_kept.mv - 30 && mv < s_kept.mv + 60)
+		s_charging = true;
+}
+
 void BATTERY_Sagged(void)   { s_rest = 300; s_peak_load = 0; }
 
 static void push(int16_t *a, uint8_t *n, uint8_t max, int16_t v)
@@ -124,6 +145,9 @@ void BATTERY_Watch(uint32_t sum32, uint32_t load)
 		s_still++;
 	if (s_still < 4)                     /* it has only just changed */
 		return;
+	if (!s_started)
+		start(mv);
+	keep(mv);
 	push(s_mv, &s_mvs, 6, mv);
 	if (s_mvs == 6) {                    /* the last two against two from before, which agree with each other */
 		int now = (s_mv[0] + s_mv[1]) / 2, was = (s_mv[4] + s_mv[5]) / 2, calm = s_mv[4] - s_mv[5], sure = s_mv[0] - s_mv[1];
@@ -157,9 +181,10 @@ void BATTERY_Watch(uint32_t sum32, uint32_t load)
 	}
 }
 
-/* asleep: two readings against the four before, so 0.2 s after the plug. Those before may be from before a listen window, when
- * nothing is read */
-static int16_t s_doze[6];
+/* asleep: two readings that agree against four before that do, so 0.2 s after the plug; up to six in between may be anything
+ * (one taken as the plug goes in). Those before may be from before a listen window, when nothing is read */
+#define DOZE 12
+static int16_t s_doze[DOZE];
 static uint8_t s_dozes, s_settle;
 
 void BATTERY_Slept(void)
@@ -171,8 +196,7 @@ void BATTERY_Slept(void)
 bool BATTERY_WatchSleep(uint32_t sum16)
 {
 	int16_t mv = (int16_t)(sum16 * 435u / 640u);
-	int lo, hi, sum = 0;
-	bool came;
+	int d, rise;
 
 	if (sum16 == 0xFFFFFFFFu || s_rest > 270u)
 		return false;
@@ -180,23 +204,25 @@ bool BATTERY_WatchSleep(uint32_t sum16)
 		s_settle--;
 		return false;
 	}
-	push(s_doze, &s_dozes, 6, mv);
-	if (s_dozes < 6)
+	push(s_doze, &s_dozes, DOZE, mv);
+	d = s_dozes > 1 ? s_doze[0] - s_doze[1] : 99;
+	if (d > 16 || d < -16)
 		return false;
-	lo = hi = s_doze[2];
-	for (int i = 2; i < 6; i++) {
-		sum += s_doze[i];
-		lo = s_doze[i] < lo ? s_doze[i] : lo;
-		hi = s_doze[i] > hi ? s_doze[i] : hi;
+	for (int at = 2; at + 4 <= s_dozes; at++) {
+		int lo = s_doze[at], hi = lo, sum = 0;
+		for (int i = at; i < at + 4; i++) {
+			sum += s_doze[i];
+			lo = s_doze[i] < lo ? s_doze[i] : lo;
+			hi = s_doze[i] > hi ? s_doze[i] : hi;
+		}
+		rise = s_doze[0] - sum / 4;
+		if (hi - lo > 16 || (rise < EDGE && rise > -EDGE) || (rise > 0 ? rise - d < EDGE : rise - d > -EDGE))
+			continue;                        /* both of them */
+		bool was = s_charging;
+		s_dozes = 0;
+		s_charging = rise > 0;
+		s_kept.magic = 0;                /* awake again, the next second writes it */
+		return s_charging && !was;
 	}
-	sum /= 4;
-	if (hi - lo > 16)
-		return false;
-	came = s_doze[0] - sum >= EDGE && s_doze[1] - sum >= EDGE;
-	if (!came && !(sum - s_doze[0] >= EDGE && sum - s_doze[1] >= EDGE))
-		return false;
-	s_dozes = 0;
-	lo = s_charging;
-	s_charging = came;
-	return came && !lo;
+	return false;
 }

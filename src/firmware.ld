@@ -29,7 +29,8 @@ MEMORY {
   flash (rx) : ORIGIN = 0x01E06000, LENGTH = 0x33000
   ramx (rx)  : ORIGIN = 0x02001000, LENGTH = 0x2000
   ram (rwx)  : ORIGIN = 0x00014000, LENGTH = 0xE000
-  ram2 (rw)  : ORIGIN = 0x00022000, LENGTH = 0x8900
+  ram2 (rw)  : ORIGIN = 0x00022000, LENGTH = 0x88F0
+  keep (rw)  : ORIGIN = 0x0002A8F0, LENGTH = 0x10
   btram (rw) : ORIGIN = 0x00003000, LENGTH = 0x9000
 }
 SECTIONS {
@@ -64,4 +65,5 @@ SECTIONS {
   __image_end = __data_load + SIZEOF(.data);
   .bss (NOLOAD) : ALIGN(4) { __bss_start = .; *(.bss*) *(.*.bss*) *(.sbss*) *(.audio_dac_data*) *(COMMON) . = ALIGN(4); __bss_end = .; } > ram
   .ram2 (NOLOAD) : ALIGN(8) { *(.ram2*) *(.fm_mem*) __ram2_end = .; } > ram2   /* .fm_mem: JieLi's FM sample buffer (zeros) */
+  .keep (NOLOAD) : { KEEP(*(.keepram)) } > keep   /* over a restart, also into another build: same place, same layout (battery.c) */
 }
