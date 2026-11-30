@@ -603,7 +603,7 @@ static void adv_set(uint8_t kind)
 	static const uint8_t RSP[] = { 17, 0x07, 0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5,
 	                               0x01, 0x00, 0x40, 0x6E };
 	uint8_t n = 3;
-	bool named = !s_private || SMP_Pairable(), fast = kind == 2 || named;
+	bool named = !s_private || SMP_Pairable();
 
 	ADV[0] = 2;
 	ADV[1] = 0x01;
@@ -620,8 +620,8 @@ static void adv_set(uint8_t kind)
 	if (kind == 1)
 		for (int i = 0; i < 6; i++)
 			s_ra[i] = s_own[i];
-	/* ADV_IND (0): connectable and scannable, all three channels; every 100 ms, or half a second where it only waits */
-	ll_hci_adv_set_params(fast ? 160 : 800, fast ? 160 : 800, 0x100u, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
+	/* ADV_IND (0): connectable and scannable, all three channels; every 100 ms: at 500 ms a PC's reconnects got stuck */
+	ll_hci_adv_set_params(160, 160, 0x100u, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
 	ll_hci_adv_set_data(kind == 2 ? gBtRaw.adv_len : n, kind == 2 ? gBtRaw.adv : ADV);
 	ll_hci_adv_scan_response_set_data(kind == 2 ? 0 : sizeof RSP, RSP);
 	ll_hci_adv_enable(1);
