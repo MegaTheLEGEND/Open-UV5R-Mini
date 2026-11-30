@@ -153,6 +153,8 @@ fn le_hci_send_acl_packet
 fn malloc
 fn APP_Notify
 fn APP_Background
+fn BT_Raw
+fn free
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

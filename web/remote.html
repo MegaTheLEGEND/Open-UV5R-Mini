@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Open UV-5R Mini Apps, Remote and Tools</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="img/app-180.png">
+<meta name="apple-mobile-web-app-title" content="UV-5R Mini">
+<meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
 <style>
   .remote { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
   @media (max-width: 44rem) { .remote { grid-template-columns: minmax(0, 1fr); } }
@@ -28,6 +33,27 @@
     .lcd-box { width: min(46vw, 78vh); margin: 0; }
     .keypad { margin-top: 0; } .keypad button { min-height: 2.6rem; }
   }
+  /* installed on a phone: the remote control is the app. No header, remote first in the bar, big screen and keys */
+  @media (max-width: 44rem) {
+    .as-app .top { border: 0; }
+    .as-app .top-row { padding: env(safe-area-inset-top, 0px) 0 0; }
+    .as-app .top-row > div, .as-app .site-nav a:not([id]) { display: none; }
+    .as-app .site-nav #n-remote { order: -1; }
+    .as-app .site-nav a { font-size: 1rem; }
+    .as-app #link-row { margin: .6rem 0 0; }
+    .as-app #link-row button { min-height: 3.2rem; }
+    .as-app.linked-app #link-row, .as-app.linked-app #rmsg { display: none; }
+  }
+  @media (max-width: 44rem) and (orientation: portrait) {
+    .as-app #p-remote .intro { display: flex; gap: 1rem; }
+    .as-app .lcd-box { width: min(100%, 43vh, 24rem); }
+    .as-app .keypad button { min-height: max(2.9rem, 6vh); font-size: 1.15rem; }
+  }
+  #b-off2 { display: none; }
+  @media (max-width: 44rem) { .as-app.linked-app #b-off2 { display: block; width: 100%; } }
+  .install { display: flex; gap: .6rem 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: .9rem 0 0;
+    padding: .6rem .8rem; border: 1px solid var(--accent); border-radius: 4px; background: var(--surface); }
+  .install[hidden] { display: none; } .install p { margin: 0; flex: 1 1 16rem; } .install div { display: flex; gap: .5rem; }
   #state { font-family: var(--f-mono); font-size: .85rem; word-break: break-word; }
   #rlog { max-height: 18rem; }
   .cmd-row { display: flex; gap: .5rem; margin-top: .6rem; }
@@ -53,11 +79,15 @@
   </div>
 </header>
 <main class="wrap">
+<aside id="install" class="install" hidden>
+  <p id="i-text"></p>
+  <div><button id="i-yes" type="button" class="primary">Install</button><button id="i-no" type="button">Not now</button></div>
+</aside>
   <nav class="tabs" role="tablist" aria-label="Apps, remote control or tools">
+    <button type="button" role="tab" id="t-remote" aria-controls="p-remote" aria-selected="false">Remote<span class="long"> control</span></button>
     <button type="button" role="tab" id="t-apps" aria-controls="p-apps" aria-selected="true">Apps</button>
-    <button type="button" role="tab" id="t-remote" aria-controls="p-remote" aria-selected="false">Remote control</button>
     <button type="button" role="tab" id="t-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
-    <button type="button" role="tab" id="t-make" aria-controls="p-make" aria-selected="false">Make an app</button>
+    <button type="button" role="tab" id="t-make" aria-controls="p-make" aria-selected="false">Make<span class="long"> an app</span></button>
   </nav>
   <div class="actions link-row" id="link-row">
     <button id="b-cable" type="button" class="primary">Connect by cable</button>
@@ -67,9 +97,13 @@
   <p id="rmsg" class="msg"></p>
   <details class="small" id="how"><summary>How to connect</summary>
     <p>You need Chrome or Edge (on a phone: Chrome on Android, over Bluetooth), and a radio running an Open-UV5R-Mini build with <code>ENABLE_REMOTE</code> on (the
-      default). By cable: plug in the K1 cable while the radio is on normally, not in the update mode. By Bluetooth:
-      open MENU → BLUETOOTH → BT SERIAL on the radio and press 9 there, so the link stays open after you leave the
-      app.</p></details>
+      default). By cable: plug in the K1 cable while the radio is on normally, not in the update mode.</p>
+    <p>By Bluetooth, the first time: on the radio set MENU → BLUETOOTH → BLUETOOTH to ON. Within two minutes press Connect by
+      Bluetooth here and pick the radio. The phone asks for a code; it is on the radio's screen. That is all the setup there is.
+      From then on the radio has Bluetooth on from power-on, answers only phones that were paired this way, and doesn't give away
+      which radio it is.</p>
+    <p>The page comes back by itself when the radio was off or out of reach. Phones stop pages that have been in the background
+      for a while; it connects again when you open it.</p></details>
 
   <section id="p-apps" role="tabpanel" aria-labelledby="t-apps">
     <p id="a-off">Everything you can put on the radio. Connect one to see what it has, add apps, update them or delete
@@ -145,7 +179,8 @@
   <section id="p-remote" role="tabpanel" aria-labelledby="t-remote" hidden>
   <p id="upmsg" class="msg"></p>
   <p class="intro"><span>Watch the radio's screen and press its keys from here.</span>
-    <label class="ack"><input type="checkbox" id="live" checked> Live screen</label></p>
+    <label class="ack"><input type="checkbox" id="live" checked> Live screen</label>
+    <label class="ack" id="awake-row" hidden><input type="checkbox" id="awake"> Keep this screen on</label></p>
   <div class="remote">
     <div>
       <div class="lcd-box"><canvas id="lcd" width="256" height="256" aria-label="The radio's screen"></canvas></div>
@@ -153,6 +188,7 @@
       <p class="small">Tap or click for a press, hold for a long press.</p>
     </div>
     <div>
+      <button id="b-off2" type="button">Disconnect</button>
       <h3 class="sub-h">State</h3>
       <p id="state">–</p>
       <h3 class="sub-h">Log</h3>

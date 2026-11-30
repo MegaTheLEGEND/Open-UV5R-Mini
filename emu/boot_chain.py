@@ -260,8 +260,9 @@ def main():
             bt[0] = c.R[0]
             ret()
         if a.bt:                                 # no controller: on and off only
-            for n, f in (('BT_Init', bt_init), ('BTLE_IsOn', lambda c: ret(int(bool(bt[0])))), ('BT_LeScanStart', lambda c: ret(1)), ('BT_LeScanStop', lambda c: ret()),
-                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('malloc', lambda c: ret(0x4000))):
+            for n, f in (('BT_Init', bt_init), ('BT_Raw', lambda c: (bt_init(c), ret(1))), ('BTLE_IsOn', lambda c: ret(int(bool(bt[0])))), ('BT_LeScanStart', lambda c: ret(1)), ('BT_LeScanStop', lambda c: ret()),
+                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('malloc', lambda c: ret(0x4000)),
+                         ('free', lambda c: ret())):
                 m.observe[sysm[n]] = f
         bk = {}
         slept = [0]                              # ms waited with the transmitter on (REG_30) since the last packet

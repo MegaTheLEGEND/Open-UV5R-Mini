@@ -13,8 +13,8 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "2.4"
-#define APP_NEEDS   "APP_Background"      // the system function that tells whether the system is new enough
+#define APP_VERSION "2.5"
+#define APP_NEEDS   "BT_Raw"              // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
 typedef uint64_t u64;
@@ -98,7 +98,7 @@ static Work_t     *W;
 static Link_t     *L, *s_l;                   // all of them; the one at work
 static TextEntry_t s_te;
 static uint8_t     s_view, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll, s_colors;
-static bool        s_dirty, s_full, s_remote;
+static bool        s_dirty, s_full;
 static bool        s_adv, s_scan;             // advertising, looking
 static uint8_t     s_try;                     // connecting to s_want; 2: called off
 static uint8_t     s_want[7], s_want_radio;   // its address type and address, least significant first
@@ -897,7 +897,6 @@ static void refuse(uint8_t op, uint16_t h, uint8_t why)
 static void packet(void);
 static int whole(const uint8_t *p, unsigned n);
 static bool same(const uint8_t *a, const uint8_t *b, unsigned n);
-static void got(const uint8_t *p, uint16_t n) { (void)p; (void)n; }
 
 // bytes written to the characteristic: packets, whole or in pieces
 static void written(const uint8_t *p, unsigned n)
@@ -1271,7 +1270,7 @@ static void search(void)
 		}
 	gBtRaw.links = (uint8_t)n;
 	if (n < LINKS && !s_adv) {
-		BT_Init(got);
+		BT_Raw(true);
 		s_adv = true;
 	}
 	if (s_try) {
@@ -1668,12 +1667,11 @@ static bool bt_on(void)
 	W->ring_r = W->ring_w = 0;
 	gBtRaw.adv = ADV;
 	gBtRaw.adv_len = sizeof ADV;
-	gBtRaw.addr = 0x42;
+	gBtRaw.ver = 1;
 	gBtRaw.acl = acl;
 	gBtRaw.evt = evt;
 	gBtRaw.own = W;
-	BT_Init(got);
-	W->links = L = malloc(LINKS * sizeof *L);   // of Bluetooth's heap, which goes with it
+	W->links = L = BT_Raw(true) ? malloc(LINKS * sizeof *L) : 0;   // of Bluetooth's heap
 	if (!L) {
 		bt_off();
 		return false;
@@ -1701,12 +1699,6 @@ static void enter(void)
 	if (!(BT_Caps() & BT_CAP_LE_DATA)) {
 		return;
 	}
-#if MON_ENABLE
-	if (gMonBt) {                               // the link is the remote control's
-		s_remote = true;
-		return;
-	}
-#endif
 	sha_start();                                // new keys, from the chip's random numbers
 	for (int i = 0; i < 64; i++) {
 		u32 v = (u32)Random(0x7FFFFFFF);
@@ -1753,9 +1745,12 @@ static void bt_off(void)
 		}
 		gBtRaw.acl = 0;
 		gBtRaw.evt = 0;
-		BT_Init(0);
+		if (L)
+			free(L);
+		L = 0;
+		BT_Raw(false);
 		gBtRaw.adv = 0;
-		gBtRaw.addr = 0;
+		gBtRaw.ver = 0;
 		gBtRaw.links = 0;
 	}
 }
@@ -1894,8 +1889,8 @@ static void draw(void)
 		Clear("BITCHAT", s_view == V_PEERS ? "WHO" : s_view == V_NICK ? "NAME" : s_view == V_WRITE ? "WRITE" : "");
 	s_full = false;
 	if (gBtRaw.acl != acl) {                    // nothing to show but why
-		UI_PrintString(s_remote ? "REMOTE CONTROL HAS" : "NO BLUETOOTH IN THIS", 2, 40, COLOR_WARN, COLOR_BG, 1);
-		UI_PrintString(s_remote ? "THE BLUETOOTH LINK" : "SYSTEM", 2, 51, COLOR_WARN, COLOR_BG, 1);
+		UI_PrintString("NO BLUETOOTH IN THIS", 2, 40, COLOR_WARN, COLOR_BG, 1);
+		UI_PrintString("SYSTEM", 2, 51, COLOR_WARN, COLOR_BG, 1);
 	} else if (s_view == V_CHAT)
 		draw_chat();
 	else if (s_view == V_PEERS) {
@@ -1944,13 +1939,11 @@ static void work(void)
 
 static void behind(bool run)
 {
-	if (!run) {
+	if (!run)
 		bt_off();
-		s_remote = true;
-	}
-	if (run && gBtRaw.acl != acl)
-		s_remote = !bt_on();
-	if (run)
+	else if (gBtRaw.acl != acl)
+		bt_on();
+	else
 		work();
 }
 
@@ -1958,7 +1951,7 @@ static AppsResult_t tick(bool full)
 {
 	if (full)
 		s_full = true;
-	if (s_runs && !gMonBt)                      // it had to let go of Bluetooth in the background
+	if (s_runs)                                 // it had to let go of Bluetooth in the background
 		behind(true);
 	else
 		work();

@@ -88,6 +88,7 @@ void SYSTEM_DelayMs(uint32_t ms) { (void)ms; }
 uint8_t BT_Caps(void) { return BT_CAP_LE_DATA; }
 #ifndef OWN_LL
 void BT_Init(BT_ReceiveHandler_t h) { (void)h; }
+bool BT_Raw(bool on) { return on; }
 bool BT_LePoll(BT_LeReport_t *r) { (void)r; return false; }
 bool BT_LeScanStart(bool a) { (void)a; return true; }
 void BT_LeScanStop(void) {}

@@ -235,12 +235,22 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] The link fix: BT SERIAL, 9 REMOTE: the web remote by Bluetooth shows the screen and presses keys; the radio doesn't hang
 - \[ \] The crystal fix: FM RADIO: a weak station sounds the same or better, and RDS
 - \[ \] The crystal fix: pairing (press 5) with a phone and with Windows
+- \[ \] SLEEP NOW and waking with BT SERIAL's link, with BITCHAT and with BLUETOOTH on: no restart (1.0.5 and before restarted)
+- \[ \] MENU, BLUETOOTH, BLUETOOTH ON: the phone finds the radio by name, asks for the code the radio's main screen shows, and the remote works
+- \[ \] The radio off and on: Bluetooth is on again and the page connects without pairing
+- \[ \] After two minutes: a BLE scanner shows no name, and another address a quarter of an hour later; the paired phone still connects
+- \[ \] A phone that isn't paired: no remote, and it is dropped after 20 s
+- \[ \] BLUETOOTH ON and BITCHAT in the background together: both work for half an hour
+- \[ \] BLUETOOTH ON: how much sooner the battery is empty
+- \[ \] The page installed on an Android phone: it asks, opens on the remote control, starts without a network
+- \[ \] Installed app: radio off, or walk away and come back: it connects again by itself; screen of the phone off for ten minutes, then back
+- \[ \] On an iPhone's home screen: opens on the remote control and says that Safari can't reach the radio
 - \[ \] Top bar: Bluetooth's sign, blue with a link, grey while waiting, gone when off; on the main screen and in apps; F still shows instead while on
 - \[ \] BT SERIAL, remote control linked, EXIT: the link stays and the remote works on every screen; it opens FM RADIO and comes back after it; five minutes after the PC goes, Bluetooth is off
-- \[ \] BITCHAT 2.4: EXIT, then a message: screen on, three green blinks, a beep, the envelope; opening BITCHAT shows the message and the envelope goes
-- \[ \] BITCHAT 2.4 in the background: receive, transmit, scan, dual watch and games as before; FM RADIO, BLE SCAN and BT SERIAL work, and it links again after them
-- \[ \] BITCHAT 2.4: AES TEXT or SUB-GHZ open meanwhile: both work, BITCHAT starts anew after them; 9, EXIT: it ends
-- \[ \] BITCHAT 2.4: how much sooner the battery is empty with it in the background
+- \[ \] BITCHAT 2.5: EXIT, then a message: screen on, three green blinks, a beep, the envelope; opening BITCHAT shows the message and the envelope goes
+- \[ \] BITCHAT 2.5 in the background: receive, transmit, scan, dual watch and games as before; FM RADIO, BLE SCAN and BT SERIAL work, and it links again after them
+- \[ \] BITCHAT 2.5: AES TEXT or SUB-GHZ open meanwhile: both work, BITCHAT starts anew after them; 9, EXIT: it ends
+- \[ \] BITCHAT 2.5: how much sooner the battery is empty with it in the background
 - \[ \] TEXT 1.2, two radios: the other on its main screen: a message opens TEXT there and arrives; asleep, with dual watch on the other side, with a CTCSS tone; it closes by itself when nothing comes; 4 turns it off
 - \[ \] AES TEXT 2.1, dummy loads: a message opens AES TEXT on the other radio's main screen; after `*` it arrives
 - \[x\] BITCHAT 2.2: a message while the screen is dark: the screen comes on, three fast green blinks (Sean, 2026-11-29)

@@ -29,7 +29,7 @@ int ll_hci_create_conn(const uint8_t *c, const uint8_t *a)
 }
 int ll_hci_create_conn_cancel(void) { printf("cancel\n"); return 0; }
 int ll_hci_disconnect(uint16_t h, uint8_t why) { printf("disc %d %d\n", h, why); return 0; }
-void BT_Init(BT_ReceiveHandler_t h) { up = h != 0; if (h) adverts++; printf(h ? "adv\n" : "stop\n"); }
+bool BT_Raw(bool h) { up = h; if (h) adverts++; printf(h ? "adv\n" : "stop\n"); return true; }
 bool BT_LeScanStart(bool a) { (void)a; scanning = 1; rep_n = 0; printf("scan 1\n"); return true; }
 void BT_LeScanStop(void) { scanning = 0; rep_n = 0; printf("scan 0\n"); }
 bool BT_LePoll(BT_LeReport_t *r)

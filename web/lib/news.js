@@ -2,6 +2,10 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-11-30T09:10:00Z', text: 'BLUETOOTH ON in the menu: pair once, on at every start' },
+  { at: '2026-11-30T09:10:00Z', text: 'Bluetooth no longer gives away which radio it is' },
+  { at: '2026-11-30T09:10:00Z', text: 'BITCHAT and the remote control work at the same time' },
+  { at: '2026-11-30T09:10:00Z', text: 'No more restart after sleep with Bluetooth on' },
   { at: '2026-11-30T07:50:00Z', text: 'Apps can go on in the background: BITCHAT, with an envelope' },
   { at: '2026-11-30T07:50:00Z', text: 'Bluetooth sign in the top bar; remote links stay after EXIT' },
   { at: '2026-11-30T07:50:00Z', text: 'A calling tone opens TEXT or AES TEXT for a message' },

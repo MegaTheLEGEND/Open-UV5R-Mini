@@ -292,6 +292,10 @@
 	goto APP_Notify
 	.balign 4
 	goto APP_Background
+	.balign 4
+	goto BT_Raw
+	.balign 4
+	goto free
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -582,5 +586,9 @@ malloc:
 APP_Notify:
 	.weak APP_Background
 APP_Background:
+	.weak BT_Raw
+BT_Raw:
+	.weak free
+free:
 	r0 = 0
 	rts

@@ -119,6 +119,8 @@ void SMP_S1(const uint8_t k[16], const uint8_t r1[16], const uint8_t r2[16], uin
 #define OP_FAILED     0x05
 #define OP_ENC_INFO   0x06
 #define OP_MASTER_ID  0x07
+#define OP_ID_INFO    0x08
+#define OP_ID_ADDR    0x09
 #define OP_SEC_REQ    0x0B
 
 #define R_PASSKEY_FAILED  0x01
@@ -137,13 +139,15 @@ static struct {
 	uint8_t      ia[6], ra[6], iat, rat;
 	uint8_t      er[16];
 	SMP_Random_t rnd;
-	bool         pairable;
+	bool         pairable, need_key;
 	uint8_t      state;                  /* SmpState_t */
 	uint8_t      step;                   /* 0 nothing, 1 response sent, 2 confirm received, 3 random checked */
 	uint8_t      preq[7], pres[7];
 	uint8_t      tk[16], mconfirm[16], srand[16], stk[16];
 	int32_t      passkey;
 	bool         bond, encrypted, keys_due;
+	uint8_t      dist;                   /* what it wants of our keys: 1 the long-term key, 2 the identity */
+	uint8_t      krand[8], kediv[2], irk[16], id[6];
 	uint8_t      reason;
 } S;
 
@@ -187,6 +191,15 @@ void SMP_Reset(const uint8_t ia[6], uint8_t iat, const uint8_t ra[6], uint8_t ra
 	S.passkey = -1;
 }
 
+void SMP_Identity(const uint8_t irk[16], const uint8_t addr[6])
+{
+	for (int i = 0; i < 16; i++)
+		S.irk[i] = irk[i];
+	for (int i = 0; i < 6; i++)
+		S.id[i] = addr[i];
+}
+
+void SMP_NeedKey(bool on) { S.need_key = on; }
 void SMP_SetPairable(bool on) { S.pairable = on; }
 bool SMP_Pairable(void) { return S.pairable; }
 SmpState_t SMP_State(void) { return (SmpState_t)S.state; }
@@ -220,11 +233,13 @@ int SMP_Input(const uint8_t *in, int len, uint8_t *out)
 		auth = in[3];
 		maxkey = in[4];
 		rdist = in[6];
+		if (S.need_key && !((auth & AUTH_MITM) && (io == 0x02 || io == 0x04)))
+			return fail(out, R_AUTH_REQ);
 		if (maxkey < 7 || maxkey > 16)
 			return fail(out, R_ENC_KEY_SIZE);
 		for (int i = 0; i < 7; i++)
 			S.preq[i] = in[i];
-		S.bond = (auth & 3u) == AUTH_BOND && (rdist & 1u);
+		S.bond = (auth & 3u) == AUTH_BOND && (rdist & 1u) && (auth & AUTH_MITM) && (io == 0x02 || io == 0x04);   /* only by passkey */
 		/* the method: passkey entry when the phone asks for MITM and can type (KeyboardOnly 2, KeyboardDisplay 4) */
 		zero(S.tk, 16);
 		S.passkey = -1;
@@ -243,7 +258,8 @@ int SMP_Input(const uint8_t *in, int len, uint8_t *out)
 		out[3] = (uint8_t)((S.bond ? AUTH_BOND : 0) | (S.passkey >= 0 ? AUTH_MITM : 0));   /* no SC, no keypress */
 		out[4] = 16;
 		out[5] = 0;                      /* the phone hands us no keys */
-		out[6] = S.bond ? 0x01 : 0x00;   /* we hand out the encryption key (LTK, EDIV, Rand) */
+		S.dist = S.bond ? rdist & 3u : 0;
+		out[6] = S.dist;                 /* we hand out the encryption key (LTK, EDIV, Rand) and the identity key */
 		for (int i = 0; i < 7; i++)
 			S.pres[i] = out[i];
 		S.state = SMP_PAIRING;
@@ -308,10 +324,8 @@ bool SMP_LongTermKey(const uint8_t rand[8], uint16_t ediv, uint8_t ltk[16])
 	return true;
 }
 
-int SMP_Encrypted(uint8_t *out1, int *len1, uint8_t *out2, int *len2)
+void SMP_Encrypted(void)
 {
-	uint8_t rand[8], ediv[2];
-
 	S.encrypted = true;
 	if (S.step == 3) {
 		S.state = SMP_PAIRED;
@@ -319,19 +333,37 @@ int SMP_Encrypted(uint8_t *out1, int *len1, uint8_t *out2, int *len2)
 		S.passkey = -1;
 	} else if (S.state != SMP_PAIRING)
 		S.state = SMP_PAIRED;            /* a phone paired before, back with its key */
-	if (!S.keys_due)
+}
+
+int SMP_Key(int i, uint8_t *out)
+{
+	if (!S.keys_due || !(S.dist & (i < 2 ? 1u : 2u)))
 		return 0;
-	S.keys_due = false;
-	S.rnd(rand, 8);
-	S.rnd(ediv, 2);
-	out1[0] = OP_ENC_INFO;
-	ltk_for((uint16_t)(ediv[0] | ediv[1] << 8), rand, out1 + 1);
-	*len1 = 17;
-	out2[0] = OP_MASTER_ID;
-	out2[1] = ediv[0];
-	out2[2] = ediv[1];
-	for (int i = 0; i < 8; i++)
-		out2[3 + i] = rand[i];
-	*len2 = 11;
-	return 2;
+	switch (i) {
+	case 0:
+		S.rnd(S.krand, 8);
+		S.rnd(S.kediv, 2);
+		out[0] = OP_ENC_INFO;
+		ltk_for((uint16_t)(S.kediv[0] | S.kediv[1] << 8), S.krand, out + 1);
+		return 17;
+	case 1:
+		out[0] = OP_MASTER_ID;
+		out[1] = S.kediv[0];
+		out[2] = S.kediv[1];
+		for (int k = 0; k < 8; k++)
+			out[3 + k] = S.krand[k];
+		return 11;
+	case 2:
+		out[0] = OP_ID_INFO;
+		for (int k = 0; k < 16; k++)
+			out[1 + k] = S.irk[k];
+		return 17;
+	default:
+		S.keys_due = false;
+		out[0] = OP_ID_ADDR;
+		out[1] = 1;                      /* static random */
+		for (int k = 0; k < 6; k++)
+			out[2 + k] = S.id[k];
+		return 8;
+	}
 }

@@ -31,7 +31,7 @@ link.cmd = (c, ms) => cmd0(c, 300000);   // the emulator is slow
 const conf = await readConf(link);
 console.log(conf.sections.map(s => s.name).join(', '));
 check(conf.save && conf.boot === 32768, 'saving and the picture are there');
-check(!conf.sections.some(s => s.name === 'BLUETOOTH'), 'a section with no settings is not listed');
+check(conf.sections.some(s => s.name === 'BLUETOOTH'), 'BLUETOOTH has its own setting');
 for (const s of conf.sections) s.rows = await readSection(link, s.id);
 const all = () => conf.sections.flatMap(s => s.rows), row = n => all().find(r => r.name === n);
 check(all().length >= 45 && new Set(all().map(r => r.id)).size === all().length, `${all().length} rows, each with its own id`);

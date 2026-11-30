@@ -4,8 +4,11 @@ import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
 import * as make from './make.js';
 import * as sources from './sources.js';
+import { asApp, phone } from './lib/pwa.js';
 
 const $ = id => document.getElementById(id);
+const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const set = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 let link = null, timer = null, polling = false, connecting = false;
 let pic = null, noPic = false, stateAt = 0, stream = false, streamAt = 0, seq = -1, dirty = false, noStream = false;   // noPic: the radio's firmware only knows the text screen
 
@@ -82,26 +85,32 @@ async function poll() {
   polling = false;
 }
 
-async function connect(kind, port = null) {       // port: one this page had open before (no picker, no complaints)
+async function connect(kind, port = null) {       // port: one this page had open before, or its Bluetooth radio (no picker, no complaints)
   if (connecting) return false;               // a second click while the first still waits for the radio
   connecting = true;
   $('b-cable').disabled = $('b-ble').disabled = true;
   let l = null;
   try {
-    if (link) await disconnect();
+    if (link || (want && !port)) await disconnect();
     if (kind === 'ble' && !navigator.bluetooth) throw new Error('this browser has no Web Bluetooth');
     if (kind === 'cable' && !navigator.serial) throw new Error('this browser has no Web Serial');
     l = kind === 'ble' ? new BleRemote() : new SerialRemote();
     await l.open(port);
     l.onEvent = e => log('# ' + e);
     l.onPic = gotPic;
-    if (!port) msg('Waiting for the radio…');
-    const pong = await l.cmd('ping');
+    if (!port) msg(kind === 'ble' ? 'Waiting for the radio… If the phone asks for a code, it is on the radio’s screen.' : 'Waiting for the radio…');
+    const pong = await l.cmd('ping', kind === 'ble' && !port ? 30000 : 3000);   // the first time there is a code to type
     link = l;
+    if (kind === 'ble') {
+      set('radio', l.dev.id);
+      l.onClosed = () => { if (link === l) lost(l.dev); };
+      keepAwake();
+    }
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
     document.body.classList.add('linked');
+    document.documentElement.classList.add('linked-app');
     pic = null; noPic = noStream = stream = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
@@ -117,11 +126,47 @@ async function connect(kind, port = null) {       // port: one this page had ope
   $('b-cable').disabled = $('b-ble').disabled = false;
   return !!link;
 }
+// The radio went away (out of reach, switched off): it is looked for until it is back or Disconnect is pressed. A page in
+// the background gets to try once a minute at most; coming back to it tries at once.
+let want = null, wake = null;
+async function lost(dev) {
+  await disconnect(true);
+  if (want) return;
+  want = dev;
+  msg('The radio is out of reach. Looking for it…');
+  $('b-off').disabled = false;
+  for (let wait = 500; want === dev; wait = Math.min(wait * 2, 8000)) {
+    await new Promise(r => { wake = r; setTimeout(r, wait); });
+    if (want !== dev || link) break;
+    if (!connecting && await connect('ble', dev)) break;
+  }
+  if (want === dev) want = null;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake?.(); keepAwake(); } });
+
+// the phone's own screen stays on while the remote control is open, if asked for; a lock keeps the page from being put to sleep
+let screenLock = null, held = false;
+async function keepAwake() {
+  if (link && !held && navigator.locks) {
+    held = true;
+    navigator.locks.request('radio-link-' + Math.random(), () => new Promise(r => {
+      const t = setInterval(() => { if (!link && !want) { clearInterval(t); r(); } }, 2000);
+    })).catch(() => {}).finally(() => { held = false; });
+  }
+  try {
+    if (!$('awake').checked || !link) { await screenLock?.release(); screenLock = null; }
+    else if (!document.hidden) screenLock = await navigator.wakeLock.request('screen');
+  } catch { /* not now */ }
+}
+$('awake-row').hidden = !navigator.wakeLock;
+$('awake').checked = get('awake') === '1';
+$('awake').addEventListener('change', () => { set('awake', $('awake').checked ? '1' : '0'); keepAwake(); });
+
 // the radio restarts after a change: by cable, the same port again once it answers
 async function restarted(system) {
   const old = link;
   await disconnect();
-  if (!(old instanceof SerialRemote)) { msg('The radio is restarting. Open BT SERIAL on it and connect again.'); return; }
+  if (!(old instanceof SerialRemote)) { lost(old.dev); msg('The radio is restarting…'); return; }
   msg('Waiting for the radio to come back…');
   for (const end = performance.now() + (system ? 120000 : 30000); performance.now() < end && !link && !connecting;) {
     await new Promise(r => setTimeout(r, 3000));
@@ -130,21 +175,25 @@ async function restarted(system) {
   }
   if (!link) msg('The radio has not come back yet. Connect again when it shows its main screen.');
 }
-async function disconnect() {
+async function disconnect(gone) {
   clearInterval(timer); timer = null;
   const l = link; link = null;
   disconnected();
   make.linkChanged();
   sources.render();
   tools.disconnected();
+  if (gone !== true) { want = null; wake?.(); }
   if (l) await l.close();
+  keepAwake();
   $('b-off').disabled = true;
   document.body.classList.remove('linked');
+  document.documentElement.classList.remove('linked-app');
   msg('Disconnected.');
 }
 $('b-cable').addEventListener('click', () => connect('cable'));
 $('b-ble').addEventListener('click', () => connect('ble'));
 $('b-off').addEventListener('click', disconnect);
+$('b-off2').addEventListener('click', disconnect);
 
 // keypad: the radio's keys, named as the monitor's !key takes them
 const KEYS = [['MENU', 'MENU'], ['UP', '▲'], ['DOWN', '▼'], ['EXIT', 'EXIT'],
@@ -182,12 +231,17 @@ if (!navigator.serial && !navigator.bluetooth) {
   $('link-row').hidden = true;
   msg('This browser cannot talk to a radio. Use Chrome or Edge on a computer, or Chrome on an Android phone.');
 }
-if (!navigator.serial) $('b-ble').classList.add('primary');
+if (!navigator.serial || phone) {       // a phone: Bluetooth first
+  $('b-ble').classList.add('primary');
+  $('b-cable').classList.remove('primary');
+  $('b-ble').after($('b-cable'));
+}
 
-// the tabs, by the address: remote.html#apps (the default), #remote, #tools and #make
+// the tabs, by the address: remote.html#apps (the default, #remote on a phone), #remote, #tools and #make
+const FIRST = asApp() || phone ? 'remote' : 'apps';   // a phone is for the remote control
 const TABS = { apps: 'Apps', remote: 'Remote control', tools: 'Tools', make: 'Make an app' };
 function tab() {
-  const now = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'apps';
+  const now = TABS[location.hash.slice(1)] ? location.hash.slice(1) : FIRST;
   for (const id in TABS) {
     $('p-' + id).hidden = id !== now;
     $('t-' + id).setAttribute('aria-selected', id === now);
@@ -202,3 +256,6 @@ function tab() {
 for (const id in TABS) $('t-' + id).addEventListener('click', () => { location.hash = '#' + id; });
 window.addEventListener('hashchange', tab);
 tab();
+
+// the radio from last time, without asking, where the browser remembers it
+if (navigator.bluetooth && get('radio')) BleRemote.known(get('radio')).then(d => { if (d && !link && !connecting) lost(d); });

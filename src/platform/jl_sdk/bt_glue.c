@@ -30,9 +30,9 @@
 const int config_btctler_modules = BT_MODULE_LE;
 const int config_btctler_mode = BT_NORMAL;
 const int config_btctler_hci_standard = 0;
-/* Not const for now: changeable over the cable (!w) before a Bluetooth start, to find which one stops advertising
- * on the radio (2026-11-27: no advertising with these on; it worked with features 0 and roles SCAN | ADV). */
-__attribute__((used)) uint64_t config_btctler_le_features = 1;   /* LE_ENCRYPTION: a paired link is encrypted (bt/smp.h) */
+/* features: const, so that the linker drops everything else of LE (27 KB: LE 5's advertising and more, 2026-11-30). Roles and links are
+ * set by bt_le.c start() */
+const uint64_t config_btctler_le_features = 1;   /* LE_ENCRYPTION: a paired link is encrypted (bt/smp.h) */
 __attribute__((used)) int config_btctler_le_roles = LE_SCAN | LE_ADV | LE_SLAVE;   /* slave: the serial link; bt_le.c start(): all of them for an app with links of its own */
 __attribute__((used)) int config_btctler_le_hw_nums = 2;
 const int config_btctler_le_rx_nums = 8;

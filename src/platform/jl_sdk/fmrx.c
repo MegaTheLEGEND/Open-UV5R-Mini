@@ -1259,9 +1259,11 @@ bool FMRX_BeepPrepare(void)
 	return true;
 }
 
+/* Not under Bluetooth: closing it turned the interrupts off and the clock back, and opening it again at 160 MHz, JieLi's
+ * trim never finished (above): the radio restarted after it slept (Sean, 2026-11-30). */
 void FMRX_BeepOff(void)
 {
-	if (s_open && s_beep)
+	if (s_open && s_beep && !bt_on())
 		FMRX_Close();
 }
 

@@ -3,7 +3,7 @@
 An extra app ([`web/extra/bitchat.c`](../web/extra/bitchat.c), installed from the Apps page) that joins the public chat of the
 [Bitchat](https://github.com/permissionlesstech/bitchat) mesh over Bluetooth LE, by itself. Radios with the app and phones with Bitchat find each
 other; no phone has to be there, and a phone doesn't control anything. **Never on a radio, and never with the real phone app.** It needs
-a system newer than 1.0.5 (2.4: one with background apps; 2.1: 1.0.5) and 16 KB in one piece; the page says what to delete.
+a system newer than 1.0.5 (2.5: one with `BT_Raw`; 2.4: one with background apps; 2.1: 1.0.5) and 16 KB in one piece; the page says what to delete.
 
 | Works | Does not |
 | --- | --- |
@@ -16,8 +16,8 @@ a system newer than 1.0.5 (2.4: one with background apps; 2.1: 1.0.5) and 16 KB 
 
 Keys: 1 or MENU write, 2 who is here, 3 the radio's name (Bluetooth and TEXT use it too), 0 clear, UP and DOWN older ones. The bottom line says how many
 links there are and how many people are known. Since 2.4 the app goes on after EXIT: the top bar shows Bluetooth's sign, a
-message wakes the screen, blinks, beeps and puts an envelope in the bar until the app is opened again (9: EXIT ends it instead). It waits while the remote
-control, another Bluetooth app or the FM receiver has Bluetooth. SUB-GHZ, AES TEXT and updates take its RAM: it starts anew after them, its messages gone.
+message wakes the screen, blinks, beeps and puts an envelope in the bar until the app is opened again (9: EXIT ends it instead). It waits while BLE SCAN, BT SERIAL or
+another Bluetooth app is open or the FM radio plays; the remote control's link goes on beside it (2.5). SUB-GHZ, AES TEXT and updates take its RAM: it starts anew after them, its messages gone.
 Bitchat must be open on a phone: iOS does not look
 for new devices in the background the same way.
 

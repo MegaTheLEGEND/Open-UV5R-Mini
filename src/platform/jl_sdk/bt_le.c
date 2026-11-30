@@ -43,7 +43,8 @@ extern int  le_controller_set_mac(void *addr);
 extern int  le_controller_set_random_mac(void *addr);
 extern void ll_hci_scan_set_params(uint8_t scan_type, uint16_t interval, uint16_t window);
 extern int  ll_hci_scan_enable(uint8_t enable, uint8_t filter_duplicates);
-extern void ll_hci_adv_set_params(uint16_t min, uint16_t max, uint8_t type, uint8_t direct_type,
+/* type: HCI's advertising type, and the own address type (1 random) in bits 8-15: the library puts the two bytes side by side */
+extern void ll_hci_adv_set_params(uint16_t min, uint16_t max, uint32_t type, uint8_t direct_type,
                                   const uint8_t *direct_addr, uint8_t channel_map, uint8_t filter);
 extern void ll_hci_adv_set_data(uint8_t len, const uint8_t *data);
 extern int  ll_hci_adv_enable(uint8_t enable);
@@ -94,14 +95,24 @@ static struct {
 
 static uint8_t s_er[16];                 /* the radio's pairing secret (made once, from its own flash) */
 static bool    s_er_ok;
-static volatile uint8_t s_ltk_due, s_enc_due;
+static volatile uint8_t s_ltk_due, s_enc_due, s_sec_due;
+static uint8_t s_guard;                  /* this link is for a paired phone: one that isn't has to go */
+static uint32_t s_conn_ms;
+static uint8_t s_key_at = 4;             /* the next key to hand out, of 4 */
+static uint8_t s_irk[16];                /* the identity key: paired phones know the radio by it under any address */
 static volatile uint8_t s_upd_due, s_upd_n; /* ask the phone for a slower connection (see BTLE_Tick) */
 
 static uint8_t s_on;                     /* the controller is running */
 static uint8_t s_scan, s_adv;            /* what the apps asked for */
 static uint8_t s_ser;                    /* the serial link is wanted (BT_Init with a handler) */
+static uint8_t s_raw;                    /* an app has links of its own (BT_Raw): 1, or 2 to be found for another */
+static uint8_t s_kind;                   /* what is advertised: 0 nothing, 1 the serial link, 2 the app's */
+static bool    s_private;                /* the serial link for paired phones only, under changing addresses, without the name */
+static uint8_t s_own[6], s_ra[6];        /* advertised now; for the serial link */
+static uint8_t s_air[2][6];              /* the addresses of the two, least significant byte first; they change every 15 minutes */
+#define AIR_MS (15u * 60000u)
+static uint32_t s_air_ms;
 static volatile uint8_t s_conn;          /* a phone is connected */
-static volatile uint8_t s_adv_again;     /* the link dropped: advertise again (in BTLE_Tick) */
 static volatile uint8_t s_credits;       /* ACL packets the controller can still take */
 static uint16_t s_handle;
 static uint32_t s_credit_ms;             /* when the last packet went out without a credit back */
@@ -229,14 +240,26 @@ static void random_bytes(uint8_t *out, int n)
 	}
 }
 
+/* whether an event is about this connection */
+static bool event_of(const uint8_t *p, uint16_t size, uint16_t handle)
+{
+	unsigned at = p[0] == 0x3E ? (size >= 3 && p[2] == 0x05 ? 3 : 4) : 3;   /* LE: after the subevent, and the status if there is one */
+
+	if (p[0] == 0x3E ? size < 3 || (p[2] != 0x03 && p[2] != 0x05) : p[0] != 0x05 && p[0] != 0x08 && p[0] != 0x30)
+		return false;
+	return at + 2u <= size && ((p[at] | p[at + 1u] << 8) & 0x0FFF) == handle;
+}
+
 int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 {
 	R.events++;
 	gBtLe.events++;
 	stir(packet, size > 16 ? 16 : size);
 	if (type == 2) {                     /* ACL data from the phone */
-		if (!gBtRaw.acl || !gBtRaw.acl(packet, size))
+		if (size >= 2 && s_conn && ((packet[0] | packet[1] << 8) & 0x0FFF) == s_handle)
 			acl_in(packet, size);
+		else if (gBtRaw.acl)
+			(void)gBtRaw.acl(packet, size);
 		ll_hci_private_free_dma_rx(packet);  /* config_btctler_hci_standard 0: the host gives the buffer back. Without it the
 		                                      * controller is out of buffers after 8 packets and every link dies */
 		return 0;
@@ -250,8 +273,18 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 		for (int i = 0; i < 11; i++)
 			l[1 + i] = i < size ? packet[i] : 0;
 	}
-	if (gBtRaw.evt && gBtRaw.evt(packet, size))   /* an app's own links */
-		return 0;
+	if (packet[0] == 0x3E && size >= 14 && packet[2] == 0x01 && !packet[3] && packet[6]) {   /* somebody connected to what was advertised */
+		uint8_t k = s_kind;
+		s_kind = 0;
+		if (k == 2)
+			s_raw = 1;                   /* until the app asks again */
+		if (gBtRaw.evt && k != 1) {
+			(void)gBtRaw.evt(packet, size);
+			return 0;
+		}
+	} else if (gBtRaw.evt && (packet[0] == 0x13 || !s_conn || !event_of(packet, size, s_handle)) && gBtRaw.evt(packet, size)
+	           && packet[0] != 0x13)
+		return 0;                        /* an app's own links */
 	switch (packet[0]) {
 	case 0x3E:                           /* LE Meta */
 		if (size < 3)
@@ -267,20 +300,23 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 			R.ir = R.iw = R.in_n = 0;
 			R.frag_want = 0;
 			GATT_Reset(gRadioName, s_rx);
-			GATT_Secure(BT_PAIRED_ONLY, false);
+			GATT_Secure(BT_PAIRED_ONLY || s_private, false);
 			if (size >= 14) {
 				R.peer_type = packet[7] & 1u;
 				for (int i = 0; i < 6; i++)
 					R.peer[i] = packet[8 + i];
 			}
 			{
-				uint8_t ra[6];
+				uint8_t id[6];
 				for (int i = 0; i < 6; i++)
-					ra[i] = R.addr[5 - i];
-				ra[0] ^= gBtRaw.addr;
-				SMP_Reset(R.peer, R.peer_type, ra, 0, s_er, random_bytes);   /* 0: adv_serial advertises it as public */
+					id[i] = R.addr[5 - i];
+				SMP_Reset(R.peer, R.peer_type, s_ra, 1, s_er, random_bytes);
+				SMP_Identity(s_irk, id);
+				SMP_NeedKey(s_private);
 			}
 			s_ltk_due = s_enc_due = 0;
+			s_sec_due = s_guard = s_private;
+			s_conn_ms = SYSTEM_Ms();
 			s_upd_due = 1;
 			s_upd_n = 0;
 			s_conn = 1;
@@ -303,7 +339,6 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 	case 0x05:                           /* Disconnection Complete */
 		if (size >= 6 && packet[2] == 0 && s_conn) {
 			s_conn = 0;
-			s_adv_again = s_ser;
 		}
 		break;
 	case 0x13:                           /* Number Of Completed Packets: credits back */
@@ -431,6 +466,10 @@ static void make_er(void)
 			blk[i] = (uint8_t)(CALIB_Byte((uint16_t)(a + i)) ^ s_er[i]);
 		SMP_Aes(K, blk, s_er);
 	}
+	{
+		static const uint8_t I[16] = { 'O', 'P', 'E', 'N', '-', 'U', 'V', '5', 'R', '-', 'I', 'R', 'K', 0, 0, 1 };
+		SMP_Aes(s_er, I, s_irk);
+	}
 	s_er_ok = true;
 }
 
@@ -458,6 +497,7 @@ static bool start(void)
 
 	gBtLe.step = 2;
 #if APP_FM_ENABLE
+	(void)FMRX_BeepPrepare();            /* it starts at 48 MHz only; asleep it was closed */
 	/* The fast clock, as for the FM radio. At 48 MHz (code fetched from the flash at the same rate) a phone's connection
 	 * never got going: the controller took it (LE Connection Complete) and dropped it as "failed to be established"
 	 * (0x3E), and no scan response was seen, both answers the radio must send 150 us after a phone's packet (Sean's
@@ -468,9 +508,9 @@ static bool start(void)
 	bt_pll_para(OSC_HZ, SYS_HZ, 0, 0);
 #endif
 	bt_max_pwr_set(7, 5, 8, BLE_PWR);
-	/* an app with links of its own connects to others too (LE_INIT, LE_MASTER): only then, so nothing changes for the rest */
-	config_btctler_le_roles = gBtRaw.evt ? 0x1F : 0x0E;
-	config_btctler_le_hw_nums = gBtRaw.evt ? 4 : 2;
+	/* an app with links of its own connects to others too (LE_INIT, LE_MASTER), and may come at any time */
+	config_btctler_le_roles = 0x1F;
+	config_btctler_le_hw_nums = 4;
 	gBtLe.step = 3;
 	btctrler_task_init(hci_transport_h4_controller_instance(), 0);  /* records the transport; no task is made */
 	gBtLe.step = 4;
@@ -480,11 +520,11 @@ static bool start(void)
 	gBtLe.step = 5;
 	dev_hci_set_event_mask(ALL);
 	ll_hci_set_event_mask(LE_ALL);
-	for (int i = 0; i < 6; i++)
-		lsb[i] = R.addr[5 - i];
-	lsb[0] ^= gBtRaw.addr;
-	le_controller_set_random_mac(lsb);
+	random_bytes(lsb, 6);                /* BEACON's, the scanner's, and an app's that connects to others: another one each time */
+	lsb[5] |= 0xC0u;
 	le_controller_set_mac(lsb);
+	s_air_ms = SYSTEM_Ms() - AIR_MS;
+	s_kind = 0;
 	s_on = 1;
 	gBtLe.step = 6;
 	gBtLe.starts++;
@@ -508,42 +548,22 @@ static void stop(void)
 #if APP_FM_ENABLE
 	FMRX_ClockBack();
 #endif
-	s_on = 0;
+	s_on = s_kind = 0;
 	FMGLUE_BtHeap(false, 0, 0);
 	gBtLe.step = 0;
 }
 
 static void stop_if_idle(void)
 {
-	if (!s_scan && !s_adv && !s_ser)
+	if (!s_scan && !s_adv && !s_ser && !s_raw)
 		stop();
 }
 
-/* connectable advertising for the serial link: the name, and the serial service in the scan response */
-static void adv_serial(void)
-{
-	static uint8_t ADV[5u + NAME_LEN] = { 2, 0x01, 0x06, 1, 0x09 };
-	static const uint8_t RSP[] = { 17, 0x07, 0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5,
-	                               0x01, 0x00, 0x40, 0x6E };
-
-	for (ADV[3] = 1; ADV[3] <= NAME_LEN && gRadioName[ADV[3] - 1u]; ADV[3]++)
-		ADV[4u + ADV[3]] = (uint8_t)gRadioName[ADV[3] - 1u];
-	ll_hci_adv_enable(0);
-	/* ADV_IND (0): connectable and scannable, every 100 ms, all three channels */
-	ll_hci_adv_set_params(160, 160, 0, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
-	ll_hci_adv_set_data(gBtRaw.adv ? gBtRaw.adv_len : 4u + ADV[3], gBtRaw.adv ? gBtRaw.adv : ADV);
-	ll_hci_adv_scan_response_set_data(gBtRaw.adv ? 0 : sizeof RSP, RSP);
-	ll_hci_adv_enable(1);
-}
-
-/* ------------------------------------------------------------------ the main loop's part */
-void BTLE_Tick(void)
+/* the controller's messages and what it has to say */
+static void pump(void)
 {
 	int msg[14];
 
-	if (!s_on)
-		return;
-	BTGLUE_TimersRun(SYSTEM_Ms());
 	for (int n = 0; n < 16 && os_taskq_pend(0, msg, 14) == 13; n++) {
 		gBtLe.msgs++;
 		switch (msg[0]) {
@@ -554,6 +574,97 @@ void BTLE_Tick(void)
 		hci_controller_run_loop();
 	}
 	hci_controller_run_loop();
+}
+
+/* Connectable advertising: 1 for the serial link, 2 an app's own. Addresses are random and change every 15 minutes. The serial link's
+ * can be resolved by paired phones (they got the identity key); without that it says nothing about which radio this is, nor the
+ * name. Except in pairing mode and in BT SERIAL and BT CHIRP: there the radio has its name and its own address. With both wanted they take turns, so who connects is known by what was advertised. */
+static void air_new(void)
+{
+	uint8_t in[16] = { 0 }, k[16], o[16];
+
+	random_bytes(s_air[0], 6);
+	random_bytes(s_air[1], 6);
+	s_air[1][5] &= 0x3F;                     /* non-resolvable */
+	s_air[0][5] = (uint8_t)((s_air[0][5] & 0x3Fu) | 0x40u);
+	for (int i = 0; i < 3; i++)              /* hash = e(IRK, prand) mod 2^24; both the other way round (smp.c e_le) */
+		in[13 + i] = s_air[0][5 - i];
+	for (int i = 0; i < 16; i++)
+		k[i] = s_irk[15 - i];
+	SMP_Aes(k, in, o);
+	for (int i = 0; i < 3; i++)
+		s_air[0][i] = o[15 - i];
+}
+
+static void adv_set(uint8_t kind)
+{
+	static uint8_t ADV[5u + NAME_LEN];
+	static const uint8_t RSP[] = { 17, 0x07, 0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5,
+	                               0x01, 0x00, 0x40, 0x6E };
+	uint8_t n = 3;
+	bool named = !s_private || SMP_Pairable(), fast = kind == 2 || named;
+
+	ADV[0] = 2;
+	ADV[1] = 0x01;
+	ADV[2] = 0x06;
+	if (named) {                             /* the name only where it is meant to be found */
+		for (n = 5; n < 5u + NAME_LEN && gRadioName[n - 5u]; n++)
+			ADV[n] = (uint8_t)gRadioName[n - 5u];
+		ADV[3] = (uint8_t)(n - 4u);
+		ADV[4] = 0x09;
+	}
+	for (int i = 0; i < 6; i++)              /* to be found: the radio's own, which is what the phone keeps */
+		s_own[i] = kind == 2 ? s_air[1][i] : named ? R.addr[5 - i] : s_air[0][i];
+	le_controller_set_random_mac(s_own);
+	if (kind == 1)
+		for (int i = 0; i < 6; i++)
+			s_ra[i] = s_own[i];
+	/* ADV_IND (0): connectable and scannable, all three channels; every 100 ms, or half a second where it only waits */
+	ll_hci_adv_set_params(fast ? 160 : 800, fast ? 160 : 800, 0x100u, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
+	ll_hci_adv_set_data(kind == 2 ? gBtRaw.adv_len : n, kind == 2 ? gBtRaw.adv : ADV);
+	ll_hci_adv_scan_response_set_data(kind == 2 ? 0 : sizeof RSP, RSP);
+	ll_hci_adv_enable(1);
+}
+
+static void adv_tick(void)
+{
+	uint32_t now = SYSTEM_Ms();
+	uint8_t want = (uint8_t)((s_ser && !s_conn ? 1u : 0) | (s_raw == 2 && gBtRaw.adv ? 2u : 0));
+	static bool named;
+
+	if (s_adv)                               /* a beacon has it */
+		return;
+	if (want == 3)
+		want = (uint8_t)(1u + (now >> 11 & 1u));
+	if (now - s_air_ms >= AIR_MS) {
+		s_air_ms = now;
+		air_new();
+		named = !named;                      /* set again */
+	}
+	if (want == s_kind && named == SMP_Pairable())
+		return;
+	if (s_kind) {
+		ll_hci_adv_enable(0);
+		for (int i = 0; i < 4; i++)          /* somebody who connected just now is told of first, with what was advertised */
+			pump();
+		if (!s_kind)
+			return;
+	}
+	s_kind = 0;
+	named = SMP_Pairable();
+	if (want) {
+		adv_set(want);
+		s_kind = want;
+	}
+}
+
+/* ------------------------------------------------------------------ the main loop's part */
+void BTLE_Tick(void)
+{
+	if (!s_on)
+		return;
+	BTGLUE_TimersRun(SYSTEM_Ms());
+	pump();
 	if (s_conn && s_ltk_due) {           /* the key for this link: the pairing's, or a paired phone's */
 		uint8_t ltk[16];
 		s_ltk_due = 0;
@@ -562,16 +673,29 @@ void BTLE_Tick(void)
 		else
 			ll_hci_long_term_key_request_nagative_reply(s_handle);
 	}
-	if (s_conn && s_enc_due) {           /* encrypted: hand out our key if a pairing asked for it */
-		uint8_t k1[SMP_MAX], k2[SMP_MAX];
-		int l1 = 0, l2 = 0, n;
+	if (s_conn && s_sec_due) {           /* asks the phone to encrypt: with the key it has, or it pairs */
+		static const uint8_t REQ[2] = { 0x0B, 0x05 };
+		if (l2cap_send(L2CAP_CID_SMP, REQ, sizeof REQ))
+			s_sec_due = 0;
+	}
+	if (s_conn && s_guard && SMP_IsEncrypted())
+		s_guard = 0;
+	if (s_conn && s_guard && SYSTEM_Ms() - s_conn_ms > (SMP_Pairable() ? 120000u : 20000u)) {
+		s_guard = 0;
+		ll_hci_disconnect(s_handle, 0x13);
+	}
+	if (s_conn && s_enc_due) {           /* encrypted: hand out our keys if a pairing asked for them */
 		s_enc_due = 0;
-		n = SMP_Encrypted(k1, &l1, k2, &l2);
-		GATT_Secure(BT_PAIRED_ONLY, true);
-		if (n >= 1)
-			l2cap_send(L2CAP_CID_SMP, k1, l1);
-		if (n >= 2)
-			l2cap_send(L2CAP_CID_SMP, k2, l2);
+		s_sec_due = 0;
+		SMP_Encrypted();
+		GATT_Secure(BT_PAIRED_ONLY || s_private, true);
+		s_key_at = 0;
+	}
+	if (s_conn && SMP_IsEncrypted() && s_key_at < 4) {
+		uint8_t k[SMP_MAX];
+		int n = SMP_Key(s_key_at, k);
+		if (!n || l2cap_send(L2CAP_CID_SMP, k, n))
+			s_key_at++;
 	}
 	if (s_conn && s_upd_due && s_upd_n < 3u) {
 		static const uint8_t REQ[12] = { 0x12, 0, 8, 0, CONN_MIN, 0, CONN_MAX, 0, 0, 0,
@@ -587,11 +711,7 @@ void BTLE_Tick(void)
 	}
 	if (s_conn)
 		serve();
-	if (s_adv_again) {
-		s_adv_again = 0;
-		if (s_ser && !s_conn)
-			adv_serial();
-	}
+	adv_tick();
 }
 
 /* ------------------------------------------------------------------ pairing (bt/bt.h) */
@@ -630,13 +750,16 @@ bool BT_IsAvailable(void) { return true; }
 
 void BT_Init(BT_ReceiveHandler_t on_receive)
 {
+	if (gBtRaw.adv && !gBtRaw.ver) {     /* BITCHAT before 2.5 */
+		BT_Raw(on_receive != 0);
+		return;
+	}
 	s_rx = on_receive;
 	if (on_receive) {
-		if ((s_ser && !gBtRaw.evt) || !start())   /* an app with links of its own: advertise again */
+		if (s_ser || !start())
 			return;
 		s_ser = 1;
 		s_conn = 0;
-		adv_serial();
 		BTLE_Tick();
 		return;
 	}
@@ -649,10 +772,29 @@ void BT_Init(BT_ReceiveHandler_t on_receive)
 			BTLE_Tick();
 		}
 		s_conn = 0;
-		ll_hci_adv_enable(0);
 		BTLE_Tick();
 	}
 	stop_if_idle();
+}
+
+/* an app's own links (gBtRaw): to be found by others, until one connects; off: all done, gBtRaw.evt is 0 already */
+bool BT_Raw(bool on)
+{
+	if (on && !start())
+		return false;
+	s_raw = on ? 2 : 0;
+	BTLE_Tick();
+	if (!on)
+		stop_if_idle();
+	return true;
+}
+
+/* the serial link for paired phones only: who isn't can't use it, and the radio doesn't say who it is */
+void BT_Private(bool on)
+{
+	if (s_private != on && s_kind == 1)
+		s_air_ms = SYSTEM_Ms() - AIR_MS;     /* advertise anew */
+	s_private = on;
 }
 
 bool BT_IsConnected(void) { return s_conn && GATT_NotifyOn(); }
@@ -745,7 +887,8 @@ bool BT_LeAdvStart(const uint8_t *data, uint8_t len, uint16_t interval_ms)
 		return false;
 	ivl = (uint16_t)((uint32_t)interval_ms * 8u / 5u);   /* 0.625 ms units */
 	ll_hci_adv_enable(0);
-	/* ADV_NONCONN_IND (3), own address random, all three channels, no filter */
+	s_kind = 0;
+	/* ADV_NONCONN_IND (3), own address public, all three channels, no filter */
 	ll_hci_adv_set_params(ivl, ivl, 3, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
 	ll_hci_adv_set_data(len, data);
 	ll_hci_adv_enable(1);

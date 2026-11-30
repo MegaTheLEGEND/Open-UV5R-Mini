@@ -10,8 +10,8 @@ Bluetooth radio. JieLi only ships its Bluetooth controller and stack as closed, 
 | **Open** (no JieLi libraries) | no | no | `make` without `build/sdk/` (`src/bt/bt_none.c`); the Bluetooth apps say "none" |
 | **SDK edition** (not finished) | classic SPP serial port | yes, JieLi's libraries | the radio app built as a task inside JieLi's AC695N SDK |
 
-**On the radio:** MENU → BLUETOOTH has BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO and FIND HUB. Bluetooth is
-on only while one of them is open, and 5 s a minute when FIND HUB has a key ([FINDHUB.md](FINDHUB.md)). BLE SCAN, BT BEACON and BT INFO work on Sean's radio (2026-11-27). BT SERIAL: a phone
+**On the radio:** MENU → BLUETOOTH has BLUETOOTH ON/OFF ([below](#bluetooth-on-the-link-that-stays)), BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO and FIND HUB. With
+it off, Bluetooth is on only while one of them is open or BITCHAT is in the background, and 5 s a minute when FIND HUB has a key ([FINDHUB.md](FINDHUB.md)). BLE SCAN, BT BEACON and BT INFO work on Sean's radio (2026-11-27). BT SERIAL: a phone
 finds the radio and connects, and data goes both ways, but the link then drops (2026-11-27, [below](#connecting-from-a-phone-2026-11-27));
 the fix for that (1.0.1) is not tried on a radio yet. BT CHIRP: not tried on a radio.
 
@@ -354,6 +354,22 @@ mode), then Windows Settings → Bluetooth → Add a device → the radio's name
 
 `python tools/ble_serial.py --scan` lists radios in range; `-v` prints the bytes both ways. The same bridge works for
 BT SERIAL with any TCP terminal (`ncat localhost 5005`).
+
+### BLUETOOTH ON: the link that stays
+
+Asked for 2026-11-30: pair once, then it always works, without a name or an address anybody could follow. Emulator and PC tests only so far.
+
+| Part | How |
+| --- | --- |
+| The switch | MENU → BLUETOOTH → BLUETOOTH (`s_bt_on`, bit 6 of `EXT_BATT`), also on the page's Tools tab; BT SERIAL's 9 is the same switch. On at the next power-on too (not after two early crashes). Off while the FM radio plays: one radio block |
+| Pairing | switched on, the radio can be paired for 2 minutes: name and its own (static random) address in the air, `CODE 123456` on the main screen. Only with the code (`SMP_NeedKey`). After that nothing more to do; off and on again pairs another phone |
+| Who may use it | only an encrypted link (`BT_Private` → `GATT_Secure`): a phone without the key gets "insufficient authentication" and has to go after 20 s. The radio sends a Security Request, so a paired phone encrypts by itself |
+| What is in the air | flags, and the serial service's UUID when asked; no name. Every half second, under a resolvable private address that changes every 15 minutes (`air_new`). Paired phones have the radio's identity key (IRK, made from ER like the other keys, nothing stored) and know it under all of them |
+| BT SERIAL, BT CHIRP open | for anybody, as before: with the name, under the radio's own address |
+| BITCHAT beside it | `BT_Raw`: its own advertisement, under a non-resolvable address, takes turns with the link's every 2 s; who connects belongs to what was in the air. Events and data go to whose connection it is |
+| BEACON, scanning, BITCHAT's own connections | a random address from each Bluetooth start |
+
+Paired with an older build (its address was a public one): remove the radio on the phone or PC and pair again.
 
 ### Pairing mode (2026-11-27)
 

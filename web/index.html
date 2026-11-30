@@ -6,6 +6,11 @@
 <title>Open UV-5R Mini</title>
 <meta name="description" content="Open firmware for the Baofeng UV-5R Mini, written in C from scratch, with a builder and flasher that run in the browser.">
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="img/app-180.png">
+<meta name="apple-mobile-web-app-title" content="UV-5R Mini">
+<meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
 </head>
 <body>
 <header class="top">
@@ -185,5 +190,6 @@
   <p>Open UV-5R Mini is an independent project. Baofeng didn't make it and doesn't support it. Source:
     <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">github.com/MegaTheLEGEND/Open-UV5R-Mini</a>.</p>
 </footer>
+<script type="module" src="lib/pwa.js"></script>
 </body>
 </html>

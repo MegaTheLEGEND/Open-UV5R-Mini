@@ -12,7 +12,8 @@
  *     the radio makes from its own flash (the BTIF and calibration bytes; never written) and EDIV/Rand go to the
  *     phone with the key. When the phone comes back it sends EDIV/Rand and we make the same key again
  *     (SMP_LongTermKey), so a paired phone reconnects encrypted after a power cycle with no key store.
- *   - No LE Secure Connections (needs P-256 ECDH), no signing or identity keys.
+ *   - The identity key (IRK) goes to the phone too, so it knows the radio under the private addresses it uses.
+ *   - No LE Secure Connections (needs P-256 ECDH), no signing keys.
  * Legacy pairing is weak against someone recording the pairing itself; passkey entry makes it harder, not safe. */
 #ifndef BT_SMP_H
 #define BT_SMP_H
@@ -36,9 +37,13 @@ int      SMP_Input(const uint8_t *in, int len, uint8_t *out);
 /* The controller asks for the key of this link (LE Long Term Key Request): rand and ediv as on the air. True and
  * the key (least significant byte first, as the HCI reply wants it); false = no key (negative reply). */
 bool     SMP_LongTermKey(const uint8_t rand[8], uint16_t ediv, uint8_t ltk[16]);
-/* The link is now encrypted (Encryption Change). Packets to send now (the keys we hand out) go into out1/out2;
- * returns how many (0-2), their lengths in len1/len2. */
-int      SMP_Encrypted(uint8_t *out1, int *len1, uint8_t *out2, int *len2);
+/* The link is now encrypted (Encryption Change). Then the keys we hand out, if a pairing asked for them: SMP_Key(0..3) into out, the length
+ * or 0: the long-term key, its EDIV and Rand, the identity key, the identity address. */
+void     SMP_Encrypted(void);
+int      SMP_Key(int i, uint8_t *out);
+/* after SMP_Reset: the key and (static random) address that are the radio's under any address; the key least significant byte first */
+void     SMP_Identity(const uint8_t irk[16], const uint8_t addr[6]);
+void     SMP_NeedKey(bool on);          /* after SMP_Reset: no pairing without a passkey */
 bool     SMP_IsEncrypted(void);
 
 typedef enum { SMP_IDLE, SMP_PAIRING, SMP_PAIRED, SMP_FAILED } SmpState_t;

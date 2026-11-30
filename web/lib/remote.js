@@ -1,7 +1,7 @@
 // The radio's remote-control monitor (src/app/monitor.c) from the browser: the same text protocol as
 // tools/radiomon.py and tools/radio_mcp.py. Commands are "!..." lines; replies are "@..." lines ending with "@ok" or
 // "@err ..."; unasked "#..." lines are events. Two links: the K1 cable (Web Serial, 115200) and Bluetooth LE (Web
-// Bluetooth, the radio's Nordic UART Service, while BT SERIAL is open or its REMOTE is on).
+// Bluetooth, the radio's Nordic UART Service, while BT SERIAL is open or BLUETOOTH is on in its menu).
 
 export const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // we write
@@ -91,23 +91,32 @@ export class SerialRemote extends LineLink {
 }
 
 export class BleRemote extends LineLink {
-  async open() {
-    this.dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }], optionalServices: [NUS] })
+  // a radio this page may already use (after a reload; not every browser tells)
+  static async known(id) {
+    try { return (await navigator.bluetooth.getDevices()).find(d => d.id === id) || null; } catch { return null; }
+  }
+  async open(dev = null) {
+    this.dev = dev || await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }], optionalServices: [NUS] })
       .catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [NUS] }));
+    this.onGone = () => { if (this.closed) return; this.closed = true; this.onEvent('Bluetooth link closed'); this.onClosed?.(); };
+    this.dev.addEventListener('gattserverdisconnected', this.onGone);
     const gatt = await this.dev.gatt.connect();
     const svc = await gatt.getPrimaryService(NUS);
     this.rx = await svc.getCharacteristic(NUS_RX);
     this.tx = await svc.getCharacteristic(NUS_TX);
     this.tx.addEventListener('characteristicvaluechanged', e => this.gotText(dec.decode(e.target.value)));
     await this.tx.startNotifications();
-    this.dev.addEventListener('gattserverdisconnected', () => { this.closed = true; this.onEvent('Bluetooth link closed'); });
     this.window = 1;
     this.name = this.dev.name || 'Bluetooth';
   }
   async write(b) {                      // 20 bytes a write (the default ATT MTU)
     for (let i = 0; i < b.length; i += 20) await this.rx.writeValueWithoutResponse(b.subarray(i, i + 20));
   }
-  async close() { this.closed = true; try { this.dev.gatt.disconnect(); } catch { /* */ } }
+  async close() {
+    this.closed = true;
+    this.dev?.removeEventListener('gattserverdisconnected', this.onGone);
+    try { this.dev.gatt.disconnect(); } catch { /* */ }
+  }
 }
 
 // The picture from "!pic" lines (src/app/monpic.h): "pRRRRGGGG..." the palette (RGB565), "t IIC ..." / "t IIPPPP<base64>"

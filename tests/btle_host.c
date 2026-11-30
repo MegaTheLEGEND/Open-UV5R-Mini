@@ -75,8 +75,9 @@ static void test_smp(void)
 	{
 		static const uint8_t ia[6] = { 1, 2, 3, 4, 5, 0xC6 }, ra[6] = { 9, 8, 7, 6, 5, 0xC4 };
 		uint8_t er[16], o[SMP_MAX], o2[SMP_MAX], tk[16] = { 0 }, mrand[16], mconf[16], c[16], stk[16], ltk[16];
-		uint8_t req[7] = { 0x01, 0x04, 0x00, 0x05, 16, 0x00, 0x01 };   /* KeyboardDisplay, bond + MITM */
-		int n, n1, n2;
+		uint8_t req[7] = { 0x01, 0x04, 0x00, 0x05, 16, 0x00, 0x03 };   /* KeyboardDisplay, bond + MITM */
+		int n;
+		static const uint8_t id[6] = { 6, 5, 4, 3, 2, 0xC1 };
 		for (int i = 0; i < 16; i++)
 			er[i] = (uint8_t)(0xA0 + i);
 		SMP_Reset(ia, 1, ra, 1, er, test_rnd);
@@ -85,9 +86,10 @@ static void test_smp(void)
 		CHECK(n == 2 && o[0] == 0x05 && o[1] == 0x05 && SMP_State() == SMP_FAILED);
 		SMP_SetPairable(true);
 		SMP_Reset(ia, 1, ra, 1, er, test_rnd);
+		SMP_Identity(er, id);
 		CHECK(SMP_Pairable() && SMP_State() == SMP_IDLE && SMP_Passkey() < 0);
 		n = SMP_Input(req, 7, o);
-		CHECK(n == 7 && o[0] == 0x02 && o[1] == 0x00 && o[3] == 0x05 && o[4] == 16 && o[6] == 0x01);
+		CHECK(n == 7 && o[0] == 0x02 && o[1] == 0x00 && o[3] == 0x05 && o[4] == 16 && o[6] == 0x03);
 		CHECK(SMP_State() == SMP_PAIRING && SMP_Passkey() >= 0 && SMP_Passkey() <= 999999);
 		uint8_t rsp[7];
 		memcpy(rsp, o, 7);
@@ -110,14 +112,21 @@ static void test_smp(void)
 		SMP_S1(tk, o + 1, mrand, stk);
 		static const uint8_t z8[8] = { 0 };
 		CHECK(SMP_LongTermKey(z8, 0, ltk) && !memcmp(ltk, stk, 16));
-		CHECK(SMP_Encrypted(o, &n1, o2, &n2) == 2 && n1 == 17 && n2 == 11 && o[0] == 0x06 && o2[0] == 0x07);
+		SMP_Encrypted();
+		CHECK(SMP_Key(2, o) == 17 && o[0] == 0x08 && !memcmp(o + 1, er, 16));
+		CHECK(SMP_Key(0, o) == 17 && SMP_Key(1, o2) == 11 && o[0] == 0x06 && o2[0] == 0x07);
 		CHECK(SMP_State() == SMP_PAIRED && SMP_IsEncrypted() && SMP_Passkey() < 0);
 		memcpy(c, o + 1, 16);                     /* the LTK the phone keeps, with EDIV and Rand */
+		{
+			uint8_t k[SMP_MAX];
+			CHECK(SMP_Key(3, k) == 8 && k[0] == 0x09 && k[1] == 1 && !memcmp(k + 2, id, 6) && !SMP_Key(0, k));
+		}
 		/* next connection (after a power cycle): the phone's EDIV/Rand give the same key back */
 		SMP_Reset(ia, 1, ra, 1, er, test_rnd);
 		CHECK(!SMP_IsEncrypted());
 		CHECK(SMP_LongTermKey(o2 + 3, (uint16_t)(o2[1] | o2[2] << 8), ltk) && !memcmp(ltk, c, 16));
-		CHECK(SMP_Encrypted(o, &n1, o2, &n2) == 0 && SMP_State() == SMP_PAIRED);
+		SMP_Encrypted();
+		CHECK(!SMP_Key(0, o) && !SMP_Key(3, o) && SMP_State() == SMP_PAIRED);
 		CHECK(!SMP_LongTermKey(z8, 0, ltk));      /* no short-term key outside a pairing */
 
 		/* a wrong passkey: Pairing Failed, passkey entry failed */
@@ -143,7 +152,14 @@ static void test_smp(void)
 		memcpy(pc + 1, mconf, 16);
 		CHECK(SMP_Input(pc, 17, o) == 17);
 		CHECK(SMP_Input(pr, 17, o) == 17 && o[0] == 0x04);
-		CHECK(SMP_LongTermKey(z8, 0, ltk) && SMP_Encrypted(o, &n1, o2, &n2) == 0 && SMP_State() == SMP_PAIRED);
+		CHECK(SMP_LongTermKey(z8, 0, ltk));
+		SMP_Encrypted();
+		CHECK(!SMP_Key(0, o) && SMP_State() == SMP_PAIRED);
+		SMP_Reset(ia, 1, ra, 1, er, test_rnd);
+		SMP_NeedKey(true);                        /* ... but not where a passkey is needed */
+		n = SMP_Input(jw, 7, o);
+		CHECK(n == 2 && o[0] == 0x05 && o[1] == 0x03);
+		SMP_Reset(ia, 1, ra, 1, er, test_rnd);
 
 		/* out of order and bad sizes */
 		SMP_Reset(ia, 1, ra, 1, er, test_rnd);

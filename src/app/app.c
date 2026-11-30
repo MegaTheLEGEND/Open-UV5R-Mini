@@ -787,6 +787,7 @@ static uint8_t s_bsave = 3;              /* 1:4; from the stock byte when ours i
 static bool    s_sleep_now;              /* SLEEP NOW chosen: sleep once the keys are let go */
 static uint8_t s_sleep_set = SLEEP_DEFAULT;
 
+static uint8_t s_bt_on;                  /* the remote control's link, for paired phones, from power-on (bg_tick) */
 #define RAW(o) &gStock.raw[o]
 static const SetItem_t SET_ITEMS[] = {
 	{ "BACKLIGHT",  RAW(SET_BACKLIGHT), 5,  L_BACKLIGHT, 0,   0,   0,    false },
@@ -818,6 +819,7 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "V/M HOLD",   &s_key_act[K_VM],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
 	{ "MENU HOLD",  &s_key_act[K_MENU],   KA_MAX, L_KEYACT, 0, 0, 0,    false },
 	{ "AM FIX",     &s_am_fix,          2,  L_ONOFF,     0,   0,   0,    false },   /* row 28 */
+	{ "BLUETOOTH",  &s_bt_on,           2,  L_ONOFF,     0,   0,   0,    false },   /* row 29: the first one under BLUETOOTH */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -852,6 +854,7 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
  * section to the next, so a number typed on any page goes straight to its item. CHANNEL holds what a channel keeps
  * (SAVE CH writes it), and squelch. The hidden items (REGION, TX LOCK) are the last of SYSTEM. */
 #define SI(n) (M_SET0 + (n))             /* SET_ITEMS row n */
+#define BT_ROW (MON_ENABLE && BT_LE_ENABLE)  /* BLUETOOTH ON/OFF, before the Bluetooth apps */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
@@ -904,13 +907,15 @@ static uint8_t s_menu_num, s_menu_num_len;   /* an item number being typed */
 static uint8_t sec_item(int sec, int r)
 {
 	const Section_t *t = &SECTIONS[sec];
+	if (t->bt && BT_ROW && r-- == 0)
+		return SI(29);
 	return t->items ? t->items[r] : (uint8_t)(M_APP0 + (t->bt ? MODULES_Count(false) : 0) + r);
 }
 
 static int sec_len(int sec)
 {
 	if (!SECTIONS[sec].items)
-		return MODULES_Count(SECTIONS[sec].bt);
+		return MODULES_Count(SECTIONS[sec].bt) + (SECTIONS[sec].bt ? BT_ROW : 0);
 	return SECTIONS[sec].n - (sec == SEC_SYSTEM && !s_menu_hidden ? HIDDEN_N : 0);
 }
 
@@ -1008,10 +1013,14 @@ static const char *set_value(const SetItem_t *it, char *b)
 	return i < 0 ? "NO SUCH APP" : set_label(it, (uint8_t)i, b);
 }
 
+static void bt_switch(void);
+
 static void set_changed(const SetItem_t *it)
 {
 	if (it->var == &gStock.raw[0x3A])
 		VOX_Reset();
+	if (it->var == &s_bt_on)
+		bt_switch();
 	if (it->list == L_KEYACT)
 		RADIO_Monitor(false);            /* a monitor left on by the old action ends */
 }
@@ -2359,6 +2368,59 @@ static void call_app(const char *d)
 	}
 }
 
+#if MON_ENABLE
+#define PAIR_MS 120000u
+static uint32_t s_pair_ms;               /* gAppsUptimeMs when pairing mode ends */
+
+/* BLUETOOTH in the menu. On: a phone can pair for two minutes; after that the link is for those that have */
+static void bt_switch(void)
+{
+	gMonBt = s_bt_on;
+	BT_SetPairable(s_bt_on);
+	s_pair_ms = gAppsUptimeMs + PAIR_MS;
+	if (s_bt_on)
+		note("PAIR YOUR PHONE NOW", COLOR_INFO);
+	else if (!bt_app(s_app))
+		BT_Init(0);
+}
+
+/* Not in BT SERIAL and BT CHIRP: they have a pairing mode and a line for it, and are for anybody */
+static void bt_pair_tick(void)
+{
+	static char text[12] = "CODE ";
+	static bool shown;
+	bool theirs = s_app && (s_app == MODULES_Find(MOD_BTSERIAL) || s_app == MODULES_Find(MOD_BTCHIRP));
+	int32_t pk = theirs ? -1 : BT_Passkey();
+
+	BT_Private(gMonBt && !theirs);
+	if (theirs)
+		return;
+	if (BT_Pairable() && BT_PairState() == BT_PAIR_PAIRED) {
+		note("PHONE PAIRED", COLOR_ACCENT);
+		BT_SetPairable(false);
+	} else if (BT_Pairable() && (int32_t)(gAppsUptimeMs - s_pair_ms) >= 0)
+		BT_SetPairable(false);
+	if (pk >= 0) {                       /* typed on the phone */
+		for (int i = 10; i >= 5; i--, pk /= 10)
+			text[i] = (char)('0' + pk % 10);
+		note(text, COLOR_WARN);
+		sleep_wake();
+		light_wake();
+		if (!shown && s_app)
+			app_close(APPS_EXIT);
+		if (!shown && s_screen != SCREEN_MAIN)
+			go(SCREEN_MAIN);
+		shown = true;
+	} else if (shown) {
+		shown = false;
+		if (s_note == text)
+			s_note_ms = 0;
+	}
+}
+#else
+static void bt_switch(void) {}
+#endif
+
 /* the remote control's link, and the app in the background */
 static void bg_tick(void)
 {
@@ -2373,7 +2435,9 @@ static void bg_tick(void)
 			gMonBt = 0;
 		BT_Init(gMonBt ? MON_BtReceive : 0);
 	}
-	taken = taken || gMonBt;
+	if (gMonBt < 2 && gMonBt != s_bt_on && !CRASH_Safe())   /* BT SERIAL's 9 */
+		s_bt_on = gMonBt;
+	bt_pair_tick();
 #endif
 	if (s_bg)
 		bg_run(!taken);
@@ -2962,7 +3026,8 @@ enum {
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
 	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
-	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT, 5 AM FIX off */
+	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT, 5 AM FIX off,
+	                                  * 6 BLUETOOTH */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
@@ -3090,6 +3155,7 @@ static void start_from_stock(void)
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
+	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
 	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
 		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
@@ -3264,7 +3330,7 @@ static void save_now(void)
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
-	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u));
+	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0));
 	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
 	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
@@ -3420,6 +3486,9 @@ void APP_Init(void)
 		SYSTEM_DelayMs(10);
 	ST7735S_KeepDark(false);
 	ST7735S_SetBacklight(true);          /* no picture: the light comes on with the main screen */
+#if MON_ENABLE
+	gMonBt = s_bt_on && !CRASH_Safe();   /* bg_tick starts it */
+#endif
 	go(SCREEN_MAIN);
 	if (hidden_menu) {
 		s_menu_hidden = true;
@@ -4676,6 +4745,8 @@ int SETLIST_Row(int sec, int r)
 				return sec_item(sec, i);
 		return -1;
 	}
+	if (SECTIONS[sec].bt && BT_ROW && r-- == 0)
+		return SI(29);
 	for (const Extra_t *x = EXTRA; x->name; x++)
 		if (x->bt == SECTIONS[sec].bt && (!x->mod || MODULES_Find(x->mod)) && r-- == 0)
 			return x->id;
@@ -4696,6 +4767,8 @@ static bool listed(int id)               /* one of the rows there are now */
 
 	if (x)
 		return !x->mod || MODULES_Find(x->mod);
+	if (id == SI(29))
+		return BT_ROW;
 	for (int sec = 0; sec < SEC_COUNT; sec++)
 		for (int i = 0; SECTIONS[sec].items && i < sec_len(sec); i++)
 			if (sec_item(sec, i) == id)

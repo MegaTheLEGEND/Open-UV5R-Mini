@@ -87,6 +87,14 @@ await r.home();
 await r.wait(800);
 check(r.bt.at(-1) === 0 && r.mark === 0, `9: ended by EXIT: ${r.bt} ${r.mark}`);
 
+// BLUETOOTH in the menu
+await r.set('BLUETOOTH', 'ON');
+await r.wait(300);
+check(r.bt.at(-1) === 1 && r.mark !== 0, `BLUETOOTH ON: ${r.bt} ${r.mark}`);
+await r.set('BLUETOOTH', 'OFF');
+await r.wait(300);
+check(r.bt.at(-1) === 0 && r.mark === 0, `BLUETOOTH OFF: ${r.bt} ${r.mark}`);
+
 // the calling tone
 const code = n => { let h = 0; for (const c of n) h = h * 31 + c.charCodeAt(0) & 0xFFFF; return 'D' + String(h % 1000).padStart(3, '0') + 'D'; };
 r.say('RX 1');
