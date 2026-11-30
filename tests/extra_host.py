@@ -48,7 +48,7 @@ for n, keys in RUNS.items():
     exe = os.path.join(OUT, n + '.exe')
     subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(ROOT, 'web', 'extra', n + '.c').replace(os.sep, '/'),
                     '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC, '-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] +
-                   [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c')], check=True)
+                   [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c', '../driver/crypt.c')], check=True)
     for i, more in enumerate(keys if isinstance(keys[0], list) else [keys]):
         r = subprocess.run([exe, os.path.join(UI, 'extra_%s%s.ppm' % (n, i or ''))] + more, stdout=subprocess.PIPE, text=True)
         print(n, r.stdout.strip())

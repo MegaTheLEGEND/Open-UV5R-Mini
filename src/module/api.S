@@ -296,6 +296,22 @@
 	goto BT_Raw
 	.balign 4
 	goto free
+	.balign 4
+	goto CRYPT_Sha256
+	.balign 4
+	goto CRYPT_Hmac
+	.balign 4
+	goto CRYPT_EdKey
+	.balign 4
+	goto CRYPT_EdSign
+	.balign 4
+	goto CRYPT_EdCheck
+	.balign 4
+	goto CRYPT_X25519
+	.balign 4
+	goto CRYPT_Seal
+	.balign 4
+	goto CRYPT_Open
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -590,5 +606,21 @@ APP_Background:
 BT_Raw:
 	.weak free
 free:
+	.weak CRYPT_Sha256
+CRYPT_Sha256:
+	.weak CRYPT_Hmac
+CRYPT_Hmac:
+	.weak CRYPT_EdKey
+CRYPT_EdKey:
+	.weak CRYPT_EdSign
+CRYPT_EdSign:
+	.weak CRYPT_EdCheck
+CRYPT_EdCheck:
+	.weak CRYPT_X25519
+CRYPT_X25519:
+	.weak CRYPT_Seal
+CRYPT_Seal:
+	.weak CRYPT_Open
+CRYPT_Open:
 	r0 = 0
 	rts

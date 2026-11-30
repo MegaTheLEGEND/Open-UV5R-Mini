@@ -1,25 +1,25 @@
-// BITCHAT: the public chat of the Bitchat mesh over Bluetooth LE, by itself: radios with this app and phones with Bitchat find each
-// other, and the radio passes messages on. Research, not tried on a radio.
+// BITCHAT: the chat of the Bitchat mesh over Bluetooth LE, by itself: radios with this app and phones with Bitchat find each other,
+// everybody reads the public chat, two can have a private one, and the radio passes messages on.
 //
 // The protocol is the one of permissionlesstech/bitchat (public domain, Unlicense), worked out from its source; the code here is
 // ours. The radio is both sides of Bluetooth: it advertises the Bitchat service, and looks for others that do and connects to them;
 // up to three links at once. What comes on one goes out on the others (ttl one less), also the kinds it doesn't read itself. Its name and
 // messages are signed with Ed25519, with keys made new each time the app opens. Nothing is stored. Others' signatures are checked.
-// No private messages (the Noise part), groups or pictures of its own.
+// Private chats are Noise_XX_25519_ChaChaPoly_SHA256, with the marks of what came and was read. The cryptography is the system's
+// (driver/crypt.h). No groups, pictures, voice or internet.
 #include "app/userapp.h"
 #include "app/monitor.h"
 #include "app/scratch.h"
 #include "bt/bt.h"
+#include "driver/crypt.h"
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "2.5"
-#define APP_NEEDS   "BT_Raw"              // the system function that tells whether the system is new enough
+#define APP_VERSION "3.0"
+#define APP_NEEDS   "CRYPT_Open"            // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
 typedef uint64_t u64;
-typedef u32 Fe[8];                    // a number mod 2^255 - 19, least significant first, below 2^256
-typedef struct { Fe x, y, z, t; } Ge;
 
 #define TYPED    60                   // characters in a message of ours. A payload of 100 bytes may be compressed by the phone
                                       // before it checks our signature, which would then not fit: ours stay below
@@ -28,6 +28,12 @@ typedef struct { Fe x, y, z, t; } Ge;
 #define MSGS     14
 #define PEERS    10
 #define LINKS    3
+#define OUT      512                  // one of ours
+#define CHATS    6                    // private ones at once
+#define HANDS    2                    // about to be
+#define REF      36                   // a message's own id, as the phones have it
+#define FRAGS    2                    // packets in pieces
+#define FRAG     700
 #define PKT      1280                 // a packet with its padding
 #define MTU      517
 #define RING     4096u
@@ -37,11 +43,20 @@ typedef struct { Fe x, y, z, t; } Ge;
 #define ANN_MS   30000u
 
 enum { OWN = 7 };                    // the colour of what the radio says; the others' are below it
-enum { T_ANNOUNCE = 1, T_MESSAGE = 2, T_LEAVE = 3 };
+enum { T_ANNOUNCE = 1, T_MESSAGE = 2, T_LEAVE = 3, T_HANDS = 0x10, T_SECRET = 0x11, T_PIECE = 0x20, T_PING = 0x26, T_PONG = 0x27 };
+enum { P_TEXT = 1, P_READ = 2, P_GOT = 3, P_FILE_OLD = 9, P_FILE = 0x20 };            // in a private chat
+enum { M_ALL, M_IN, M_NEW, M_WAIT, M_SENT, M_GOT, M_READ, M_FAILED };                 // a message: public; private from others; ours
 enum { F_TO = 1, F_SIGNED = 2, F_PACKED = 4, F_ROUTE = 8, F_RSR = 16 };
 
 typedef struct { uint8_t id[8], key[32]; char nick[NICK + 1]; u32 ms; } Peer_t;
-typedef struct { char who[NICK + 1]; uint8_t color; char text[SAY + 1]; } Msg_t;
+// id: with whom, if private. ref: what the receipts name
+typedef struct { char who[NICK + 1]; uint8_t color, kind, tries, id[8]; char ref[REF], text[SAY + 1]; } Msg_t;
+// the next three begin alike: when last used, whether it is (a handshake's step, the pieces of a packet), whose
+typedef struct { u32 ms; uint8_t on, id[8]; } Slot_t;
+typedef struct { u32 ms; uint8_t on, id[8], tx[32], rx[32], print[32]; u32 tx_n, rx_n, rx_seen; } Chat_t;
+// a handshake: step 1 we began, 2 they did. e: our key for this one, re: theirs
+typedef struct { u32 ms; uint8_t step, id[8], h[32], ck[32], k[32], e[32], ep[32], re[32]; u32 n; } Hs_t;
+typedef struct { u32 ms; uint8_t all, id[8], who[8]; uint16_t got, size, last; uint8_t b[FRAG]; } Frag_t;
 
 // one link. out: we connected to it, and use its GATT server; else it connected to us and uses ours
 typedef struct {
@@ -67,509 +82,49 @@ typedef struct {
 	uint8_t  ring[RING];
 	uint8_t  in[PKT];                 // the Bitchat packet being read
 	uint16_t in_n;
-	uint8_t  out[PKT];
+	uint8_t  out[OUT];
 	uint8_t  plain[1024];             // unpacked
-	// the hash
-	u64      h[8], w[16];
-	uint8_t  blk[128];
-	uint16_t blk_n;
-	u32      blk_all;
-	// the curve
-	Fe       ta, tb, tc, td, te, tf, tg, th;
-	Ge       p, q, sum;
-	// unpacking
-	uint16_t count[2][16], symbol[2][288];
-	uint8_t  lengths[320];
-	uint16_t offs[16];
+	union {                           // never both at once
+		Crypt_t c;
+		struct {                  // unpacking
+			uint16_t count[2][16], symbol[2][288];
+			uint8_t  lengths[320];
+			uint16_t offs[16];
+		};
+	};
 	// ours
-	uint8_t  seed[64], secret[64], pub[32], noise[32], id[8];
+	uint8_t  pool[32], secret[64], pub[32], sk[32], noise[32], id[8];   // sk, noise: of the private chats, noise the public one
+	Chat_t   chat[CHATS];
+	Hs_t     hs[HANDS];
+	Frag_t   frag[FRAGS];
+	uint8_t  with[8];                 // whose private chat is open
 	// chat
 	Peer_t   peer[PEERS];
 	Msg_t    msg[MSGS];               // newest first
-	u64      seen[24];                // shown already
-	u64      passed[64];              // come already
+	u32      seen[24];                // shown already
+	u32      passed[64];              // come already
 	Bar_t    bar[6];
 	char     edit[TYPED + 1];
 } Work_t;
 _Static_assert(sizeof(Work_t) <= SCRATCH_LEN, "too much RAM");
 
-enum { V_CHAT, V_WRITE, V_NICK, V_PEERS };
+enum { V_CHAT, V_WRITE, V_NICK, V_PEERS, V_PRIV, V_KEYS };
 static Work_t     *W;
 static Link_t     *L, *s_l;                   // all of them; the one at work
 static TextEntry_t s_te;
-static uint8_t     s_view, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll, s_colors;
+static uint8_t     s_view, s_back, s_sel, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll, s_colors, s_hs_n;
 static bool        s_dirty, s_full;
 static bool        s_adv, s_scan;             // advertising, looking
 static uint8_t     s_try;                     // connecting to s_want; 2: called off
 static uint8_t     s_want[7], s_want_radio;   // its address type and address, least significant first
 static uint16_t    s_bad;
-static u32         s_ann, s_next, s_try_ms;
+static u32         s_ann, s_next, s_try_ms, s_hs_ms, s_refs;
 static u64         s_last;
 static u64         s_time;                    // ms since 1970 at s_time_at: the latest anybody said, or when this was written
 static u32         s_time_at;
 #define WRITTEN    1795996800000u             // 2026-11-30: the radio has no clock, and radios alone need no right one
 static const char *s_note;
 static bool        s_runs, s_ends;            // in the background; not to be
-
-// ------------------------------------------------------------------ SHA-512, SHA-256
-
-static const u64 K512[80] = {
-	0x428A2F98D728AE22u, 0x7137449123EF65CDu, 0xB5C0FBCFEC4D3B2Fu, 0xE9B5DBA58189DBBCu, 0x3956C25BF348B538u,
-	0x59F111F1B605D019u, 0x923F82A4AF194F9Bu, 0xAB1C5ED5DA6D8118u, 0xD807AA98A3030242u, 0x12835B0145706FBEu,
-	0x243185BE4EE4B28Cu, 0x550C7DC3D5FFB4E2u, 0x72BE5D74F27B896Fu, 0x80DEB1FE3B1696B1u, 0x9BDC06A725C71235u,
-	0xC19BF174CF692694u, 0xE49B69C19EF14AD2u, 0xEFBE4786384F25E3u, 0x0FC19DC68B8CD5B5u, 0x240CA1CC77AC9C65u,
-	0x2DE92C6F592B0275u, 0x4A7484AA6EA6E483u, 0x5CB0A9DCBD41FBD4u, 0x76F988DA831153B5u, 0x983E5152EE66DFABu,
-	0xA831C66D2DB43210u, 0xB00327C898FB213Fu, 0xBF597FC7BEEF0EE4u, 0xC6E00BF33DA88FC2u, 0xD5A79147930AA725u,
-	0x06CA6351E003826Fu, 0x142929670A0E6E70u, 0x27B70A8546D22FFCu, 0x2E1B21385C26C926u, 0x4D2C6DFC5AC42AEDu,
-	0x53380D139D95B3DFu, 0x650A73548BAF63DEu, 0x766A0ABB3C77B2A8u, 0x81C2C92E47EDAEE6u, 0x92722C851482353Bu,
-	0xA2BFE8A14CF10364u, 0xA81A664BBC423001u, 0xC24B8B70D0F89791u, 0xC76C51A30654BE30u, 0xD192E819D6EF5218u,
-	0xD69906245565A910u, 0xF40E35855771202Au, 0x106AA07032BBD1B8u, 0x19A4C116B8D2D0C8u, 0x1E376C085141AB53u,
-	0x2748774CDF8EEB99u, 0x34B0BCB5E19B48A8u, 0x391C0CB3C5C95A63u, 0x4ED8AA4AE3418ACBu, 0x5B9CCA4F7763E373u,
-	0x682E6FF3D6B2B8A3u, 0x748F82EE5DEFB2FCu, 0x78A5636F43172F60u, 0x84C87814A1F0AB72u, 0x8CC702081A6439ECu,
-	0x90BEFFFA23631E28u, 0xA4506CEBDE82BDE9u, 0xBEF9A3F7B2C67915u, 0xC67178F2E372532Bu, 0xCA273ECEEA26619Cu,
-	0xD186B8C721C0C207u, 0xEADA7DD6CDE0EB1Eu, 0xF57D4F7FEE6ED178u, 0x06F067AA72176FBAu, 0x0A637DC5A2C898A6u,
-	0x113F9804BEF90DAEu, 0x1B710B35131C471Bu, 0x28DB77F523047D84u, 0x32CAAB7B40C72493u, 0x3C9EBE0A15C9BEBCu,
-	0x431D67C49C100D4Cu, 0x4CC5D4BECB3E42B6u, 0x597F299CFC657E2Au, 0x5FCB6FAB3AD6FAECu, 0x6C44198C4A475817u,
-};
-static const u64 H512[8] = { 0x6A09E667F3BCC908u, 0xBB67AE8584CAA73Bu, 0x3C6EF372FE94F82Bu, 0xA54FF53A5F1D36F1u, 0x510E527FADE682D1u, 0x9B05688C2B3E6C1Fu, 0x1F83D9ABFB41BD6Bu, 0x5BE0CD19137E2179u };
-
-static u64 ror(u64 x, int n) { return x >> n | x << (64 - n); }
-
-static __attribute__((noinline)) void sha_block(void)
-{
-	u64 s[8], *w = W->w;
-
-	for (int i = 0; i < 16; i++) {
-		w[i] = 0;
-		for (int j = 0; j < 8; j++)
-			w[i] = w[i] << 8 | W->blk[8 * i + j];
-	}
-	for (int i = 0; i < 8; i++)
-		s[i] = W->h[i];
-	for (int i = 0; i < 80; i++) {
-		if (i >= 16) {
-			u64 a = w[(i + 1) & 15], b = w[(i + 14) & 15];
-			w[i & 15] += (ror(a, 1) ^ ror(a, 8) ^ a >> 7) + w[(i + 9) & 15] + (ror(b, 19) ^ ror(b, 61) ^ b >> 6);
-		}
-		u64 t1 = s[7] + (ror(s[4], 14) ^ ror(s[4], 18) ^ ror(s[4], 41)) + ((s[4] & s[5]) ^ (~s[4] & s[6])) + K512[i] + w[i & 15];
-		u64 t2 = (ror(s[0], 28) ^ ror(s[0], 34) ^ ror(s[0], 39)) + ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
-		for (int j = 7; j; j--)
-			s[j] = s[j - 1];
-		s[4] += t1;
-		s[0] = t1 + t2;
-	}
-	for (int i = 0; i < 8; i++)
-		W->h[i] += s[i];
-}
-
-static void sha_start(void)
-{
-	for (int i = 0; i < 8; i++)
-		W->h[i] = H512[i];
-	W->blk_n = 0;
-	W->blk_all = 0;
-}
-
-static void sha_add(const uint8_t *p, unsigned n)
-{
-	W->blk_all += n;
-	while (n--) {
-		W->blk[W->blk_n++] = *p++;
-		if (W->blk_n == 128) {
-			sha_block();
-			W->blk_n = 0;
-		}
-	}
-}
-
-static void sha_end(uint8_t out[64])
-{
-	static const uint8_t first = 0x80, none = 0;
-	u32 bits = W->blk_all * 8u;
-
-	sha_add(&first, 1);
-	while (W->blk_n != 112)
-		sha_add(&none, 1);
-	for (int i = 112; i < 124; i++)
-		W->blk[i] = 0;
-	for (int i = 0; i < 4; i++)
-		W->blk[124 + i] = (uint8_t)(bits >> (24 - 8 * i));
-	sha_block();
-	for (int i = 0; i < 64; i++)
-		out[i] = (uint8_t)(W->h[i / 8] >> (56 - 8 * (i & 7)));
-}
-
-// SHA-256 of 32 bytes: its constants are the top halves of SHA-512's
-static void sha256_32(const uint8_t in[32], uint8_t out[32])
-{
-	u32 s[8], w[16];
-#define R32(x, n) ((x) >> (n) | (x) << (32 - (n)))
-	for (int i = 0; i < 16; i++)
-		w[i] = i < 8 ? (u32)in[4 * i] << 24 | (u32)in[4 * i + 1] << 16 | (u32)in[4 * i + 2] << 8 | in[4 * i + 3] : i == 8 ? 0x80000000u : i == 15 ? 256u : 0u;
-	for (int i = 0; i < 8; i++)
-		s[i] = (u32)(H512[i] >> 32);
-	for (int i = 0; i < 64; i++) {
-		if (i >= 16) {
-			u32 a = w[(i + 1) & 15], b = w[(i + 14) & 15];
-			w[i & 15] += (R32(a, 7) ^ R32(a, 18) ^ a >> 3) + w[(i + 9) & 15] + (R32(b, 17) ^ R32(b, 19) ^ b >> 10);
-		}
-		u32 t1 = s[7] + (R32(s[4], 6) ^ R32(s[4], 11) ^ R32(s[4], 25)) + ((s[4] & s[5]) ^ (~s[4] & s[6])) + (u32)(K512[i] >> 32) + w[i & 15];
-		u32 t2 = (R32(s[0], 2) ^ R32(s[0], 13) ^ R32(s[0], 22)) + ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
-		for (int j = 7; j; j--)
-			s[j] = s[j - 1];
-		s[4] += t1;
-		s[0] = t1 + t2;
-	}
-	for (int i = 0; i < 8; i++)
-		s[i] += (u32)(H512[i] >> 32);
-	for (int i = 0; i < 32; i++)
-		out[i] = (uint8_t)(s[i / 4] >> (24 - 8 * (i & 3)));
-}
-
-// ------------------------------------------------------------------ numbers mod 2^255 - 19 (2^256 is 38)
-
-static const Fe F0 = { 0 }, F1 = { 1 };
-static const Fe FD  = { 0x135978A3, 0x75EB4DCA, 0x4141D8AB, 0x00700A4D, 0x7779E898, 0x8CC74079, 0x2B6FFE73, 0x52036CEE };
-static const Fe FD2 = { 0x26B2F159, 0xEBD69B94, 0x8283B156, 0x00E0149A, 0xEEF3D130, 0x198E80F2, 0x56DFFCE7, 0x2406D9DC };
-static const Fe FI  = { 0x4A0EA0B0, 0xC4EE1B27, 0xAD2FE478, 0x2F431806, 0x3DFBD7A7, 0x2B4D0099, 0x4FC1DF0B, 0x2B832480 };         // the square root of -1
-static const Ge GB  = {
-	{ 0x8F25D51A, 0xC9562D60, 0x9525A7B2, 0x692CC760, 0xFDD6DC5C, 0xC0A4E231, 0xCD6E53FE, 0x216936D3 },
-	{ 0x66666658, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666, 0x66666666 },
-	{ 1 },
-	{ 0xA5B7DDA3, 0x6DDE8AB3, 0x775152F5, 0x20F09F80, 0x64ABE37D, 0x66EA4E8E, 0xD78B7665, 0x67875F0F },
-};
-static const Fe ORDER = { 0x5CF5D3ED, 0x5812631A, 0xA2F79CD6, 0x14DEF9DE, 0x00000000, 0x00000000, 0x00000000, 0x10000000 };
-
-static void f_copy(Fe r, const Fe a) { memcpy(r, a, 32); }
-
-static void f_fold(Fe r, u32 c)                // r + c * 2^256
-{
-	while (c) {
-		u64 v = (u64)c * 38u;
-		for (int i = 0; i < 8; i++) {
-			v += r[i];
-			r[i] = (u32)v;
-			v >>= 32;
-		}
-		c = (u32)v;
-	}
-}
-
-static void f_add(Fe r, const Fe a, const Fe b)
-{
-	u64 v = 0;
-
-	for (int i = 0; i < 8; i++) {
-		v += (u64)a[i] + b[i];
-		r[i] = (u32)v;
-		v >>= 32;
-	}
-	f_fold(r, (u32)v);
-}
-
-static void f_sub(Fe r, const Fe a, const Fe b)
-{
-	u32 borrow = 0;
-
-	for (int i = 0; i < 8; i++) {
-		u64 v = (u64)a[i] - b[i] - borrow;
-		r[i] = (u32)v;
-		borrow = (u32)(v >> 32) & 1u;
-	}
-	while (borrow) {                            // 2^256 too much: 38
-		borrow = 0;
-		u32 take = 38;
-		for (int i = 0; i < 8; i++) {
-			u64 v = (u64)r[i] - take - borrow;
-			r[i] = (u32)v;
-			borrow = (u32)(v >> 32) & 1u;
-			take = 0;
-		}
-	}
-}
-
-static __attribute__((noinline)) void mul8(u32 t[16], const u32 a[8], const u32 b[8])
-{
-	for (int i = 0; i < 8; i++)
-		t[i] = 0;
-	for (int i = 0; i < 8; i++) {
-		u32 c = 0;
-		for (int j = 0; j < 8; j++) {
-			u64 v = (u64)a[i] * b[j] + t[i + j] + c;
-			t[i + j] = (u32)v;
-			c = (u32)(v >> 32);
-		}
-		t[i + 8] = c;
-	}
-}
-
-static __attribute__((noinline)) void f_mul(Fe r, const Fe a, const Fe b)
-{
-	u32 t[16];
-	u64 v = 0;
-
-	mul8(t, a, b);
-	for (int i = 0; i < 8; i++) {
-		v += (u64)t[i + 8] * 38u + t[i];
-		r[i] = (u32)v;
-		v >>= 32;
-	}
-	f_fold(r, (u32)v);
-}
-
-static void f_pack(uint8_t out[32], const Fe a)
-{
-	Fe r, s;
-
-	f_copy(r, a);
-	for (int n = 0; n < 2; n++) {               // below 2^255 (+ a little), then below 2^255
-		u64 v = (u64)(r[7] >> 31) * 19u;
-		r[7] &= 0x7FFFFFFFu;
-		for (int i = 0; i < 8; i++) {
-			v += r[i];
-			r[i] = (u32)v;
-			v >>= 32;
-		}
-	}
-	u64 v = 19;                                 // p or more: r + 19 has bit 255
-	for (int i = 0; i < 8; i++) {
-		v += r[i];
-		s[i] = (u32)v;
-		v >>= 32;
-	}
-	if (s[7] >> 31) {
-		s[7] &= 0x7FFFFFFFu;
-		f_copy(r, s);
-	}
-	for (int i = 0; i < 32; i++)
-		out[i] = (uint8_t)(r[i / 4] >> (8 * (i & 3)));
-}
-
-static bool f_same(const Fe a, const Fe b)
-{
-	uint8_t x[32], y[32];
-	int d = 0;
-
-	f_pack(x, a);
-	f_pack(y, b);
-	for (int i = 0; i < 32; i++)
-		d |= x[i] ^ y[i];
-	return !d;
-}
-
-// a to the power of 2^n - 1 with some bits out: p - 2 (the inverse; n 254, bits 2 and 4) or 2^252 - 3 (n 251, bit 1)
-static void f_pow(Fe r, const Fe a, int top, int out1, int out2)
-{
-	Fe x;
-
-	f_copy(x, a);
-	for (int i = top; i >= 0; i--) {
-		f_mul(x, x, x);
-		if (i != out1 && i != out2)
-			f_mul(x, x, a);
-	}
-	f_copy(r, x);
-}
-
-// ------------------------------------------------------------------ the curve and Ed25519
-
-static __attribute__((noinline)) void g_add(Ge *p, const Ge *q)  // also p + p
-{
-	f_sub(W->ta, p->y, p->x);
-	f_sub(W->tb, q->y, q->x);
-	f_mul(W->ta, W->ta, W->tb);
-	f_add(W->tb, p->y, p->x);
-	f_add(W->tc, q->y, q->x);
-	f_mul(W->tb, W->tb, W->tc);
-	f_mul(W->tc, p->t, q->t);
-	f_mul(W->tc, W->tc, FD2);
-	f_mul(W->td, p->z, q->z);
-	f_add(W->td, W->td, W->td);
-	f_sub(W->te, W->tb, W->ta);
-	f_sub(W->tf, W->td, W->tc);
-	f_add(W->tg, W->td, W->tc);
-	f_add(W->th, W->tb, W->ta);
-	f_mul(p->x, W->te, W->tf);
-	f_mul(p->y, W->th, W->tg);
-	f_mul(p->z, W->tg, W->tf);
-	f_mul(p->t, W->te, W->th);
-}
-
-// W->sum = [a] B + [b] W->q (b may be 0: none)
-static void g_mul(const uint8_t a[32], const uint8_t *b)
-{
-	BT_LeReport_t none;
-
-	memset(&W->sum, 0, sizeof W->sum);
-	W->sum.y[0] = W->sum.z[0] = 1;
-	for (int i = 255; i >= 0; i--) {
-		g_add(&W->sum, &W->sum);
-		if (a[i / 8] >> (i & 7) & 1)
-			g_add(&W->sum, &GB);
-		if (b && b[i / 8] >> (i & 7) & 1)
-			g_add(&W->sum, &W->q);
-		if (!(i & 15)) {                        // it takes a while: the Bluetooth link goes on meanwhile
-			SYSTEM_WatchdogClear();
-			(void)BT_LePoll(&none);
-		}
-	}
-}
-
-static void g_pack(uint8_t out[32], const Ge *p)
-{
-	uint8_t x[32];
-
-	f_pow(W->ta, p->z, 253, 2, 4);
-	f_mul(W->tb, p->x, W->ta);
-	f_mul(W->tc, p->y, W->ta);
-	f_pack(x, W->tb);
-	f_pack(out, W->tc);
-	out[31] ^= (uint8_t)((x[0] & 1u) << 7);
-}
-
-// W->q = minus the point in[]; false: it is none
-static bool g_unpack_neg(const uint8_t in[32])
-{
-	Ge *r = &W->q;
-
-	for (int i = 0; i < 8; i++)
-		r->y[i] = (u32)in[4 * i] | (u32)in[4 * i + 1] << 8 | (u32)in[4 * i + 2] << 16 | (u32)in[4 * i + 3] << 24;
-	r->y[7] &= 0x7FFFFFFFu;
-	f_copy(r->z, F1);
-	f_mul(W->ta, r->y, r->y);                   // x2 = (y2 - 1) / (d y2 + 1)
-	f_mul(W->tb, W->ta, FD);
-	f_sub(W->ta, W->ta, F1);                    // ta: above, tb: below
-	f_add(W->tb, W->tb, F1);
-	f_mul(W->tc, W->tb, W->tb);                 // tb^2
-	f_mul(W->td, W->tc, W->tb);                 // tb^3
-	f_mul(W->te, W->tc, W->td);                 // tb^5
-	f_mul(W->te, W->te, W->tc);                 // tb^7
-	f_mul(W->te, W->te, W->ta);
-	f_pow(W->te, W->te, 250, 1, 1);
-	f_mul(W->te, W->te, W->ta);
-	f_mul(r->x, W->te, W->td);                  // ta tb^3 (ta tb^7)^(2^252 - 3)
-	f_mul(W->tc, r->x, r->x);
-	f_mul(W->tc, W->tc, W->tb);
-	if (!f_same(W->tc, W->ta))
-		f_mul(r->x, r->x, FI);
-	f_mul(W->tc, r->x, r->x);
-	f_mul(W->tc, W->tc, W->tb);
-	if (!f_same(W->tc, W->ta))
-		return false;
-	uint8_t b[32];
-	f_pack(b, r->x);
-	if ((b[0] & 1u) == in[31] >> 7)
-		f_sub(r->x, F0, r->x);
-	f_mul(r->t, r->x, r->y);
-	return true;
-}
-
-static bool scalar_small(const u32 s[8])       // below the order
-{
-	for (int i = 7; i >= 0; i--)
-		if (s[i] != ORDER[i])
-			return s[i] < ORDER[i];
-	return false;
-}
-
-// the remainder of 512 bits, a bit at a time
-static void scalar_mod(uint8_t out[32], const u32 x[16])
-{
-	u32 r[8] = { 0 };
-
-	for (int i = 511; i >= 0; i--) {
-		for (int j = 7; j; j--)
-			r[j] = r[j] << 1 | r[j - 1] >> 31;
-		r[0] = r[0] << 1 | (x[i / 32] >> (i & 31) & 1u);
-		if (!scalar_small(r)) {
-			u32 borrow = 0;
-			for (int j = 0; j < 8; j++) {
-				u64 v = (u64)r[j] - ORDER[j] - borrow;
-				r[j] = (u32)v;
-				borrow = (u32)(v >> 32) & 1u;
-			}
-		}
-	}
-	for (int i = 0; i < 32; i++)
-		out[i] = (uint8_t)(r[i / 4] >> (8 * (i & 3)));
-}
-
-static void words(u32 *w, const uint8_t *b, int n)
-{
-	for (int i = 0; i < n; i++)
-		w[i] = (u32)b[4 * i] | (u32)b[4 * i + 1] << 8 | (u32)b[4 * i + 2] << 16 | (u32)b[4 * i + 3] << 24;
-}
-
-static void hash_mod(uint8_t out[32])          // the hash's end, mod the order
-{
-	uint8_t h[64];
-	u32 x[16];
-
-	sha_end(h);
-	words(x, h, 16);
-	scalar_mod(out, x);
-}
-
-static void ed_key(void)                       // pub and secret from seed
-{
-	sha_start();
-	sha_add(W->seed, 32);
-	sha_end(W->secret);
-	W->secret[0] &= 248u;
-	W->secret[31] = (uint8_t)((W->secret[31] & 63u) | 64u);
-	g_mul(W->secret, 0);
-	g_pack(W->pub, &W->sum);
-}
-
-static void ed_sign(const uint8_t *m, unsigned n, uint8_t sig[64])
-{
-	uint8_t r[32], k[32];
-	u32 a[8], b[8], t[16];
-	u64 v = 0;
-
-	sha_start();
-	sha_add(W->secret + 32, 32);
-	sha_add(m, n);
-	hash_mod(r);
-	g_mul(r, 0);
-	g_pack(sig, &W->sum);
-	sha_start();
-	sha_add(sig, 32);
-	sha_add(W->pub, 32);
-	sha_add(m, n);
-	hash_mod(k);
-	words(a, k, 8);
-	words(b, W->secret, 8);
-	mul8(t, a, b);
-	words(a, r, 8);
-	for (int i = 0; i < 16; i++) {
-		v += (u64)t[i] + (i < 8 ? a[i] : 0u);
-		t[i] = (u32)v;
-		v >>= 32;
-	}
-	scalar_mod(sig + 32, t);
-}
-
-static bool ed_check(const uint8_t *m, unsigned n, const uint8_t sig[64], const uint8_t key[32])
-{
-	uint8_t k[32], r[32];
-	u32 s[8];
-	int d = 0;
-
-	words(s, sig + 32, 8);
-	if (!scalar_small(s) || !g_unpack_neg(key))
-		return false;
-	sha_start();
-	sha_add(sig, 32);
-	sha_add(key, 32);
-	sha_add(m, n);
-	hash_mod(k);
-	g_mul(sig + 32, k);
-	g_pack(r, &W->sum);
-	for (int i = 0; i < 32; i++)
-		d |= r[i] ^ sig[i];
-	return !d;
-}
 
 // from here on small rather than fast
 #pragma clang attribute push(__attribute__((minsize)), apply_to = function)
@@ -1409,13 +964,13 @@ static Msg_t *add(const char *who)
 		W->msg[i] = W->msg[i - 1];
 	if (s_msgs < MSGS)
 		s_msgs++;
+	memset(&W->msg[0], 0, sizeof W->msg[0]);
 	Put(W->msg[0].who, who);
 	int c = -1;                                 // a colour of their own, the same for all they say
 	for (int i = 1; i < s_msgs && c < 0; i++)
-		if (same((const uint8_t *)W->msg[i].who, (const uint8_t *)who, long_of(who) + 1u))
+		if (W->msg[i].kind <= M_NEW && same((const uint8_t *)W->msg[i].who, (const uint8_t *)who, long_of(who) + 1u))
 			c = W->msg[i].color;
 	W->msg[0].color = (uint8_t)(c < 0 ? s_colors++ % OWN : c);
-	W->msg[0].text[0] = 0;
 	s_scroll = 0;
 	s_dirty = true;
 	return &W->msg[0];
@@ -1449,9 +1004,9 @@ static void announced(const uint8_t *p, unsigned n, const uint8_t *id, u64 at, u
 	}
 	if (!nick || !noise || !key || !sig)
 		return;
-	sha256_32(noise, h);
+	CRYPT_Sha256(h, noise, 32, 0, 0);
 	e = find(id);
-	if (!same(h, id, 8) || (e && !same(e->key, key, 32)) || !ed_check(pkt, to_sign(pkt, len), sig, key)) {
+	if (!same(h, id, 8) || (e && !same(e->key, key, 32)) || !CRYPT_EdCheck(&W->c, pkt, to_sign(pkt, len), sig, key)) {
 		s_bad++;
 		return;
 	}
@@ -1511,127 +1066,71 @@ static bool tell(const uint8_t *p, unsigned size)
 	return true;
 }
 
-static void packet(void)
+static bool linked(void)
 {
-	uint8_t *p = W->in, *body = p + header(p), flags = p[11], type = p[1], ttl = p[2], id[8], sig[64];
-	unsigned n, len = W->in_n - (flags & F_SIGNED ? 64u : 0u);
-	u64 at = stamp(p), tag;
-	Peer_t *e;
-
-	memcpy(id, p + header(p) - 8, 8);
-	tag = 0xCBF29CE484222325u;                  // one that came already, on another link: that's all. All but the ttl and the mark of an
-	for (unsigned i = 0; i < W->in_n; i++)      // answer to a sync request, which change on the way
-		tag = (tag ^ (i == 2 ? 0u : i == 11 ? p[i] & ~F_RSR : p[i])) * 0x100000001B3u;
-	for (unsigned i = 0; i < sizeof W->passed / sizeof W->passed[0]; i++)
-		if (W->passed[i] == tag)
-			return;
-	W->passed[s_passed++ % (sizeof W->passed / sizeof W->passed[0])] = tag;
-	if (same(id, W->id, 8))
-		return;
-	if (ttl > 1 && !(flags & F_TO && same(body, W->id, 8))) {   // the others' turn
-		Link_t *from = s_l;
-		p[2]--;
-		for (s_l = L; s_l < L + LINKS; s_l++)
-			if (s_l != from)
-				(void)tell(p, W->in_n);
-		s_l = from;
-		p[2] = ttl;
-	}
-	if (type != T_ANNOUNCE && type != T_MESSAGE && type != T_LEAVE)
-		return;
-	if (flags & F_TO) {                         // to everybody is eight times FF
-		for (int i = 0; i < 8; i++)
-			if (body[i] != 0xFF)
-				return;
-		body += 8;
-	}
-	if (p[0] == 2 && flags & F_ROUTE)
-		body += 1u + 8u * body[0];
-	if (body > p + len)
-		return;
-	n = (unsigned)(p + len - body);
-	if (flags & F_SIGNED)
-		memcpy(sig, p + len, 64);
-	tag = at ^ (u64)type << 56;
-	for (int i = 0; i < 4; i++)
-		tag ^= (u64)id[i] << (8 * i + 16);
-	for (unsigned i = 0; i < sizeof W->seen / sizeof W->seen[0]; i++)
-		if (W->seen[i] == tag)
-			return;
-	if (flags & F_PACKED) {
-		int k, skip = p[0] == 2 ? 4 : 2;
-		k = n > (unsigned)skip ? inflate(body + skip, n - (unsigned)skip) : -1;
-		if (k < 0) {
-			s_bad++;
-			return;
-		}
-		body = W->plain;
-		n = (unsigned)k;
-	}
-	// the signature is over the bytes as they came, padded behind: the body stays where it is
-	if (type == T_ANNOUNCE)
-		announced(body, n, id, at, p, len, flags & F_SIGNED ? sig : 0, ttl);
-	else {
-		char who[NICK + 1];
-		e = find(id);
-		if (!e) {                               // passed on, its name not heard yet
-			UI_FormatHex(who + 1, (u32)id[0] << 8 | id[1], 4);
-			who[0] = '?';
-		} else if (!(flags & F_SIGNED) || !ed_check(p, to_sign(p, len), sig, e->key)) {
-			s_bad++;
-			s_dirty = true;
-			return;
-		} else
-			Put(who, e->nick);
-		if (e)
-			e->ms = gAppsUptimeMs;
-		if (type == T_LEAVE) {
-			if (e) {
-				for (Peer_t *q = e; q + 1 < W->peer + s_peers; q++)
-					*q = q[1];
-				s_peers--;
-				s_dirty = true;
-			}
-			return;
-		}
-		text_of(add(who)->text, body, n, SAY);
-		APP_Notify();
-		RADIO_Beep(1200, 60);
-	}
-	W->seen[s_seen++ % (sizeof W->seen / sizeof W->seen[0])] = tag;
+	for (int i = 0; i < LINKS; i++)
+		if (L[i].up && L[i].sub)
+			return true;
+	return false;
 }
 
-// a packet of ours: signed, then to all links
-static bool send(uint8_t type, const uint8_t *body, unsigned n)
+// the start of a packet of ours
+static void head(uint8_t type, unsigned n)
 {
-	uint8_t *p = W->out, sig[64];
-	unsigned len = 22u + n;
+	uint8_t *p = W->out;
 	u64 t = now();
-	bool any = false;
 
-	for (int i = 0; i < LINKS; i++)
-		any = any || (L[i].up && L[i].sub);
-	if (!any)
-		return false;
 	if (t <= s_last)                            // never the same time twice
 		t = s_last + 1u;
 	s_last = t;
 	p[0] = 1;
 	p[1] = type;
+	p[2] = 7;                                   // ttl
 	for (int i = 0; i < 8; i++)
 		p[3 + i] = (uint8_t)(t >> (56 - 8 * i));
 	p[11] = 0;
 	p[12] = (uint8_t)(n >> 8);
 	p[13] = (uint8_t)n;
 	memcpy(p + 14, W->id, 8);
+}
+
+// one of ours for everybody: signed, then to all links
+static bool send(uint8_t type, const uint8_t *body, unsigned n)
+{
+	uint8_t *p = W->out, sig[64];
+	unsigned len = 22u + n;
+	bool any = false;
+
+	if (!linked())
+		return false;
+	head(type, n);
 	memcpy(p + 22, body, n);
-	ed_sign(p, to_sign(p, len), sig);
-	p[2] = 7;                                   // ttl
+	CRYPT_EdSign(&W->c, p, to_sign(p, len), W->secret, W->pub, sig);
+	p[2] = 7;
 	p[11] = F_SIGNED;
 	memcpy(p + len, sig, 64);
-	any = false;
 	for (s_l = L; s_l < L + LINKS; s_l++)
 		any = tell(p, len + 64u) || any;
+	return any;
+}
+
+// one of ours for id, its n bytes at W->out + 30: not signed, what is in it is. Filled up to 256 bytes like the phones', where that
+// is still one piece: its length says nothing then
+static bool direct(uint8_t type, const uint8_t *id, unsigned n)
+{
+	uint8_t *p = W->out;
+	unsigned len = 30u + n;
+	bool any = false;
+	Link_t *was = s_l;
+
+	head(type, n);
+	p[11] = F_TO;
+	memcpy(p + 22, id, 8);
+	if (len < 256)
+		memset(p + len, (int)(256u - len), 256u - len);
+	for (s_l = L; s_l < L + LINKS; s_l++)
+		any = tell(p, len < 256 && s_l->mtu >= 259 && type != T_PONG ? 256 : len) || any;
+	s_l = was;
 	return any;
 }
 
@@ -1656,6 +1155,514 @@ static void announce(void)
 	memcpy(b + n, W->pub, 32);
 	if (send(T_ANNOUNCE, b, n + 32))
 		s_ann = gAppsUptimeMs + ANN_MS;
+}
+
+// ------------------------------------------------------------------ private chats: Noise XX, as the phones do it
+
+static void random32(uint8_t o[32])             // from the chip's random numbers
+{
+	u32 b[16];
+
+	for (int n = 0; n < 4; n++) {
+		for (int i = 0; i < 16; i++) {
+			b[i] = (u32)Random(0x7FFFFFFF);
+			SYSTEM_DelayUs(40u + (b[i] & 31u));
+		}
+		CRYPT_Sha256(W->pool, W->pool, 32, (const uint8_t *)b, sizeof b);
+	}
+	CRYPT_Hmac(o, W->pool, (const uint8_t *)"key", 3, 0, 0);
+}
+
+static void name_of(char *who, const uint8_t *id)
+{
+	Peer_t *e = find(id);
+
+	if (e)
+		Put(who, e->nick);
+	else {                                      // its name not heard yet
+		UI_FormatHex(who + 1, (u32)id[0] << 8 | id[1], 4);
+		who[0] = '?';
+	}
+}
+
+static __attribute__((noinline)) void *slot(void *of, unsigned size, unsigned n, const uint8_t *id)
+{
+	uint8_t *p = of;
+
+	for (; n--; p += size)
+		if (((Slot_t *)(void *)p)->on && same(((Slot_t *)(void *)p)->id, id, 8))
+			return p;
+	return 0;
+}
+
+// that one, a free one or the oldest, emptied
+static __attribute__((noinline)) void *take(void *of, unsigned size, unsigned n, const uint8_t *id)
+{
+	Slot_t *s = slot(of, size, n, id);
+
+	if (!s) {
+		uint8_t *p = of;
+		for (s = of; n--; p += size) {
+			Slot_t *q = (Slot_t *)(void *)p;
+			if (s->on && (!q->on || q->ms - s->ms > 0x7FFFFFFFu))
+				s = q;
+		}
+	}
+	memset(s, 0, size);
+	s->on = 1;
+	s->ms = gAppsUptimeMs;
+	memcpy(s->id, id, 8);
+	return s;
+}
+#define SLOTS(a) (a), sizeof (a)[0], sizeof (a) / sizeof (a)[0]
+static Chat_t *chat_of(const uint8_t *id) { return slot(SLOTS(W->chat), id); }
+static Hs_t *hs_of(const uint8_t *id) { return slot(SLOTS(W->hs), id); }
+
+static void mix(Hs_t *s, const uint8_t *p, unsigned n) { CRYPT_Sha256(s->h, s->h, 32, p, n); }
+
+// the next two keys of ck and something: both outputs
+static void derive(const uint8_t ck[32], const uint8_t *p, unsigned n, uint8_t one[32], uint8_t two[32])
+{
+	uint8_t t[32], c = 1;
+
+	CRYPT_Hmac(t, ck, p, n, 0, 0);
+	CRYPT_Hmac(one, t, &c, 1, 0, 0);
+	c = 2;
+	CRYPT_Hmac(two, t, one, 32, &c, 1);
+}
+
+static bool dh(Hs_t *s, const uint8_t *mine, const uint8_t *theirs)
+{
+	uint8_t x[32];
+
+	if (!CRYPT_X25519(&W->c, x, mine, theirs))
+		return false;
+	derive(s->ck, x, 32, s->ck, s->k);
+	s->n = 0;
+	return true;
+}
+
+static void seal(Hs_t *s, uint8_t *p, unsigned n)
+{
+	CRYPT_Seal(s->k, s->n++, s->h, 32, p, n);
+	mix(s, p, n + 16u);
+}
+
+static bool unseal(Hs_t *s, uint8_t *p, unsigned n)
+{
+	uint8_t h[32];
+
+	CRYPT_Sha256(h, s->h, 32, p, n + 16u);
+	if (!CRYPT_Open(s->k, s->n++, s->h, 32, p, n))
+		return false;
+	memcpy(s->h, h, 32);
+	return true;
+}
+
+// a new one with id: not more than 10 a minute, each takes a second
+static Hs_t *hands(const uint8_t *id, uint8_t step)
+{
+	static const char NAME[] = "Noise_XX_25519_ChaChaPoly_SHA256";
+	Hs_t *s;
+
+	if (gAppsUptimeMs - s_hs_ms > 60000u) {
+		s_hs_ms = gAppsUptimeMs;
+		s_hs_n = 0;
+	}
+	if (s_hs_n >= 10)
+		return 0;
+	s_hs_n++;
+	s = take(SLOTS(W->hs), id);
+	s->step = step;
+	memcpy(s->h, NAME, 32);
+	memcpy(s->ck, NAME, 32);
+	mix(s, 0, 0);                               // an empty prologue
+	random32(s->e);
+	(void)CRYPT_X25519(&W->c, s->ep, s->e, 0);
+	return s;
+}
+
+static void greet(const uint8_t *id)            // ours to begin
+{
+	Hs_t *s = hands(id, 1);
+
+	if (!s)
+		return;
+	mix(s, s->ep, 32);
+	mix(s, 0, 0);                               // the payload: none
+	memcpy(W->out + 30, s->ep, 32);
+	(void)direct(T_HANDS, id, 32);
+	s_dirty = true;
+}
+
+static bool right_key(const uint8_t *key, const uint8_t *id)
+{
+	uint8_t h[32];
+
+	CRYPT_Sha256(h, key, 32, 0, 0);
+	return same(h, id, 8);
+}
+
+static void agreed(Hs_t *s, const uint8_t *key, bool began)
+{
+	Chat_t *c = take(SLOTS(W->chat), s->id);
+
+	CRYPT_Sha256(c->print, key, 32, 0, 0);
+	derive(s->ck, 0, 0, began ? c->tx : c->rx, began ? c->rx : c->tx);
+	for (int i = 0; i < s_msgs; i++)            // what went into an older chat and wasn't answered: again
+		if (W->msg[i].kind == M_SENT && same(W->msg[i].id, s->id, 8))
+			W->msg[i].kind = M_WAIT;
+	memset(s, 0, sizeof *s);
+	s_dirty = true;
+}
+
+static void shake(const uint8_t *id, uint8_t *p, unsigned n)
+{
+	Hs_t *s = hs_of(id);
+	uint8_t *o = W->out + 30;
+	bool ok = false;
+
+	if (n == 32) {                              // theirs to begin
+		if (s && s->step == 1 && memcmp_(W->id, id) < 0)
+			return;                             // both did: the lower id stays with it
+		s = hands(id, 2);
+		if (!s)
+			return;
+		memcpy(s->re, p, 32);
+		mix(s, p, 32);
+		mix(s, 0, 0);
+		memcpy(o, s->ep, 32);
+		mix(s, o, 32);
+		if (dh(s, s->e, s->re)) {
+			memcpy(o + 32, W->noise, 32);
+			seal(s, o + 32, 32);
+			if (dh(s, W->sk, s->re)) {
+				seal(s, o + 80, 0);
+				ok = direct(T_HANDS, id, 96);
+			}
+		}
+	} else if (n == 96 && s && s->step == 1) {
+		memcpy(s->re, p, 32);
+		mix(s, p, 32);
+		if (dh(s, s->e, s->re) && unseal(s, p + 32, 32) && right_key(p + 32, id) && dh(s, s->e, p + 32) && unseal(s, p + 80, 0)) {
+			memcpy(o, W->noise, 32);
+			seal(s, o, 32);
+			if (dh(s, W->sk, s->re)) {
+				seal(s, o + 48, 0);
+				(void)direct(T_HANDS, id, 64);
+				agreed(s, p + 32, true);
+				return;
+			}
+		}
+	} else if (n == 64 && s && s->step == 2) {
+		if (unseal(s, p, 32) && right_key(p, id) && dh(s, s->e, p) && unseal(s, p + 48, 0)) {
+			agreed(s, p, false);
+			return;
+		}
+	} else
+		return;
+	if (!ok) {
+		memset(s, 0, sizeof *s);
+		s_bad++;
+	}
+}
+
+// kind, then up to two values with their types and lengths (a 0: just the bytes) into the chat
+static bool secret(Chat_t *c, uint8_t kind, const char *a, unsigned an, const char *b, unsigned bn)
+{
+	uint8_t *o = W->out + 30;
+	unsigned n = 4;
+
+	for (int i = 0; i < 4; i++)
+		o[i] = (uint8_t)(c->tx_n >> (24 - 8 * i));
+	o[n++] = kind;
+	if (kind == P_TEXT) {
+		o[n++] = 0;
+		o[n++] = (uint8_t)an;
+	}
+	memcpy(o + n, a, an);
+	n += an;
+	if (kind == P_TEXT) {
+		o[n++] = 1;
+		o[n++] = (uint8_t)bn;
+		memcpy(o + n, b, bn);
+		n += bn;
+	}
+	CRYPT_Seal(c->tx, c->tx_n++, 0, 0, o + 4, n - 4u);
+	c->ms = gAppsUptimeMs;
+	return direct(T_SECRET, c->id, n + 16u);
+}
+
+static void whisper(const uint8_t *id, uint8_t *p, unsigned n)
+{
+	Chat_t *c = chat_of(id);
+	const uint8_t *ref = 0, *body = 0;
+	unsigned ref_n = 0, body_n = 0;
+	Msg_t *m;
+	u32 at = (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
+
+	if (n < 21)
+		return;
+	if (!c) {                                   // theirs is from before: a new one
+		if (!hs_of(id))
+			greet(id);
+		return;
+	}
+	if (c->rx_n > at && (c->rx_n - at > 32u || c->rx_seen >> (c->rx_n - at - 1u) & 1u))
+		return;                                 // come already
+	if (at == 0xFFFFFFFFu || !CRYPT_Open(c->rx, at, 0, 0, p + 4, n - 20u)) {
+		s_bad++;
+		return;
+	}
+	if (at >= c->rx_n) {
+		u32 more = at + 1u - c->rx_n;
+		c->rx_seen = more > 31u ? 0 : c->rx_seen << more;
+		c->rx_n = at + 1u;
+	}
+	c->rx_seen |= 1u << (c->rx_n - at - 1u);
+	c->ms = gAppsUptimeMs;
+	n -= 21;
+	uint8_t kind = p[4];
+	p += 5;
+	if (kind == P_GOT || kind == P_READ) {
+		for (int i = 0; i < s_msgs; i++) {
+			m = &W->msg[i];
+			if (m->kind > M_NEW && same(m->id, id, 8) && n == REF && same((const uint8_t *)m->ref, p, REF) && m->kind != M_READ) {
+				m->kind = kind == P_GOT ? M_GOT : M_READ;
+				s_dirty = true;
+			}
+		}
+		return;
+	}
+	if (kind == P_TEXT)
+		for (unsigned i = 0; i + 2 <= n && i + 2u + p[i + 1] <= n; i += 2u + p[i + 1]) {
+			if (p[i] == 0) {
+				ref = p + i + 2;
+				ref_n = p[i + 1];
+			} else if (p[i] == 1) {
+				body = p + i + 2;
+				body_n = p[i + 1];
+			}
+		}
+	else if (kind == P_FILE || kind == P_FILE_OLD) {
+		body = (const uint8_t *)"(A FILE. NOT SHOWN HERE)";
+		body_n = 24;
+	}
+	if (!body)
+		return;
+	if (ref)                                    // it came. Also when it did before: the word of that was lost
+		(void)secret(c, P_GOT, (const char *)ref, ref_n, 0, 0);
+	if (ref_n != REF)
+		ref = 0;
+	for (int i = 0; i < s_msgs && ref; i++)
+		if (W->msg[i].kind && W->msg[i].kind <= M_NEW && same(W->msg[i].id, id, 8) && same((const uint8_t *)W->msg[i].ref, ref, REF))
+			return;
+	if ((body_n >= 11 && same(body, (const uint8_t *)"[FAVORITED]", 11)) || (body_n >= 13 && same(body, (const uint8_t *)"[UNFAVORITED]", 13)))
+		return;                                 // a note from app to app
+	char who[NICK + 1];
+	name_of(who, id);
+	m = add(who);
+	m->kind = M_NEW;
+	memcpy(m->id, id, 8);
+	if (ref)
+		memcpy(m->ref, ref, REF);
+	else
+		m->kind = M_IN;                         // nobody waits to hear that it was read
+	text_of(m->text, body, body_n, SAY);
+	APP_Notify();
+	RADIO_Beep(1600, 60);
+}
+
+// private ones of ours that wait, the oldest first; handshakes nobody answered
+static void errands(void)
+{
+	for (int i = 0; i < HANDS; i++) {
+		Hs_t *s = &W->hs[i];
+		if (s->step && gAppsUptimeMs - s->ms > (s->step == 1 ? 10000u : 20000u))
+			s->step = 0;
+	}
+	for (int i = s_msgs - 1; i >= 0; i--) {
+		Msg_t *m = &W->msg[i];
+		Chat_t *c;
+		if (m->kind != M_WAIT)
+			continue;
+		c = chat_of(m->id);
+		if (c) {
+			if (!secret(c, P_TEXT, m->ref, REF, m->text, long_of(m->text)))
+				continue;
+			m->kind = M_SENT;
+			s_dirty = true;
+		} else if (!hs_of(m->id) && linked()) {
+			if (m->tries == 3) {
+				m->kind = M_FAILED;
+				s_dirty = true;
+			} else {
+				m->tries++;
+				greet(m->id);
+			}
+		}
+	}
+}
+
+// a piece of a packet. true: that was the last, the whole one is in W->in
+static bool piece(const uint8_t *id, const uint8_t *p, unsigned n, uint8_t ttl)
+{
+	Frag_t *f;
+	unsigned no, all;
+
+	if (n < 14 || p[12] == T_PIECE)
+		return false;
+	no = (unsigned)p[8] << 8 | p[9];
+	all = (unsigned)p[10] << 8 | p[11];
+	n -= 13;
+	if (all < 1 || all > 16 || no >= all || n > FRAG)
+		return false;
+	f = slot(SLOTS(W->frag), p);
+	if (!f) {
+		f = take(SLOTS(W->frag), p);
+		f->all = (uint8_t)all;
+		memcpy(f->who, id, 8);
+	}
+	f->ms = gAppsUptimeMs;
+	if (f->all != all || !same(f->who, id, 8) || f->got >> no & 1u)
+		return false;
+	if (no + 1u == all) {                       // the last is the shorter one: at the end until the others are there
+		f->last = (uint16_t)n;
+		memcpy(f->b + FRAG - n, p + 13, n);
+	} else {
+		if (!f->size)
+			f->size = (uint16_t)n;
+		if (f->size == n && (no + 1u) * n <= FRAG)
+			memcpy(f->b + no * n, p + 13, n);
+	}
+	if ((no + 1u < all && f->size != n) || (all - 1u) * f->size + f->last > FRAG) {
+		f->all = 0;
+		return false;
+	}
+	f->got |= (uint16_t)(1u << no);
+	if (f->got != (1u << all) - 1u)
+		return false;
+	n = (all - 1u) * f->size;
+	memcpy(W->in, f->b, n);
+	memcpy(W->in + n, f->b + FRAG - f->last, f->last);
+	n += f->last;
+	f->all = 0;
+	int k = whole(W->in, n);
+	if (k <= 0 || (unsigned)k > n || W->in[1] == T_PIECE)
+		return false;
+	W->in_n = (uint16_t)k;
+	W->in[2] = ttl;
+	return true;
+}
+
+// true: it was the last piece of one, which is to be read now. inner: that one, which isn't passed on
+static bool packet_(bool inner)
+{
+	uint8_t *p = W->in, *body = p + header(p), flags = p[11], type = p[1], ttl = p[2], id[8], sig[64];
+	unsigned n, len = W->in_n - (flags & F_SIGNED ? 64u : 0u);
+	u32 tag = 0x811C9DC5u;
+	bool mine;
+	Peer_t *e;
+
+	memcpy(id, p + header(p) - 8, 8);
+	for (unsigned i = 0; i < W->in_n; i++)      // one that came already, on another link: that's all. All but the ttl and the mark of
+		tag = (tag ^ (i == 2 ? 0u : i == 11 ? p[i] & ~F_RSR : p[i])) * 0x01000193u;   // an answer to a sync request, which change on the way
+	for (unsigned i = 0; i < sizeof W->passed / sizeof W->passed[0]; i++)
+		if (W->passed[i] == tag)
+			return false;
+	W->passed[s_passed++ % (sizeof W->passed / sizeof W->passed[0])] = tag;
+	if (same(id, W->id, 8))
+		return false;
+	mine = flags & F_TO && same(body, W->id, 8);
+	if (!inner && ttl > 1 && !mine) {   // the others' turn
+		Link_t *from = s_l;
+		p[2]--;
+		for (s_l = L; s_l < L + LINKS; s_l++)
+			if (s_l != from)
+				(void)tell(p, W->in_n);
+		s_l = from;
+		p[2] = ttl;
+	}
+	if (!type || (type > T_LEAVE && type != T_PIECE && (!mine || (type != T_HANDS && type != T_SECRET && type != T_PING))))
+		return false;
+	if (flags & F_TO) {                         // to everybody is eight times FF
+		for (int i = 0; i < 8; i++)
+			if (body[i] != 0xFF && (!mine || type <= T_LEAVE))
+				return false;
+		body += 8;
+	}
+	if (p[0] == 2 && flags & F_ROUTE)
+		body += 1u + 8u * body[0];
+	if (body > p + len)
+		return false;
+	n = (unsigned)(p + len - body);
+	if (flags & F_SIGNED)
+		memcpy(sig, p + len, 64);
+	tag = type;                                 // of whom and when
+	for (unsigned i = 3; i < header(p); i++)
+		if (i < 11 || i >= header(p) - 8u)
+			tag = (tag ^ p[i]) * 0x01000193u;
+	for (unsigned i = 0; i < sizeof W->seen / sizeof W->seen[0]; i++)
+		if (type <= T_LEAVE && W->seen[i] == tag)
+			return false;
+	if (flags & F_PACKED) {
+		int k, skip = p[0] == 2 ? 4 : 2;
+		k = n > (unsigned)skip ? inflate(body + skip, n - (unsigned)skip) : -1;
+		if (k < 0) {
+			s_bad++;
+			return false;
+		}
+		body = W->plain;
+		n = (unsigned)k;
+	}
+	if (type == T_PIECE)
+		return !inner && piece(id, body, n, ttl);
+	if (type > T_LEAVE) {
+		if (type == T_PING && n >= 9) {
+			memcpy(W->out + 30, body, 8);
+			W->out[38] = 7;
+			(void)direct(T_PONG, id, 9);
+		} else if (type == T_HANDS)
+			shake(id, body, n);
+		else if (type == T_SECRET)
+			whisper(id, body, n);
+		return false;
+	}
+	// the signature is over the bytes as they came, padded behind: the body stays where it is
+	if (type == T_ANNOUNCE)
+		announced(body, n, id, stamp(p), p, len, flags & F_SIGNED ? sig : 0, ttl);
+	else {
+		char who[NICK + 1];
+		e = find(id);
+		name_of(who, id);
+		if (e && (!(flags & F_SIGNED) || !CRYPT_EdCheck(&W->c, p, to_sign(p, len), sig, e->key))) {
+			s_bad++;
+			s_dirty = true;
+			return false;
+		}
+		if (e)
+			e->ms = gAppsUptimeMs;
+		if (type == T_LEAVE) {
+			if (e) {
+				for (Peer_t *q = e; q + 1 < W->peer + s_peers; q++)
+					*q = q[1];
+				s_peers--;
+				s_dirty = true;
+			}
+			return false;
+		}
+		text_of(add(who)->text, body, n, SAY);
+		APP_Notify();
+		RADIO_Beep(1200, 60);
+	}
+	W->seen[s_seen++ % (sizeof W->seen / sizeof W->seen[0])] = tag;
+	return false;
+}
+
+static void packet(void)
+{
+	if (packet_(false))
+		(void)packet_(true);
 }
 
 // ------------------------------------------------------------------ the app
@@ -1699,17 +1706,11 @@ static void enter(void)
 	if (!(BT_Caps() & BT_CAP_LE_DATA)) {
 		return;
 	}
-	sha_start();                                // new keys, from the chip's random numbers
-	for (int i = 0; i < 64; i++) {
-		u32 v = (u32)Random(0x7FFFFFFF);
-		sha_add((const uint8_t *)&v, 4);
-		SYSTEM_DelayUs(40u + (v & 31u));
-	}
-	sha_end(W->seed);
-	memcpy(W->noise, W->seed + 32, 32);
-	memset(W->seed + 32, 0, 32);
-	ed_key();
-	sha256_32(W->noise, W->plain);
+	random32(W->plain);                         // new keys
+	CRYPT_EdKey(&W->c, W->plain, W->secret, W->pub);
+	random32(W->sk);
+	(void)CRYPT_X25519(&W->c, W->noise, W->sk, 0);
+	CRYPT_Sha256(W->plain, W->noise, 32, 0, 0);
 	memcpy(W->id, W->plain, 8);
 	s_time = WRITTEN;
 	s_time_at = gAppsUptimeMs;
@@ -1764,6 +1765,29 @@ static void say(void)
 		n++;
 	if (!n)
 		return;
+	if (s_back == V_PRIV) {
+		static const char HEX[] = "0123456789ABCDEF";
+		char who[NICK + 1];
+		name_of(who, W->with);
+		m = add(who);
+		m->color = OWN;
+		m->kind = M_WAIT;
+		memcpy(m->id, W->with, 8);
+		Put(m->text, W->edit);
+		for (int i = 0, k = 0; i < REF; i++) {  // a UUID: the message's number, who we are
+			if (i == 8 || i == 13 || i == 18 || i == 23)
+				m->ref[i] = '-';
+			else {
+				m->ref[i] = HEX[k < 8 ? s_refs >> (28 - 4 * k) & 15u : k == 12 ? 4 : k == 16 ? 8 : W->id[(k - 8) / 2 % 8] >> (k & 1 ? 0 : 4) & 15];
+				k++;
+			}
+		}
+		s_refs++;
+		W->edit[0] = 0;
+		if (!linked())
+			s_note = "WAITS FOR A LINK";
+		return;
+	}
 	s_note = send(T_MESSAGE, (const uint8_t *)W->edit, n) ? 0 : "NOBODY IN REACH";
 	if (s_note)
 		return;
@@ -1788,26 +1812,53 @@ static AppsResult_t key(KEY_Code_t k)
 			W->edit[0] = 0;
 			s_ann = gAppsUptimeMs;
 		}
-		s_view = V_CHAT;
+		s_view = s_back;
 		s_full = true;
 		return APPS_STAY;
 	}
 	if (k == KEY_ACT_EXIT) {
 		if (s_view == V_CHAT)
 			return APPS_EXIT;
-		s_view = V_CHAT;
+		if (s_view == V_PRIV)
+			W->edit[0] = 0;                     // begun for one: not for all
+		s_view = s_view == V_KEYS ? V_PRIV : s_view == V_PRIV ? V_PEERS : V_CHAT;
+		s_scroll = 0;
+		s_note = 0;
 		s_full = true;
 		return APPS_STAY;
 	}
-	if (s_view != V_CHAT || gBtRaw.acl != acl)
+	if (gBtRaw.acl != acl)
 		return APPS_STAY;
 	s_note = 0;
+	s_back = s_view;
+	if (s_view == V_PEERS) {
+		if (k == KEY_ACT_UP && s_sel)
+			s_sel--;
+		else if (k == KEY_ACT_DOWN && s_sel + 1 < s_peers)
+			s_sel++;
+		else if ((k == KEY_ACT_MENU || k == KEY_1) && s_sel < s_peers) {
+			memcpy(W->with, W->peer[s_sel].id, 8);
+			W->edit[0] = 0;
+			s_view = V_PRIV;
+			s_scroll = 0;
+			s_full = true;
+		}
+		return APPS_STAY;
+	}
+	if (s_view == V_PRIV && k == KEY_2) {
+		s_view = V_KEYS;
+		s_full = true;
+		return APPS_STAY;
+	}
+	if (s_view == V_KEYS || (s_view == V_PRIV && k != KEY_1 && k != KEY_ACT_MENU && k != KEY_ACT_UP && k != KEY_ACT_DOWN))
+		return APPS_STAY;
 	if (k == KEY_1 || k == KEY_ACT_MENU) {
 		s_view = V_WRITE;
 		TEXT_Start(&s_te, W->edit, TYPED, TEXT_FREE);
-	} else if (k == KEY_2)
+	} else if (k == KEY_2) {
 		s_view = V_PEERS;
-	else if (k == KEY_3) {
+		s_sel = 0;
+	} else if (k == KEY_3) {
 		s_view = V_NICK;
 		Put(W->edit, gRadioName);
 		TEXT_Start(&s_te, W->edit, NICK, TEXT_NAME);
@@ -1820,7 +1871,7 @@ static AppsResult_t key(KEY_Code_t k)
 		s_scroll++;
 	else if (k == KEY_ACT_DOWN && s_scroll)
 		s_scroll--;
-	s_full = s_view != V_CHAT;
+	s_full = s_view != s_back;
 	return APPS_STAY;
 }
 
@@ -1837,12 +1888,20 @@ static unsigned long_of(const char *s)
 static const uint16_t COLORS[OWN + 1] = { COLOR_INFO, COLOR_WARN, COLOR_RX, RGB565(255, 130, 220), RGB565(255, 140, 40), RGB565(190, 150, 255), COLOR_TEXT, COLOR_DIM };
 static void draw_chat(void)
 {
+	static const char *const MARK[] = { "", "", "", " ~", " -", " +", " ++", " !" };
 	char b[COLS + 1], *o;
 	int row = 8, skip = s_scroll;
 
 	for (int m = 0; m < s_msgs && row >= 0; m++) {
 		const Msg_t *e = &W->msg[m];
-		unsigned w = long_of(e->who), all = w + 2u + long_of(e->text), lines = (all + COLS - 1u) / COLS;
+		if (s_view == V_PRIV && (!e->kind || !same(e->id, W->with, 8)))
+			continue;
+		char who[NICK + 2], *q = who;
+		if (e->kind)
+			*q++ = e->kind > M_NEW ? '>' : '*';
+		Put(q, e->who);
+		const char *mark = MARK[e->kind];
+		unsigned w = long_of(who), t = w + 2u + long_of(e->text), all = t + long_of(mark), lines = (all + COLS - 1u) / COLS;
 		for (int l = (int)lines - 1; l >= 0 && row >= 0; l--) {
 			unsigned n = 0;
 			if (skip) {
@@ -1850,15 +1909,20 @@ static void draw_chat(void)
 				continue;
 			}
 			for (unsigned i = (unsigned)l * COLS; n < COLS && i < all; i++)
-				b[n++] = i < w ? e->who[i] : i == w ? ':' : i == w + 1u ? ' ' : e->text[i - w - 2u];
+				b[n++] = i < w ? who[i] : i == w ? ':' : i == w + 1u ? ' ' : i < t ? e->text[i - w - 2u] : mark[i - t];
 			b[n] = 0;
-			Print(row--, b, COLORS[e->color]);
+			Print(row--, b, e->kind == M_FAILED ? COLOR_WARN : COLORS[e->color]);
 		}
 	}
 	while (row >= 0)
 		Print(row--, "", COLOR_TEXT);
 	if (s_note) {
 		Print(9, s_note, COLOR_WARN);
+		return;
+	}
+	if (s_view == V_PRIV) {
+		bool on = chat_of(W->with) != 0;
+		Print(9, on ? "PRIVATE  2 KEYS" : hs_of(W->with) ? "AGREEING ON KEYS" : "1 WRITE, PRIVATELY", on ? COLOR_RX : COLOR_DIM);
 		return;
 	}
 	int n = 0, ready = 0;
@@ -1883,19 +1947,40 @@ static void draw_chat(void)
 
 static void draw(void)
 {
-	char b[COLS + 1];
+	char b[COLS + 1], *o;
 
 	if (s_full)
-		Clear("BITCHAT", s_view == V_PEERS ? "WHO" : s_view == V_NICK ? "NAME" : s_view == V_WRITE ? "WRITE" : "");
+		Clear("BITCHAT", s_view == V_PEERS ? "WHO" : s_view == V_NICK ? "NAME" : s_view == V_WRITE ? "WRITE" : s_view == V_PRIV ? "PRIVATE" : s_view == V_KEYS ? "KEYS" : "");
 	s_full = false;
 	if (gBtRaw.acl != acl) {                    // nothing to show but why
 		UI_PrintString("NO BLUETOOTH IN THIS", 2, 40, COLOR_WARN, COLOR_BG, 1);
 		UI_PrintString("SYSTEM", 2, 51, COLOR_WARN, COLOR_BG, 1);
-	} else if (s_view == V_CHAT)
+	} else if (s_view == V_CHAT || s_view == V_PRIV)
 		draw_chat();
 	else if (s_view == V_PEERS) {
 		for (int i = 0; i < PEERS; i++)
-			Print(i, i < s_peers ? W->peer[i].nick : i ? "" : "NOBODY YET", i < s_peers ? COLOR_TEXT : COLOR_DIM);
+			if (i < s_peers) {
+				b[0] = i == s_sel ? '>' : ' ';
+				b[1] = chat_of(W->peer[i].id) ? '*' : ' ';
+				Put(b + 2, W->peer[i].nick);
+				Print(i, b, i == s_sel ? COLOR_WARN : COLOR_TEXT);
+			} else
+				Print(i, i ? "" : "NOBODY YET", COLOR_DIM);
+	} else if (s_view == V_KEYS) {              // to compare with what the other one shows
+		const Chat_t *c = chat_of(W->with);
+		uint8_t own[32];
+		CRYPT_Sha256(own, W->noise, 32, 0, 0);
+		for (int i = 0; i < 2; i++) {
+			const uint8_t *h = i ? own : c ? c->print : 0;
+			Print(5 * i, i ? "OURS" : c ? "THEIRS" : "NOT AGREED ON YET", COLOR_DIM);
+			for (int r = 0; r < 4 && h; r++) {
+				for (int k = 0; k < 4; k++) {
+					UI_FormatHex(b + 5 * k, (u32)h[8 * r + 2 * k] << 8 | h[8 * r + 2 * k + 1], 4);
+					b[5 * k + 4] = k < 3 ? ' ' : 0;
+				}
+				Print(5 * i + 1 + r, b, COLOR_TEXT);
+			}
+		}
 	} else {
 		const char *t = s_te.buf;
 		unsigned n = long_of(t);
@@ -1906,7 +1991,9 @@ static void draw(void)
 			b[k] = 0;
 			Print(1 + i, b, COLOR_TEXT);
 		}
-		Print(8, s_view == V_NICK ? "THE RADIO'S NAME" : "EVERYONE CAN READ IT", COLOR_DIM);
+		o = Put(b, "FOR ");
+		name_of(o, W->with);
+		Print(8, s_view == V_NICK ? "THE RADIO'S NAME" : s_back == V_PRIV ? b : "EVERYONE CAN READ IT", s_back == V_PRIV ? COLOR_RX : COLOR_DIM);
 		Print(9, TEXT_ModeName(&s_te), COLOR_WARN);
 	}
 }
@@ -1933,6 +2020,9 @@ static void work(void)
 			s_ann = gAppsUptimeMs + 3000u;      // if it can't go now
 			announce();
 		}
+		errands();
+		if (s_sel && s_sel >= s_peers)
+			s_sel--;
 		pump();
 	}
 }
@@ -1955,6 +2045,16 @@ static AppsResult_t tick(bool full)
 		behind(true);
 	else
 		work();
+	for (int i = s_msgs - 1; i >= 0 && gBtRaw.acl == acl; i--) {   // on the screen: read
+		Msg_t *m = &W->msg[i];
+		Chat_t *c;
+		if (m->kind == M_NEW && (s_view == V_CHAT || (s_view == V_PRIV && same(m->id, W->with, 8)))) {
+			c = chat_of(m->id);
+			if (c)
+				(void)secret(c, P_READ, m->ref, REF, 0, 0);
+			m->kind = M_IN;
+		}
+	}
 	if (s_dirty || s_full) {
 		draw();
 		s_dirty = false;
@@ -1963,4 +2063,4 @@ static AppsResult_t tick(bool full)
 }
 
 #pragma clang attribute pop
-USER_APP("BITCHAT", enter, key, tick, leave, "1  WRITE\n2  WHO IS HERE\n3  YOUR NAME\n9  ON AFTER EXIT, OR NOT\n0  CLEAR\nUP DOWN  OLDER\n\nFINDS RADIOS WITH\nTHIS APP AND PHONES\nWITH BITCHAT ITSELF");
+USER_APP("BITCHAT", enter, key, tick, leave, "1 WRITE TO ALL\n2 WHO IS HERE. MENU\n  THERE: A PRIVATE CHAT\n3 YOUR NAME\n9 ON AFTER EXIT OR NOT\n0 CLEAR\n*NAME IS PRIVATE TO YOU\n>NAME FROM YOU. ITS END\n- SENT + CAME ++ READ\n~ WAITS ! NO ANSWER");

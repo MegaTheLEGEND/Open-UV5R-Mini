@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 148;
+API_COUNT = 156;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -149,6 +149,14 @@ APP_Notify = 0x01E062C0;
 APP_Background = 0x01E062C4;
 BT_Raw = 0x01E062C8;
 free = 0x01E062CC;
+CRYPT_Sha256 = 0x01E062D0;
+CRYPT_Hmac = 0x01E062D4;
+CRYPT_EdKey = 0x01E062D8;
+CRYPT_EdSign = 0x01E062DC;
+CRYPT_EdCheck = 0x01E062E0;
+CRYPT_X25519 = 0x01E062E4;
+CRYPT_Seal = 0x01E062E8;
+CRYPT_Open = 0x01E062EC;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;

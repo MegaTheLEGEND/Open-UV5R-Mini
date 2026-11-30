@@ -247,6 +247,14 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] On an iPhone's home screen: opens on the remote control and says that Safari can't reach the radio
 - \[ \] Top bar: Bluetooth's sign, blue with a link, grey while waiting, gone when off; on the main screen and in apps; F still shows instead while on
 - \[ \] BT SERIAL, remote control linked, EXIT: the link stays and the remote works on every screen; it opens FM RADIO and comes back after it; five minutes after the PC goes, Bluetooth is off
+- \[ \] BITCHAT 3.0: installs on the new system; opens in a second or two; the public chat works as before, with a phone
+- \[ \] BITCHAT 3.0: 2, MENU on the phone's name, write: the phone shows it as a private message; the radio's line ends in + and then ++ (say iPhone or Android)
+- \[ \] BITCHAT 3.0: a private message from the phone: shown with *, a higher beep; the phone shows delivered, and read once the chat is on the screen
+- \[ \] BITCHAT 3.0: 2 in the private chat: THEIRS and OURS are what the phone shows as fingerprints
+- \[ \] BITCHAT 3.0: the phone app closed for good and opened again: the next private message still arrives, either way
+- \[ \] BITCHAT 3.0: a private message in the background: envelope, beep; read only after the app is opened
+- \[ \] BITCHAT 3.0: two radios: a private chat, each reads the other; a third one between them shows nothing of it
+- \[ \] BITCHAT 3.0: the links hold while keys are agreed on (about a second), nothing restarts
 - \[ \] BITCHAT 2.5: EXIT, then a message: screen on, three green blinks, a beep, the envelope; opening BITCHAT shows the message and the envelope goes
 - \[ \] BITCHAT 2.5 in the background: receive, transmit, scan, dual watch and games as before; FM RADIO, BLE SCAN and BT SERIAL work, and it links again after them
 - \[ \] BITCHAT 2.5: AES TEXT or SUB-GHZ open meanwhile: both work, BITCHAT starts anew after them; 9, EXIT: it ends

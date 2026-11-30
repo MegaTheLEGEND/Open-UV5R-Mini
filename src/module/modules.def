@@ -155,6 +155,14 @@ fn APP_Notify
 fn APP_Background
 fn BT_Raw
 fn free
+fn CRYPT_Sha256
+fn CRYPT_Hmac
+fn CRYPT_EdKey
+fn CRYPT_EdSign
+fn CRYPT_EdCheck
+fn CRYPT_X25519
+fn CRYPT_Seal
+fn CRYPT_Open
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

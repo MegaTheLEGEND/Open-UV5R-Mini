@@ -7,18 +7,19 @@ import { createInterface } from 'node:readline';
 import { mkdirSync } from 'node:fs';
 import { createHash, generateKeyPairSync, randomBytes, sign, verify, createPublicKey } from 'node:crypto';
 import { deflateRawSync, deflateSync } from 'node:zlib';
+import { Noise, makeKey, idOf, printOf, sealed, opened, textBody } from './noise_ref.mjs';
 
 mkdirSync('build/extra_host', { recursive: true });
 const exe = 'build/extra_host/bitchat_host.exe';
 execFileSync('gcc', ['-std=c11', '-O1', '-g', '-Wall', '-Wno-attributes', '-Wno-unused-variable', '-DREMOTE_ENABLE=0', '-DAPPFILE="../web/extra/bitchat.c"', '-Itests/stubs', '-Isrc', '-o', exe,
-  'tests/bitchat_host.c', ...['helper', 'font', 'icons', 'status', 'textentry'].map(n => `src/ui/${n}.c`)], { stdio: 'inherit' });
+  'tests/bitchat_host.c', 'src/driver/crypt.c', ...['helper', 'font', 'icons', 'status', 'textentry'].map(n => `src/ui/${n}.c`)], { stdio: 'inherit' });
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 let frames = [];
 class Proc {                                        // the app; its ACL packets are put together again per link
   constructor(seed = 0, name = 'WILD MOTH 37') {
-    this.p = spawn(exe, [String(seed), name], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn(process.env.WSL ? 'wsl' : exe, [...(process.env.WSL ? [process.env.WSL] : []), String(seed), name], { stdio: ['pipe', 'pipe', 'inherit'] });
     this.name = name; this.lines = []; this.queue = []; this.cur = {}; this.onOut = () => {}; this.ev = [];
     this.closed = new Promise(r => this.p.on('close', r));
     createInterface({ input: this.p.stdout }).on('line', l => {
@@ -176,7 +177,7 @@ check(a.ok && a.type === 1 && a.mine && a.ttl === 7 && a.flags === 2 && a.nick =
 check(Math.abs(a.t - T) < 2000, 'with the phone\'s time: ' + (a.t - T) + ' ms');
 check((await cmd('P')).join() === 'peer ann', 'the phone is here: ' + (await cmd('P')));
 await write(ann.say('Hello from a phone')); await write(ann.say('Hello from a phone'));
-let t0 = Date.now() + 5;
+let t0 = clock();
 await write(ann.say('once', { t: t0 })); await write(ann.say('once', { t: t0, ttl: 5 }));
 check((await cmd('M')).filter(l => / once$/.test(l)).length === 1, 'one that comes twice shows once');
 check((await cmd('M'))[0] === 'msg 0 ann: Hello from a phone', 'read: ' + (await cmd('M'))[0]);
@@ -343,7 +344,7 @@ class Served extends Phone {
   }
   l2(h, b) { const f = Buffer.alloc(4 + b.length); f.writeUInt16LE(b.length, 0); f.writeUInt16LE(4, 2); b.copy(f, 4); for (let i = 0; i < f.length; i += 27) this.net.send(this, h, i ? 0 : 1, f.subarray(i, i + 27)); }
   tell(pk) { for (const h in this.on) if (this.on[h]) for (let i = 0; i < pk.length; i += this.mtu - 3) this.l2(+h, Buffer.concat([Buffer.from([0x1B, 44, 0]), pk.subarray(i, i + this.mtu - 3)])); }
-  read() { const b = this.got.splice(0), o = []; let c = Buffer.alloc(0); for (const x of b) { c = Buffer.concat([c, x]); if (c.length >= 22) { const n = 22 + (c[11] & 1 ? 8 : 0) + c.readUInt16BE(12) + (c[11] & 2 ? 64 : 0); if (c.length >= n) { o.push(Buffer.from(c.subarray(0, n))); c = c.subarray(n); } } } return o; }
+  read() { const b = this.got.splice(0), o = []; let c = Buffer.alloc(0); for (const x of b) { c = Buffer.concat([c, x]); if (c.length >= 22) { const n = 22 + (c[11] & 1 ? 8 : 0) + c.readUInt16BE(12) + (c[11] & 2 ? 64 : 0); if (c.length >= n) { o.push(Buffer.from(c.subarray(0, n))); c = c.subarray(n); if (c[0] > 2) c = Buffer.alloc(0); } } } return o; }
 }
 console.log('--- two radios, no phone');
 {
@@ -467,6 +468,259 @@ console.log('--- six radios, all near');
   check(all.every(m => m.length === 6 && m.slice().sort().join() === want), 'everybody reads everybody, once: ' + all.map(m => m.length));
   check((await Promise.all(R.map(r => r.peers()))).every(x => x.length === 5), 'and knows everybody: ' + (await Promise.all(R.map(r => r.peers()))).map(x => x.length));
   check((await Promise.all(R.map(r => r.links()))).every(l => l.length <= 3), 'three links each at most: ' + (await Promise.all(R.map(r => r.links()))).map(l => l.length));
+  for (const r of R) check(await r.end() === 0, 'left');
+}
+// a phone that has private chats: Noise as the reference does it
+class Private extends Served {
+  constructor(nick, mtu = 517) { super(nick, mtu); this.s = makeKey(); this.noise = this.s.pub; this.id = idOf(this.s.pub); this.chat = {}; this.hs = {}; this.in = []; this.pongs = []; this.hands = 0; this.auto = true; this.sizes = []; }
+  direct(type, to, body, o = {}) {
+    const b = this.packet(type, body, { to, signed: false, ...o });
+    if (b.length >= 256 || o.bare) return b;
+    const n = 256 - b.length; return Buffer.concat([b, Buffer.alloc(n, n)]);
+  }
+  begin(to) { const h = this.hs[hex(to)] = new Noise(this.s); h.began = true; this.tell(this.direct(0x10, to, h.one())); }
+  say1(to, ref, text, o) { this.tell(this.direct(0x11, to, sealed(this.chat[hex(to)], textBody(ref, text)), o)); }
+  // what came: answers as the phone does
+  take() {
+    for (const b of this.got) this.sizes.push(b.length);
+    for (const p of this.read()) {
+      const from = p.subarray(14, 22), k = hex(from);
+      if (p[1] < 0x10 || !(p[11] & 1) || !p.subarray(22, 30).equals(this.id)) { if (p[1] === 1) this.met = { ...this.met, [p.subarray(24, 24 + p[23]).toString()]: Buffer.from(from) }; continue; }
+      const m = p.subarray(30, 30 + p.readUInt16BE(12));
+      if (p[1] === 0x27) this.pongs.push(hex(m));
+      else if (p[1] === 0x10) {
+        this.hands++;
+        if (!this.auto) { this.held = m; continue; }
+        let h = this.hs[k];
+        try {
+          if (m.length === 32) {
+            if (h?.began && this.id.compare(from) < 0) continue;
+            h = this.hs[k] = new Noise(this.s);
+            this.tell(this.direct(0x10, from, h.two(m)));
+          } else if (m.length === 96 && h?.began) {
+            const x = h.three(m);
+            if (!idOf(h.rs).equals(from)) throw new Error('another key');
+            this.tell(this.direct(0x10, from, x)); this.chat[k] = h.split(true); this.chat[k].rs = h.rs; delete this.hs[k];
+            this.tell(this.direct(0x11, from, sealed(this.chat[k], Buffer.from([0x21, 1, 1, 1, 3]))));    // what phones say then; nothing for the radio
+          } else if (m.length === 64 && h && !h.began) {
+            h.end(m);
+            if (!idOf(h.rs).equals(from)) throw new Error('another key');
+            this.chat[k] = h.split(false); this.chat[k].rs = h.rs; delete this.hs[k];
+          } else check(false, 'a handshake of ' + m.length);
+        } catch (e) { check(false, 'the handshake: ' + e.message); }
+      } else if (p[1] === 0x11) {
+        if (!this.chat[k]) { this.begin(from); continue; }
+        try {
+          const x = opened(this.chat[k], m);
+          if (x[0] === 1) {
+            const ref = x.subarray(3, 3 + x[2]).toString(), text = x.subarray(5 + x[2], 5 + x[2] + x[4 + x[2]]).toString();
+            this.in.push(['text', ref, text]);
+            if (!this.silent) this.tell(this.direct(0x11, from, sealed(this.chat[k], Buffer.concat([Buffer.from([3]), Buffer.from(ref)]))));
+          } else this.in.push([x[0], x.subarray(1).toString()]);
+        } catch (e) { this.lost = (this.lost || 0) + 1; }
+      }
+    }
+  }
+  async step() { if (this.got.length) this.take(); }
+  receipt(to, kind, ref) { this.tell(this.direct(0x11, to, sealed(this.chat[hex(to)], Buffer.concat([Buffer.from([kind]), Buffer.from(ref)])))); }
+}
+const inner = async (r, c = 'm') => (await r.cmd(c));
+const id_of = async r => Buffer.from((await r.cmd('i'))[0].slice(3), 'hex');
+const REFS = () => { const h = randomBytes(16).toString('hex').toUpperCase(); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
+async function whom(r, nick) {                      // opens the private chat with that one, from the chat
+  await r.cmd('K 2'); await r.cmd('T 1');
+  const n = (await r.cmd('P')).map(l => l.slice(5)).indexOf(nick);
+  check(n >= 0, nick + ' is in the list');
+  for (let i = 0; i < n; i++) await r.cmd('K DOWN');
+  await r.cmd('K MENU'); await r.cmd('T 1');
+}
+const home = async r => { await r.cmd('K EXIT'); await r.cmd('K EXIT'); await r.cmd('T 1'); };
+console.log('--- a private chat with a phone');
+{
+  const net = new Net(), A = net.add(new Radio('ALPHA')), x = net.add(new Private('ann'));
+  await net.run(25000);
+  const a = await id_of(A);
+  check(x.met?.ALPHA?.equals(a), 'the phone knows the radio');
+  // the phone begins
+  x.begin(a); await net.run(1500);
+  check(x.chat[hex(a)] && (await inner(A, 'C')).length === 1, 'the phone began: keys agreed on: ' + await inner(A, 'C'));
+  check((await inner(A, 'C'))[0] === 'chat ' + hex(x.id) + ' ' + printOf(x.s.pub) && idOf(x.chat[hex(a)].rs).equals(a), 'each has the other\'s key');
+  const r1 = REFS();
+  x.say1(a, r1, 'only for you'); await net.run(800);
+  check((await inner(A)).join() === 'pm 1 ann: only for you', 'read: ' + await inner(A));
+  check(x.in.map(v => v.join(' ')).join() === `3 ${r1},2 ${r1}`, 'it came, and was read: ' + x.in.map(v => v[0]));
+  x.in = [];
+  x.say1(a, r1, 'only for you'); await net.run(800);
+  check((await inner(A)).length === 1 && x.in.length === 1 && x.in[0][0] === 3, 'the same again: shown once, the receipt again');
+  // ours
+  await whom(A, 'ann');
+  x.in = [];
+  await A.type('4', '4'); await net.run(1200);
+  check(x.in[0]?.[0] === 'text' && x.in[0][2] === 'GG' && /^00000000-[0-9A-F]{4}-4[0-9A-F]{3}-8[0-9A-F]{3}-[0-9A-F]{12}$/.test(x.in[0][1]), 'ours arrives: ' + x.in[0]);
+  check((await inner(A)).at(-1) === 'pm 5 ann: GG', 'and is marked as come: ' + (await inner(A)).at(-1));
+  x.receipt(a, 2, x.in[0][1]); await net.run(500);
+  check((await inner(A)).at(-1) === 'pm 6 ann: GG', 'and as read');
+  x.receipt(a, 3, x.in[0][1]); await net.run(500);
+  check((await inner(A)).at(-1) === 'pm 6 ann: GG', 'which it stays');
+  check(x.sizes.filter(n => n === 256 || n === 126 || n === 256 - 0).length > 0 && x.sizes.every(n => n <= 514), 'sizes: ' + [...new Set(x.sizes)]);
+  // what must not get in
+  let n = (await inner(A)).length, bads = async () => +(await A.cmd('B'))[0].slice(4);
+  const b0 = await bads(), t = x.chat[hex(a)];
+  const ct = sealed(t, textBody(REFS(), 'changed')); ct[12] ^= 1;
+  x.tell(x.direct(0x11, a, ct)); await net.run(400);
+  const again = sealed(t, textBody(REFS(), 'twice'));
+  x.tell(x.direct(0x11, a, again)); await net.run(400);
+  check((await inner(A)).length === n + 1, 'a good one');
+  x.tell(x.direct(0x11, a, again)); await net.run(400);
+  x.tell(x.direct(0x11, a, Buffer.alloc(0))); x.tell(x.direct(0x11, a, randomBytes(3))); x.tell(x.direct(0x11, a, randomBytes(20))); await net.run(600);
+  x.tell(x.direct(0x11, a, sealed(t, Buffer.alloc(0)))); x.tell(x.direct(0x11, a, sealed(t, Buffer.from([1, 0, 200, 1])))); x.tell(x.direct(0x11, a, sealed(t, Buffer.from([1, 1, 255])))); await net.run(600);
+  check((await inner(A)).length === n + 1 && await bads() > b0, 'changed, played again, cut short: not shown');
+  // out of order, gaps, and too old
+  const e = [0, 1, 2].map(i => sealed(t, textBody(REFS(), 'nr ' + i)));
+  for (const i of [2, 0, 1, 1]) { x.tell(x.direct(0x11, a, e[i])); await net.run(300); }
+  check((await inner(A)).slice(-3).map(l => l.slice(-4)).join() === 'nr 2,nr 0,nr 1', 'out of order: each once');
+  const old = sealed(t, textBody(REFS(), 'old')); t.n += 100;
+  x.say1(a, REFS(), 'after a gap'); await net.run(300);
+  x.tell(x.direct(0x11, a, old)); await net.run(300);
+  check((await inner(A)).at(-1).endsWith('after a gap'), 'a gap is fine, what is too old is not');
+  x.say1(a, REFS(), '[FAVORITED]:npub1x'); await net.run(300);
+  check((await inner(A)).at(-1).endsWith('after a gap'), 'notes from app to app are not shown');
+  x.tell(x.direct(0x11, a, sealed(t, Buffer.concat([Buffer.from([0x20]), randomBytes(90)])))); await net.run(300);
+  check((await inner(A)).at(-1).includes('A FILE'), 'a picture: at least said');
+  x.say1(a, REFS(), 'L'.repeat(250), { bare: true }); await net.run(500);
+  check((await inner(A)).at(-1).endsWith('L'.repeat(160)) && !(await inner(A)).at(-1).includes('L'.repeat(161)), 'the longest one');
+  x.say1(a, 'short', 'another kind of number'); await net.run(400);
+  check((await inner(A)).at(-1) === 'pm 1 ann: another kind of number' && x.in.some(v => v[0] === 3 && v[1] === 'short'), 'a number of another kind');
+  // public ones are public, and the public list has both
+  x.tell(x.say('for all')); await net.run(500);
+  check((await inner(A)).at(-1) === 'pm 0 ann: for all', 'public');
+  // ping
+  x.tell(x.direct(0x26, a, Buffer.concat([Buffer.from('0102030405060708', 'hex'), Buffer.from([7])]))); await net.run(300);
+  check(x.pongs.join() === '010203040506070807', 'pong: ' + x.pongs);
+  // keys, names: the screens draw
+  await A.cmd('K 2'); await A.cmd('T 2'); await A.cmd('K EXIT'); await A.cmd('T 2');
+  // the phone lost its chat (its app was restarted): what we say begins a new one and arrives
+  delete x.chat[hex(a)]; x.in = [];
+  await A.type('5'); await net.run(4000);
+  check(x.in.some(v => v[0] === 'text' && v[2] === 'J'), 'the phone forgot: agreed again, said again: ' + x.in.map(v => v.join(' ')));
+  check((await inner(A)).at(-1) === 'pm 5 ann: J', 'came: ' + (await inner(A)).at(-1));
+  await home(A);
+  check(await A.end() === 0, 'left');
+}
+console.log('--- the radio begins; both begin; nobody answers');
+for (let turn = 0; turn < 4; turn++) {
+  const net = new Net(), A = net.add(new Radio('ALPHA')), x = net.add(new Private('ann', turn & 1 ? 100 : 517));
+  await net.run(25000);
+  const a = await id_of(A);
+  await whom(A, 'ann');
+  if (turn < 2) {
+    await A.type('6'); await net.run(2500);
+    check(x.in.some(v => v[0] === 'text' && v[2] === 'M') && (await inner(A)).at(-1) === 'pm 5 ann: M', `the radio began, MTU ${x.mtu}: ` + x.in);
+  } else {                                          // both at the same moment
+    x.auto = false;
+    await A.type('6'); await net.run(60);
+    x.begin(a); x.auto = true;
+    if (x.held) { if (!(x.id.compare(a) < 0)) { const h = x.hs[hex(a)] = new Noise(x.s); x.tell(x.direct(0x10, a, h.two(x.held))); } }
+    await net.run(4000);
+    check(x.in.some(v => v[0] === 'text' && v[2] === 'M') && (await inner(A)).at(-1) === 'pm 5 ann: M', `both began (the ${x.id.compare(a) < 0 ? 'phone' : 'radio'} has the lower id): ` + x.in);
+    x.say1(a, REFS(), 'back'); await net.run(600);
+    check((await inner(A)).at(-1) === 'pm 1 ann: back', 'and back');
+  }
+  if (!turn) {
+    x.silent = true; await A.type('7'); await net.run(1000);
+    check((await inner(A)).at(-1) === 'pm 4 ann: P', 'sent, no word of it yet');
+  }
+  if (turn === 1) {                                 // another key than the one it announced; rubbish
+    const net2 = new Net(), B = net2.add(new Radio('BRAVO')), y = net2.add(new Private('eve'));
+    await net2.run(25000);
+    const b = await id_of(B);
+    y.s = makeKey(); y.begin(b); await net2.run(1500);
+    check(!(await inner(B, 'C')).length, 'a key that doesn\'t fit the id: no chat');
+    y.auto = false;
+    for (const q of [Buffer.alloc(32), Buffer.alloc(32, 255), randomBytes(96), randomBytes(64), randomBytes(31), Buffer.alloc(0), randomBytes(200)]) { y.tell(y.direct(0x10, b, q)); await net2.run(400); }
+    check(!(await inner(B, 'C')).length, 'rubbish: no chat');
+    await whom(B, 'eve'); await B.type('4'); await net2.run(75000);
+    check((await inner(B)).at(-1) === 'pm 7 eve: G', 'nobody answers: given up: ' + (await inner(B)).at(-1));
+    check(y.hands <= 12, 'not asked too often: ' + y.hands);
+    check(await B.end() === 0, 'left');
+  }
+  check(await A.end() === 0, 'left');
+}
+console.log('--- in pieces');
+{
+  const net = new Net(), A = net.add(new Radio('ALPHA')), x = net.add(new Private('ann', 185));
+  await net.run(25000);
+  const a = await id_of(A);
+  const pieces = (b, size, o = {}) => { const id = randomBytes(8), all = Math.ceil(b.length / size), r = []; for (let i = 0; i < all; i++) { const h = Buffer.alloc(13); id.copy(h); h.writeUInt16BE(i, 8); h.writeUInt16BE(all, 10); h[12] = b[1]; r.push(x.packet(0x20, Buffer.concat([h, b.subarray(i * size, (i + 1) * size)]), { signed: false, ...o })); } return r; };
+  const y = new Phone('someone with a name');
+  let msg = x.say('in pieces, one after another');
+  for (const f of pieces(msg, 40)) x.tell(f);
+  await net.run(600);
+  check((await inner(A)).at(-1) === 'pm 0 ann: in pieces, one after another', 'read: ' + (await inner(A)).at(-1));
+  msg = x.say('backwards');
+  for (const f of pieces(msg, 33).reverse()) x.tell(f);
+  await net.run(600);
+  check((await inner(A)).at(-1).endsWith('backwards'), 'backwards');
+  const m1 = pieces(x.say('two at'), 25), m2 = pieces(x.say('once'), 30);
+  for (let i = 0; i < 6; i++) { if (m1[i]) x.tell(m1[i]); if (m2[i]) x.tell(m2[i]); if (i === 1) x.tell(m1[0]); }
+  await net.run(600);
+  check((await inner(A)).slice(-2).map(l => l.slice(10)).sort().join() === ' once, two at' || (await inner(A)).slice(-2).join().match(/two at/) && (await inner(A)).slice(-2).join().match(/once/), 'two at once: ' + (await inner(A)).slice(-2));
+  for (const f of pieces(y.announce(), 60, {})) x.tell(f);
+  await net.run(600);
+  check((await A.peers()).some(p => p.startsWith('someone')), 'an announce: ' + await A.peers());
+  // a private one, padded, in pieces for us
+  x.begin(a); await net.run(2000);
+  const ref = REFS(), whole = x.direct(0x11, a, sealed(x.chat[hex(a)], textBody(ref, 'secret pieces')));
+  for (const f of pieces(whole, 110, { to: a })) x.tell(f);
+  await net.run(800);
+  check((await inner(A)).at(-1) === 'pm 1 ann: secret pieces', 'a private one: ' + (await inner(A)).at(-1));
+  // not harmful
+  const n = (await inner(A)).length;
+  for (const q of [[0, 0], [5, 3], [0, 17], [0, 65535], [15, 16]]) { const h = Buffer.alloc(13); h.writeUInt16BE(q[0], 8); h.writeUInt16BE(q[1], 10); h[12] = 2; x.tell(x.packet(0x20, Buffer.concat([h, randomBytes(300)]), { signed: false })); }
+  for (const f of pieces(x.say('x'.repeat(900)), 300)) x.tell(f);
+  for (const f of pieces(pieces(x.say('nested'), 30)[0], 40)) x.tell(f);
+  const odd = pieces(x.say('odd sizes'), 40); odd[1] = pieces(x.say('y'.repeat(80)), 50)[1]; for (const f of odd) x.tell(f);
+  for (let i = 0; i < 60; i++) x.tell(x.packet(0x20, randomBytes(13 + i * 3), { signed: false }));
+  await net.run(6000);
+  check((await inner(A)).length <= n + 1, 'rubbish in pieces: no harm');
+  x.tell(x.say('still here')); await net.run(800);
+  check((await inner(A)).at(-1).endsWith('still here'), 'still here: ' + (await inner(A)).at(-1));
+  check(await A.end() === 0, 'left');
+}
+console.log('--- two radios, one between: private');
+{
+  const net = new Net(), A = net.add(new Radio('ALPHA')), B = net.add(new Radio('BRAVO')), C = net.add(new Radio('CHARLIE'));
+  const chain = [A, B, C];
+  net.near = (p, q) => Math.abs(chain.indexOf(p) - chain.indexOf(q)) === 1;
+  await net.run(60000);
+  await whom(A, 'CHARLIE');
+  await A.type('4'); await net.run(5000);
+  check((await inner(C)).join() === 'pm 1 ALPHA: G', 'arrives: ' + await inner(C));
+  check((await inner(A)).join() === 'pm 6 CHARLIE: G', 'and is read: ' + await inner(A));
+  check(!(await inner(B)).length, 'the one between saw nothing');
+  await whom(C, 'ALPHA'); await C.type('5'); await net.run(3000);
+  check((await inner(A)).at(-1) === 'pm 1 CHARLIE: J' && (await inner(C)).at(-1) === 'pm 6 ALPHA: J', 'and back: ' + (await inner(A)).at(-1) + ' ' + (await inner(C)).at(-1));
+  // not being looked at: come, not read
+  await home(C); await C.cmd('K 2'); await C.cmd('T 1');
+  await A.type('6'); await net.run(3000);
+  check((await inner(A)).at(-1) === 'pm 5 CHARLIE: M', 'come, not read yet: ' + (await inner(A)).at(-1));
+  await C.cmd('K EXIT'); await net.run(2000);
+  check((await inner(A)).at(-1) === 'pm 6 CHARLIE: M', 'read when looked at');
+  // a draft for one isn't kept for all
+  await A.cmd('K 1'); await A.cmd('K 7'); await A.cmd('T 120'); await A.cmd('K EXIT'); await home(A);
+  await A.cmd('K 1'); check((await A.cmd('e'))[0] === 'edit ', 'a draft for one is gone: ' + await A.cmd('e')); await A.cmd('K EXIT');
+  // C ends: ours waits, is given up, and the chat's screen says so
+  check(await C.end() === 0, 'left'); net.nodes = net.nodes.filter(q => q !== C); for (const l of net.links.slice()) if (l.a === C || l.b === C) { net.links = net.links.filter(q => q !== l); (l.a === C ? l.b : l.a).gone(l.a === C ? l.hb : l.ha); }
+  for (const r of [A, B]) check(await r.end() === 0, 'left');
+}
+console.log('--- in the crowd: everybody with everybody, privately');
+{
+  const net = new Net(), R = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA'].map(n => net.add(new Radio(n)));
+  await net.run(90000);
+  for (const [i, r] of R.entries()) for (const [j, q] of R.entries()) if (i !== j) { await whom(r, q.name); await r.type(String(2 + j)); await net.run(3500); await home(r); }
+  await net.run(15000);
+  const m = await Promise.all(R.map(r => inner(r)));
+  check(m.every(l => l.length === 6 && l.filter(x => x.startsWith('pm 1')).length === 3 && l.filter(x => x.startsWith('pm 6')).length === 3), 'each has three and was read three times: ' + m.map(l => l.map(x => x[3]).join('')));
   for (const r of R) check(await r.end() === 0, 'left');
 }
 console.log(bad ? bad + ' FAILED' : 'bitchat_host: all passed');

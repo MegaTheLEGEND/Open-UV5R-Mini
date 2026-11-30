@@ -2,7 +2,7 @@
 // goes wrong said clearly, and the places they get. With --emu: HELLO put into the built image in the emulator and used.
 //   node tests/userapp_host.mjs [--site build/site] [--emu]
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { createPrivateKey, sign } from 'node:crypto';
+import { createCipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, sign } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -125,16 +125,9 @@ if (process.argv.includes('--emu') && built.hello.m) {
   // after a restart, all used: the compiled code runs against the system's table of functions
   for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
     ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']],
-    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']]]) {
+    ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']], ['crypt', ['5']]]) {
     if (process.env.ONLY && process.env.ONLY !== n) continue;
-    let code = ex(n);
-    if (n === 'bitchat')                           // its Ed25519 as compiled for the radio, with a known key, said on the cable
-      code = code.replace('	sha256_32(W->noise, W->plain);', `	memset(W->seed, 7, 32); ed_key(); ed_sign((const uint8_t *)"a message", 9, W->out);
-	for (int i = 0; i < 64; i += 16) { char b[40], *o = Put(b, "@sig "); for (int j = 0; j < 16; j++) { UI_FormatHex(o, W->out[i + j], 2); o += 2; } *o = 0; MON_Line(b); }
-	MON_Line(ed_check((const uint8_t *)"a message", 9, W->out, W->pub) ? "@sig good" : "@sig bad");
-	W->out[40] ^= 1;
-	MON_Line(ed_check((const uint8_t *)"a message", 9, W->out, W->pub) ? "@sig good" : "@sig bad");
-	sha256_32(W->noise, W->plain);`);
+    let code = n === 'crypt' ? readFileSync('tests/crypt_app.c', 'utf8') : ex(n);
     const heard = [];
     let g = await make(code, have.mods), with_ = have.mods, gone = [];
     if (/no room/.test(g.err)) {                   // as the message says: delete those
@@ -160,10 +153,19 @@ if (process.argv.includes('--emu') && built.hello.m) {
     await putSetting({ cmd }, row.id, opts.indexOf(b.name));
     await key('LAMP');
     check((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' '), `${n}: opens: ` + await state());
-    if (n === 'bitchat') {
-      const der = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.alloc(32, 7)]);
-      const want = sign(null, Buffer.from('a message'), createPrivateKey({ key: der, format: 'der', type: 'pkcs8' })).toString('hex');
-      check(heard.slice(0, 4).join('').toLowerCase() === want && heard[4] === 'good' && heard[5] === 'bad', 'bitchat: signs as node does, checks it, refuses a changed one: ' + heard.join(' '));
+    if (n === 'crypt') {                            // the system's cryptography as compiled for the radio, said on the cable
+      const der = (h, k) => Buffer.concat([Buffer.from(h, 'hex'), k]), K7 = Buffer.alloc(32, 7), K9 = Buffer.alloc(32, 9);
+      const xk = k => createPrivateKey({ key: der('302e020100300506032b656e04220420', k), format: 'der', type: 'pkcs8' });
+      const sig = sign(null, Buffer.from('a message'), createPrivateKey({ key: der('302e020100300506032b657004220420', K7), format: 'der', type: 'pkcs8' })).toString('hex');
+      const iv = Buffer.alloc(12); iv[4] = 5;
+      const c = createCipheriv('chacha20-poly1305', K7, iv, { authTagLength: 16 });
+      c.setAAD(Buffer.from('ad'), { plaintextLength: 9 });
+      const box = Buffer.concat([c.update('a message'), c.final(), c.getAuthTag()]).toString('hex');
+      const all = heard.join(' ').toLowerCase();
+      for (const [what, w] of [['Ed25519: signs', sig], ['and checks', 'check 1 0'], ['X25519: the key', createPublicKey(xk(K7)).export({ format: 'der', type: 'spki' }).subarray(12).toString('hex')],
+        ['X25519: shared', diffieHellman({ privateKey: xk(K7), publicKey: createPublicKey(xk(K9)) }).toString('hex')], ['SHA-256', createHash('sha256').update('a message').digest('hex')],
+        ['HMAC', createHmac('sha256', K7).update('a message').digest('hex')], ['ChaCha20-Poly1305', box], ['and opens', 'open 1 0']])
+        check(all.replace(/ /g, '').includes(w.replace(/ /g, '')), `${n}: ${what}`);
     }
     for (const k of presses) await key(k);
     check((await state()).includes('app ' + b.name.replace(/ /g, '_') + ' '), `${n}: keys`);

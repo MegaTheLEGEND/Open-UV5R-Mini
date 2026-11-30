@@ -117,6 +117,39 @@ int main(int argc, char **argv)
 		if (*l == 'M')
 			for (int i = s_msgs - 1; i >= 0; i--)
 				printf("msg %d %s: %s\n", W->msg[i].color == OWN, W->msg[i].who, W->msg[i].text);
+		if (*l == 'm')
+			for (int i = s_msgs - 1; i >= 0; i--)
+				printf("pm %d %s: %s\n", W->msg[i].kind, W->msg[i].who, W->msg[i].text);
+		if (*l == 'C')
+			for (int i = 0; i < CHATS; i++)
+				if (W->chat[i].on) {
+					printf("chat ");
+					for (int k = 0; k < 8; k++)
+						printf("%02x", W->chat[i].id[k]);
+					printf(" ");
+					for (int k = 0; k < 32; k++)
+						printf("%02X", W->chat[i].print[k]);
+					printf("\n");
+				}
+		if (*l == 'W') {                         /* the screen, as a picture */
+			FILE *f = fopen(p, "wb");
+			fprintf(f, "P6 128 128 255 ");
+			for (int i = 0; i < 128 * 128; i++) {
+				uint16_t c = fb[i / 128][i % 128];
+				fputc(c >> 11 << 3, f);
+				fputc((c >> 5 & 63) << 2, f);
+				fputc((c & 31) << 3, f);
+			}
+			fclose(f);
+		}
+		if (*l == 'e')
+			printf("edit %s\n", W->edit);
+		if (*l == 'i') {
+			printf("id ");
+			for (int k = 0; k < 8; k++)
+				printf("%02x", W->id[k]);
+			printf("\n");
+		}
 		if (*l == 'P')
 			for (int i = 0; i < s_peers; i++)
 				printf("peer %s\n", W->peer[i].nick);
@@ -125,7 +158,7 @@ int main(int argc, char **argv)
 		if (*l == 'S') {                         /* sign: for a check against another one's */
 			uint8_t sig[64];
 			unsigned n = (unsigned)strlen(p);
-			ed_sign((const uint8_t *)p, n, sig);
+			CRYPT_EdSign(&W->c, (const uint8_t *)p, n, W->secret, W->pub, sig);
 			printf("sig ");
 			for (int i = 0; i < 64; i++)
 				printf("%02x", sig[i]);
