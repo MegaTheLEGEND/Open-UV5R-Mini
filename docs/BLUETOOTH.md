@@ -119,7 +119,7 @@ to flash.
 | Part | State |
 | --- | --- |
 | `src/bt/bt.h` interface, open stubs | done (`BT_WaitMs` added 2026-11-25) |
-| BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`, `ENABLE_BT_LE`) | **scanning and advertising work on Sean's radio** (2026-11-27); one connection for the serial link: **a phone connected** and 7 packets went each way, then the link dropped; found and fixed (receive buffers, below), shown over the cable, the fixed build not tried |
+| BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`, `ENABLE_BT_LE`) | **scanning and advertising work on Sean's radio** (2026-11-27); one connection for the serial link: **a phone connected** and 7 packets went each way, then the link dropped; found and fixed (receive buffers, below): 5 minutes with a PC on Sean's radio |
 | GATT server with the Nordic UART Service (`src/bt/gatt.c`) | done, PC-tested (`tests/btle_host.py`) |
 | Pairing: LE legacy pairing, passkey on the radio, keys made again instead of stored (`src/bt/smp.c`) | done, PC-tested (the spec's own c1/s1 examples, AES FIPS-197, whole pairings); not tried with a phone |
 | Apps BLE SCAN, BT BEACON, BT INFO | work on Sean's radio |
@@ -410,12 +410,27 @@ so after 8 packets the radio could receive nothing: the `ble4_hw` receive pointe
 the supervision timeout (0x08) came. That it happened at a faster interval was chance: the 8th packet is in service discovery. Advertising again
 after a disconnect failed for the same reason. Tried over the cable with a routine in RAM that frees them: the link held through three interval
 changes (50, 20, 50 ms) for the 25 s of the test, the PC found both services and subscribed, and the radio advertised again afterwards. The fix
-itself (`hci_packet_handler`) is in the build after 1.0.5's `cbfd839` and not tried on a radio yet.
+itself is in `hci_packet_handler` (`def124f`), on Sean's radio.
 
 **A hang (same day).** A command over Bluetooth whose answer is more than one packet: `BT_Send` runs `BTLE_Tick`, which ran `serve()` again for the
 frame still being handled, and so on without end: `!ping` answered in 45 ms, then `@err` for ever and a hung radio. `serve()` now refuses to run
 inside itself. The links were too short to show it before.
 
-**Not yet:** a connection that stays up, BT CHIRP over Bluetooth (the CHIRP protocol is tested on the PC,
-`tests/chirp_host.py`), pairing with a phone. The BLE remote (HID over GATT) is the next one the
+**Pairing (same day).** The confirm values take both addresses with their types. `adv_serial` advertises ours as public, and `SMP_Reset` was told
+random, so Windows got as far as the code and failed. Now it is told public.
+
+**Measured on Sean's radio with `def124f`, the PC's dongle and Windows as the other end** (the pairing byte was corrected over the cable; that
+fix is in the next build, not tried as built):
+
+| What | Result |
+| --- | --- |
+| A link, a command every 5 s for 5 minutes | 60 of 60 answered, 77 to 279 ms, no drop |
+| Remote over Bluetooth: ping, state, screen, a long reply, keys | work; REMOTE stays on after EXIT from BT SERIAL; 4 of 4 reconnects |
+| An app put in over Bluetooth (the page's own updater; MENU on the radio) | works, right checksum after the restart |
+| BITCHAT, the PC as the phone | services found, subscribed, its signed announce of 168 bytes came, 20 s up. No phone with Bitchat tried |
+| Pairing with Windows, passkey | paired and encrypted, 2 of 2; the paired PC back again, 5 of 6 (one 0x3E straight after connecting) |
+
+
+**Not yet:** a phone (all of the above was a PC), the web page's own Bluetooth, the live picture and a system update over Bluetooth, BT CHIRP
+over Bluetooth (the CHIRP protocol is tested on the PC, `tests/chirp_host.py`), pairing with a phone. The BLE remote (HID over GATT) is the next one the
 same GATT server could carry; classic device discovery stays off (classic is switched off to save 260 KB).

@@ -278,7 +278,7 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 				for (int i = 0; i < 6; i++)
 					ra[i] = R.addr[5 - i];
 				ra[0] ^= gBtRaw.addr;
-				SMP_Reset(R.peer, R.peer_type, ra, 1, s_er, random_bytes);
+				SMP_Reset(R.peer, R.peer_type, ra, 0, s_er, random_bytes);   /* 0: adv_serial advertises it as public */
 			}
 			s_ltk_due = s_enc_due = 0;
 			s_upd_due = 1;
