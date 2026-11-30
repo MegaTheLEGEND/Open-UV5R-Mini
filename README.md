@@ -12,7 +12,7 @@ Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.7 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.8 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
 Much else is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
@@ -40,7 +40,7 @@ flasher (both kinds) and `tools/setup.py` accept only the stock file whose SHA-2
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.7 has
+## What 1.0.8 has
 
 | Part | State |
 | --- | --- |
@@ -48,11 +48,11 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Screen and keypad: A and B together, icons, menu in sections, typing text on the keypad | **works on a radio** |
 | Transmit, with a TX lock (ham bands by default; GMRS / PMR446 / UHF CB by region; unlocked) | **transmits on a radio** (2026-11-24); VOX, PTT-ID and roger beep written, not all tried |
 | AM with AM FIX (less distortion), and SSB as USB, receive only | AM as stock; AM FIX and USB since 1.0.5; PC-tested |
-| Each VFO (A, B) with its own squelch | new in 1.0.0; PC-tested |
-| Broadcast FM in the VFO: tune to 87.5–108 MHz and it plays on the chip's FM receiver (WFM), back on the BK4819 when tuned away | new in 1.0.0; PC-checked only |
+| Each VFO (A, B) with its own squelch | PC-tested |
+| Broadcast FM in the VFO: tune to 87.5–108 MHz and it plays on the chip's FM receiver (WFM), back on the BK4819 when tuned away | **works on a radio** |
 | Channels, A/B, scanning, CTCSS/DCS, DTMF, battery save and sleep, saving settings the stock way | written the stock way; PC-tested, not all tried on a radio |
-| Dual watch | didn't receive on a radio (2026-11-22); fixed on the PC, not tried again |
-| Crash handling: watchdog restart, a note on what crashed, a safe start after early restarts in a row | new in 1.0.0; PC-checked only |
+| Dual watch | **works on a radio** |
+| Crash handling: watchdog restart, a note on what crashed, a safe start after early restarts in a row | PC-checked only |
 | Cable update mode (PTT-A + `=` at power-on), so the radio can be flashed again | **works on one radio at 9600** (2026-11-22), ours in and stock back, both ways |
 | Web builder and flasher (build in the browser, flash over Web Serial) | **flashed one radio from stock to ours** (2026-11-27) |
 | CHIRP programming, over the cable or Bluetooth | CHIRP's own UV-5R Mini driver works against ours on the PC (`tests/chirp_host.py`); not yet on a radio |
@@ -62,10 +62,11 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Text messages to other radios (TEXT); an AES research mode with servers and channels, for a dummy load only | written, PC and emulator tested; not on a radio |
 | Bluetooth (BLE): scanner, beacon, info | **work on a radio** (2026-11-27) |
 | Bluetooth (BLE): serial link, CHIRP over Bluetooth, pairing | pairing by code, the remote control and reconnecting **work on a radio** with a PC (2026-11-30), not yet tried with a phone. CHIRP over Bluetooth: PC- and emulator-tested only |
-| Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | written; PC- and emulator-tested only. What to test: [testing.md](testing.md) |
+| Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | **used on a radio** |
+| Apps added later kept in the external flash | new in 1.0.8; PC- and emulator-tested only |
 | Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
-| Remote control from the PC over the cable (debug builds only) | works (screen text, keys, registers; also as MCP tools) |
-| Clock on the screen, voice prompts, digital voice, FM transmit | to do |
+| Remote control from a PC over the cable or Bluetooth, also as MCP tools | **works on a radio**; not tried with a phone |
+| Clock on the screen, digital voice | to do |
 
 What was tried on a radio was tried on one radio, by one person. Details and the order of work:
 **[docs/ROADMAP.md](docs/ROADMAP.md)**.
@@ -113,7 +114,7 @@ rescue route. Then either:
 - **Your own build**: [docs/BUILDING.md](docs/BUILDING.md) has every step, from the tools to a file on the radio. In
   short, after the one-time set-up: `make ufw TOOLCHAIN=<pi32v2-llvm>/bin`.
 
-A release tag (`v1.0.7`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
+A release tag (`v1.0.8`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
 would hold Baofeng's loader); `tools/mkufw.py` or the web flasher combines one with your own stock file.
 
 ## Working on it
@@ -123,7 +124,6 @@ Baofeng's code.
 
 ```powershell
 python tools/setup.py                                                      # check and unpack it into build/
-python tools/build_matching.py --toolchain <pi32v2-llvm>/bin --isa <pi32v2-isa>  # rebuild stock from source
 python tools/uv5r_flasher.py                                               # flasher, with an emulated radio to practise on
 ```
 
@@ -134,9 +134,9 @@ contribute.
 | --- | --- |
 | `src/` | The radio firmware: `driver/` (chips), `radio/` (radio behaviour), `store/` (calibration, channels, settings), `app/` (keys, main loop, apps), `ui/` (screens, icons), `update/` (cable update mode), `bt/` (Bluetooth), `platform/jl_sdk/` (glue for JieLi's libraries), `bsp/` |
 | `assets/` | Icons as editable pixel-art text, turned into C by `tools/mkassets.py` |
-| `tools/` | Unpack, build, check and flash `.ufw` files; disassembler; `tools/lift/` turns stock code into C; remote control (`radiomon.py`), Bluetooth bridge for CHIRP (`ble_serial.py`), sub-GHz helpers |
+| `tools/` | Unpack, build, check and flash `.ufw` files; disassembler; `tools/lift/` turns stock code into C for reading; remote control (`radiomon.py`), Bluetooth bridge for CHIRP (`ble_serial.py`), sub-GHz helpers |
 | `web/` | The web builder and flasher |
-| `emu/` | Emulator that runs the real firmware on the PC, for tracing what the stock code does |
+| `emu/` | Emulator: runs our image for tests, and traces what the stock code does |
 | `tests/` | Tests run on the PC, and a preview of the screen (`tests/ui_preview.py`) |
 | `docs/` | Everything else, listed below |
 | `build/` | Generated locally; never committed (it holds stock-derived files) |
@@ -154,15 +154,16 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 | [WEB-FLASHER](docs/WEB-FLASHER.md) | The web builder and flasher: use, what the site holds, tests |
 | [MAKE-APPS](docs/MAKE-APPS.md) | Make your own app on the web page and install it |
 | [BLUETOOTH](docs/BLUETOOTH.md) | Bluetooth: the apps, CHIRP over Bluetooth, pairing, how the BLE backend works |
+| [PATCH-UPDATE](docs/PATCH-UPDATE.md) | Apps and system updates in a running radio, and where they sit in the flash |
+| [BITCHAT](docs/BITCHAT.md), [TEXT](docs/TEXT.md), [FINDHUB](docs/FINDHUB.md) | Those apps |
 | [LAYOUT](docs/LAYOUT.md) | Where code goes, naming, and how icons and other assets are stored |
-| [PORTING](docs/PORTING.md) | How the C firmware was brought up on this chip |
-| [MATCHING](docs/MATCHING.md) | The byte-for-byte stock rebuild, and making small mods |
+| [MATCHING](docs/MATCHING.md) | The byte-for-byte stock rebuild |
 | [RE-NOTES](docs/RE-NOTES.md) | Hardware findings: pins, chips, memory |
 | [FIRMWARE](docs/FIRMWARE.md) | The `.ufw` file format |
 | [UPDATE-MODE](docs/UPDATE-MODE.md) | How the radio receives new firmware |
 | [EMULATOR](docs/EMULATOR.md) | The emulator |
-| [LIFTER](docs/LIFTER.md) | Stock code to C, and the AI rewrite tool |
-| [K5-FEATURES](docs/K5-FEATURES.md) | The UV-K5 custom firmware's features, and which of them we have |
+| [LIFTER](docs/LIFTER.md) | Reading the stock code as C |
+| [K5-FEATURES](docs/K5-FEATURES.md) | The features of the UV-K5 and other firmwares, and which of them we have |
 | [THIRD-PARTY](docs/THIRD-PARTY.md) | Third-party code and libraries, and their licences |
 
 ## Licence

@@ -86,7 +86,6 @@ Written to the internal flash over the ROM download mode (`tools/mkflashimg.py`)
 - **The watchdog runs after the bootloader.** Without clears our app restarted at the same point each time;
   with `p33_or(0x80, 0x40)` through our own P33 access it **runs stably**.
 - PB11 reads **high** when the power switch is turned off (seen on a radio, 2026-11-21: our first screen showed it the wrong way round; stock `sub_01E4C978` tests the same bit). The key-test app now powers off after 0.2 s high.
-- The cable update mode still calls the stock RAM-code flash and hand-over routines, so it **does not work yet**.
 
 ## Startup
 
@@ -212,8 +211,8 @@ repeat from 150 ticks (flags 16 = press, 32 = repeat, 64 = long, 128 = release).
 | 2 | direct, PC5 | 0 | 0x1F | direct key (unknown) |
 
 The digits form a 3×3 grid (columns PC5/PC4/PC3, rows PA9/PA8/PA7) with the PA6 row below it, so
-`*`/`0`/`#` on PA6 follows the usual phone layout. The eight unknowns are MENU, EXIT, UP, DOWN and the
-other function keys; pressing each on a radio running a key-test build will settle them.
+`*`/`0`/`#` on PA6 follows the usual phone layout by the stock tables. Each key was pressed on a radio since: the table to go by is
+[further down](#keypad-checked-on-a-radio-key-test-rows-readout-2026-11-21) and `src/driver/keyboard.h`.
 
 ### PTT, side keys and power
 
@@ -228,7 +227,7 @@ other function keys; pressing each on a radio running a key-test build will sett
 With the cable in and the remote control busy, PTT-B keyed by itself (Sean, radio, 2026-11-28): our debounce took one low
 reading after a slow tick (fixed). Likely, not measured: cable data reaches PA12, as the K1 jacks carry both.
 
-Which of PA4/PA12 is the physical PTT and which is a side key needs a check on hardware.
+PA4 is PTT-A and PA12 PTT-B (checked on a radio).
 
 ### TX/RX switching
 
@@ -301,8 +300,8 @@ white, with it off it was fine, whatever the routing (three test builds on a rad
 
 Every GPIO and peripheral the stock app touches, from a static scan of `build/app.dis`. Made with three small
 scripts in `tools/re/`: `periph_scan.py` (pins and SFR bases per function), `pin_uses.py` (what each pin set-up
-does to the port registers) and `callers.py` (every call with its constant arguments). None of this has been tried
-on a radio yet: each row says how sure it is.
+does to the port registers) and `callers.py` (every call with its constant arguments). The speaker, the LEDs, the lamp, the battery and the band
+switching have worked on a radio since; for the rest each row says how sure it is.
 
 ### Pin map, the rest of the pins
 
@@ -591,14 +590,6 @@ the stock file and comparing the two apps showed:
 
 So the stock app has no free space: a patch-based mod must replace something, such as image data.
 
-## Room in flash
-
-- The stock app (~479 KB) fills its space; the bytes after it up to the settings area at 0x94000 look unused (about
-  80–100 KB on NRF). This is worked out from the layout only; check it before putting anything there.
-- The settings area is ~424 KB, much more than channels need; the update also stores its loader there.
-- A from-scratch firmware without the JieLi audio SDK should be far smaller than stock. The UV-K5's open firmware
-  is about 60 KB. JieLi's full Bluetooth would take an estimated 150–250 KB of it ([BLUETOOTH.md](BLUETOOTH.md)).
-
 ## The board (from photos)
 
 Board photos by **briand**: [briand/uv5r_mini_hardware](https://github.com/briand/uv5r_mini_hardware) (CC0). Thank
@@ -644,7 +635,6 @@ antenna, pins 14–15 (BT_OSCI/OSCO) to the crystal.
   in on the same wire, or elsewhere, is still to work out.
 - A USB connection to the chip (for JieLi's ROM download mode) needs wires on `G`, `M` and `P`, with the case open.
   Leave `V` unconnected: the battery powers the chip.
-- How to enter the ROM download mode on this radio is still unknown.
 
 ### ROM USB download mode: works (read and write)
 

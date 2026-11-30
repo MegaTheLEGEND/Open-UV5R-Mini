@@ -5,8 +5,8 @@
 #
 # Output: build/fw/firmware.elf and build/fw/firmware.bin (raw image for the app.bin slot at 0x01E00100).
 #
-# This is the fully open build, without Bluetooth. The optional Bluetooth edition is built inside your own
-# JieLi SDK copy instead; see docs/BLUETOOTH.md.
+# With JieLi's libraries in build/sdk/ (tools/sdk/fm_libs.sh) it has the FM radio and Bluetooth, without them neither;
+# see docs/BLUETOOTH.md.
 
 TOOLCHAIN ?=
 CC      := $(if $(TOOLCHAIN),$(TOOLCHAIN)/,)clang

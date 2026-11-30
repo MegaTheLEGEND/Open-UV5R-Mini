@@ -1,12 +1,12 @@
 # To test on a radio
 
-What is written but nobody has tried on a radio yet, as of 2026-11-28. Tick a box when it works; write what happened next to it when it doesn't. How to flash, and the risks: [docs/TESTING.md](docs/TESTING.md).
+What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a box when it works; write what happened next to it when it doesn't. How to flash, and the risks: [docs/TESTING.md](docs/TESTING.md).
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
 ## 1. First: the new start-up (do this before anything else)
 
-The image is now in parts (core, system, apps) and starts in a new way. **It has never run on a radio. If the core doesn't start, the cable update may not work either and the only way back is the case-open rescue.** Have the rescue wires and a full backup ready. This build needs one full flash; after that updates go in parts.
+For a radio that has not run an image in parts (core, system, apps) before. It runs on one radio. **If the core doesn't start, the cable update may not work either and the only way back is the case-open rescue.** Have the rescue wires and a full backup ready. This build needs one full flash; after that updates go in parts.
 
 - \[-\] The radio starts and shows the main screen
 - \[-\] It starts as fast as before
@@ -96,7 +96,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Update the whole system (1 to 2 minutes expected)
 - \[ \] Walk out of range in the middle: the radio carries on
 
-Apps in the external flash (after 1.0.7). Keep the last cable-installable file at hand.
+Apps in the external flash (1.0.8). Keep the last cable-installable file at hand.
 
 - \[ \] After the system update everything that was in the radio still opens, before anything is moved
 - \[ \] The Apps page shows two memories; CALC and BITCHAT in the main flash say *Can move*; **Update everything** moves them, HAM REF too; all open after the restart
@@ -309,4 +309,3 @@ Apps in the external flash (after 1.0.7). Keep the last cable-installable file a
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1
 - \[ \] NRFB: back to stock V0.04 from the page
-- \[ \] Bluetooth edition inside JieLi's SDK, Wireless CPS

@@ -48,7 +48,7 @@ static bool s_tx;                        /* on air (fmtx.h) */
 #endif
 
 static UiFm_t   s_f;
-static uint32_t s_khz = 100700u;         /* kept while the radio is on; 100.7 has a station where Sean is */
+static uint32_t s_khz = 100700u;         /* kept while the radio is on */
 static uint8_t  s_vol = 10;
 static uint32_t s_typed_v;
 static uint8_t  s_typed;

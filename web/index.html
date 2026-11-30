@@ -37,7 +37,7 @@
         same one as the Quansheng UV-K5). Its stock firmware is closed. This project is a replacement for it, written in
         C, that anyone can read, change and build.</p>
       <p>Work started on 2026-11-21, and our own build was receiving on a real radio that same day. Since the 22nd
-        it has been the firmware on Sean's radio most days. There are eight numbered releases so far (1.0.0 to 1.0.7). It is still
+        it has been the firmware on Sean's radio most days. There are nine numbered releases so far (1.0.0 to 1.0.8). It is still
         young: plenty of features have only been tested on a PC, and the list of what's been tried on a radio is
         below.</p>
       <div class="actions">
@@ -80,7 +80,7 @@
         <figure class="shot"><img src="img/main_rx.png" width="128" height="128" alt="Receiving on A, with DTMF heard" loading="lazy">
           <figcaption>Receiving, both sides shown</figcaption></figure>
         <figure class="shot"><img src="img/main_cw.png" width="128" height="128" alt="Morse read live on the bottom line" loading="lazy">
-          <figcaption>Morse read live (new)</figcaption></figure>
+          <figcaption>Morse read live</figcaption></figure>
         <figure class="shot"><img src="img/menu.png" width="128" height="128" alt="The menu in sections" loading="lazy">
           <figcaption>Menu</figcaption></figure>
         <figure class="shot"><img src="img/app_spectrum.png" width="128" height="128" alt="Spectrum around 145.520 MHz" loading="lazy">
@@ -90,23 +90,23 @@
         <figure class="shot"><img src="img/app_fm_rds.png" width="128" height="128" alt="FM broadcast radio with RDS" loading="lazy">
           <figcaption>FM radio with RDS</figcaption></figure>
         <figure class="shot"><img src="img/app_morse.png" width="128" height="128" alt="The MORSE app reading a CQ" loading="lazy">
-          <figcaption>MORSE (new)</figcaption></figure>
+          <figcaption>MORSE</figcaption></figure>
         <figure class="shot"><img src="img/app_fcopy.png" width="128" height="128" alt="FREQ COPY after catching a radio on 146.520" loading="lazy">
-          <figcaption>Frequency copy (new)</figcaption></figure>
+          <figcaption>Frequency copy</figcaption></figure>
         <figure class="shot"><img src="img/app_channels.png" width="128" height="128" alt="The channel book" loading="lazy">
           <figcaption>Channels</figcaption></figure>
         <figure class="shot"><img src="img/app_breakout.png" width="128" height="128" alt="Breakout game" loading="lazy">
-          <figcaption>Breakout (new)</figcaption></figure>
+          <figcaption>Breakout</figcaption></figure>
         <figure class="shot"><img src="img/app_cwbeacon.png" width="128" height="128" alt="CW BEACON, waiting to send its Morse ID again" loading="lazy">
-          <figcaption>CW beacon (new)</figcaption></figure>
+          <figcaption>CW beacon</figcaption></figure>
         <figure class="shot"><img src="img/app_waterfall.png" width="128" height="128" alt="Waterfall with a steady carrier and two stations that come and go" loading="lazy">
-          <figcaption>Waterfall (new)</figcaption></figure>
+          <figcaption>Waterfall</figcaption></figure>
         <figure class="shot"><img src="img/app_marine.png" width="128" height="128" alt="Marine channel 16" loading="lazy">
-          <figcaption>Marine (new)</figcaption></figure>
+          <figcaption>Marine</figcaption></figure>
         <figure class="shot"><img src="img/app_antenna.png" width="128" height="128" alt="Antenna lengths for 146.520 MHz" loading="lazy">
-          <figcaption>Antenna lengths (new)</figcaption></figure>
+          <figcaption>Antenna lengths</figcaption></figure>
         <figure class="shot"><img src="img/app_dodge.png" width="128" height="128" alt="Dodge game" loading="lazy">
-          <figcaption>Dodge (new)</figcaption></figure>
+          <figcaption>Dodge</figcaption></figure>
         <figure class="shot"><img src="img/app_snake.png" width="128" height="128" alt="Snake game" loading="lazy">
           <figcaption>Snake</figcaption></figure>
       </div>
@@ -122,14 +122,14 @@
         <thead><tr><th>Part</th><th>Tried on a radio</th><th>Only on the PC so far</th></tr></thead>
         <tbody>
           <tr><td>Flashing</td><td>the cable update mode, both ways; this site, stock to ours</td><td>flashing stock or your own file from this site</td></tr>
-          <tr><td>Everyday radio</td><td>receive, transmit, channels, menu, squelch, tones</td><td>dual watch, scanning, CHIRP over the cable</td></tr>
-          <tr><td>FM broadcast</td><td>FM radio app, RDS (weak), broadcast FM in the VFO</td><td>FM transmit (off by default)</td></tr>
-          <tr><td>Apps</td><td>spectrum, signal meter, channels, snake, system info, Breakout</td><td>APRS, frequency copy, Morse, CW beacon, weather, heard, waterfall, frequency list, marine, antenna, timer, ham reference, Dodge, Reflex</td></tr>
-          <tr><td>Adding and updating apps</td><td>nothing yet</td><td>one app at a time, and the system, over the cable or Bluetooth</td></tr>
+          <tr><td>Everyday radio</td><td>receive, transmit, channels, menu, squelch, tones, dual watch, sleep</td><td>scanning, CHIRP over the cable, USB</td></tr>
+          <tr><td>FM broadcast</td><td>FM radio app, RDS (weak), broadcast FM in the VFO, FM transmit into a dummy load (off by default)</td><td></td></tr>
+          <tr><td>Apps</td><td>spectrum, signal meter, channels, snake, system info, Breakout, Bitchat's public chat</td><td>most of the others</td></tr>
+          <tr><td>Adding and updating apps</td><td>apps and the system, over the cable and Bluetooth</td><td>apps in the external flash</td></tr>
           <tr><td>NRFB radios</td><td>nothing yet</td><td>builds, and passes the same checks as NRF</td></tr>
-          <tr><td>Bluetooth</td><td>scanner, beacon, info; a phone connects but the link drops</td><td>BT serial, CHIRP over Bluetooth, pairing</td></tr>
+          <tr><td>Bluetooth</td><td>scanner, beacon, info; pairing, remote control and installs with a PC</td><td>the same with a phone, CHIRP over Bluetooth, Bitchat's private chats</td></tr>
           <tr><td>Settings from this site</td><td></td><td>all menu settings, APRS and FM settings, power-on picture</td></tr>
-          <tr><td>Remote control</td><td>over the cable, in debug builds</td><td>from this site, by cable or Bluetooth</td></tr>
+          <tr><td>Remote control</td><td>over the cable, and over Bluetooth from a PC</td><td>from a phone</td></tr>
         </tbody>
       </table>
       <p class="small">The full list, with dates, is in the
@@ -168,8 +168,8 @@
         <dd>Everything, including the reverse-engineering tools and the
           <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/BUILDING.md">build guide</a> for
           building on your own PC.</dd>
-        <dt><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/MODS.md">Mods</a></dt>
-        <dd>Ideas taken from the UV-K5 firmwares (F4HWN's, egzumer's and others) and which of them we have.</dd>
+        <dt><a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/K5-FEATURES.md">Features of other firmwares</a></dt>
+        <dd>What the UV-K5 firmwares (F4HWN's, egzumer's and others) can do, and which of it we have.</dd>
       </dl>
     </div>
   </section>

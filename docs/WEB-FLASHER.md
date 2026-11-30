@@ -26,7 +26,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 5. **Build**. The first time it downloads the compiler (about 21 MB, kept by the browser); a build takes a few
    seconds. Then the page combines it with your files and shows every check (the same as
    `tools/ufwcheck.py` and `tools/uv5r_flasher.py`). You can download `firmware.bin` or the `.ufw`.
-6. **Flash**: tick that you've read the risks, and (our update mode is not proven on a radio) that you can open
+6. **Flash**: tick that you've read the risks, and that you can open
    the case and recover the radio with the ROM rescue mode; press Flash, pick the cable's port, then switch the radio on with **PTT-A** + `=` held. If an update
    stops part-way: switch the radio off and on with no keys and press Flash again; the loader carries on.
 
@@ -83,10 +83,7 @@ python -m http.server 8770 -d build/site                   # then open http://12
 | `python tests/web_ufw_host.py` | the JS `.ufw` equals `tools/mkufw.py`'s byte for byte, passes `tools/ufwcheck.py`, for both kinds; the other kind's stock file, patch, app and whole `.ufw`, and an app without update mode, are refused (`make` and `make nrfb` first) |
 | `python tests/web_flasher_host.py` | the JS flasher against the emulated radio of `tools/uv5r_flasher.py`: a whole update, and a power cut at 50 % then resumed |
 
-Tested on the PC (2026-11-27): all four pass (web_make_host: 45 commits, 117 runs, 0 differ; web_build_host at
-32650b6, 513abed and cc30834: identical). In Edge's engine (the Claude app's browser pane) the page built the
-default and a no-FM/no-TX switch set in about 3 s each, byte for byte the native builds, and combined and checked
-the `.ufw`; it switched between versions with 25, 18 and no switches, and fetched and built 7da3979 from GitHub. **On a radio (Sean, 2026-11-27):** the page flashed one NRF radio from stock to our firmware over the K1
+**On a radio (Sean, 2026-11-27):** the page flashed one NRF radio from stock to our firmware over the K1
 cable (Chrome, Web Serial). One radio, one update: that says the page's update session works, not that any build
 is safe. "Failed to open port" means another program has the cable's COM port open (`tools/radiomon.py serve`,
 CHIRP, `uv5r_flasher.py`): close it first.
@@ -112,14 +109,13 @@ CHIRP, `uv5r_flasher.py`): close it first.
   a copy; "No picture" removes it.
 - **Phones** (under 44rem wide): the page links are a bar at the bottom, the feature list starts folded, the remote's
   screen and keys fit one view. Flashing needs a computer; Apps and Remote work over Bluetooth in Chrome on Android.
-- **Remote control**: `remote.html#remote` shows the radio's screen text and state and presses its keys, over the cable
-  (Web Serial) or Bluetooth (Web Bluetooth, BLUETOOTH on in the radio's menu). A Bluetooth link that drops is looked for until it is back.
 - **As an app on a phone** (`app.webmanifest`, `sw.js`, `lib/pwa.js`): the page offers to install itself (Android's own question; on
   iPhones a line about Add to Home Screen). Installed it opens on the remote control, without the page's header. `sw.js` takes pages from the network
   first and keeps the last ones for when there is none; what builds firmware is never kept. Limits: no Web Bluetooth in Safari, so
   an iPhone can't reach the radio; a reload needs one tap on Connect where the browser forgets its devices (Chrome's default); Android may
   stop an app that has been in the background for long, and it connects again when it is opened.
-- **Remote control** (`remote.html#remote`): the radio sends what changed on its screen by itself (`!pic s`,
+- **Remote control** (`remote.html#remote`): the radio's screen and its keys, over the cable (Web Serial) or Bluetooth (Web Bluetooth, BLUETOOTH on in the
+  radio's menu). A link that drops is looked for until it is back. The radio sends what changed on its screen by itself (`!pic s`,
   `src/app/monitor.c` `MON_Pump`), a bit each tick without waiting for the link, so it keeps working at full speed; an
   older build is asked the whole time instead (`!pic`).
 - **Make an app** (`remote.html#make`, `make.js`, `lib/userapp.js`): an editor, the compiler, and the app put into the connected
@@ -141,4 +137,5 @@ CHIRP, `uv5r_flasher.py`): close it first.
   reconnects after the restart. Tested on the PC:
   `tests/updater_host.py` (with node), and in Edge's engine against a made-up radio.
 
-None of these has been tried with a radio yet.
+Used on Sean's radio: the Apps page and the remote control over the cable, the page's updater over Bluetooth from a PC. Not yet: stock or your own file,
+the power-on picture, Tools, Make an app, and anything from a phone.

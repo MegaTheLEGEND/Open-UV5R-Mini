@@ -4,7 +4,8 @@ Single apps, or the whole system as a patch, go into a **running** radio over th
 PTT-A + `=`. The full cable update stays as it is: for the first install, for another flash layout, for going back to
 stock and for repair.
 
-**Status: written and tested on the PC and in the emulator. Never run on a radio** ([testing.md](../testing.md)).
+**Status:** apps and system updates have gone into one radio this way (Sean's, since 2026-11-29, layout 3). The shelf is tested on the PC and in the
+emulator only. What is left to try: [testing.md](../testing.md).
 
 ## The image's parts
 
@@ -81,7 +82,7 @@ All of it is at `0x2A900`–`0x2BDC0`.
 Yes, by its code. Stock's `uboot.boot` was decrypted (key `0xFFFF`, one bank, loaded at `0x4000`, its data CRC
 matches) and read: `sub_00004D8A` checks the flash header's CRC16, the `app_dir_head` entry and the 30-byte entry of
 `app_area_head` (flash `0x3000`), takes the run address from it and jumps. **It never checks the app's data CRC.** So
-the slot's bytes may change; flash `0x3000` (the head) is never rewritten. Not tried on a radio yet.
+the slot's bytes may change; flash `0x3000` (the head) is never rewritten.
 
 ## What happens
 
@@ -185,13 +186,7 @@ check of their own then.
 - The core changes only with a full cable update. So does the layout (`MAP_LAYOUT`).
 - The apps are the same for both kinds of radio; the system is not.
 - The Apps page builds a system with the radio's own switches only if that browser built the system the radio runs.
-- The Bluetooth edition inside JieLi's SDK is one image without parts.
 - An app that is at another place in the new version is taken out first, then put in. If it lands on an app that isn't
   being updated, the tool refuses and says which.
-- **Layouts 1 and 2 wrote 4 KB too low** (`0x3000` where `0x4000` is right; found on a radio on 2026-11-29 with `up look`:
-  the flash at each address held what memory shows 4 KB lower). Installs and deletes hit the app before, and came back
-  after a restart; a system update always ended in NOT FOR THIS SYSTEM, which is as well: it would have written the
-  core's last sector. Layout 3 has it right, and both the core and the updater first check that the flash and the memory
-  window agree at the core (`PATCH_MapWrong`) and write nothing if not. From layout 1 or 2 to 3: one full cable update;
-  the web page and `radio_update.py` change nothing on an older one.
-- Layout 1 (the first day of updates in parts) had whole sectors. From it to layout 2: one full cable update.
+- **Layouts 1 and 2** (builds before 2026-11-29) wrote 4 KB too low. The core and the updater now check that the flash and the memory window agree
+  (`PATCH_MapWrong`) and write nothing if not. From them to layout 3: one full cable update; the page and `radio_update.py` change nothing on an older one.

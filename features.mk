@@ -70,7 +70,7 @@ ENABLE_APP_FINDHUB  ?= 0
 # TEXT: text messages in the BK4819's FSK packets, to and from the UV-5R Mini mod by jakegarrett13-afk ("5RM", answered) and
 # the messenger of piotr022's UV_K5_playground (src/app/text.c, textcore.c, src/radio/txt.c, docs/TEXT.md).
 ENABLE_APP_TEXT     ?= 1
-# BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs a serial link (SDK edition).
+# BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs ENABLE_BT_LE.
 ENABLE_APP_BTSERIAL ?= 1
 # BT CHIRP: CHIRP programming over the BLE serial link (src/app/btchirp.c, the cable's protocol from
 # src/app/program.c); on the PC tools/ble_serial.py bridges it to a TCP port CHIRP opens. Needs ENABLE_CHIRP and the

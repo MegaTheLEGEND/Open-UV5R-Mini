@@ -1,7 +1,7 @@
 # Building the firmware
 
 How to go from a fresh clone to a file you can put on the radio. Tested on Windows 11 in PowerShell (2026-11-22).
-Only the NRF radio (stock V0.27) is supported; check yours first (README, "Which radio").
+Check which kind your radio is first (README, "Which radio").
 
 ## 1. Install the tools (once)
 
@@ -110,7 +110,7 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_APP_FM` | 1 | MENU → APPS → FM RADIO (`src/app/fmradio.c`); the receiver starts by itself. Plays through the speaker on Sean's radio (2026-11-26; ROADMAP 3.9). Needs JieLi's FM and DAC libraries from their public SDK: clone [fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK), then `sh tools/sdk/fm_libs.sh <clone>` from the repo root (copies `cpu.a`, `media.a` and the Bluetooth controller `btctrler.a` into `build/sdk/`). Without them the build leaves FM out with a warning. With them the image contains JieLi's closed library code (Apache-2.0; docs/THIRD-PARTY.md) |
 | `ENABLE_APP_APRS` | 1 | MENU → APPS → APRS: position beacon out, packets in through the BK4819's FSK modem (`src/app/aprs.c`, ROADMAP 3.14) |
 | `ENABLE_APP_SUBGHZ` | 1 | MENU → APPS → SUB-GHZ: 315/433 MHz remote controls, receive only (`src/app/subghz.c`, ROADMAP 3.15) |
-| `ENABLE_APP_FMTX` | 0 | FM RADIO's 0 key: broadcast transmit, 87.5-108 MHz, carrier / tone / Morse ID (`src/platform/jl_sdk/fmtx.c`, ROADMAP 3.11). Its output pin is PB11 (the power switch sense) with no antenna. Runs on a radio (2026-11-29) |
+| `ENABLE_APP_FMTX` | 0 | FM RADIO's 0 key: broadcast transmit, 87.5-108 MHz, carrier / tone / Morse ID (`src/platform/jl_sdk/fmtx.c`, ROADMAP 3.11). Its output pin is PB11 (the power switch sense) with no antenna. Runs on a radio, dummy load (2026-11-29) |
 | `ENABLE_APP_FCOPY` | 1 | MENU → APPS → FREQ COPY: a nearby radio's frequency and tone into the VFO or a channel, as on the UV-K5 (`src/app/fcopy.c`, ROADMAP 3.16) |
 | `ENABLE_APP_WEATHER` | 1 | MENU → APPS → WEATHER: the NOAA / Canadian weather channels, receive only (`src/app/weather.c`) |
 | `ENABLE_APP_HEARD` | 1 | MENU → APPS → HEARD: the last receptions, how long and how long ago (`src/app/heard.c`) |
@@ -119,8 +119,8 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_FAST_SCAN` | 1 | scanning looks only at the level (about 4 ms a frequency or channel) until something reaches the squelch's level (ROADMAP 3.8) |
 | `ENABLE_RX_PRIORITY` | 1 | a call while an app is open plays, and the app's top bar turns green with its side, name or frequency and strength until 5 s after it; never during cable programming or transmitting (ROADMAP 3.17) |
 | `ENABLE_REMOTE` | 1 | remote control: screen text, state, keys and settings over the cable and over Bluetooth (BLUETOOTH in the menu), for `web/remote.html`, `tools/radiomon.py` and `tools/radio_mcp.py`. Reads, key presses, settings and the power-on picture; memory and register writes need `ENABLE_DEBUGGING` |
-| `ENABLE_BT_LE` | 1 | the BLE backend: Bluetooth Low Energy on JieLi's controller library, run from our main loop (`src/platform/jl_sdk/bt_le.c`, [BLUETOOTH.md](BLUETOOTH.md)). Needs `build/sdk/btctrler.a` (`sh tools/sdk/fm_libs.sh <clone>` copies it with the FM libraries) and `ENABLE_APP_FM`; without them the build has no Bluetooth (`src/bt/bt_none.c`) and the Bluetooth apps say so. About 40 KB of code; on only while a Bluetooth app is open |
-| `ENABLE_BT_PAIRED_ONLY` | 0 | 1 = only paired phones and PCs may use the Bluetooth serial link (BT SERIAL, BT CHIRP); pairing is in pairing mode (5 in those apps), [BLUETOOTH.md](BLUETOOTH.md#pairing-mode-2026-11-27). 0 = pairing offered, not needed |
+| `ENABLE_BT_LE` | 1 | the BLE backend: Bluetooth Low Energy on JieLi's controller library, run from our main loop (`src/platform/jl_sdk/bt_le.c`, [BLUETOOTH.md](BLUETOOTH.md)). Needs `build/sdk/btctrler.a` (`sh tools/sdk/fm_libs.sh <clone>` copies it with the FM libraries) and `ENABLE_APP_FM`; without them the build has no Bluetooth (`src/bt/bt_none.c`) and the Bluetooth apps say so. About 40 KB of code |
+| `ENABLE_BT_PAIRED_ONLY` | 0 | 1 = only paired phones and PCs may use the Bluetooth serial link (BT SERIAL, BT CHIRP); pairing is in pairing mode (5 in those apps), [BLUETOOTH.md](BLUETOOTH.md#pairing-mode). 0 = pairing offered, not needed |
 | `ENABLE_APP_BTSCAN` | 1 | MENU → BLUETOOTH → BLE SCAN: BLE devices nearby (`src/app/btscan.c`) |
 | `ENABLE_APP_BTBEACON` | 1 | MENU → BLUETOOTH → BT BEACON: the radio's own beacon, name, iBeacon or Eddystone URL (`src/app/btbeacon.c`) |
 | `ENABLE_APP_FINDHUB` | 0 | experimental: MENU → BLUETOOTH → FIND HUB: the radio as a tracker in Google's Find Hub network, 5 s a minute in the background once it has a key ([FINDHUB.md](FINDHUB.md)) |
@@ -152,14 +152,14 @@ python tools/uv5r_flasher.py
 In the window pick **From file**, choose `build/open-uv5r-mini.ufw`, pick the port, and press **Flash**. Then
 switch the radio off, hold **PTT-A** and **=** and switch it on; let go at `UPDATE...`. With our firmware already
 on the radio this is the same. **Stock** in the window puts the stock firmware back the same way. Loader speed
-19200 is the safe choice (worked every time); 115200 should work since `34b1a8f` but is not yet confirmed. If an update stops part-way: take the battery out,
+19200 worked every time; 115200 is not confirmed. If an update stops part-way: take the battery out,
 put it back, switch on with **no keys** (the screen stays dark), and press Flash again; it carries on at 9600.
 
 Without the window: `python tools/uv5r_flasher.py --cli --port COM5 --firmware build/open-uv5r-mini.ufw`.
 Every run writes a byte log to `build/flash-logs/`.
 
-**Rescue route** (case open, ESP32 wiring; docs/TESTING.md): `make flashimg ...` as above, then as administrator
-`E:\jl-uboot-tool\uv5r_flash_ours.ps1` (not in this repo). That script writes `build/open-uv5r-mini-flash.bin`, so build it again after every change.
+**Rescue route** (case open, ESP32 wiring; [TESTING.md](TESTING.md)): `make flashimg ...` as above, then write `build/open-uv5r-mini-flash.bin` with
+jl-uboot-tool. Make it again after every build.
 
 ## 7. Check your changes (before a commit)
 

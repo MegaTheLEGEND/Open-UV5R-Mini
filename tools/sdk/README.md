@@ -1,6 +1,9 @@
 # Building JieLi's BR23 SDK with open tools
 
-The Bluetooth and FM "SDK edition" ([docs/BLUETOOTH.md](../../docs/BLUETOOTH.md)) is built on JieLi's public SDK for
+**Not used by our firmware.** The FM radio and BLE link JieLi's libraries straight into our build (`fm_libs.sh`). This is the try at building our radio code as a task
+inside the whole SDK, for classic Bluetooth: it links, but no firmware package was made and it never ran.
+
+It is built on JieLi's public SDK for
 the AC695N's chip family, [fw-AC63_BT_SDK](https://github.com/Jieli-Tech/fw-AC63_BT_SDK) (Apache-2.0, `cpu/br23`).
 Its Makefiles expect JieLi's compiler. This folder builds them with the open pi32v2-llvm toolchain instead, through
 the drop-in from [pi32v2-isa](https://github.com/jvitkauskas/pi32v2-isa) (`docs/DROPIN.md`), plus what the BR23 SDK
@@ -24,7 +27,7 @@ sh pi32v2-isa/tools/dropin/make_dropin.sh $L/bin ~/pi32v2/rt ~/pi32v2/jieli
 git -c core.autocrlf=false clone https://github.com/Jieli-Tech/fw-AC63_BT_SDK ~/pi32v2/sdk
 # 5. Build (installs the C library below into the drop-in, applies the SDK fixes, runs the SDK's make)
 sh tools/sdk/build_sdk.sh ~/pi32v2/sdk ~/pi32v2/jieli            # default target ac635n_spp_and_le
-#    ... or with our radio code as a task of the app (tools/sdk/add_radio.sh; docs/BLUETOOTH.md)
+#    ... or with our radio code as a task of the app (tools/sdk/add_radio.sh)
 sh tools/sdk/build_sdk.sh --radio ~/pi32v2/sdk ~/pi32v2/jieli
 # 6. Section images and app.bin from the ELF
 sh pi32v2-isa/tools/dropin/postbuild.sh ~/pi32v2/jieli/pi32v2/bin ~/pi32v2/sdk/cpu/br23/tools/sdk.elf OUTDIR
@@ -41,7 +44,8 @@ The SDK's own post-build step (`cpu/br23/tools/download.sh`) then stops: it need
 stops the same way with JieLi's own Linux tools (pi32v2-isa `docs/DROPIN.md`). `build_sdk.sh` counts that as a
 success when `sdk.elf` exists. So **no firmware package** (`.ufw`) is made, and nothing has run on a chip.
 
-Not checked yet (and see docs/BLUETOOTH.md, "From `sdk.elf` to a flashable `.ufw`": with ld.lld the SDK's
+Why it isn't a firmware: it links at `0x01E00120` where stock's slot runs at `0x01E00100`; our update mode would run under JieLi's OS; the SDK's own settings code
+could format stock's `VM` area (AGENTS.md rule 6). Not checked either (with ld.lld the SDK's
 `.ld` fragments make several `.text`/`.data` sections, and `data_begin` points at the end of the first one, so
 this image would not start as it is):
 

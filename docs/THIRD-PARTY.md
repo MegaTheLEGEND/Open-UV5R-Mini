@@ -31,17 +31,8 @@ Which BK4819 registers USB and AM FIX need, what the gain bits are in dB and the
 BITCHAT (`bitchat.c` in UV-5R-Mini-Apps) was worked out from its source ([BITCHAT.md](BITCHAT.md)); no code of it is copied. The Android app is GPL-3.0
 and was not used.
 
-Candidates, licence still to check: UV-K5 open firmware (DualTachyon, egzumer; Apache-2.0 per their repos), FreeRTOS
-(MIT).
-
-**JieLi fw-AC63_BT_SDK** (checked 2026-11-23, not added yet): <https://github.com/Jieli-Tech/fw-AC63_BT_SDK>. The
-repository's only licence is Apache-2.0 (`LICENSE`, copyright line not filled in); its README says the sources "must
-be combined with lib.a" and sets no other terms for the binaries. It has the AC695N's chip family (BR23) in
-`cpu/br23/`: register headers, drivers (`spi.c`, …) and closed libraries in `cpu/br23/liba/` (`btctrler.a` Bluetooth
-controller, `btstack.a` host, `system.a` OS, `cpu.a`, `media.a`, …). So those may be used, changed where their source
-is given, and redistributed under Apache-2.0 (keep `LICENSE`, state changes). What we use so far: register facts
-only (SPI1, IO map, FM register names; RE-NOTES), no code. The Bluetooth edition ([BLUETOOTH.md](BLUETOOTH.md)) would
-link the libraries; a row goes in the table when they are added. `tools/sdk/` (2026-11-24) builds the SDK from a
-clone outside this repo and changes that clone with a few `sed` edits (Apache-2.0 allows changes; they are listed
-in `tools/sdk/README.md`); no SDK file is copied here. `tools/sdk/libc/` is our own code. Note: the libraries are closed binaries, so an image
-that contains them is not fully open source, and Bluetooth products may need qualification where they are sold.
+**JieLi fw-AC63_BT_SDK** (checked 2026-11-23): <https://github.com/Jieli-Tech/fw-AC63_BT_SDK>. The repository's only licence is Apache-2.0 (`LICENSE`,
+copyright line not filled in); its README says the sources "must be combined with lib.a" and sets no other terms for the binaries. So the libraries may be
+used and redistributed under Apache-2.0 (keep `LICENSE`, state changes). We link the ones in the table, unchanged; from the rest only register facts (RE-NOTES). `tools/sdk/`
+builds the SDK itself from a clone outside this repo; `tools/sdk/libc/` is our own code. The libraries are closed binaries, so an image that contains
+them is not fully open source, and Bluetooth products may need qualification where they are sold.

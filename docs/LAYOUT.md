@@ -20,10 +20,10 @@ Everything that runs on the radio is under `src/`. Everything else is a tool, a 
 | `src/module/` | The parts of the image (`map.h`), the app modules' loader, and the interface between system and apps: `modules.def` makes `api.S`, `api.ld`, `vars.ld`, `sysapi.ld`, `modules.mk`, `image.ld`, `modules.h` (`python tools/mkapi.py`; never edit those) |
 | `src/patch/` | System patches: check and copy ([PATCH-UPDATE](PATCH-UPDATE.md)) |
 | `src/update/` | The cable update mode. Safety-critical (AGENTS.md rule 3): change it only with `tests/update_host.py` and `tests/flasher_guard.py` passing |
-| `src/bt/`, `src/platform/` | Bluetooth interface (stub by default) and the JieLi SDK glue for the Bluetooth edition |
+| `src/bt/`, `src/platform/` | Bluetooth: the API, GATT server, pairing (`src/bt/`), and the glue for JieLi's FM and Bluetooth libraries (`src/platform/jl_sdk/`) |
 | `assets/` | Source pictures for the firmware (below). Turned into C by `tools/mkassets.py` |
 | `tools/` | PC tools: unpack, build, check and flash images, the disassembler, the lifter (`tools/lift/`), the asset generator |
-| `emu/` | The emulator that runs the stock app |
+| `emu/` | The emulator: our image and the stock app |
 | `tests/` | PC tests (`*_host.py`, `ui_preview.py`, `flasher_guard.py`) and small programs for a radio (`tests/radio/`) |
 | `docs/` | Documents |
 | `build/`, `firmware/` | Local only, git-ignored: build output, the stock files and your radio's backups. Never commit them |
@@ -38,7 +38,7 @@ Includes are written from `src/`: `#include "radio/radio.h"`, `#include "driver/
 | Thing | Style | Example |
 | --- | --- | --- |
 | Folders and files | lower case, `_` between words, a `.c` / `.h` pair per module | `src/radio/dualwatch.c`, `src/ui/screen_main.c` |
-| Screens | `src/ui/screen_<name>.c` | `screen_main.c`, later `screen_menu.c` |
+| Screens | `src/ui/screen_<name>.c` | `screen_main.c`, `screen_apps.c` |
 | Public functions | `MODULE_Verb` or `MODULE_VerbNoun`, the module in capitals | `RADIO_Apply`, `BK4819_SetAF`, `UI_DrawIcon` |
 | Static functions | lower case with `_` | `side_view`, `draw_meter` |
 | Types | `Name_t`, CamelCase | `Vfo_t`, `UiMain_t`, `Icon_t` |

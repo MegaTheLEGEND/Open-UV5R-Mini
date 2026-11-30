@@ -1,7 +1,7 @@
 # Make your own app
 
 You need Chrome or Edge. You don't need to install anything, and you don't need a radio until the app is ready to go into one.
-Nothing here has been tried on a radio yet.
+Installing works on a radio for the site's apps; nobody has tried one of their own yet.
 
 ## Your first app, step by step
 
