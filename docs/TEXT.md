@@ -6,7 +6,7 @@ has been tried on a radio.
 | App | Where | What |
 | --- | --- | --- |
 | TEXT | `ENABLE_APP_TEXT` (on) | 5RM messages and the UV-K5 messenger (`*` changes) |
-| AES TEXT | an app ([`aestext.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/aestext.c)) from the Apps page | **Research mode only. Do not use it without a dummy load.** Encrypted, in servers and channels |
+| AES TEXT | an app ([`aestext.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/aestext/aestext.c)) from the Apps page | **Research mode only. Do not use it without a dummy load.** Encrypted, in servers and channels |
 
 Messages start with the radio's name (MENU, SYSTEM, RADIO NAME) and a colon. A radio that has none makes one up at its first start,
 two words and a number such as WILD MOTH 37. Bluetooth and BITCHAT use the same name.

@@ -14,7 +14,7 @@ import { APPS } from '../web/lib/appinfo.js';
 import { entry, ourRows, fetchOurs, sumOf, OURS } from '../web/lib/ours.js';
 import { withApp } from '../web/lib/ownbuild.js';
 import { appNames, appCode, buildCode, extImage, APPS_DIR } from './userbuild.mjs';
-import { MODULES, UNIT, roomOf, crc32 } from '../web/lib/patch.js';
+import { MODULES, UNIT, roomOf, crc32, verText } from '../web/lib/patch.js';
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
@@ -49,7 +49,7 @@ for (const n of ['hello', 'dice', 'watch']) {
   check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
 }
 // ours, from the apps repository: each for the external flash
-const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => entry(ex(n), n + '.c', readdirSync(APPS_DIR + '/pictures')));
+const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => entry(ex(n), `${n}/${n}.c`, readdirSync(`${APPS_DIR}/${n}`)));
 check(new Set(ents.map(e => e.name)).size === EXTRA.length && !ents.some(e => STD.includes(e.name)), `${EXTRA.length} apps, names differ`);
 for (const e of ents) check(e.cat !== 'Other' && e.title && e.text.length > 20 && e.pic && e.title !== e.name.toUpperCase() + '!', `${e.name}: "${e.title}", ${e.cat}`);
 check(ents.find(e => e.name === 'AES TEXT').cat === 'Digital', 'AES TEXT is with the digital ones');
@@ -58,6 +58,10 @@ for (const n of EXTRA) {
   const m = built[n] = { m: await buildCode(ex(n)) }, x = m.m;
   check(x.ext && x.at === 0x1E42000 && (x.flags & 12) === 12 && (!!(x.flags & 16) === /APP_QUIET/.test(ex(n))), `${n}: ${x.name}, ${x.size} bytes, number ${x.id}`);
   radio = withApp(radio, forShelf(x.data, radio, x.name, ex(n)));
+}
+for (const n of EXTRA) {
+  const m = JSON.parse(readFileSync(`${APPS_DIR}/${n}/manifest.json`, 'utf8')), e = ents.find(x => x.name === m.name);
+  check(m.source === n + '.c' && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.cat === m.category && verText(e.ver) === m.version && e.warn === (m.warning || ''), `${n}: the card is what its manifest says`);
 }
 check(radio.ext.length === EXTRA.length && new Set(radio.ext.map(m => m.id)).size === EXTRA.length, 'all of them in one radio: ' + radio.ext.map(m => `${m.id} ${m.name}`).join(', '));
 check(radio.shelf.free === 255 - radio.ext.reduce((a, m) => a + m.sectors, 0), `${radio.shelf.free * 4} KB left`);

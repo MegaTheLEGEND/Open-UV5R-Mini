@@ -1,6 +1,6 @@
 # BITCHAT
 
-An app ([`bitchat.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/bitchat.c), installed from the Apps page) that joins the
+An app ([`bitchat.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/bitchat/bitchat.c), installed from the Apps page) that joins the
 [Bitchat](https://github.com/permissionlesstech/bitchat) mesh over Bluetooth LE, by itself: the public chat, and private ones. Radios with the app and phones with Bitchat find each
 other; no phone has to be there, and a phone doesn't control anything. The public chat has been used with
 a phone (2.1); **the private chats (3.0) were never on a radio or with the real phone app.** It needs

@@ -1,13 +1,14 @@
 // Builds one of our apps (a clone of UV-5R-Mini-Apps next to this one, or UV5R_APPS) as the site does, with its WebAssembly toolchain
 // (build/site) and this checkout's sources, and makes an external flash with apps in it for the emulator (emu/boot_chain.py --ext).
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { buildApp } from '../web/tools/nodebuild.mjs';
 import { crc32 } from '../web/lib/patch.js';
+import { applyManifest } from '../web/lib/repos.js';
 import { sectorsOf } from '../web/lib/userapp.js';
 
 export const APPS_DIR = process.env.UV5R_APPS || '../UV-5R-Mini-Apps';
-export const appNames = () => readdirSync(APPS_DIR).filter(n => n.endsWith('.c')).map(n => n.slice(0, -2));
-export const appCode = name => readFileSync(`${APPS_DIR}/${name}.c`, 'utf8').replace(/\r/g, '');
+export const appNames = () => readdirSync(APPS_DIR).filter(n => existsSync(`${APPS_DIR}/${n}/manifest.json`));
+export const appCode = name => applyManifest(readFileSync(`${APPS_DIR}/${name}/${name}.c`, 'utf8').replace(/\r/g, ''), readFileSync(`${APPS_DIR}/${name}/manifest.json`, 'utf8'));
 
 export function checkout() {
   const files = {};

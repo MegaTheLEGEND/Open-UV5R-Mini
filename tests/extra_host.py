@@ -9,7 +9,7 @@ OUT = os.path.join(ROOT, 'build', 'extra_host')
 os.makedirs(OUT, exist_ok=True)
 
 def part(name, a, b):
-    t = open(os.path.join(APPS, name), encoding='utf-8').read()
+    t = open(os.path.join(APPS, name[:-2], name), encoding='utf-8').read()
     return t[t.index(a):t.index(b)]
 
 open(os.path.join(OUT, 'dec.h'), 'w').write(part('mdcid.c', 'static uint16_t crc', 'static void got'))
@@ -48,7 +48,7 @@ RUNS = {
 }
 for n, keys in RUNS.items():
     exe = os.path.join(OUT, n + '.exe')
-    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(APPS, n + '.c').replace(os.sep, '/'),
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(APPS, n, n + '.c').replace(os.sep, '/'),
                     '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC, '-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] +
                    [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c', '../driver/crypt.c', 'screen_apps.c', '../radio/morse.c')], check=True)
     for i, more in enumerate(keys if keys and isinstance(keys[0], list) else [keys]):

@@ -23,8 +23,23 @@ export const repoName = r => `${r.owner}/${r.name}` + (r.ref ? ` (${r.ref}${r.pa
 export const repoUrl = r => `https://github.com/${r.owner}/${r.name}` + (r.ref ? `/tree/${r.ref}${r.path ? '/' + r.path : ''}` : '');
 export const sameRepo = (a, b) => repoUrl(a).toLowerCase() === repoUrl(b).toLowerCase();
 
+// An app's manifest.json (its name, version and what its card says), as the lines an app without one has in its source. They go to the
+// end, so that the compiler's line numbers stay. Throws when it is not one
+export function applyManifest(code, man) {
+  const m = typeof man === 'string' ? JSON.parse(man) : man, s = v => `"${String(v).replace(/["\\\n\r]/g, "'")}"`;
+  if (!m || typeof m !== 'object' || !m.name || !m.version) throw new Error('manifest.json: name and version are missing');
+  if (m.name !== nameOf(code)) throw new Error(`manifest.json says ${m.name}, the source ${nameOf(code)}`);
+  const out = [['VERSION', s(m.version)]];
+  for (const [k, w] of [['title', 'TITLE'], ['category', 'CATEGORY'], ['description', 'ABOUT'], ['news', 'NEWS'], ['needs', 'NEEDS'], ['warning', 'WARN']]) if (m[k]) out.push([w, s(m[k])]);
+  if (m.id) out.push(['ID', String(+m.id)]);
+  if (m.quiet) out.push(['QUIET', '1']);
+  return code.replace(/\s*$/, '\n') + '\n/* from manifest.json */\n' + out.map(([w, v]) => `#define APP_${w} ${v}\n`).join('');
+}
+
 // the first comment, without the app's name in front of it: what the card says
 export function aboutOf(code, name) {
+  const own = /^[ \t]*#[ \t]*define[ \t]+APP_ABOUT[ \t]+"([^"\n]{1,200})/m.exec(code);
+  if (own) return own[1];
   const m = /^\s*(?:\/\/[ \t]*([^\n]*)|\/\*+([\s\S]*?)\*\/)/.exec(code);
   if (!m) return '';
   let t = (m[1] ?? m[2]).replace(/^[ \t]*\*+/gm, ' ').replace(/\s+/g, ' ').trim();
@@ -52,18 +67,24 @@ export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
   if (known.includes(c.sha)) return { sha: c.sha, same: true };
   const tree = await api(get, `${head}/git/trees/${c.sha}?recursive=1`);
   const under = repo.path ? repo.path + (repo.path.endsWith('.c') ? '' : '/') : '';
-  let list = tree.tree.filter(t => t.type === 'blob' && t.mode !== '120000' && t.path.endsWith('.c') && t.path.startsWith(under)), skipped = [];
+  const blobs = tree.tree.filter(t => t.type === 'blob' && t.mode !== '120000' && t.path.startsWith(under));
+  let list = blobs.filter(t => t.path.endsWith('.c')), skipped = [];
+  const dir = p => p.slice(0, p.lastIndexOf('/') + 1), mans = new Map(blobs.filter(t => /(^|\/)manifest\.json$/.test(t.path) && t.size < 20000).map(t => [dir(t.path), t.path]));
   for (const t of list.filter(x => x.size > MAX_CODE)) skipped.push({ path: t.path, why: 'too long' });
   list = list.filter(x => x.size <= MAX_CODE);
   if (list.length > MAX_FILES) { skipped.push({ path: `${list.length - MAX_FILES} files`, why: `at most ${MAX_FILES} are looked at` }); list = list.slice(0, MAX_FILES); }
-  const codes = new Array(list.length);
+  const codes = new Array(list.length), raw = async path => {
+    const r = await get(`https://raw.githubusercontent.com/${head}/${c.sha}/${path.split('/').map(encodeURIComponent).join('/')}`);
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return (await r.text()).replace(/\r/g, '');
+  };
   let next = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (next < list.length) {
       const i = next++;
-      const r = await get(`https://raw.githubusercontent.com/${head}/${c.sha}/${list[i].path.split('/').map(encodeURIComponent).join('/')}`);
-      if (!r.ok) throw new Error(`${list[i].path}: ${r.status}`);
-      codes[i] = (await r.text()).replace(/\r/g, '');
+      codes[i] = await raw(list[i].path);
+      const m = nameOf(codes[i]) && mans.get(dir(list[i].path));     // only files with a USER_APP line
+      if (m) try { codes[i] = applyManifest(codes[i], await raw(m)); } catch (e) { skipped.push({ path: list[i].path, why: e.message }); codes[i] = ''; }
     }
   }));
   const apps = [];

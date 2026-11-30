@@ -13,7 +13,7 @@ import { Noise, makeKey, idOf, printOf, sealed, opened, textBody } from './noise
 mkdirSync('build/extra_host', { recursive: true });
 const APPS = resolve(process.env.UV5R_APPS || '../UV-5R-Mini-Apps').replaceAll('\\', '/');
 const exe = 'build/extra_host/bitchat_host.exe';
-execFileSync('gcc', ['-std=c11', '-O1', '-g', '-Wall', '-Wno-attributes', '-Wno-unused-variable', '-DREMOTE_ENABLE=0', `-DAPPFILE="${APPS}/bitchat.c"`, '-Itests/stubs', '-Isrc', '-o', exe,
+execFileSync('gcc', ['-std=c11', '-O1', '-g', '-Wall', '-Wno-attributes', '-Wno-unused-variable', '-DREMOTE_ENABLE=0', `-DAPPFILE="${APPS}/bitchat/bitchat.c"`, '-Itests/stubs', '-Isrc', '-o', exe,
   'tests/bitchat_host.c', 'src/driver/crypt.c', ...['helper', 'font', 'icons', 'status', 'textentry'].map(n => `src/ui/${n}.c`)], { stdio: 'inherit' });
 
 let bad = 0;

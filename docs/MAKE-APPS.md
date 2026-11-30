@@ -197,6 +197,8 @@ Put the `.c` file in a public GitHub repository. Others paste its link on the [A
 under *Apps from other people*, and get a card for each app, with Install, Update, Delete and the code.
 
 - Any `.c` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
+- A folder of its own with a `manifest.json` next to the source works too: name, title, version, category, description and the like
+  are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
 - **Raise `APP_VERSION` with every change.** Sync offers an update when the repository's version is higher than the one in the radio.
@@ -228,4 +230,4 @@ examples with the site's compiler (`--emu`: and puts one into the built image in
 tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true)` again afterwards. At most 256 bytes of the app's RAM are kept, and the
 system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
-the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [`bitchat.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/bitchat.c) does all of this.
+the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [`bitchat.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/bitchat/bitchat.c) does all of this.

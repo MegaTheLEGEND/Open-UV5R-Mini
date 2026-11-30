@@ -9,7 +9,7 @@ What goes in (all of it may be published; nothing from Baofeng):
                           index.json (what there is), <sha>.json (that commit's build files: Makefile, *.mk, src/).
                           Any other commit the page fetches from GitHub itself.
   sdk/                    JieLi's cpu.a, media.a, btctrler.a and their LICENSE (Apache-2.0; docs/THIRD-PARTY.md)
-  apps/                   our apps that aren't part of a build: index.json (their sources) and pictures/, from a clone of
+  apps/                   our apps that aren't part of a build: index.json (their sources and manifests) and pictures/, from a clone of
                           github.com/MegaTheLEGEND/UV-5R-Mini-Apps (--apps)
   market/                 our apps, built from those sources (index.json, <sha>/<id>.bin; web/tools/mkmarket.mjs)
   toolchain/              llvm.wasm (pi32v2-llvm's clang + ld.lld + llvm-objcopy, web/toolchain/build-wasm.sh),
@@ -181,12 +181,16 @@ def make_apps(out, src):
     except subprocess.CalledProcessError:
         sha = ''
     apps = []
-    for p in sorted(glob.glob(os.path.join(src, '*.c'))):
-        apps.append({'path': os.path.basename(p), 'code': open(p, encoding='utf-8').read()})
     pics = []
-    for p in sorted(glob.glob(os.path.join(src, 'pictures', '*.png'))):
-        shutil.copy(p, os.path.join(ad, 'pictures'))
-        pics.append(os.path.basename(p))
+    for p in sorted(glob.glob(os.path.join(src, '*', 'manifest.json'))):     # a folder for each app
+        d = os.path.dirname(p)
+        man = json.load(open(p, encoding='utf-8'))
+        code = os.path.join(d, os.path.basename(man['source']))
+        apps.append({'path': os.path.basename(d) + '/' + os.path.basename(code), 'code': open(code, encoding='utf-8').read(), 'manifest': man})
+        pic = os.path.join(d, os.path.basename(man.get('picture', '') or 'none'))
+        if pic.endswith('.png') and os.path.isfile(pic):
+            pics.append(os.path.basename(d) + '.png')
+            shutil.copy(pic, os.path.join(ad, 'pictures', pics[-1]))
     with open(os.path.join(ad, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump({'sha': sha, 'pictures': pics, 'apps': apps}, f)
     print('apps: %d from %s' % (len(apps), sha[:7] or 'a folder'))

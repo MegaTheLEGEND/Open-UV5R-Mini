@@ -6,12 +6,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { build, buildApp } from './nodebuild.mjs';
 import { entry } from '../lib/ours.js';
+import { applyManifest } from '../lib/repos.js';
 import { buildName } from '../lib/versions.js';
 import { systemOf, headOf, modulesOf } from '../lib/patch.js';
 
 const site = process.argv[2];
 const index = JSON.parse(readFileSync(`${site}/versions/index.json`, 'utf8'));
-const versions = [], ours = existsSync(`${site}/apps/index.json`) ? JSON.parse(readFileSync(`${site}/apps/index.json`, 'utf8')).apps.map(a => entry(a.code, a.path)) : [];
+const versions = [], ours = existsSync(`${site}/apps/index.json`) ? JSON.parse(readFileSync(`${site}/apps/index.json`, 'utf8')).apps.map(a => entry(applyManifest(a.code, a.manifest), a.path)) : [];
 for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])]) {
   const v = JSON.parse(readFileSync(`${site}/versions/${sha}.json`, 'utf8'));
   if (!('src/module/map.h' in v.files)) continue;

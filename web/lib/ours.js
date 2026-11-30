@@ -2,7 +2,7 @@
 // mksite.py) and each one built for the external flash (market/, by mkmarket.mjs). What changed in the repository since then is read
 // from GitHub and built on the page. Used by apps.js and, in Node, mkmarket.mjs and tests/userapp_host.mjs.
 import { nameOf, versionOf, warnOf, word, forShelf } from './userapp.js';
-import { aboutOf, fetchRepo } from './repos.js';
+import { aboutOf, applyManifest, fetchRepo } from './repos.js';
 import { crc32 } from './patch.js';
 
 export const OURS = { owner: 'MegaTheLEGEND', name: 'UV-5R-Mini-Apps', ref: '', path: '' };
@@ -25,7 +25,7 @@ export async function loadOurs(base, get = u => fetch(u, { cache: 'no-cache' }))
   const r = await get(base + 'apps/index.json');
   if (!r.ok) throw new Error('our apps: ' + r.status);
   const d = await r.json();
-  return { sha: d.sha, pictures: d.pictures, apps: d.apps.map(a => entry(a.code, a.path, d.pictures)) };
+  return { sha: d.sha, pictures: d.pictures, apps: d.apps.map(a => entry(applyManifest(a.code, a.manifest), a.path, d.pictures)) };
 }
 
 // What the repository has now, looked at once in ten minutes; null: nothing newer, or GitHub can't be asked

@@ -95,7 +95,7 @@ for (const on of [1, 0]) {
   }
 }
 await set['CHG SLEEP'](1, 'ON');
-for (const [name, tries] of [['TIMER', [[3, -3]]], ['SPECTRUM', [[0, 6], [3, 3]]]]) {
+for (const [name, tries] of [['TIMER', [[3, -3]]], ['SPECTRUM', [[0, 3], [0, 5], [3, 3]]]]) {
   await open(name, tries);
   check(await onShare(20) > 0.9, name + ': awake, the receiver is on');
   await wait(66000);

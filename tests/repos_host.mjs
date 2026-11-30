@@ -39,6 +39,18 @@ r = await fetchRepo(parseRepo('https://github.com/me/apps/tree/main/more'), gith
 check(r.apps.map(a => a.path).join() === 'more/one.c,more/two.c', 'only that folder');
 for (const s of [404, 403, 500]) check(await fetchRepo(parseRepo('a/b'), github({ status: s })).then(() => false, e => e.message), `${s} is said`);
 
+// folders with a manifest.json
+const plain = n => `#include "app/userapp.h"\nUSER_APP("${n}", enter, key, tick, leave, "");\n`;
+for (const k of Object.keys(FILES)) delete FILES[k];
+Object.assign(FILES, {
+  'four/four.c': plain('FOUR'), 'four/manifest.json': JSON.stringify({ name: 'FOUR', title: 'Four', version: '2.3', category: 'Games', description: 'Says "four"\\\n.', quiet: true }),
+  'five/five.c': plain('FIVE'), 'five/manifest.json': JSON.stringify({ name: 'OTHER', version: '1.0' }), 'six/six.c': plain('SIX'), 'six/manifest.json': '{', 'seven/seven.c': app('SEVEN', '1.0'), 'lib/x.c': 'int x;', 'lib/manifest.json': '{',
+});
+r = await fetchRepo(parseRepo('me/apps'), github());
+check(r.apps.map(a => a.name).join() === 'FOUR,SEVEN' && r.apps[0].ver === 0x203 && r.apps[0].about.startsWith("Says 'four'"), 'with a manifest: ' + JSON.stringify(r.apps.map(a => [a.name, a.ver, a.about])));
+check(r.apps[0].code.startsWith(plain('FOUR')) && /APP_TITLE "Four"\n/.test(r.apps[0].code) && /APP_CATEGORY "Games"\n/.test(r.apps[0].code) && /APP_QUIET 1\n/.test(r.apps[0].code), 'its lines are after the source');
+check(r.skipped.map(s => s.path).sort().join() === 'five/five.c,huge.c,six/six.c', 'a wrong name, damaged JSON: left out: ' + JSON.stringify(r.skipped));
+
 const mods = [{ id: 30, name: 'ONE', ver: 0x101, at: 1, size: 1 }, { id: 5, name: 'TWO', ver: 1 }];
 check(stateOf({ name: 'ONE', ver: 0x102 }, mods, []).state === 'update', 'a higher version: update');
 check(stateOf({ name: 'ONE', ver: 0x101 }, mods, []).state === 'installed', 'the same: installed');
