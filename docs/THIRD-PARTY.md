@@ -23,6 +23,10 @@ Never in this group: Baofeng's stock firmware or anything derived from it (no li
 values for receiving APRS with the BK4819's modem and how its messages behave were learned from it (RE-NOTES, `src/radio/fskrx.c`,
 `src/app/aprs.c`); no code of it is copied.
 
+**egzumer's UV-K5 firmware** (checked 2026-11-29): <https://github.com/egzumer/uv-k5-firmware-custom>, Apache-2.0; its AM fix is by OneOfEleven, Apache-2.0.
+Which BK4819 registers USB and AM FIX need, what the gain bits are in dB and the level AM begins to distort at were learned from it
+(`src/radio/radio.c`); no code of it is copied.
+
 **Bitchat** (checked 2026-11-29): <https://github.com/permissionlesstech/bitchat>, Unlicense (public domain). The protocol of
 `web/extra/bitchat.c` was worked out from its source ([BITCHAT.md](BITCHAT.md)); no code of it is copied. The Android app is GPL-3.0
 and was not used.

@@ -96,7 +96,7 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_REGIONS` | 1 | region-specific transmit modes: the hidden REGION item (US, EU/UK, AU) and the TX LOCK modes that depend on it (GMRS, PMR446, UHF CB, each region's amateur band edges); 0 = nothing region specific, TX LOCK has only LOCKED, HAM (144–146, 430–440 MHz) and UNLOCKED |
 | `REGION` | 0 | lock the image to one region: 0 = chosen in the menu; 1 US, 2 EU/UK, 3 AU (needs `ENABLE_REGIONS=1`) |
 | `ENABLE_TX_UNLOCK` | 1 | the UNLOCKED TX LOCK mode; 0 = the image can't transmit outside the other modes' bands |
-| `ENABLE_KEYTEST` | 1 | the key test (menu item KEY TEST; VM, A/B or flashlight key held at power-on); 0 = not in the image, and the menu items after it move up a number |
+| `ENABLE_KEYTEST` | 0 (1 until 1.0.4; out for room) | the key test (menu item KEY TEST; VM, A/B or flashlight key held at power-on) |
 | `ENABLE_APP_SPECTRUM` | 1 | MENU → APPS → SPECTRUM (`src/app/spectrum.c`) |
 | `ENABLE_APP_METER` | 1 | MENU → APPS → SIGNAL METER, for fox hunting (`src/app/meter.c`) |
 | `ENABLE_APP_CHANNELS` | 1 | MENU → APPS → CHANNELS, the channel book (`src/app/chbook.c`) |

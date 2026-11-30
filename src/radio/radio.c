@@ -15,6 +15,7 @@ Vfo_t gVfo;
 const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000 };
 const uint8_t  RADIO_StepCount = sizeof RADIO_Steps / sizeof RADIO_Steps[0];
 uint16_t RADIO_StepAt(uint8_t i) { return RADIO_Steps[i < RADIO_StepCount ? i : 0]; }
+uint16_t RADIO_Step(void) { return gVfo.mod == MOD_USB ? (uint16_t)(RADIO_Steps[gVfo.step] / 25u) : RADIO_Steps[gVfo.step]; }
 uint8_t  RADIO_StepN(void) { return RADIO_StepCount; }
 
 static RadioState_t s_state;
@@ -119,9 +120,78 @@ static void audio(bool open)
 {
 	if (s_mute_ms || s_parked)
 		open = false;
-	BK4819_SetAF(open ? (RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) : BK4819_AF_MUTE);
+	BK4819_SetAF(open ? (gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) : BK4819_AF_MUTE);
 	IO_Amp(AUDIO_RX, open);
 	IO_LedRx(open);
+}
+
+/* ------------------------------------------------------------------------------------------- AM and USB
+ * Receive only. Register facts as egzumer's UV-K5 firmware has them for the same chip (Apache-2.0; AM FIX after
+ * OneOfEleven's); the code is ours. Stock has AM without any of it, and no USB.
+ *
+ * USB: the IF at 0 (REG_3D), no AFC (REG_73 bit 4), the narrowest filter. There is no sideband filter: both sidebands are heard.
+ * AM FIX: the AM demodulator distorts above about -89 dBm, and the chip's own gain control doesn't look after that. So
+ * it is stopped (REG_7E bit 15, its place 3), and that place's gain (REG_13) is set here, every 10 ms. */
+bool gRadioAmFix;
+enum { D_FM, D_AM, D_FIX, D_USB };
+/* REG_13: bits 8-9 LNA short (0, -19, -24, -28 dB), 5-7 LNA, 3-4 mixer, 0-2 PGA; and the gain against 0x03BE, the usual one */
+static const struct { uint16_t reg; int16_t db; } GAIN[] = {
+	{ 0x03FF, 7 }, { 0x03BF, 3 }, { 0x03BE, 0 }, { 0x037E, -5 }, { 0x02FF, -12 }, { 0x02BF, -16 }, { 0x00FF, -21 }, { 0x00BF, -25 },
+	{ 0x007F, -30 }, { 0x005F, -35 }, { 0x003F, -40 }, { 0x001F, -45 }, { 0x001D, -51 }, { 0x000D, -57 }, { 0x000B, -66 }, { 0x0009, -78 },
+};
+#define GAIN_N   ((int)(sizeof GAIN / sizeof GAIN[0]))
+#define AM_LEVEL ((-89 + 160) * 2)
+static uint8_t s_gain, s_gain_hold, s_demod;
+
+static uint8_t demod_of(void)
+{
+	return gVfo.mod == MOD_USB ? D_USB : !RADIO_IsAm() ? D_FM : gRadioAmFix ? D_FIX : D_AM;
+}
+
+static void demod(uint8_t m)
+{
+	static uint16_t r3d;
+
+	if (m == s_demod)
+		return;
+	if (m == D_USB)
+		r3d = BK4819_ReadRegister(0x3D);
+	if (m == D_USB || s_demod == D_USB)
+		BK4819_WriteRegister(0x3D, m == D_USB ? 0 : r3d);
+	BK4819_WriteRegister(0x73, (uint16_t)((BK4819_ReadRegister(0x73) & ~0x10u) | (m ? 0x10u : 0)));
+	if (m == D_FIX || s_demod == D_FIX) {
+		BK4819_WriteRegister(0x7E, (uint16_t)((BK4819_ReadRegister(0x7E) & 0x0FFFu) | (m == D_FIX ? 0xB000u : 0x3000u)));
+		BK4819_WriteRegister(0x13, 0x03BE);
+		s_gain = 2;
+		s_gain_hold = 0;
+	}
+	s_demod = m;
+}
+
+static void am_fix(void)                 /* s_rssi just read; goes on as if the gain were the usual one */
+{
+	static uint16_t was;
+	int d = (int)(s_rssi + was) / 2 - AM_LEVEL, g = s_gain, db = GAIN[g].db;   /* half dBs too much */
+
+	was = s_rssi;
+	if (d > 0) {                         /* 10 dB and more: nearly there at once; less: one down */
+		while (++g < GAIN_N - 1 && d >= 20 && GAIN[g].db > db - d / 2 + 8)
+			;
+		if (g >= GAIN_N)
+			g = GAIN_N - 1;
+		s_gain_hold = 30;
+	} else if (!g || d / 2 + GAIN[g - 1].db - db > -3)
+		s_gain_hold = 30;                /* one up would be too much again */
+	else if (s_gain_hold)
+		s_gain_hold--;
+	else
+		g--;
+	if (g != s_gain) {
+		BK4819_WriteRegister(0x13, GAIN[g].reg);
+		was = (uint16_t)(was + 2 * (GAIN[g].db - db) > 0 ? was + 2 * (GAIN[g].db - db) : 0);
+		s_gain = (uint8_t)g;
+	}
+	s_rssi = (uint16_t)((int)s_rssi > 2 * db ? (int)s_rssi - 2 * db : 0);
 }
 
 void RADIO_Apply(void)
@@ -146,6 +216,9 @@ void RADIO_Apply(void)
 	}
 	BK4819_SetFrequency(gVfo.freq);
 	BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
+	demod(demod_of());
+	if (s_demod == D_USB)
+		BK4819_WriteRegister(0x43, 0x3658);   /* 3 kHz, 6.25 kHz mode, audio to 2.5 kHz */
 	BK4819_SetVolume(gVfo.volume);
 	front_end(band_of(gVfo.freq), false);
 	BK4819_SetPa(0, 0);
@@ -238,6 +311,7 @@ void RADIO_ProbeBegin(void)
 		beep_end();
 	s_monitor = false;
 	audio(false);
+	demod(D_FM);
 	s_state = RADIO_RX;
 	s_open_count = s_close_count = 0;
 	s_probe = true;
@@ -520,6 +594,9 @@ void RADIO_Tick(void)
 	if (s_state == RADIO_TX || s_beep_ms || s_rx_asleep || s_probe)   /* off while a beep plays, asleep, probing */
 		return;
 	s_rssi = BK4819_GetRSSI();
+	demod(demod_of());                   /* AM FIX turned on or off */
+	if (s_demod == D_FIX)
+		am_fix();
 	sq = BK4819_SquelchOpen();
 	cw_level(sq);
 	if (gVfo.squelch == 0 || s_monitor) {
@@ -596,8 +673,8 @@ const char *RADIO_TxRefusal(void)
 		return "NO TX ON BROADCAST";
 	if (gVfo.rx_only)
 		return "RX ONLY CHANNEL";
-	if (RADIO_IsAm())
-		return "NO TX IN AM";
+	if (demod_of())
+		return "NO TX IN AM/USB";
 	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
 		return "NO TX PATH HERE";
 	if ((why = TXLOCK_Check(f, gVfo.power == POWER_LOW, gVfo.narrow)) != 0)
@@ -620,6 +697,7 @@ bool RADIO_StartTx(void)
 	if (s_beep_ms)
 		beep_end();
 	audio(false);
+	demod(D_FM);
 	BK4819_DtmfRxOff();
 	if (s_rx_asleep)                     /* the receive switches as they always were when transmitting */
 		front_end(band_of(gVfo.freq), false);

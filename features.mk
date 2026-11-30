@@ -36,7 +36,7 @@ ENABLE_TX_UNLOCK    ?= 1
 # The key test (src/app/keytest.c): menu item KEY TEST, and VM, A/B or the flashlight key held at power-on. It shows
 # raw key codes, PTT inputs and chip registers, for finding hardware. Off: not in the image, and the menu items
 # after it move up one number.
-ENABLE_KEYTEST      ?= 1
+ENABLE_KEYTEST      ?= 0
 
 # Apps (MENU -> APPS; src/app/apps.h), one switch each. Off: the app's file is left out and its menu row goes (the
 # rows after it move up one number). With all off, the APPS section itself goes.

@@ -162,7 +162,7 @@ come from other firmwares; the code is our own (what was looked at: their featur
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
 | MINES | a game | many |
-| BITCHAT | the public chat of the Bitchat mesh over Bluetooth, between radios and phones, passing messages on; needs a system newer than 1.0.4 and 16 KB ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
+| BITCHAT | the public chat of the Bitchat mesh over Bluetooth, between radios and phones, passing messages on; needs 1.0.5 and 16 KB ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
 | AES TEXT | **research only, for a dummy load**: encrypted text in servers and channels; needs 1.0.4 and 12 KB ([TEXT.md](TEXT.md)) | Discord |
 
 None has been tried on a radio. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`

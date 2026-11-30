@@ -22,7 +22,16 @@ static uint16_t rssi = 100, reg33, reg30, reg36;
 static int amp, led_rx, led_tx;
 static BK4819_AF_t af;
 
-uint16_t BK4819_GetRSSI(void) { return rssi; }
+static uint16_t regs[128] = { [0x3D] = 0x2AAB, [0x73] = 0x4691, [0x7E] = 0x302E, [0x13] = 0x03BE };
+static int gain_writes;
+static bool front;                       /* the level follows the gain: rssi is the signal's, as with the usual gain */
+static int gain_db(uint16_t r)           /* as the chip's gain bits are described, against 0x03BE */
+{
+	static const int S[] = { -28, -24, -19, 0 }, L[] = { -24, -19, -14, -9, -6, -4, -2, 0 }, M[] = { -8, -6, -3, 0 }, P[] = { -33, -27, -21, -15, -9, -6, -3, 0 };
+	return S[r >> 8 & 3] + L[r >> 5 & 7] + M[r >> 3 & 3] + P[r & 7] + 7;
+}
+static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
+uint16_t BK4819_GetRSSI(void) { return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
@@ -36,7 +45,7 @@ bool BK4819_SquelchOpen(void)
 		chip_sq = !chip_sq;
 	return chip_sq;
 }
-void BK4819_WriteRegister(uint8_t r, uint16_t v) { if (r == 0x78) reg78 = v; }
+void BK4819_WriteRegister(uint8_t r, uint16_t v) { if (r == 0x78) reg78 = v; gain_writes += r == 0x13; regs[r & 127] = v; }
 void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len) { (void)addr; while (len--) *buf++ = 0xFF; }
 int EXTFLASH_Erase4K(uint32_t addr) { (void)addr; return -1; }
 int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len) { (void)addr; (void)buf; (void)len; return -1; }
@@ -59,7 +68,7 @@ bool BK4819_CssHeard(BK4819_Tone_t k) { return (css_heard_mask >> k) & 1u; }
 void BK4819_RxOn(void) { reg30 = 0xBFF1; }
 void BK4819_Sleep(void) { reg30 = 0; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
-uint16_t BK4819_ReadRegister(uint8_t r) { (void)r; return 0; }
+uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x63 ? 0 : regs[r & 127]; }
 void BK4819_TxOn(void) { reg30 = 0xC1FE; }
 void BK4819_TxMute(bool on) { (void)on; }
 static uint8_t mic_gain = 0xFF;
@@ -676,6 +685,72 @@ int main(void)
 		rssi = 300;
 		CHECK(RADIO_ProbePeek() && RADIO_ProbePeek(), "a signal is one, also the second time");
 		RADIO_ProbeEnd();
+	}
+
+	/* USB and AM FIX: the chip set up, and everything as it was afterwards */
+	{
+		const uint16_t r3d = regs[0x3D], r73 = regs[0x73];
+		gVfo.squelch = 0;
+		gVfo.tx_freq = 0;
+		gVfo.rx_only = false;
+		gVfo.mod = MOD_AUTO;
+		at(14427000u);
+		CHECK(!regs[0x43] || regs[0x43] != 0x3658, "FM: no narrow filter");
+		gVfo.step = 4;
+		CHECK(RADIO_Step() == 1250u, "FM step");
+		gVfo.mod = MOD_USB;
+		RADIO_Apply();
+		CHECK(af == BK4819_AF_BB2 && regs[0x3D] == 0 && (regs[0x73] & 0x10u) && regs[0x43] == 0x3658, "USB set up");
+		CHECK(RADIO_Step() == 50u, "USB step 500 Hz");
+		CHECK(RADIO_TxRefusal() && !RADIO_StartTx(), "no transmit in USB");
+		RADIO_Apply();
+		RADIO_ProbeBegin();
+		CHECK(regs[0x3D] == r3d && regs[0x73] == r73, "the spectrum gets the chip as usual");
+		RADIO_ProbeEnd();
+		CHECK(regs[0x3D] == 0 && regs[0x43] == 0x3658, "and USB is back after it");
+		gVfo.mod = MOD_FM;
+		RADIO_Apply();
+		CHECK(af == BK4819_AF_FM && regs[0x3D] == r3d && regs[0x73] == r73 && !(regs[0x7E] & 0x8000u), "FM again as before");
+
+		front = true;
+		gRadioAmFix = true;
+		gVfo.mod = MOD_AUTO;
+		rssi = 60;
+		at(12000000u);
+		ticks(100);
+		CHECK(af == BK4819_AF_AM && (regs[0x7E] & 0xF000u) == 0xB000u && (regs[0x73] & 0x10u), "airband: the gain is ours");
+		for (int dbm = -130; dbm <= -10; dbm += 3)
+			for (int up = 0; up < 2; up++) {
+				rssi = 60;
+				if (up) {                        /* from a very strong one */
+					rssi = (uint16_t)((-10 + 160) * 2);
+					ticks(300);
+				}
+				rssi = (uint16_t)((dbm + 160) * 2);
+				ticks(30);
+				CHECK(up || level() <= (-84 + 160) * 2, "%d dBm: down to %d within 0.3 s", dbm, level() / 2 - 160);
+				ticks(700);
+				CHECK(level() <= (-86 + 160) * 2 && (level() >= (-106 + 160) * 2 || regs[0x13] == 0x03FF), "%d dBm: held at %d", dbm, level() / 2 - 160);
+				gain_writes = 0;
+				ticks(1000);
+				CHECK(!gain_writes, "%d dBm: the gain rests (%d changes)", dbm, gain_writes);
+				CHECK(dbm < -120 || (RADIO_Rssi() >= rssi - 2 && RADIO_Rssi() <= rssi + 2), "%d dBm: shown as %d", dbm, RADIO_Rssi() / 2 - 160);
+			}
+		rssi = 300;
+		ticks(200);
+		for (int i = 0; i < 2000; i++) {         /* fading and noise: no crash, never far over */
+			rssi = (uint16_t)(150 + (i * 7919 % 41) + (i / 100 % 2 ? 60 : 0));
+			RADIO_Tick();
+		}
+		gRadioAmFix = false;
+		RADIO_Tick();
+		CHECK(!(regs[0x7E] & 0x8000u) && regs[0x13] == 0x03BE && af == BK4819_AF_AM, "AM FIX off: the chip's own gain control");
+		gRadioAmFix = true;
+		RADIO_Tick();
+		at(14552000u);
+		CHECK(!(regs[0x7E] & 0x8000u) && regs[0x13] == 0x03BE && regs[0x73] == r73, "FM after AM: as before");
+		front = gRadioAmFix = false;
+		gVfo.squelch = 3;
 	}
 
 	/* channel records */

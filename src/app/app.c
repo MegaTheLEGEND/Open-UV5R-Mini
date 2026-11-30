@@ -111,6 +111,7 @@ static bool     s_ptt_down, s_tx_refused;
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
+static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
 static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU -> LOCK PTT) */
 static bool     s_boot_eq;               /* switched on with = held */
 static bool     s_duty_on;               /* the receiver's duty cycle is running (battery save or sleep) */
@@ -438,7 +439,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 			copy_text(u->big, name, sizeof u->big);
 		}
 	}
-	u->am = vf->mod == MOD_AM || (vf->mod == MOD_AUTO && vf->freq >= 10800000u && vf->freq < 13600000u);
+	u->am = vf->mod == MOD_USB ? 2 : vf->mod == MOD_AM || (vf->mod == MOD_AUTO && vf->freq >= 10800000u && vf->freq < 13600000u);
 	u->narrow = vf->narrow || u->am;
 	u->wfm = bc_mode(vf);
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
@@ -801,6 +802,7 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "A/B HOLD",   &s_key_act[K_AB],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
 	{ "V/M HOLD",   &s_key_act[K_VM],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
 	{ "MENU HOLD",  &s_key_act[K_MENU],   KA_MAX, L_KEYACT, 0, 0, 0,    false },
+	{ "AM FIX",     &s_am_fix,          2,  L_ONOFF,     0,   0,   0,    false },   /* row 28 */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -839,7 +841,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT,
+static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1053,7 +1055,7 @@ static uint8_t  s_freq_n;
 static void scan_range(uint32_t *lo, uint32_t *hi);
 static void scan_range_set(bool low, uint32_t mhz);
 
-static const char *const L_MOD[] = { "AUTO", "FM", "AM" };
+static const char *const L_MOD[] = { "AUTO", "FM", "AM", "USB" };
 static const char *const L_TSAVE[] = { "RX+TX", "RX", "TX" };
 static const char *const L_SCANMODE[] = { "TIME", "CARRIER", "SEARCH" };
 static const char *const L_AB[] = { "A", "B" };
@@ -1091,7 +1093,7 @@ static const char *menu_value(int i, char *b)
 	case M_SCANMODE: return L_SCANMODE[scanmode_index()];
 	case M_SQL:     return UI_FormatDec(b, gVfo.squelch, 1);
 	case M_VOL:     return UI_FormatDec(b, gVfo.volume, 2);
-	case M_STEP:    return fmt_step(b, RADIO_Steps[gVfo.step]);
+	case M_STEP:    return fmt_step(b, RADIO_Step());
 	case M_BW:      return L_BW[bw_index()];
 	case M_MOD:     return L_MOD[gVfo.mod];
 	case M_RXTONE:  return TONE_Format(b, gVfo.rx_tone);
@@ -1241,7 +1243,7 @@ static void menu_change(int i, int dir)
 		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
 		return;
 	case M_FREQ: {                       /* one step, on the step grid */
-		uint32_t st = RADIO_Steps[gVfo.step], f = gVfo.freq - gVfo.freq % st;
+		uint32_t st = RADIO_Step(), f = gVfo.freq - gVfo.freq % st;
 		f = dir > 0 ? f + st : f - st;
 		s_freq_n = 0;
 		if (f >= FREQ_MIN && f <= FREQ_MAX)
@@ -1301,7 +1303,7 @@ static void menu_change(int i, int dir)
 			gVfo.narrow = i == 1;
 		break;
 	}
-	case M_MOD:   gVfo.mod = (Modulation_t)((gVfo.mod + 3 + dir) % 3); break;
+	case M_MOD:   gVfo.mod = (Modulation_t)((gVfo.mod + 4 + dir) % 4); break;
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(gVfo.rx_tone, dir); break;
 	case M_TXTONE: gVfo.tx_tone = TONE_Step(gVfo.tx_tone, dir); break;
 	case M_SHIFT: {                      /* OFF, +, - */
@@ -1459,7 +1461,7 @@ static void go(Screen_t s)
 
 static void freq_step(int dir)
 {
-	uint32_t st = RADIO_Steps[gVfo.step];
+	uint32_t st = RADIO_Step();
 	uint32_t f = gVfo.freq - gVfo.freq % st;
 
 	if (dir > 0)
@@ -1780,7 +1782,7 @@ static bool key_fn(KEY_Code_t k, bool held)
 		static char t[16] = "STEP ";
 		char b[12];
 		menu_change(M_STEP, +1);
-		copy_text(t + 5, fmt_step(b, RADIO_Steps[gVfo.step]), sizeof t - 5u);
+		copy_text(t + 5, fmt_step(b, RADIO_Step()), sizeof t - 5u);
 		note(t, COLOR_INFO);
 		changed();
 #if SETTINGS_ENABLE_SAVE
@@ -2789,7 +2791,7 @@ enum {
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
 	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
-	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT */
+	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT, 5 AM FIX off */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
@@ -2916,6 +2918,7 @@ static void start_from_stock(void)
 		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)(gStock.ext[EXT_REGION] - 1u));
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
+	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
 	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
 		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
@@ -2982,7 +2985,7 @@ static void start_side(uint8_t side)
 		if (v->squelch <= 9u)            /* this side's own squelch (record byte 31); else the shared byte */
 			gVfo.squelch = v->squelch;
 	}
-	if (ext_ok() && (gStock.ext[EXT_MOD_A + side] & 3u) <= MOD_AM)
+	if (ext_ok())
 		gVfo.mod = (Modulation_t)(gStock.ext[EXT_MOD_A + side] & 3u);
 	RADIO_Apply();
 	if ((gStock.raw[SET_WORK_MODE] >> (side ? 4 : 0) & 0xFu) == 1) {
@@ -3090,7 +3093,7 @@ static void save_now(void)
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
-	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0));
+	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
 	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
@@ -4146,6 +4149,7 @@ void APP_Tick(void)
 		radio_ms = (uint16_t)(radio_ms + APP_TICK_MS);
 		while (radio_ms >= 10u) {
 			radio_ms = (uint16_t)(radio_ms - 10u);
+			gRadioAmFix = s_am_fix && !s_app;   /* not under an app: some read the level */
 			RADIO_Tick();
 		}
 	}
@@ -4591,7 +4595,7 @@ static int list_info(int id, int *at)
 	case M_VOL:      *at = gVfo.volume; return 16;
 	case M_STEP:     *at = gVfo.step; return RADIO_StepCount;
 	case M_BW:       *at = bw_index(); return bw_count();
-	case M_MOD:      *at = gVfo.mod; return 3;
+	case M_MOD:      *at = gVfo.mod; return 4;
 	case M_RXTONE:   *at = TONE_Index(gVfo.rx_tone); return TONE_INDEXES;
 	case M_TXTONE:   *at = TONE_Index(gVfo.tx_tone); return TONE_INDEXES;
 	case M_SHIFT:    *at = gVfo.rx_only ? -1 : vfo_shift() > 0 ? 1 : vfo_shift() < 0 ? 2 : 0; return 3;
@@ -4621,7 +4625,7 @@ const char *SETLIST_Option(int id, int k, char b[24])
 	case M_MEM:      return L_MEM[k];
 	case M_SCANMODE: return L_SCANMODE[k];
 	case M_TSCANSAVE: return L_TSAVE[k];
-	case M_STEP:     return fmt_step(b, RADIO_Steps[k]);
+	case M_STEP:     return fmt_step(b, (uint16_t)(RADIO_Steps[k] / (gVfo.mod == MOD_USB ? 25u : 1u)));
 	case M_BW:       return L_BW[k];
 	case M_MOD:      return L_MOD[k];
 	case M_RXTONE: case M_TXTONE: return TONE_Format(b, TONE_Step(0, k));

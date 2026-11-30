@@ -28,7 +28,8 @@ typedef struct {
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */
 	uint8_t  tone_kind;     /* UI_TONE_* */
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
-	bool     am, narrow, high_power;
+	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
+	bool     narrow, high_power;
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
 	uint8_t  state;         /* UI_STATE_IDLE, UI_STATE_RX, UI_STATE_TX */
 	char     since[5];      /* how long ago something was heard there: "42S", "5M", "2H"; "" = not since power-on */

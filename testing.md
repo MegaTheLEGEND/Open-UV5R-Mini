@@ -128,6 +128,11 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] 840–1300 MHz: type `1296*5` MENU, 915000, 840000; UP over 660 goes to 840; something strong is heard (a 900 MHz signal near by); PTT there is refused
 - \[ \] The same in SPECTRUM and WATERFALL; 18–660 MHz is as before
 - \[ \] MENU: BANDWIDTH, MODULATION, SCAN MODE, TSCAN SAVE, RX TONE and TX TONE step through all values, both ways
+- \[ \] AM FIX (SYSTEM): airband, near and far stations, on and off: which sounds better; the squelch still opens and closes; the S-meter doesn't jump
+- \[ \] MODULATION, USB: an SSB station on 2 m or 70 cm (or another radio's carrier, which gives a tone that changes as you tune) with squelch 0; is speech understood
+- \[ \] USB: UP and DOWN tune by 0.1 to 4 kHz (a 25th of STEP); PTT says NO TX IN AM/USB
+- \[ \] After USB or AM, FM on the same side and the other side sounds as before, with dual watch too; the spectrum as before
+- \[ \] USB is still chosen after switching off and on
 
 ## 5. Apps
 
@@ -232,7 +237,6 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] BITCHAT 2.0: two phones at once, out of each other's reach: the radio passes messages on
 - \[ \] BITCHAT 2.0: the radio's name shows on the phone; 3 changes it everywhere; stays linked for five minutes; comes back after going out of reach
 - \[ \] BITCHAT 2.0: after EXIT the radio receives as before, and BLE SCAN, BT SERIAL and BT BEACON work as before
-- \[ \] KEY TEST still works (its Bluetooth echo is gone)
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1

@@ -26,7 +26,7 @@
 #define FREQ_OK(f) ((f) >= FREQ_MIN && (f) <= FREQ_MAX && ((f) <= FREQ_GAP_LO || (f) >= FREQ_GAP_HI))
 #define FREQ_SAVED_MAX 99999999u   /* stock's records hold 8 digits: from 1000 MHz on nothing can be saved */
 
-typedef enum { MOD_AUTO = 0, MOD_FM, MOD_AM } Modulation_t;
+typedef enum { MOD_AUTO = 0, MOD_FM, MOD_AM, MOD_USB } Modulation_t;   /* USB: both sidebands, as the chip has it; receive only, as AM */
 typedef enum { RADIO_RX = 0, RADIO_RX_OPEN, RADIO_TX } RadioState_t;
 
 typedef struct {
@@ -62,6 +62,8 @@ bool         RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw);   /* CW keye
 RadioState_t RADIO_State(void);
 uint16_t     RADIO_Rssi(void);             /* last raw RSSI (dBm = raw / 2 - 160) */
 bool         RADIO_IsAm(void);
+uint16_t     RADIO_Step(void);              /* gVfo's tuning step, 10 Hz units: a 25th of its step in USB */
+extern bool  gRadioAmFix;                   /* AM FIX: the gain held where the AM demodulator isn't overloaded (app.c) */
 bool         RADIO_TxAllowed(void);
 const char  *RADIO_TxRefusal(void);        /* why transmit is refused here (for the screen), or 0 if allowed */
 bool         RADIO_StartTx(void);          /* false if refused */

@@ -33,7 +33,7 @@ here is PC-tested only until someone tries it; [ROADMAP.md](ROADMAP.md) has each
 | Channels | `src/store/channels.c` | the stock channel memory (external flash `0x0000`, 999 × 32 bytes), read only |
 | External flash | `src/driver/extflash.c` | read only: no erase or write code exists |
 | About | `src/app/version.h`, `src/app/version.c` | MENU → ABOUT: name, version, git build id, the kind of radio the build is for; `1` SYSTEM INFO; `*` restarts into the boot ROM's USB rescue mode (every build since 1.0.1; the PC must be on the radio's USB lines; the next power-on boots normally; [RE-NOTES](RE-NOTES.md#boot-rom-entering-the-usb-download-rescue-mode-from-software-2026-11-27); not yet seen to work) |
-| Key test | `src/app/keytest.c` | the old test screen, now the menu item KEY TEST (runs until switched off) |
+| Key test | `src/app/keytest.c` | the old test screen, the menu item KEY TEST in builds with `ENABLE_KEYTEST=1` (runs until switched off) |
 | Typing | `src/ui/textentry.c` | one keypad typing service for every text field ([below](#typing-text)) |
 | CHIRP | `src/app/program.c` | CHIRP's UV-5R Mini driver over the cable at 115200 (any screen), or over Bluetooth with BT CHIRP |
 | Remote control (debug builds) | `src/app/monitor.c` | the PC reads the screen and state and presses keys over the cable ([below](#remote-control-from-the-pc-debug-builds)) |
@@ -92,7 +92,7 @@ firmwares do the same thing in software only: they lift the limits. Above 660 MH
 only strong signals are heard, and the radio never transmits there, whatever the TX LOCK says. Frequencies from 1000 MHz on
 can't be saved (stock's channel and VFO records hold eight digits), and the VFO scan stays within 18–660 MHz.
 
-Hold A/B, V/M or the flashlight key at power-on (PTT not held) to open KEY TEST.
+In builds with `ENABLE_KEYTEST=1`: hold A/B, V/M or the flashlight key at power-on (PTT not held) to open KEY TEST.
 
 ## Typing text
 
@@ -163,7 +163,7 @@ changes the app area, `0x4000`–`0x7C000`. Put it on with `uv5r_flash_ours.ps1`
 1. Switch on. You should see the frequency or channel the stock firmware was last on, and a signal bar.
 2. The status bar should not show a red warning triangle. If it does, the external flash didn't answer.
 3. Press each key and check it does what the Keys table says.
-4. If a key is wrong, hold A/B at power-on to open KEY TEST and note its ROWS readout.
+4. If a key is wrong, in a build with `ENABLE_KEYTEST=1` hold A/B at power-on to open KEY TEST and note its ROWS readout.
 5. Set squelch 0 (MENU → SQUELCH). You should hear noise from the speaker, and the green LED should light.
 6. Set squelch 3. Key a second radio on 145.520: the speaker should open, then close when it stops.
 7. Press the flashlight key. The lamp should toggle.

@@ -718,6 +718,7 @@ four other keys give 12-15. `sub_01E400D6(n)` is the amp vote: odd n = a source 
 | external `0xA000`, 11 bytes (read at boot by `sub_01E46F3E` into RAM `0x198C0+559`) | 0-4 own ID codes (0xFF ends), 5 unknown, 6 PTT-ID (bit 0 up code, bit 1 down code; 0xFF on a radio seen), 7 code time, 8 gap time (both 0-5, 6+ read as 1), 9 separator (0-5 = A-D, *, #; 6+ as 4), 10 group call code (0-6 = none, A-D, *, #; 7+ as 5) |
 | external `0xA020`, 20 x 16 bytes | group call list: 3 codes, 2 x 0xFF, name in GBK (a radio's own: "成员1"...) |
 | external `0xA180` / `0xA190`, 16 bytes each | up code (sent at TX start) and down code (at PTT release), codes 0-15, 0xFF ends |
+| BK4819 USB and AM (not stock's; from egzumer's UV-K5 firmware, not checked on this radio) | USB: `REG_47` AF 5, `REG_3D` 0 (else its reset value, `0x2AAB` there), `REG_73` bit 4 (no AFC). Gain by hand: `REG_7E` bit 15 with its place 3 in bits 12-14, then `REG_13` (bits 8-9 LNA short, 5-7 LNA, 3-4 mixer, 0-2 PGA). AM distorts above about -89 dBm |
 | external `0xA1A0`-`0xAFFF` | empty (FF) in one NRF radio's dump. Ours from `0xA800`, 32 byte records: the radio's name (`src/store/name.c`); then AES TEXT's servers `0xA820`-`0xA8DF` and settings `0xA8E0`. Changing one erases and writes the 4 KB block at `0xA000` again, with what else is in it |
 | channel byte 12 / 13 | signal code (group call entry) / PTT-ID 0-3; the channel bit and the `0xA000` byte 6 bit are ANDed (`0x01E507B0`, `0x01E508C2`) |
 | setting `0x0C` | wait before the up code: (n x 50 + 50) counts |

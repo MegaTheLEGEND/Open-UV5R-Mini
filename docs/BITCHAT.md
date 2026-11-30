@@ -3,7 +3,7 @@
 An extra app ([`web/extra/bitchat.c`](../web/extra/bitchat.c), installed from the Apps page) that joins the public chat of the
 [Bitchat](https://github.com/permissionlesstech/bitchat) mesh over Bluetooth LE, by itself. Radios with the app and phones with Bitchat find each
 other; no phone has to be there, and a phone doesn't control anything. **Never on a radio, and never with the real phone app.** It needs
-a system newer than 1.0.4 and 16 KB in one piece; the page says what to delete.
+1.0.5 and 16 KB in one piece; the page says what to delete.
 
 | Works | Does not |
 | --- | --- |

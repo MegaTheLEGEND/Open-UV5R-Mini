@@ -175,7 +175,7 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 	if (s->wfm)                          /* receive only: no power letter */
 		x = pill(x, y, "WFM", c);
 	else {
-		x = pill(x, y, s->am ? "AM" : "FM", c);
+		x = pill(x, y, s->am > 1 ? "USB" : s->am ? "AM" : "FM", c);
 		x = pill(x, y, s->narrow ? "N" : "W", c);
 		x = pill(x, y, s->high_power ? "H" : "L", active && s->high_power ? COLOR_WARN : c);   /* power as a letter */
 	}

@@ -12,9 +12,9 @@ Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.4 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.5 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
-Much else, including nearly everything new in 1.0.4, is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
+Much else, including nearly everything new in 1.0.5, is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
 ready to open the case and use the ROM rescue route.
 
@@ -40,13 +40,14 @@ flasher (both kinds) and `tools/setup.py` accept only the stock file whose SHA-2
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.4 has
+## What 1.0.5 has
 
 | Part | State |
 | --- | --- |
 | Receive: frequency entry, squelch, S-meter, audio | **works on a radio** (2026-11-21) |
 | Screen and keypad: A and B together, icons, menu in sections, typing text on the keypad | **works on a radio** |
 | Transmit, with a TX lock (ham bands by default; GMRS / PMR446 / UHF CB by region; unlocked) | **transmits on a radio** (2026-11-24); VOX, PTT-ID and roger beep written, not all tried |
+| AM with AM FIX (less distortion), and SSB as USB, receive only | AM as stock; AM FIX and USB new in 1.0.5; PC-tested |
 | Each VFO (A, B) with its own squelch | new in 1.0.0; PC-tested |
 | Broadcast FM in the VFO: tune to 87.5–108 MHz and it plays on the chip's FM receiver (WFM), back on the BK4819 when tuned away | new in 1.0.0; PC-checked only |
 | Channels, A/B, scanning, CTCSS/DCS, DTMF, battery save and sleep, saving settings the stock way | written the stock way; PC-tested, not all tried on a radio |
@@ -112,7 +113,7 @@ rescue route. Then either:
 - **Your own build**: [docs/BUILDING.md](docs/BUILDING.md) has every step, from the tools to a file on the radio. In
   short, after the one-time set-up: `make ufw TOOLCHAIN=<pi32v2-llvm>/bin`.
 
-A release tag (`v1.0.4`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
+A release tag (`v1.0.5`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
 would hold Baofeng's loader); `tools/mkufw.py` or the web flasher combines one with your own stock file.
 
 ## Working on it

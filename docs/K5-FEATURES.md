@@ -33,10 +33,10 @@ this radio (reason given). ROADMAP rows in brackets.
 | 1.6 | RX audio profiles for FM and AM (`SetRxA`), noise gate (`SetRxG`) | todo | BK4819 AF filter and compander registers |
 | 1.7 | Regional frequency lock: amateur, PMR446, FRS, GMRS, MURS | partial | TX LOCK has HAM, GMRS, PMR446, UHF CB by region [3.7]; FRS and MURS todo |
 | 1.8 | Battery profiles 1600 / 2200 / 3500 mAh, voltage calibration from the menu | partial | battery bars from the stock calibration; profiles and percentage todo |
-| 1.9 | SSB demodulation (USB/LSB) | todo | BK4819 registers, as fagci's; needs a fine step |
-| 1.10 | AM fix (gain control for AM) | todo | Fusion removed its old one; worth a look for airband |
+| 1.9 | SSB demodulation (USB/LSB) | partial | MODULATION → USB, receive only, as egzumer's: the chip has no sideband filter, so it is both sidebands, and LSB stations are heard with it too; PC-tested only |
+| 1.10 | AM fix (gain control for AM) | have | MENU → SYSTEM → AM FIX, on by default, after OneOfEleven's; PC-tested only |
 | 1.11 | More squelch sensitivity, better squelch and S-meter behaviour | partial | the stock thresholds today [3.4] |
-| 1.12 | More frequency steps | partial | 2.5 to 100 kHz; 8.33 kHz airband and finer SSB steps todo |
+| 1.12 | More frequency steps | partial | 2.5 to 100 kHz, and in USB a 25th of that (0.1 to 4 kHz); 8.33 kHz airband todo |
 | 1.13 | Monitor (squelch open while held) | have | `=` held by default (MENU → SYSTEM → BUTTON MAP → = HOLD); on a press it stays open until pressed again; PC-tested only |
 | 1.14 | 1750 Hz tone burst | have | `=` held while transmitting; PC-tested only |
 | 1.15 | DTMF calling, scrambler | partial | DTMF send and decode, PTT-ID have; scrambler todo (Fusion turns both off) |
@@ -150,7 +150,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 2. Signal: S-meter in S-units (1.2), more power levels (1.1), 6.25 kHz narrow (1.3), priority watch (2.1).
 3. Scanning: fast scan (2.5), scan lists (2.3), exclusions (2.4).
 4. ~~Spectrum analyser (3.1)~~: done as an app, with the signal meter, channel book, system info and a game (each its own `ENABLE_APP_*` switch).
-5. SSB (1.9) and RX audio profiles (1.6).
+5. ~~SSB (1.9)~~, RX audio profiles (1.6).
 6. Data: an AFSK modem, then APRS RX (7.6, also a clock source), then POCSAG and the rest.
 7. Cable features: screen mirror (6.2), calibration backup (6.3).
 8. Bigger structural pieces last: Multiconfig (5.1), apps from external flash (5.3), Multiboot (5.2).

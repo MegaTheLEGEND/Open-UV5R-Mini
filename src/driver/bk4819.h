@@ -25,6 +25,7 @@ typedef enum {
 	BK4819_AF_MUTE = 0,
 	BK4819_AF_FM   = 1,
 	BK4819_AF_BEEP = 3,
+	BK4819_AF_BB2  = 5,  /* the second baseband, which with the IF at 0 is what single sideband sounds like */
 	BK4819_AF_AM   = 6,  /* stock value on this radio (0x6640) */
 } BK4819_AF_t;
 
