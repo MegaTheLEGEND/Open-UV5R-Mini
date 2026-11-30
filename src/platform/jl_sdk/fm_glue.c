@@ -293,6 +293,14 @@ uint32_t adc_sample(uint32_t ch)
 	return 0;
 }
 
+/* The 24 MHz crystal's load capacitors (WLA_CON8 0x1E1920: left bits 11-14, right 15-18), 10 each as stock (sub_01E69B5C) and the
+ * SDK's boards. The library's FM and Bluetooth starts call this; the Makefile puts it in place of cpu.a's own, which sets
+ * what clk_init_osc_cap was given. Nothing called that: until 1.0.5 it set 0, and the crystal, with all on 2.4 GHz, was off. */
+void __wrap_clk_set_default_osc_cap(void)
+{
+	REG32(0x001E1920u) = (REG32(0x001E1920u) & ~0x0007F800u) | 10u << 11 | 10u << 15;
+}
+
 /* JieLi's conversion: the band-gap is 1168 mV, trimmed by 3.2 mV steps from the efuse (get_vbg_trim, cpu.a) */
 extern uint16_t get_vbg_trim(void);
 uint32_t adc_value_to_voltage(uint32_t adc_vbg, uint32_t adc_ch_val)

@@ -13,7 +13,7 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "2.0"
+#define APP_VERSION "2.1"
 #define APP_NEEDS   "ll_hci_create_conn"      // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
@@ -98,6 +98,7 @@ static TextEntry_t s_te;
 static uint8_t     s_view, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll;
 static bool        s_dirty, s_full, s_remote;
 static bool        s_adv, s_scan;             // advertising, looking
+static int         s_reports, s_heard;        // what came in, and of that Bitchat's
 static uint8_t     s_try;                     // connecting to s_want; 2: called off
 static uint8_t     s_want[7], s_want_radio;   // its address type and address, least significant first
 static uint16_t    s_bad;
@@ -1288,6 +1289,7 @@ static void search(void)
 		s_scan = want;
 	}
 	while (s_scan && BT_LePoll(&r)) {
+		s_reports++;
 		bool is = false, radio = false, no = r.type != BT_ADV_IND;
 		uint8_t a[6];
 		for (unsigned i = 0; i + 1u < r.len && r.data[i] && i + r.data[i] < r.len; i += 1u + r.data[i]) {
@@ -1303,6 +1305,7 @@ static void search(void)
 			no = no || (l->up && same(l->addr, a, 6));
 		for (unsigned i = 0; i < sizeof W->bar / sizeof W->bar[0]; i++)
 			no = no || (same(W->bar[i].addr, a, 6) && (int32_t)(W->bar[i].until - gAppsUptimeMs) > 0);
+		s_heard += is;
 		if (!is || no)
 			continue;
 		static const uint8_t HOW[6] = { 36, 0, 0, 0, 0x90, 1 };   // 45 ms, 4 s
@@ -1645,6 +1648,23 @@ static void announce(void)
 
 // ------------------------------------------------------------------ the app
 
+#if MON_ENABLE
+// !app on the cable: advertising, looking, connecting; reports heard, those of Bitchat; then the last Bluetooth events
+static bool mon(const char *a)
+{
+	char b[40];
+
+	PutInt(Put(PutInt(Put(PutInt(Put(b, "@"), s_adv * 100 + s_scan * 10 + s_try), " "), s_reports), " "), s_heard);
+	MON_Line(b);
+	for (u32 i = 0; i < 8; i++) {
+		for (int k = 0; k < 12; k++)
+			UI_FormatHex(b + 1 + 2 * k, gBtLe.log[(gBtLe.log_n + i) & 7u][k], 2);
+		MON_Line(b);
+	}
+	return a != 0;
+}
+#endif
+
 static void enter(void)
 {
 	u32 len;
@@ -1682,6 +1702,9 @@ static void enter(void)
 	gBtRaw.addr = 0x42;
 	gBtRaw.acl = acl;
 	gBtRaw.evt = evt;
+#if MON_ENABLE
+	gMonApp = mon;
+#endif
 	BT_Init(got);
 	L = malloc(LINKS * sizeof *L);              // of Bluetooth's heap, which goes with it
 	if (!L) {
@@ -1697,6 +1720,9 @@ static void enter(void)
 
 static void leave(void)
 {
+#if MON_ENABLE
+	gMonApp = 0;
+#endif
 	TEXT_End();
 	if (gBtRaw.acl == acl) {
 		if (s_scan)

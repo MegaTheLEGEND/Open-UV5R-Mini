@@ -395,6 +395,14 @@ with either off); the message loop (ours does what JieLi's `btctrler_task` does:
 `hci_controller_run_loop`; type 255 posts only wake it); the frequency offset (`rf.fre_offset` stepped from -150 to
 150, no change).
 
+**The crystal (found 2026-11-30, fix not tried on a radio).** All of the above was with the 24 MHz crystal's load capacitors at 0. The
+library's `clk_set_default_osc_cap` (called at the end of its Bluetooth and FM starts) sets what `clk_init_osc_cap` was given, the SDK's
+boards give it `(0x0a, 0x0a)`, and nothing in our build did; the optimiser made it "clear `0x1E1920` bits 11-18". Stock
+(`sub_01E69B5C`) sets 10 and 10, and its FM start's `0x1E1920 = 0x371D524D` has them too. So all of 2.4 GHz was off frequency, by how much
+is not measured. It fits a PC that never hears the radio, scan responses a phone misses, 0x3E, the timeouts, and on 1.0.5 a
+BITCHAT that looks for minutes and finds no phone that the PC hears at -73 dBm. Now `__wrap_clk_set_default_osc_cap` (`fm_glue.c`, the Makefile's `--wrap`) sets stock's values. With the
+fix, look again at what was tried above: the PC's scanner is worth another try.
+
 **Not yet:** a connection that stays up, BT CHIRP over Bluetooth (the CHIRP protocol is tested on the PC,
 `tests/chirp_host.py`), pairing with a phone. The BLE remote (HID over GATT) is the next one the
 same GATT server could carry; classic device discovery stays off (classic is switched off to save 260 KB).

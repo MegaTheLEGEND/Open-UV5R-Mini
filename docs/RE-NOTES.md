@@ -505,7 +505,7 @@ mixer, RE-NOTES "Audio"), and what stock does with the BK4819 and the amp while 
 
 | What | Found |
 | --- | --- |
-| Crystal | 24 MHz (`sub_01E69C62` starts the PLL from 24,000,000) |
+| Crystal | 24 MHz (`sub_01E69C62` starts the PLL from 24,000,000). Load capacitors: `0x1E1920` bits 11-14 and 15-18, both 10 (`sub_01E69B5C`). At 0, as ours left them from its first FM and Bluetooth builds to 1.0.5, it is off frequency |
 | System clock | `clk_set("sys", hz)` = `sub_01E69AAC`, capped at 240 MHz. Stock picks the speed from JieLi's clock-manager table at `0x01E670B0` (24 MHz idle, more for decoders and FM); `sub_01E43174` sets 24 MHz |
 | UART clock | 48 MHz (`sub_01E4317C`, matches the 9600 baud seen on the cable) |
 | Tick | timer at `0x1E0500`, interrupt 5, handler `0x01E568C4` (clears pending with CON `|= 0x4000`, counts in RAM `0x199E4`); set up by `sub_01E46946` |

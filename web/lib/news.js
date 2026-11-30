@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-11-30T05:07:00Z', text: 'Bluetooth and FM: the crystal tuned as stock does' },
   { at: '2026-11-30T04:35:00Z', text: 'SSB receive: MODULATION, USB. Finer tuning steps in it' },
   { at: '2026-11-30T04:35:00Z', text: 'AM FIX: less distortion on AM, such as airband' },
   { at: '2026-11-30T04:22:00Z', text: 'Bluetooth ready for BITCHAT 2.0: a mesh, no phone needed' },

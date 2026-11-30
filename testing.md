@@ -230,6 +230,10 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[ \] Apps page: a 1.0.3 radio is offered 1.0.4; "Update everything" puts it in and the radio starts; then BITCHAT installs (or says what to delete)
+- \[ \] **The crystal fix (after 1.0.5), first of all:** BT SERIAL shows on this PC's scanner, which never heard the radio; nRF Connect shows its service 6E400001 and stays connected for a minute
+- \[ \] The crystal fix: FM RADIO: a weak station sounds the same or better, and RDS
+- \[ \] The crystal fix: pairing (press 5) with a phone and with Windows
+- \[ \] BITCHAT 2.1: `!app` on the cable answers while it is open
 - \[ \] BITCHAT 2.0: installs after the page says what to delete; opens at once and says LOOKING FOR OTHERS
 - \[ \] BITCHAT 2.0: one radio and a phone with Bitchat open: they link with nothing to do on either; a message each way; say iPhone or Android, and what the bottom line says
 - \[ \] BITCHAT 2.0: two radios, no phone: they find each other (how long?), a message each way
