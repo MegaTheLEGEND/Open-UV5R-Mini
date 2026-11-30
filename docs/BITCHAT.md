@@ -4,7 +4,7 @@ An extra app ([`web/extra/bitchat.c`](../web/extra/bitchat.c), installed from th
 [Bitchat](https://github.com/permissionlesstech/bitchat) mesh over Bluetooth LE, by itself: the public chat, and private ones. Radios with the app and phones with Bitchat find each
 other; no phone has to be there, and a phone doesn't control anything. The public chat has been used with
 a phone (2.1); **the private chats (3.0) were never on a radio or with the real phone app.** It needs
-a system newer than 1.0.6 (3.0: one with `CRYPT_Open`; 2.5: 1.0.6) and 16 KB in one piece; the page says what to delete.
+system 1.0.7 (2.5: 1.0.6) and 16 KB in one piece; the page says what to delete.
 
 | Works | Does not |
 | --- | --- |
