@@ -29,6 +29,11 @@ void *memset(void *to, int v, size_t n);
 #define USER_APP(name, enter, key, tick, leave, help) \
 	_Static_assert(sizeof(name) >= 2 && sizeof(name) <= 13, "the app's name: 1 to 12 characters"); \
 	const AppDef_t APP_USER = { name, enter, key, tick, leave, false, false, help, 0 }
+/* The same for an app that has the receiver to itself: a call does not come over it, and dual watch waits while it is open. */
+#define USER_APP_RX(name, enter, key, tick, leave, help) \
+	_Static_assert(sizeof(name) >= 2 && sizeof(name) <= 13, "the app's name: 1 to 12 characters"); \
+	static bool own_rx(void) { return true; } \
+	const AppDef_t APP_USER = { name, enter, key, tick, leave, false, false, help, own_rx }
 
 /* A text's end is where the next one goes: o = Put(b, "X "); o = PutInt(o, 5); */
 static inline char *Put(char *to, const char *text)

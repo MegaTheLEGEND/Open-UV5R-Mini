@@ -129,7 +129,6 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_APP_BTBEACON` | 1 | MENU → BLUETOOTH → BT BEACON: the radio's own beacon, name, iBeacon or Eddystone URL (`src/app/btbeacon.c`) |
 | `ENABLE_APP_FINDHUB` | 0 | experimental: MENU → BLUETOOTH → FIND HUB: the radio as a tracker in Google's Find Hub network, 5 s a minute in the background once it has a key ([FINDHUB.md](FINDHUB.md)) |
 | `ENABLE_APP_TEXT` | 1 | MENU → APPS → TEXT: text messages, 5RM packets and the UV-K5 messenger ([TEXT.md](TEXT.md)) |
-| `ENABLE_APP_TEXTAES` | 0 | **research mode only, do not use it without a dummy load**: MENU → APPS → AES TEXT, text encrypted by the CPU's AES block ([TEXT.md](TEXT.md)) |
 | `ENABLE_APP_BTSERIAL` | 1 | MENU → BLUETOOTH → BT SERIAL: a terminal on the BLE serial link (`src/app/btserial.c`) |
 | `ENABLE_APP_BTCHIRP` | 1 | MENU → BLUETOOTH → BT CHIRP: CHIRP over Bluetooth (`src/app/btchirp.c`; needs `ENABLE_CHIRP` and `ENABLE_BT_LE`; PC side `tools/ble_serial.py`) |
 | `ENABLE_APP_BTINFO` | 1 | MENU → BLUETOOTH → BT INFO: backend, address, controller state (`src/app/btinfo.c`). With every Bluetooth app off the BLUETOOTH section goes from the menu |

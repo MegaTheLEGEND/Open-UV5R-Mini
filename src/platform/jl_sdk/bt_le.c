@@ -9,7 +9,7 @@
  * Bluetooth runs only while an app has it (scanning or advertising): started on the first request, stopped when
  * nothing needs it. Its RAM (the library's variables, our queue and the Bluetooth heap) is low RAM 0x3000..0xC000
  * ("btram", firmware.ld), set up fresh at every start. Scanning, non-connectable advertising (beacons), and one
- * connection as a peripheral for the serial link (BT_Init): connectable advertising as "UV5R-MINI" with the Nordic
+ * connection as a peripheral for the serial link (BT_Init): connectable advertising under the radio's name (store/name.h) with the Nordic
  * UART Service, whose GATT server is bt/gatt.c. Pairing (bt/smp.h): legacy pairing in pairing mode, passkey on
  * the screen, keys made again from a secret instead of stored. Nothing is written to flash (docs/BLUETOOTH.md). */
 #include <stddef.h>
@@ -18,6 +18,7 @@
 #include "bt/smp.h"
 #include "driver/flash.h"
 #include "store/calib.h"
+#include "store/name.h"
 #include "bsp/ac695n.h"
 #include "driver/system.h"
 #include "platform/jl_sdk/bt_glue.h"
@@ -263,7 +264,7 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 			s_credits = CREDITS;
 			R.ir = R.iw = R.in_n = 0;
 			R.frag_want = 0;
-			GATT_Reset("UV5R-MINI", s_rx);
+			GATT_Reset(gRadioName, s_rx);
 			GATT_Secure(BT_PAIRED_ONLY, false);
 			if (size >= 14) {
 				R.peer_type = packet[7] & 1u;
@@ -511,14 +512,16 @@ static void stop_if_idle(void)
 /* connectable advertising for the serial link: the name, and the serial service in the scan response */
 static void adv_serial(void)
 {
-	static const uint8_t ADV[] = { 2, 0x01, 0x06, 10, 0x09, 'U', 'V', '5', 'R', '-', 'M', 'I', 'N', 'I' };
+	static uint8_t ADV[5u + NAME_LEN] = { 2, 0x01, 0x06, 1, 0x09 };
 	static const uint8_t RSP[] = { 17, 0x07, 0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0, 0x93, 0xF3, 0xA3, 0xB5,
 	                               0x01, 0x00, 0x40, 0x6E };
 
+	for (ADV[3] = 1; ADV[3] <= NAME_LEN && gRadioName[ADV[3] - 1u]; ADV[3]++)
+		ADV[4u + ADV[3]] = (uint8_t)gRadioName[ADV[3] - 1u];
 	ll_hci_adv_enable(0);
 	/* ADV_IND (0): connectable and scannable, every 100 ms, all three channels */
 	ll_hci_adv_set_params(160, 160, 0, 0, (const uint8_t *)"\0\0\0\0\0\0", 7, 0);
-	ll_hci_adv_set_data(gBtRaw.adv ? gBtRaw.adv_len : sizeof ADV, gBtRaw.adv ? gBtRaw.adv : ADV);
+	ll_hci_adv_set_data(gBtRaw.adv ? gBtRaw.adv_len : 4u + ADV[3], gBtRaw.adv ? gBtRaw.adv : ADV);
 	ll_hci_adv_scan_response_set_data(gBtRaw.adv ? 0 : sizeof RSP, RSP);
 	ll_hci_adv_enable(1);
 }

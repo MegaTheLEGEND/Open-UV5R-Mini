@@ -274,6 +274,10 @@
 	goto BK4819_TakeFlags
 	.balign 4
 	goto BT_AclSend
+	.balign 4
+	goto NAME_Set
+	.balign 4
+	goto STORE_Put
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -546,5 +550,9 @@ EXTFLASH_Program:
 BK4819_TakeFlags:
 	.weak BT_AclSend
 BT_AclSend:
+	.weak NAME_Set
+NAME_Set:
+	.weak STORE_Put
+STORE_Put:
 	r0 = 0
 	rts

@@ -3,10 +3,13 @@
 Two apps, both sending text with the BK4819's own FSK modem on the selected side's frequency, while they are open. Neither
 has been tried on a radio.
 
-| App | Switch | What |
+| App | Where | What |
 | --- | --- | --- |
 | TEXT | `ENABLE_APP_TEXT` (on) | 5RM messages and the UV-K5 messenger (`*` changes) |
-| AES TEXT | `ENABLE_APP_TEXTAES` (off) | **Research mode only. Do not use it without a dummy load.** The same, encrypted |
+| AES TEXT | an extra app, [`web/extra/aestext.c`](../web/extra/aestext.c), from the Apps page | **Research mode only. Do not use it without a dummy load.** Encrypted, in servers and channels |
+
+Messages start with the radio's name (MENU, SYSTEM, RADIO NAME) and a colon. A radio that has none makes one up at its first start,
+two words and a number such as WILD MOTH 37. Bluetooth and BITCHAT use the same name.
 
 ## Keys
 
@@ -14,11 +17,11 @@ has been tried on a radio.
 | --- | --- |
 | 1 | write (keypad letters, F for digits, `*` deletes, MENU sends); on a message: answer |
 | 2 | TEXT: ready messages |
-| 3 | AES TEXT: speed, power, carrier, room, name (MENU changes) |
+| 3 | TEXT: the name in front, or not; AES TEXT: speed, power, carrier, name (MENU changes) |
 | 4 | AES TEXT: ask the others for the messages we missed |
 | UP / DOWN, MENU | pick a message, read it |
-| `*` | TEXT: 5RM or UV-K5 |
-| 0 | clear the list |
+| `*` | TEXT: 5RM or UV-K5; AES TEXT: the channel with the newest unread message |
+| 0 | clear the list; in AES TEXT's list of servers: leave one |
 | EXIT | stop sending, back, leave |
 
 In the list `<` is received, `>` is sending or sent, `=` was delivered, `!` was not. The bottom line counts sync words found
@@ -56,20 +59,22 @@ starts with low power. If the block gives a wrong answer to a known one, the app
 
 | What | How |
 | --- | --- |
-| Key | a passphrase of 8 to 16 characters, the same on both radios; 20,000 turns of AES make two keys of it |
+| Key | a password of 8 to 16 characters, the same on all radios; 20,000 turns of AES make the server's key of it, and that the two keys of each channel |
 | Text | AES-128 in counter mode; every packet has 5 random bytes of its own (the chip's random number generator) |
 | Check | 6 bytes of AES-CMAC over the whole packet, replies too; a packet that does not match is thrown away |
-| Message | up to 50 characters in one to three packets of the 5RM modem |
-| Kept | nothing: the passphrase and keys are wiped when the app is left |
+| Message | up to 64 characters and the name, in one to five packets of the 5RM modem |
+| Kept | each server's name and key, and the speed and carrier, in the radio's external flash, **not encrypted**: whoever has the radio and a cable can read them. Never the password. Leaving a server wipes its key. Messages are gone when the app is left |
 
-All radios with the same passphrase, room, frequency and speed are a group.
+It is laid out like Discord. A password is a server, and everyone who types it is in it.
 
 | What | How |
 | --- | --- |
-| Rooms | 0 to 9, each with keys of its own made from the passphrase; only the open one is read. Changing it clears the list |
-| Names | up to 5 characters in front of each message; `R` and the radio's number until it is set |
+| Servers | up to six at once, joined with JOIN A SERVER. What each is called is only for this radio. The radio follows all of them: a packet is tried with the key of every channel of every server |
+| Channels | 0 to 9 in each server. Numbers in brackets are unread messages; a message somewhere else beeps and says where. The newest 40 messages of all channels together are kept while the app is open |
+| One frequency | all servers are on the selected side's frequency and at the same speed, as the radio has one receiver. Radios that are to hear each other need the same |
+| Names | the radio's, in front of each message and in each answer |
 | Answers | everyone who read a message answers after a random wait, when the frequency is quiet. The bottom line shows how many and the last one's name. It is sent again only if nobody answers |
-| Missed messages | 4 sends what we have (the last seven's numbers, encrypted). The others pass on what is missing, once each, still with the sender's name. A radio that hears another do it drops its own copy |
+| Missed messages | 4 sends what we have of the open channel (the last seven's numbers, encrypted). The others pass on what is missing, once each, still with the sender's name. A radio that hears another do it drops its own copy |
 | Speed | 150, 300, 450 (default), 1200, 2400 or 4800 baud. The chip's receive filter is wider for the last two. One packet takes 2.8 s at 150 and 0.16 s at 4800. All radios must have the same one |
 | Power | LOW (default) or HIGH, the radio's two levels; HIGH is the calibrated maximum. A dummy load for both |
 | Carrier | 500 ms (default), 1000, 2000 or none before each packet, so that the other radio's receiver and squelch are open |
@@ -79,10 +84,10 @@ Which speeds work between two Minis is not known: nothing above 450 baud has bee
 which transmits longest.
 
 What it does not do: hide that you are sending, or the sender's byte and the message's number; stop somebody from sending an
-old packet again (it shows twice if twelve messages came in between); protect against a short passphrase being guessed. Nobody
+old packet again (it shows twice if sixteen messages came in between); protect against a short password being guessed. Nobody
 has reviewed it.
 
 ## Tests
 
 `python tests/txt_host.py` (packets, AES-CMAC against RFC 4493) and `node tests/text_emu.mjs` (both apps in the built image in
-the emulator; build with `ENABLE_APP_TEXTAES=1`), which reads and makes the packets with code of its own and node's AES.
+the emulator, AES TEXT built as the Apps page does it, which needs `build/site`), which reads and makes the packets with code of its own and node's AES.

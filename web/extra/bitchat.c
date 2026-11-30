@@ -9,9 +9,10 @@
 #include "app/scratch.h"
 #include "bt/bt.h"
 #include "platform/jl_sdk/bt_le.h"
+#include "store/name.h"
 
-#define APP_VERSION "1.0"
-#define APP_NEEDS   "BT_AclSend"      // the system function that tells whether the system is new enough
+#define APP_VERSION "1.1"
+#define APP_NEEDS   "NAME_Set"        // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
 typedef uint64_t u64;
@@ -20,7 +21,7 @@ typedef struct { Fe x, y, z, t; } Ge;
 
 #define TYPED    60                   // characters in a message of ours. A payload of 100 bytes may be compressed by the phone
                                       // before it checks our signature, which would then not fit: ours stay below
-#define NICK     12
+#define NICK     ((int)NAME_LEN)
 #define SAY      160                  // of others', shown
 #define MSGS     14
 #define PEERS    10
@@ -68,7 +69,7 @@ typedef struct {
 	Peer_t   peer[PEERS];
 	Msg_t    msg[MSGS];               // newest first
 	u64      seen[24];
-	char     edit[TYPED + 1], nick[NICK + 1];
+	char     edit[TYPED + 1];
 } Work_t;
 _Static_assert(sizeof(Work_t) <= SCRATCH_LEN, "too much RAM");
 
@@ -702,14 +703,23 @@ static const uint8_t ADV[] = { 2, 0x01, 0x06, 17, 0x07, 0x5C, 0x4B, 0x3A, 0x2C, 
 #define SERVICE (ADV + 5)
 // the characteristic, A1B2C3D4-E5F6-4A5B-8C9D-0E1F2A3B4C5D: anything, to write and to be told about
 static const uint8_t CHAR[] = { 0x1C, 6, 0, 0x5D, 0x4C, 0x3B, 0x2A, 0x1F, 0x0E, 0x9D, 0x8C, 0x5B, 0x4A, 0xF6, 0xE5, 0xD4, 0xC3, 0xB2, 0xA1 };
-static const uint8_t GAP[] = { 0x00, 0x18 }, NAME_CH[] = { 0x02, 3, 0, 0x00, 0x2A }, NAME[] = "UV-5R MINI";
+static const uint8_t GAP[] = { 0x00, 0x18 }, NAME_CH[] = { 0x02, 3, 0, 0x00, 0x2A };
 #define H_VALUE 6
 #define H_CCCD  7
 static const struct { uint16_t type; uint8_t len; const uint8_t *data; } DB[] = {      // handles 1 and up
-	{ 0x2800, 2, GAP }, { 0x2803, 5, NAME_CH }, { 0x2A00, sizeof NAME - 1, NAME },
+	{ 0x2800, 2, GAP }, { 0x2803, 5, NAME_CH }, { 0x2A00, 0, (const uint8_t *)gRadioName },
 	{ 0x2800, 16, SERVICE }, { 0x2803, 19, CHAR }, { 0, 0, 0 }, { 0x2902, 0, 0 },
 };
 #define ROWS ((int)(sizeof DB / sizeof DB[0]))
+static unsigned len_of(int h)                 // of handle h's value; the radio's name is as long as it is
+{
+	unsigned n = DB[h - 1].len;
+
+	if (DB[h - 1].type == 0x2A00)
+		while (gRadioName[n])
+			n++;
+	return n;
+}
 
 static bool acl(const uint8_t *p, uint16_t size)                // inside the controller: keep it
 {
@@ -847,7 +857,7 @@ static void att(const uint8_t *p, unsigned n)
 		if (n != 7 || h > b || h > ROWS || (op == 0x10 && type != 0x2800))
 			refuse(op, a, 0x0A);
 		else {
-			unsigned len = DB[h - 1].len;
+			unsigned len = len_of(h);
 			o[0] = op + 1;
 			o[2] = (uint8_t)h;
 			o[3] = 0;
@@ -889,7 +899,7 @@ static void att(const uint8_t *p, unsigned n)
 		if (!a || a > ROWS)
 			refuse(op, a, 0x01);
 		else {
-			unsigned len = a == H_CCCD ? 2 : DB[a - 1].len;
+			unsigned len = a == H_CCCD ? 2 : len_of(a);
 			o[0] = op + 1;
 			o[1] = s_sub;
 			o[2] = 0;
@@ -1241,8 +1251,8 @@ static void announce(void)
 	uint8_t b[2 + NICK + 34 + 34];
 	unsigned n = 0;
 
-	while (W->nick[n]) {
-		b[2 + n] = (uint8_t)W->nick[n];
+	while (gRadioName[n]) {
+		b[2 + n] = (uint8_t)gRadioName[n];
 		n++;
 	}
 	b[0] = 1;
@@ -1293,7 +1303,6 @@ static void enter(void)
 	ed_key();
 	sha256_32(W->noise, W->plain);
 	memcpy(W->id, W->plain, 8);
-	PutInt(Put(W->nick, "UV5R"), (int)(W->id[0] % 90u) + 10);
 	s_conns = gBtLe.conns;
 	s_mtu = 23;
 	gBtRaw.adv = ADV;
@@ -1332,7 +1341,7 @@ static void say(void)
 	s_note = send(T_MESSAGE, (const uint8_t *)W->edit, n) ? 0 : "BUSY, TRY AGAIN";
 	if (s_note)
 		return;
-	m = add(W->nick);
+	m = add(gRadioName);
 	m->own = true;
 	Put(m->text, W->edit);
 	W->edit[0] = 0;
@@ -1348,8 +1357,9 @@ static AppsResult_t key(KEY_Code_t k)
 		if (r == TEXT_DONE && s_view == V_WRITE)
 			say();
 		if (s_view == V_NICK) {
-			if (!W->nick[0])
-				Put(W->nick, "UV5R");
+			if (r == TEXT_DONE)                 // the radio's, everywhere
+				(void)NAME_Set(W->edit);
+			W->edit[0] = 0;
 			s_ann = gAppsUptimeMs;
 		}
 		s_view = V_CHAT;
@@ -1373,7 +1383,8 @@ static AppsResult_t key(KEY_Code_t k)
 		s_view = V_PEERS;
 	else if (k == KEY_3) {
 		s_view = V_NICK;
-		TEXT_Start(&s_te, W->nick, NICK, TEXT_NAME);
+		Put(W->edit, gRadioName);
+		TEXT_Start(&s_te, W->edit, NICK, TEXT_NAME);
 	} else if (k == KEY_0)
 		s_msgs = s_scroll = 0;
 	else if (k == KEY_ACT_UP && s_scroll < 60)
@@ -1458,7 +1469,7 @@ static void draw(void)
 			b[k] = 0;
 			Print(1 + i, b, COLOR_TEXT);
 		}
-		Print(8, s_view == V_NICK ? "YOUR NAME FOR OTHERS" : "EVERYONE CAN READ IT", COLOR_DIM);
+		Print(8, s_view == V_NICK ? "THE RADIO'S NAME" : "EVERYONE CAN READ IT", COLOR_DIM);
 		Print(9, TEXT_ModeName(&s_te), COLOR_WARN);
 	}
 }

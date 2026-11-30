@@ -319,7 +319,7 @@ instead: **`src/bt/gatt.c`**, pure C, about 300 lines, from the Bluetooth Core S
 
 | Service | Characteristics |
 | --- | --- |
-| GAP (0x1800) | device name `UV5R-MINI`, appearance |
+| GAP (0x1800) | device name (the radio's, `src/store/name.c`), appearance |
 | Nordic UART Service `6E400001-B5A3-F393-E0A9-E50E24DCCA9E` | RX `6E400002-…` (the phone writes), TX `6E400003-…` (the radio notifies; switched on by its CCCD) |
 
 The Nordic UART Service is what most "BLE serial" phone apps (Serial Bluetooth Terminal, nRF Connect, Bluefruit
@@ -346,14 +346,14 @@ link into a TCP port:
 
 1. On the PC, once: `pip install bleak`.
 2. On the radio: MENU → BLUETOOTH → BT CHIRP. It shows WAITING.
-3. On the PC: `python tools/ble_serial.py`. It finds `UV5R-MINI`, connects, and says `listening on 127.0.0.1:5005`.
+3. On the PC: `python tools/ble_serial.py`. It finds the radio, connects, and says `listening on 127.0.0.1:5005`.
    The radio shows LINKED.
 4. In CHIRP: Radio → Download from radio. Port: **Custom…**, type `socket://localhost:5005`. Vendor Baofeng, model
    UV-5R Mini.
 5. Upload the same way. Leave BT CHIRP with EXIT when done.
 
 If the build only lets paired PCs in (`ENABLE_BT_PAIRED_ONLY=1`), pair once first: press 5 on the radio (pairing
-mode), then Windows Settings → Bluetooth → Add a device → UV5R-MINI, and type the six digits the radio shows.
+mode), then Windows Settings → Bluetooth → Add a device → the radio's name (MENU → SYSTEM → RADIO NAME), and type the six digits the radio shows.
 
 `python tools/ble_serial.py --scan` lists radios in range; `-v` prints the bytes both ways. The same bridge works for
 BT SERIAL with any TCP terminal (`ncat localhost 5005`).

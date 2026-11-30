@@ -36,10 +36,15 @@ bool CHANNEL_Load(uint16_t n, Channel_t *ch);
 int  CHANNEL_Next(int n, int dir);
 /* Encode ch into a record; bytes we don't model come from old (if it is a filled record), else 0. */
 void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_t old[CHANNEL_SIZE]);
+#define STORE_LO 0xA800u                 /* our part of the external flash's block at 0xA000 (STORE_Put) */
+#define STORE_HI 0xB000u
 #if SETTINGS_ENABLE_SAVE
 /* Write slot n (0-based) / make it empty, then read it back. 0 = done, -1 = failed. Only 0x0000-0x7CFF is touched. */
 int  CHANNEL_Save(uint16_t n, const Channel_t *ch);
 int  CHANNEL_Delete(uint16_t n);
+/* A 32 byte record of the external flash, as above: a channel, or at a multiple of 32 in our own part of the block at 0xA000,
+ * which stock and CHIRP leave empty (both end at 0xA1BF): the radio's name (store/name.h) and what apps keep. */
+int  STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE]);
 #endif
 
 #endif

@@ -12,14 +12,11 @@
 #include "bt/bt.h"
 #include "bsp/ac695n.h"
 #include "driver/bk4819.h"
-#include "driver/flash.h"
 #include "driver/gpio.h"
 #include "driver/keyboard.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
 #include "ui/helper.h"
-#include "app/scratch.h"
-#include "module/map.h"
 
 #define WHITE  RGB565(255, 255, 255)
 #define BLACK  RGB565(0, 0, 0)
@@ -51,116 +48,6 @@ static void draw_static(void)
 	UI_PrintString("BT", 70, 66, WHITE, BLACK, 1);
 	UI_PrintString("BK", 4, 76, WHITE, BLACK, 1);
 	UI_PrintString("RSSI", 58, 76, WHITE, BLACK, 1);
-	UI_PrintString("PRESS PTT A", 4, 118, GREY, BLACK, 1);
-}
-
-/* Read-only look at the flash controller, SPI0 and the two possible flash chip-select pins, for the flash driver
- * (docs/UPDATE-MODE.md). Only reads registers. */
-static void draw_flash_regs(void)
-{
-	char buf[12];
-	const GPIO_Port_t *pa = GPIOA, *pd = GPIOD;
-
-	UI_PrintString("SF", 4, 86, WHITE, BLACK, 1);
-	UI_PrintString(UI_FormatHex(buf, REG32(0x001F0200u), 8), 22, 86, GREEN, BLACK, 1);
-	UI_PrintString(UI_FormatHex(buf, REG32(0x001F0204u), 4), 76, 86, GREEN, BLACK, 1);
-	UI_PrintString("SP", 4, 96, WHITE, BLACK, 1);
-	UI_PrintString(UI_FormatHex(buf, REG32(0x001E1C00u), 8), 22, 96, GREEN, BLACK, 1);
-	UI_PrintString("PD", 4, 106, WHITE, BLACK, 1);
-	UI_PrintString(UI_FormatHex(buf, pd->OUT & 0xFFFFu, 4), 22, 106, GREEN, BLACK, 1);
-	UI_PrintString(UI_FormatHex(buf, pd->DIR & 0xFFFFu, 4), 50, 106, GREEN, BLACK, 1);
-	UI_PrintString("A", 82, 106, WHITE, BLACK, 1);
-	UI_PrintString((pa->OUT >> 13) & 1u ? "1" : "0", 94, 106, GREEN, BLACK, 1);
-	UI_PrintString((pa->DIR >> 13) & 1u ? "1" : "0", 106, 106, GREEN, BLACK, 1);
-}
-
-#define TEST_SECTOR MAP_FL(MAP_SPARE)   /* the patch copier's spare sector: in use only at power-on */
-
-/* the sector as it was (put back after the test) and the test pattern: 8 KB of the update loader's buffer, free
- * outside the power-on update mode (app/scratch.h), so they take no .bss */
-#define SECTOR_LEN 4096u
-static uint8_t *sector_save, *sector_buf;
-static uint8_t flash_step;         /* PTT A presses so far */
-
-static void show_result(const char *label, uint32_t value, bool good)
-{
-	char buf[12];
-
-	ST7735S_FillRect(0, 118, 128, 10, BLACK);
-	UI_PrintString(label, 4, 118, WHITE, BLACK, 1);
-	UI_PrintString(UI_FormatHex(buf, value, 8), 46, 118, good ? GREEN : RED, BLACK, 1);
-}
-
-/* Erase, program and read back the test sector, then put the original bytes back. Returns 0 if all went well, or
- * the step that failed (in the top hex digit) and the error or offset. */
-static uint32_t flash_write_test(void)
-{
-	uint32_t r, i;
-
-	SYSTEM_WatchdogClear();
-	{
-		uint32_t len;
-		sector_save = SCRATCH_Get(&len);
-		sector_buf = sector_save + SECTOR_LEN;
-	}
-	if ((r = FLASH_Read(TEST_SECTOR, sector_save, SECTOR_LEN)) != FLASH_OK)
-		return 0x10000000u | (r >> 24);
-	for (i = 0; i < SECTOR_LEN; i++)
-		sector_buf[i] = (uint8_t)(i ^ (i >> 8) ^ 0x5A);
-
-	SYSTEM_WatchdogClear();
-	if ((r = FLASH_Erase4K(TEST_SECTOR)) != FLASH_OK)
-		return 0x20000000u | (r >> 24);
-	SYSTEM_WatchdogClear();
-	if ((r = FLASH_Program(TEST_SECTOR, sector_buf, SECTOR_LEN)) != FLASH_OK)
-		return 0x30000000u | (r >> 24);
-	SYSTEM_WatchdogClear();
-	for (i = 0; i < SECTOR_LEN; i++)
-		sector_buf[i] = 0;
-	if ((r = FLASH_Read(TEST_SECTOR, sector_buf, SECTOR_LEN)) != FLASH_OK)
-		return 0x40000000u | (r >> 24);
-	uint32_t bad = 0;
-	for (i = 0; i < SECTOR_LEN; i++)
-		if (sector_buf[i] != (uint8_t)(i ^ (i >> 8) ^ 0x5A)) {
-			bad = 0x50000000u | i;
-			break;
-		}
-
-	/* put it back as it was, whatever happened above */
-	SYSTEM_WatchdogClear();
-	if ((r = FLASH_Erase4K(TEST_SECTOR)) != FLASH_OK)
-		return 0x60000000u | (r >> 24);
-	SYSTEM_WatchdogClear();
-	if ((r = FLASH_Program(TEST_SECTOR, sector_save, SECTOR_LEN)) != FLASH_OK)
-		return 0x70000000u | (r >> 24);
-	SYSTEM_WatchdogClear();
-	if ((r = FLASH_Read(TEST_SECTOR, sector_buf, SECTOR_LEN)) != FLASH_OK)
-		return 0x80000000u | (r >> 24);
-	for (i = 0; i < SECTOR_LEN; i++)
-		if (sector_buf[i] != sector_save[i])
-			return 0x90000000u | i;
-	return bad;
-}
-
-/* PTT A presses: 1st reads the flash ID and status register (read only); 2nd runs the write test on TEST_SECTOR,
- * which puts the sector back as it was. Nothing outside that sector is written. */
-static void flash_test(void)
-{
-	if (flash_step == 0) {
-		uint32_t id = FLASH_ReadId();
-		show_result("ID", id, id == 0x856014u);
-		char buf[4];
-		uint32_t st = FLASH_ReadStatus();
-		UI_PrintString("ST", 82, 96, WHITE, BLACK, 1);  /* status reg: block-protect bits would stop writes */
-		UI_PrintString(st < 0x100u ? UI_FormatHex(buf, st, 2) : "??", 100, 96, GREEN, BLACK, 1);
-		if (id == 0x856014u)
-			flash_step = 1;
-	} else if (flash_step == 1) {
-		show_result("WR..", 0, true);
-		uint32_t r = flash_write_test();
-		show_result(r ? "WR BAD" : "WR OK", r, r == 0);
-		flash_step = 2;
-	}
 }
 
 static void keytest_init(void)
@@ -174,7 +61,6 @@ static void keytest_init(void)
 	BT_Init(on_bt_receive);
 
 	draw_static();
-	draw_flash_regs();
 	UI_PrintString(UI_FormatHex(buf, BK4819_ReadRegister(BK4819_REG_00), 4), 22, 76, GREEN, BLACK, 1);
 	UI_PrintString(BT_IsAvailable() ? "ON" : "--", 88, 66, GREY, BLACK, 1);
 }
@@ -223,11 +109,8 @@ static void keytest_tick(void)
 	}
 
 	uint8_t ptt = KEYBOARD_IsPttPressed(), ptt2 = KEYBOARD_IsPtt2Pressed();
-	if (ptt != last_ptt) {
+	if (ptt != last_ptt)
 		UI_PrintString(ptt ? "DOWN" : "UP  ", 40, 56, ptt ? RED : GREEN, BLACK, 1);
-		if (ptt && last_ptt == 0)
-			flash_test();
-	}
 	if (ptt2 != last_ptt2)
 		UI_PrintString(ptt2 ? "DOWN" : "UP  ", 40, 66, ptt2 ? RED : GREEN, BLACK, 1);
 	last_ptt = ptt;

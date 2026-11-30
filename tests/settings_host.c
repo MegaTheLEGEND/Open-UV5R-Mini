@@ -8,10 +8,12 @@
 #include <string.h>
 #include "store/settings.h"
 #include "store/channels.h"
+#include "store/name.h"
 
 #define FLASH_SIZE 0x10000u
 static uint8_t flash[FLASH_SIZE];
 static int outside, programs, erases, fail_next;
+static uint32_t hi_ok = 0xA000u;           /* and one past the last */
 static uint32_t lo_ok = 0x8000u;           /* lowest address a write may touch (0 for the channel tests) */
 
 void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len)
@@ -22,7 +24,7 @@ void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len)
 
 int EXTFLASH_Erase4K(uint32_t addr)
 {
-	if ((addr & 0xFFFu) || addr < lo_ok || addr >= 0xA000u) {
+	if ((addr & 0xFFFu) || addr < lo_ok || addr >= hi_ok) {
 		outside++;
 		return -1;
 	}
@@ -33,7 +35,7 @@ int EXTFLASH_Erase4K(uint32_t addr)
 
 int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len)
 {
-	if (addr < lo_ok || addr + len > 0xA000u) {
+	if (addr < lo_ok || addr + len > hi_ok) {
 		outside++;
 		return -1;
 	}
@@ -49,6 +51,10 @@ int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len)
 			return -1;                         /* read back, as the driver does */
 	return 0;
 }
+
+extern uint32_t gTestRandom;
+uint32_t SYSTEM_Raw(void) { static uint32_t t; return t += 977u; }
+void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
@@ -277,6 +283,53 @@ int main(int argc, char **argv)
 		CHECK(CHANNEL_Save(999, &c) != 0, "slot 999 refused");
 		CHECK(!outside, "nothing outside the window");
 		lo_ok = 0x8000u;
+	}
+
+	/* the radio's name: made up once, kept, changed; our part of the block at 0xA000 and nothing else of it */
+	{
+		char first[16], other[16];
+		uint8_t rec[32], keep[0x1000];
+		unsigned kinds = 0;
+
+		hi_ok = 0xB000u;
+		lo_ok = 0xA000u;
+		outside = programs = erases = 0;
+		memset(flash + 0xA000, 0xFF, 0x1000);
+		memset(flash + 0xA000, 0x5A, 0x1C0);
+		memcpy(keep, flash + 0xA000, sizeof keep);
+		NAME_Load();
+		memcpy(first, gRadioName, sizeof first);
+		CHECK(strlen(first) == 12 && first[4] == ' ' && first[9] == ' ' && first[0] >= 'A' && first[5] >= 'A' && first[10] >= '1' && first[11] >= '0' && first[11] <= '9',
+		      "a name: %s", first);
+		CHECK(programs == 1 && !erases, "kept without an erase");
+		strcpy(gRadioName, "X");
+		NAME_Load();
+		CHECK(!strcmp(gRadioName, first) && programs == 1, "the same the next time: %s", gRadioName);
+		CHECK(!NAME_Set(" Sam's 2nd  ") && !strcmp(gRadioName, "Sam's 2nd") && erases == 1, "changed: %s", gRadioName);
+		CHECK(!NAME_Set("ABCDEFGHIJKLMNOP") && !strcmp(gRadioName, "ABCDEFGHIJKL"), "cut at 12: %s", gRadioName);
+		CHECK(NAME_Set("") && NAME_Set("   ") && NAME_Set("A\tB") && !strcmp(gRadioName, "ABCDEFGHIJKL"), "empty or odd: refused");
+		NAME_Load();
+		CHECK(!strcmp(gRadioName, "ABCDEFGHIJKL"), "kept: %s", gRadioName);
+		CHECK(!memcmp(keep, flash + 0xA000, 0x800) && !memcmp(keep + 0x820, flash + 0xA820, 0x7E0), "the rest of the block as it was");
+		/* something else in its place: a name, but nothing written by itself */
+		memset(flash + 0xA800, 0x11, 32);
+		programs = erases = 0;
+		NAME_Load();
+		CHECK(strlen(gRadioName) == 12 && !programs && !erases && flash[0xA800] == 0x11, "a place in use is left alone");
+		CHECK(!NAME_Set("MINE"), "but a name somebody types goes there");
+		for (gTestRandom = 1; gTestRandom < 40000u * 64u; gTestRandom += 40009u) {   /* 64 radios */
+			memset(flash + 0xA800, 0xFF, 32);
+			memcpy(other, gRadioName, sizeof other);
+			NAME_Load();
+			kinds += strcmp(other, gRadioName) != 0;
+		}
+		CHECK(kinds >= 62, "different ones: %u", kinds);
+		memset(rec, 7, sizeof rec);
+		CHECK(STORE_Put(0xA800 - 32, rec) && STORE_Put(0xB000, rec) && STORE_Put(0x8000, rec) && STORE_Put(0x9000, rec) && STORE_Put(0xA801, rec)
+		      && STORE_Put(0xF000, rec) && STORE_Put(0xFFFFFFE0u, rec) && !STORE_Put(0xAFE0, rec), "a record: only in our part");
+		CHECK(!outside, "nothing outside the window");
+		lo_ok = 0x8000u;
+		hi_ok = 0xA000u;
 	}
 
 	printf(fails ? "settings_host: %d FAILED\n" : "settings_host: all passed\n", fails);

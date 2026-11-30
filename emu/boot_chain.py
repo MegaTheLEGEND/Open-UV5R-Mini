@@ -343,6 +343,8 @@ def main():
         state['ticks'] += 1
         if state['ticks'] > a.ticks and not a.serve:
             note('the main loop ran %d times' % a.ticks, True)(c)
+    if not a.serve:                              # its flash is always busy: the radio's new name is not kept, without the wait
+        m.observe[sysm['EXTFLASH_Program']] = lambda c: ret(0xFFFFFFFF)
     m.observe[sysm['APP_Init']] = note('APP_Init')
     m.observe[sysm['APP_Tick']] = tick
     # the system's own addresses may be another function's in the core's eyes: only the system area is observed there

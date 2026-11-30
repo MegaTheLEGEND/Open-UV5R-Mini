@@ -2,7 +2,7 @@
  * (NIST SP 800-38A) and AES-CMAC (RFC 4493). */
 #include "radio/txt.h"
 
-#define MAGIC   0xC5u
+#define MAGIC_A 0xC5u
 #define AT_TEXT 9u
 #define AT_TAG  26u
 #define TAG     6u
@@ -105,7 +105,7 @@ void TXA_Seal(TxaBlock_t aes, const TxaKeys_t *keys, const uint8_t nonce[5], con
 {
 	uint8_t tag[16];
 
-	p[0] = MAGIC;
+	p[0] = MAGIC_A;
 	p[1] = k->from;
 	p[2] = k->id;
 	p[3] = (uint8_t)(k->part << 4 | (k->relay ? 8u : 0) | k->total);
@@ -132,7 +132,7 @@ bool TXA_Open(TxaBlock_t aes, const TxaKeys_t *keys, const uint8_t *in, TxtPkt_t
 
 	__builtin_memcpy(p, in, TXT_LEN);
 	TXT_Scramble(p);
-	if (p[0] != MAGIC)
+	if (p[0] != MAGIC_A)
 		return false;
 	TXA_Cmac(aes, keys->mac, p, AT_TAG, tag);
 	for (i = 0; i < TAG; i++)
@@ -152,7 +152,7 @@ bool TXA_Open(TxaBlock_t aes, const TxaKeys_t *keys, const uint8_t *in, TxtPkt_t
 		__builtin_memcpy(k->text, p + AT_TEXT + 3, TXA_BODY);
 		return true;
 	}
-	if (k->total > TXT_PARTS || k->part >= k->total)
+	if (k->total > TXA_PARTS || k->part >= k->total)
 		return false;
 	for (i = 0; i < TXA_CHARS && p[AT_TEXT + i]; i++)
 		k->text[i] = p[AT_TEXT + i] < 0x20u || p[AT_TEXT + i] > 0x7Eu ? '?' : (char)p[AT_TEXT + i];

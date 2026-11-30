@@ -95,7 +95,7 @@ routines in a section run at `0x02000000 + offset` and copied to RAM at start-up
 a radio, with the USB rescue mode ready: first the flash's JEDEC ID (read only), then erase, write and read back a
 blank settings sector, then the whole update.
 
-**First flash test on a radio (2026-11-21)**, key-test app, `FLASH_ReadId` on PTT A:
+**First flash test on a radio (2026-11-21)**, key-test app, `FLASH_ReadId` on PTT A (this part of the key test was taken out on 2026-11-30, for room):
 
 | Register | Read | Meaning |
 | --- | --- | --- |

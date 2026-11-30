@@ -98,7 +98,7 @@ MODULE_SRC += src/app/btbeacon.c src/bt/le_adv.c
 ifneq ($(ENABLE_APP_BTBEACON),0)
 MODULE_LIST += btbeacon
 endif
-$(BUILD)/mod/btbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTBEACON --defsym=APP_AT=0x01E3D000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BB40 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=14 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btbeacon.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTBEACON --defsym=APP_AT=0x01E3D000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BB40 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=14 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0101
 $(BUILD)/mod/btbeacon.elf: $(BUILD)/src/app/btbeacon.o $(BUILD)/src/bt/le_adv.o
 
 MODULE_SRC += src/app/btserial.c 
@@ -112,7 +112,7 @@ MODULE_SRC += src/app/btchirp.c
 ifneq ($(ENABLE_APP_BTCHIRP),0)
 MODULE_LIST += btchirp
 endif
-$(BUILD)/mod/btchirp.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTCHIRP --defsym=APP_AT=0x01E3E000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD20 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=16 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btchirp.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTCHIRP --defsym=APP_AT=0x01E3E000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD20 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=16 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0101
 $(BUILD)/mod/btchirp.elf: $(BUILD)/src/app/btchirp.o
 
 MODULE_SRC += src/app/btinfo.c 
@@ -185,23 +185,16 @@ endif
 $(BUILD)/mod/reflex.elf: MOD_ARGS := --defsym=APP_DEF=APP_REFLEX --defsym=APP_AT=0x01E43000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=26 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
 $(BUILD)/mod/reflex.elf: $(BUILD)/src/app/reflex.o
 
-MODULE_SRC += src/app/findhub.c 
-ifneq ($(ENABLE_APP_FINDHUB),0)
-MODULE_LIST += findhub
-endif
-$(BUILD)/mod/findhub.elf: MOD_ARGS := --defsym=APP_DEF=APP_FINDHUB --defsym=APP_AT=0x01E48000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=27 --defsym=APP_FLAGS=5 --defsym=APP_VER=0x0100
-$(BUILD)/mod/findhub.elf: $(BUILD)/src/app/findhub.o
-
 MODULE_SRC += src/app/text.c src/app/textcore.c src/radio/txt.c
 ifneq ($(ENABLE_APP_TEXT),0)
 MODULE_LIST += text
 endif
-$(BUILD)/mod/text.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXT --defsym=APP_AT=0x01E46000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=28 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0100
+$(BUILD)/mod/text.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXT --defsym=APP_AT=0x01E47000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=28 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0101
 $(BUILD)/mod/text.elf: $(BUILD)/src/app/text.o $(BUILD)/src/app/textcore.o $(BUILD)/src/radio/txt.o
 
-MODULE_SRC += src/app/textaes.c src/radio/txt.c src/radio/txtaes.c src/driver/aes.c
-ifneq ($(ENABLE_APP_TEXTAES),0)
-MODULE_LIST += textaes
+MODULE_SRC += src/app/findhub.c 
+ifneq ($(ENABLE_APP_FINDHUB),0)
+MODULE_LIST += findhub
 endif
-$(BUILD)/mod/textaes.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXTAES --defsym=APP_AT=0x01E44000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=29 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0101
-$(BUILD)/mod/textaes.elf: $(BUILD)/src/app/textaes.o $(BUILD)/src/radio/txt.o $(BUILD)/src/radio/txtaes.o $(BUILD)/src/driver/aes.o
+$(BUILD)/mod/findhub.elf: MOD_ARGS := --defsym=APP_DEF=APP_FINDHUB --defsym=APP_AT=0x01E46000 --defsym=APP_UNITS=2 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=27 --defsym=APP_FLAGS=5 --defsym=APP_VER=0x0100
+$(BUILD)/mod/findhub.elf: $(BUILD)/src/app/findhub.o

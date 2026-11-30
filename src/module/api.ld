@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 137;
+API_COUNT = 139;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -138,6 +138,8 @@ EXTFLASH_Read = 0x01E06294;
 EXTFLASH_Program = 0x01E06298;
 BK4819_TakeFlags = 0x01E0629C;
 BT_AclSend = 0x01E062A0;
+NAME_Set = 0x01E062A4;
+STORE_Put = 0x01E062A8;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;
@@ -152,3 +154,4 @@ gMonApp = 0x00014120;
 gTextActive = 0x00014124;
 gFindHub = 0x00014128;
 gBtRaw = 0x00014168;
+gRadioName = 0x00014180;

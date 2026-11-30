@@ -54,6 +54,8 @@ USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
 | `leave` | Runs when the app closes. Put back what you changed in the radio. |
 | `USER_APP` | The name in the menu (capitals, at most 12 characters), the functions, and the help page shown when the flashlight key is held. |
 | `APP_VERSION` | What the menu and the Apps page show. 1.0 if you leave it out. |
+| `USER_APP_RX` | Instead of `USER_APP`: the app has the receiver to itself, so a call doesn't come over it and dual watch waits. |
+| `APP_WARN` | Optional, a sentence in quotes: shown on the app's card. |
 | `APP_NEEDS` | Optional, `"BT_AclSend"` for example: a system function older systems don't have. The page then says to update the radio first. |
 
 Rules that matter:
@@ -161,9 +163,10 @@ come from other firmwares; the code is our own (what was looked at: their featur
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
 | MINES | a game | many |
 | BITCHAT | the public chat of the Bitchat phone app over Bluetooth, through one phone; needs a system newer than 1.0.3 and 16 KB ([BITCHAT.md](BITCHAT.md)) | [Bitchat](https://github.com/permissionlesstech/bitchat) |
+| AES TEXT | **research only, for a dummy load**: encrypted text in servers and channels; needs a system newer than 1.0.3 and 12 KB ([TEXT.md](TEXT.md)) | Discord |
 
 None has been tried on a radio. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
-opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays a phone for BITCHAT.
+opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays a phone for BITCHAT; `node tests/text_emu.mjs` uses AES TEXT in the emulator.
 
 ## When something goes wrong
 

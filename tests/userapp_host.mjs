@@ -89,7 +89,8 @@ check(n >= 1, 'at least one');
 check(place(mods, 4, slots) === null, 'no room: none');
 check(place(mods.filter(m => m.id !== 6), 4, slots) !== null, 'APRS out: room again');
 const def = slots.filter(s => !s.off).map(s => ({ at: s.at, id: s.id, size: s.units * UNIT, name: 'X' + s.id }));
-check(slots.filter(s => s.off).length >= 2 && place(def.filter(m => m.id !== 2), 4, slots) !== null && slots.find(s => s.at === place([...def, { at: 0x1E43800, id: 30, size: 9, name: 'A' }], 1, slots))?.off, 'the next one where an app sits that is off by default');
+const pads = []; for (let at = 0x1E43800; at < 0x1E46000; at += UNIT) pads.push({ at, id: 30, size: 9, name: 'A' });
+check(slots.filter(s => s.off).length >= 1 && place(def, 6, slots) === 0x1E44000 && slots.find(s => s.at === place([...def, ...pads], 1, slots))?.off, 'the next one where an app sits that is off by default, 12 KB in one piece without it');
 mods = [{ at: MODULES, id: 30, size: 900, name: 'HELLO' }];
 check(pickId(mods, 'HELLO').id === 30 && pickId(mods, 'OTHER').id === 31 && place(mods, 1, slots, mods[0]) === MODULES, 'the same app again: its id and place');
 check(place([...mods, { at: MODULES + UNIT, id: 1, size: 800, name: 'B' }], 2, slots, mods[0]) !== MODULES, 'grown: another place');
@@ -152,7 +153,7 @@ if (process.argv.includes('--emu') && built.hello.m) {
     const cmd = c => e.cmd(c, 300000), state = async () => (await cmd('state'))[0];
     const key = async k => { await cmd(`key ${k} 70`); for (let i = 0; i < 80; i++) await cmd('ping'); };
     const got = (await radioInfo({ cmd: c => cmd(c) })).mods.find(x => x.id === 30);
-    check(got && got.name === b.name && got.crc === crc32(b.data) && got.ver === 0x100, `${n}: in the radio after a restart`);
+    check(got && got.name === b.name && got.crc === crc32(b.data) && got.ver === b.ver, `${n}: in the radio after a restart`);
     const all = [];                          // as BUTTON MAP knows it: a key opens it
     for (const s of (await readConf({ cmd })).sections) all.push(...await readSection({ cmd }, s.id));
     const row = all.find(x => x.name === 'LAMP PRESS'), opts = await readOptions({ cmd }, row);

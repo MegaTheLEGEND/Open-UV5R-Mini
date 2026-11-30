@@ -46,6 +46,7 @@
 #include "driver/adc.h"
 #include "driver/bk4819.h"
 #include "driver/extflash.h"
+#include "store/name.h"
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/irq.h"
@@ -712,11 +713,11 @@ static void draw_main(void)
 
 /* ------------------------------------------------------------------------------------------- menu */
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
-       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_SET0 };
+       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_SET0 };
 static const char *const MENU_NAMES[M_SET0] = {
 	"A/B", "DUAL WATCH", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
-	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO",
+	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME",
 };
 
 /* Settings with a menu row each, kept in one byte: a list of names, or a number shown as add + mul x value with a unit
@@ -839,7 +840,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT,
-                                   SI(14), M_BTNMAP, M_TASKS,
+                                   SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
 #endif
@@ -1066,6 +1067,8 @@ static uint8_t bw_index(void) { return bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0;
 /* WIDE, NARROW, and BROADCAST where the FM receiver reaches (64-108 MHz) */
 static uint8_t bw_count(void) { return APP_FM_ENABLE && gVfo.freq >= BCAST_MIN && gVfo.freq <= BCAST_MAX ? 3 : 2; }
 
+static bool naming(void) { return s_menu_edit && (s_menu_sel == M_CHNAME || s_menu_sel == M_NAME); }
+
 static const char *menu_value(int i, char *b)
 {
 	if (i >= M_SET0 && i < M_SETEND)
@@ -1141,6 +1144,8 @@ static const char *menu_value(int i, char *b)
 	case M_CHSAVE: case M_CHDEL: case M_SCANADD: return "NO SAVE";
 #endif
 	case M_SLEEPNOW: case M_BTNMAP: return "PRESS MENU";
+	case M_NAME:
+		return s_menu_edit ? s_name_buf : gRadioName;
 	case M_CHNAME:
 		if (s_menu_edit)
 			return s_name_buf;
@@ -1191,6 +1196,26 @@ static int channel_write(int n)
 	return CHANNEL_Save((uint16_t)n, &c);
 }
 
+/* a name typed: the channel's or the radio's. 0: kept */
+static const char *put_name(int id, const char *v)
+{
+	Channel_t c;
+	int n = 0;
+
+	for (; v[n]; n++)
+		if (n >= 12 || v[n] < 32 || v[n] > 126)
+			return "12 letters at most";
+	while (n && v[n - 1] == ' ')
+		n--;
+	if (id == M_NAME)
+		return NAME_Set(v) ? "the flash did not take it" : 0;
+	if (!CHANNEL_Load((uint16_t)s_ch, &c))
+		return "no channel there";
+	for (int j = 0; j < 13; j++)
+		s_ch_name[j] = c.name[j] = j < n ? v[j] : 0;
+	return CHANNEL_Save((uint16_t)s_ch, &c) ? "the flash did not take it" : 0;
+}
+
 static int first_free_channel(void)
 {
 	Channel_t c;
@@ -1211,7 +1236,7 @@ static void menu_change(int i, int dir)
 		return;
 	}
 	switch (i) {
-	case M_CHNAME:                       /* the last character, through what a name may have (ui/textentry.c) */
+	case M_NAME: case M_CHNAME:          /* the last character, through what a name may have (ui/textentry.c) */
 		TEXT_Key(&s_name_te, dir > 0 ? KEY_UP : KEY_DOWN, SYSTEM_Ms());
 		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
 		return;
@@ -1386,9 +1411,9 @@ static void draw_menu(void)
 			m.value = s_menu_say;
 			m.note = 0;
 		}
-		if (s_menu_sel == M_CHNAME && s_menu_edit)
+		if (naming())
 			m.cursor = s_name_cur;
-		if (s_menu_sel == M_CHNAME && s_menu_edit && !s_menu_num_len) {   /* ABC or 123 in the corner */
+		if (naming() && !s_menu_num_len) {   /* ABC or 123 in the corner */
 			const char *q = TEXT_ModeName(&s_name_te);
 			p = m.corner;
 			while (*q)
@@ -1419,7 +1444,7 @@ static void draw_menu(void)
 static void go(Screen_t s)
 {
 	if (s == SCREEN_MAIN) {
-		if (s_menu_edit && s_menu_sel == M_CHNAME)
+		if (naming())
 			s_menu_edit = 0;             /* a name being typed is dropped */
 		TEXT_End();
 		s_menu_hidden = false;           /* the hidden items go with the menu */
@@ -2245,16 +2270,17 @@ static void menu_enter(void)
 		s_sleep_now = true;              /* sleep_tick sleeps once MENU is let go */
 		go(SCREEN_MAIN);
 		return;
-	case M_CHNAME:
+	case M_NAME: case M_CHNAME:
 #if SETTINGS_ENABLE_SAVE
-		if (!s_mr || s_ch < 0 || !s_xf_ok) {
+		if (!s_xf_ok || (s_menu_sel == M_CHNAME && (!s_mr || s_ch < 0))) {
 			RADIO_Beep(400, 120);
 			return;
 		}
 		if (!s_menu_edit) {                  /* start: typing after the name as it is (ui/textentry.h) */
+			const char *was = s_menu_sel == M_NAME ? gRadioName : s_ch_name;
 			int k = 0;
-			for (; k < 12 && s_ch_name[k]; k++)
-				s_name_buf[k] = s_ch_name[k];
+			for (; k < 12 && was[k]; k++)
+				s_name_buf[k] = was[k];
 			s_name_buf[k] = 0;
 			TEXT_Start(&s_name_te, s_name_buf, 12, TEXT_NAME);
 			s_name_cur = (int8_t)(k < 12 ? k : 11);
@@ -2263,23 +2289,10 @@ static void menu_enter(void)
 		}
 		TEXT_End();
 		s_menu_edit = 0;                     /* MENU again: save it (trailing spaces dropped) */
-		{
-			Channel_t c;
-			int k = s_name_te.len;
-			while (k > 0 && s_name_buf[k - 1] == ' ')
-				k--;
-			if (!CHANNEL_Load((uint16_t)s_ch, &c)) {
-				note("SAVE FAILED", COLOR_TX);
-				return;
-			}
-			for (int j = 0; j < 13; j++)
-				c.name[j] = j < k ? s_name_buf[j] : 0;
-			if (CHANNEL_Save((uint16_t)s_ch, &c) == 0) {
-				note("NAME SAVED", COLOR_ACCENT);
-				channel_show(s_ch);
-			} else
-				note("SAVE FAILED", COLOR_TX);
-		}
+		if (put_name(s_menu_sel, s_name_buf))
+			note("SAVE FAILED", COLOR_TX);
+		else
+			note("NAME SAVED", COLOR_ACCENT);
 #else
 		RADIO_Beep(400, 120);
 #endif
@@ -2479,7 +2492,7 @@ static void key_menu(KEY_Code_t k)
 
 	if (k == KEY_ACT_EXIT) {
 		if (s_menu_edit) {
-			if (s_menu_sel == M_CHNAME)
+			if (naming())
 				TEXT_End();
 			s_menu_edit = 0;                 /* a name or typed frequency being edited is dropped */
 			s_freq_n = 0;
@@ -2503,7 +2516,7 @@ static void key_menu(KEY_Code_t k)
 			int r = (sec_row(s_menu_sec, s_menu_sel) + n + dir) % n;
 			s_menu_sel = sec_item(s_menu_sec, r);
 		}
-	} else if (s_menu_edit && s_menu_sel == M_CHNAME && (k == KEY_STAR || k == KEY_HASH || d >= 0)) {
+	} else if (naming() && (k == KEY_STAR || k == KEY_HASH || d >= 0)) {
 		/* keypad letters (ui/textentry.h): digits type, * deletes, # (F) letters <-> numbers */
 		TEXT_Key(&s_name_te, k, SYSTEM_Ms());
 		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
@@ -3194,6 +3207,7 @@ void APP_Init(void)
 		static uint8_t cal[CALIB_LEN];
 		EXTFLASH_Read(CALIB_ADDR, cal, sizeof cal);
 		CALIB_Set(cal);
+		NAME_Load();
 	}
 	ADC_Init();
 	BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
@@ -3740,12 +3754,14 @@ static void bc_tick(void)
 #define IS_APRS (s_app && s_app == MODULES_Find(MOD_APRS))
 #define IS_SUBGHZ (s_app && s_app == MODULES_Find(MOD_SUBGHZ))
 #define IS_FCOPY (s_app && s_app == MODULES_Find(MOD_FCOPY))
-#define IS_TEXT (s_app && (s_app == MODULES_Find(MOD_TEXT) || s_app == MODULES_Find(MOD_TEXTAES)))
+#define IS_TEXT (s_app && s_app == MODULES_Find(MOD_TEXT))
+/* people's own (USER_APP_RX): an app with busy(), but for FIND HUB, whose it is another thing */
+#define IS_OWN_RX (s_app && s_app->busy && s_app != MODULES_Find(MOD_FINDHUB))
 #define IS_BTCHIRP (s_app && s_app == MODULES_Find(MOD_BTCHIRP))
 
 /* an app with the selected side (MORSE, SIGNAL METER) or the receiver on its own frequency (APRS, SUB-GHZ, FREQ
  * COPY) or the selected side's modem (TEXT): what it hears is its own business, so it is left open */
-static bool hears(void) { return s_app == &APP_UPDATE || IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY || IS_TEXT; }
+static bool hears(void) { return s_app == &APP_UPDATE || IS_MORSE || IS_METER || IS_APRS || IS_SUBGHZ || IS_FCOPY || IS_TEXT || IS_OWN_RX; }
 
 /* the receiver is free for the duty cycle: no app plays or records with it */
 static bool sleep_rx_free(void)
@@ -4447,6 +4463,8 @@ static bool is_setting(int id)           /* a menu row that is a value to change
 	case M_KEYTEST:
 #endif
 		return false;
+	case M_NAME:
+		return SETTINGS_ENABLE_SAVE && s_xf_ok;
 	case M_CHNAME: case M_SCANADD:       /* the channel the radio is on */
 		return SETTINGS_ENABLE_SAVE && s_xf_ok && s_mr && s_ch >= 0;
 	case M_REGION:
@@ -4656,10 +4674,10 @@ bool SETLIST_Get(int id, SetRow_t *o)
 		o->b = (int)(FREQ_GAP_LO / 100000u);
 		copy_text(put_num(o->buf, (unsigned)((id == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
 		break;
-	case M_CHNAME:
+	case M_NAME: case M_CHNAME:
 		o->kind = SETK_TEXT;
 		o->a = 12;
-		o->value = s_ch_name;
+		o->value = id == M_NAME ? gRadioName : s_ch_name;
 		return true;
 	case X_FM:
 		o->a = 64;
@@ -4767,25 +4785,12 @@ static const char *put_other(int id, const char *v)
 		scan_range(&lo, &hi);
 		return (id == M_SCANLO ? lo : hi) == (uint32_t)n * 100000u ? 0 : "outside the receiver, or past the other end";
 	}
-	case M_CHNAME: {
+	case M_NAME: case M_CHNAME:
 #if SETTINGS_ENABLE_SAVE
-		Channel_t c;
-		for (n = 0; v[n]; n++)
-			if (n >= 12 || v[n] < 32 || v[n] > 126)
-				return "12 letters at most";
-		while (n && v[n - 1] == ' ')
-			n--;
-		if (!CHANNEL_Load((uint16_t)s_ch, &c))
-			return "no channel there";
-		for (int j = 0; j < 13; j++) {
-			c.name[j] = j < n ? v[j] : 0;
-			s_ch_name[j] = c.name[j];
-		}
-		return CHANNEL_Save((uint16_t)s_ch, &c) ? "the flash did not take it" : 0;
+		return put_name(id, v);
 #else
 		return "built without saving";
 #endif
-	}
 	case X_FM:
 		if (!get_dec(v, &d) || d < 6400000 || d > 10800000)
 			return "64 to 108 MHz";

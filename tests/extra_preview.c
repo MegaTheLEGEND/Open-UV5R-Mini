@@ -80,12 +80,26 @@ BtLeStats_t gBtLe;
 BtRaw_t gBtRaw;
 void SYSTEM_WatchdogClear(void) {}
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
+void SYSTEM_DelayMs(uint32_t ms) { (void)ms; }
 uint8_t BT_Caps(void) { return BT_CAP_LE_DATA; }
 void BT_Init(BT_ReceiveHandler_t h) { (void)h; }
 bool BT_LePoll(BT_LeReport_t *r) { (void)r; return false; }
 #ifndef OWN_BT
 int BT_AclSend(const uint8_t *d, uint16_t n, bool first) { (void)d; (void)n; (void)first; return -1; }
 #endif
+
+#include "driver/bk4819.h"
+char gRadioName[16] = "WILD MOTH 37";
+bool gAppsFlashOk = true;
+int NAME_Set(const char *n) { snprintf(gRadioName, 13, "%s", n); return 0; }
+static uint8_t ext[0x10000];
+void EXTFLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { memcpy(b, ext + a, n); }
+int STORE_Put(uint32_t a, const uint8_t r[32]) { memcpy(ext + a, r, 32); return 0; }
+static uint16_t bk[256];
+void BK4819_WriteRegister(uint8_t r, uint16_t v) { bk[r] = v; }
+uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x0C ? 1 : r == 0x02 ? 0x8000 : bk[r]; }
+uint16_t BK4819_TakeFlags(uint16_t f) { (void)f; return 0; }
+uint16_t BK4819_GetRSSI(void) { return 60; }
 
 #include APPFILE
 

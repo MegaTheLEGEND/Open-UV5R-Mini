@@ -1,12 +1,12 @@
 /* Open-UV5R-Mini: text messages through the BK4819's FSK modem. See app/textcore.h, radio/txt.h, docs/TEXT.md.
  *
- * Sending (5RM and AES packets): all the parts in one transmission, then the reply is waited for 1.7 s and a bit; none:
+ * Sending (5RM packets): all the parts in one transmission, then the reply is waited for 1.7 s and a bit; none:
  * sent again, eight times at most. A message for this radio is answered 250 ms after its last part, once the frequency
  * is quiet. Two radios of the same kind hear each other with the receiver some 500 Hz low (found by the mod the packets
  * come from), so it listens there and tries other offsets with every try; the one that worked is kept.
  * The transmitter is keyed only through RADIO_StartTx (every transmit check applies) and the microphone is off. */
 #include "app/textcore.h"
-#if TC_ROOMS || APP_TEXT_ENABLE
+#if APP_TEXT_ENABLE
 
 #include "driver/bk4819.h"
 #include "driver/system.h"
@@ -15,27 +15,10 @@
 #include "app/monitor.h"
 #include "radio/radio.h"
 #include "store/calib.h"
+#include "store/name.h"
 #include "ui/helper.h"
 #include "ui/status.h"
 #include "ui/theme.h"
-
-#if TC_ROOMS                             /* one kind only (textaes.c) */
-static TcModem_t s_modem;
-static char      s_title[12];
-static void seal(const TxtPkt_t *k, uint8_t *p);
-static bool open(const uint8_t *p, TxtPkt_t *k);
-#define MODEM(t) (&s_modem)
-#define SEAL(t)  seal
-#define OPEN(t)  open
-#define CHARS(t) TXA_CHARS
-#define TITLE(t) s_title
-#else
-#define MODEM(t) ((t)->proto->modem)
-#define SEAL(t)  ((t)->proto->seal)
-#define OPEN(t)  ((t)->proto->open)
-#define CHARS(t) ((t)->proto->chars)
-#define TITLE(t) ((t)->proto->name)
-#endif
 
 #define REG_2B     0x2Bu
 #define REG_40     0x40u
@@ -57,20 +40,15 @@ static bool open(const uint8_t *p, TxtPkt_t *k);
 #define OFF_MAX    1200
 
 /* the chip: 450 baud, 4 sync bytes */
-#if TC_ROOMS
-static
-#endif
 const TcModem_t TC_MODEM_5RM = {
 	4646, 0x0301, 0x3072, 0x576C, 0x5625, 32u << 8, 34u << 8, 0x00F8, 0x0008, 0x0800, 0x1000, 16, 1, true, -550
 };
 static const int16_t STEP[TRIES] = { 0, -400, 400, -800, 800, -200, 200, -600 };
 
-#if !TC_ROOMS
 static const char *const QUICK[] = {
 	"OK", "YES", "NO", "ON MY WAY", "CALL ME", "WHERE ARE YOU?", "WAIT", "THANKS", "NEED HELP", "PING"
 };
 #define QUICKS (sizeof QUICK / sizeof QUICK[0])
-#endif
 
 enum { V_LIST, V_TYPE, V_QUICK, V_READ };
 
@@ -115,7 +93,7 @@ static void modem_set(const TcModem_t *m, bool tx)
 
 static void rx_restart(TextCore_t *t)
 {
-	const TcModem_t *m = MODEM(t);
+	const TcModem_t *m = t->proto->modem;
 
 	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x4000u | m->r59_rx));
 	BK4819_WriteRegister(BK4819_REG_59, m->r59_rx);
@@ -135,7 +113,7 @@ static void rx_arm(TextCore_t *t)
 		BK4819_WriteRegister(BK4819_REG_30, 0x0000);
 		BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
 	}
-	modem_set(MODEM(t), false);
+	modem_set(t->proto->modem, false);
 	BK4819_WriteRegister(BK4819_REG_3F, (uint16_t)(BK4819_ReadRegister(BK4819_REG_3F) | RX_FLAGS));
 	rx_restart(t);
 }
@@ -143,9 +121,8 @@ static void rx_arm(TextCore_t *t)
 /* RADIO_Apply and the DTMF decoder write these registers: then the receiver has to be set again */
 static bool rx_armed(const TextCore_t *t)
 {
-	(void)t;
 	return (BK4819_ReadRegister(BK4819_REG_3F) & RX_FLAGS) == RX_FLAGS &&
-	       BK4819_ReadRegister(BK4819_REG_58) == MODEM(t)->r58;
+	       BK4819_ReadRegister(BK4819_REG_58) == t->proto->modem->r58;
 }
 
 static void modem_off(void)
@@ -157,24 +134,9 @@ static void modem_off(void)
 	(void)BK4819_TakeFlags(RX_FLAGS);
 }
 
-#if TC_ROOMS
-#define OLD      (4u * (t->lead_ms + t->air_ms + 300u))
-#define TX_TURNS (100u + t->air_ms * 3u / 10u)
-#define EDIT_MAX (TXT_MAX - TC_NAME - 1u)
-#define PART     (t->air_ms + 50u)
-#define WAIT     (900u + REPLY_MS + t->lead_ms + t->air_ms)
-#else
-#define OLD      REPLY_OLD
-#define TX_TURNS 300u
-#define EDIT_MAX TXT_MAX
-#define PART     PART_MS
-#define WAIT     WAIT_MS
-#endif
-
-static bool tx_wait(const TextCore_t *t)
+static bool tx_wait(void)
 {
-	(void)t;
-	for (unsigned i = 0; i < TX_TURNS; i++) {
+	for (unsigned i = 0; i < 300u; i++) {
 		SYSTEM_WatchdogClear();
 		SYSTEM_DelayMs(5);
 		if (BK4819_ReadRegister(BK4819_REG_0C) & 1u) {
@@ -189,7 +151,7 @@ static bool tx_wait(const TextCore_t *t)
 /* packets of the modem's length, one after the other; 0: sent, or why not */
 static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 {
-	const TcModem_t *m = MODEM(t);
+	const TcModem_t *m = t->proto->modem;
 	uint16_t tone, r40, r2b;
 	uint8_t power;
 	const char *why = 0;
@@ -200,12 +162,8 @@ static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 	tone = gVfo.tx_tone;
 	power = gVfo.power;
 	gVfo.tx_tone = 0;
-#if TC_ROOMS
-	gVfo.power = t->high ? POWER_HIGH : POWER_LOW;
-#else
 	if (t->proto->low)
 		gVfo.power = POWER_LOW;
-#endif
 	ok = RADIO_StartTx();
 	gVfo.tx_tone = tone;
 	gVfo.power = power;
@@ -222,12 +180,6 @@ static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 	}
 	modem_set(m, true);
 	SYSTEM_DelayMs(30);
-#if TC_ROOMS
-	for (unsigned i = 0; i < t->lead_ms; i += 50u) {
-		SYSTEM_WatchdogClear();
-		SYSTEM_DelayMs(50);
-	}
-#endif
 	for (unsigned k = 0; k < n && !why; k++) {
 		BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x8000u | (m->flat ? 0x4000u : 0) | m->r59_tx));
 		BK4819_WriteRegister(BK4819_REG_59, m->r59_tx);
@@ -237,7 +189,7 @@ static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 		for (unsigned i = 0; i < m->words; i++, p += 2)
 			BK4819_WriteRegister(BK4819_REG_5F, (uint16_t)(p[1] << 8 | p[0]));
 		BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(m->tx_on | m->r59_tx));
-		if (!tx_wait(t))
+		if (!tx_wait())
 			why = "NO ANSWER: THE CHIP";
 		BK4819_WriteRegister(BK4819_REG_59, m->r59_tx);
 		BK4819_WriteRegister(BK4819_REG_02, 0);
@@ -254,7 +206,7 @@ static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 /* the packet read, its bytes as they were sent: a word's low byte first */
 static bool rx_poll(TextCore_t *t)
 {
-	const TcModem_t *m = MODEM(t);
+	const TcModem_t *m = t->proto->modem;
 	uint16_t f;
 	unsigned n;
 
@@ -310,9 +262,6 @@ static TcMsg_t *add(TextCore_t *t, uint8_t state, uint8_t id, const char *text)
 	m->state = state;
 	m->id = id;
 	m->fresh = state == TC_IN;
-#if TC_ROOMS
-	m->from = t->me;                     /* got() changes it */
-#endif
 	for (i = 0; i < TXT_MAX && text[i]; i++)
 		m->text[i] = text[i] >= 'a' && text[i] <= 'z' ? (char)(text[i] - 32) : text[i];
 	m->text[i] = 0;
@@ -363,51 +312,31 @@ static void send_now(TextCore_t *t)
 	}
 	t->tries++;
 	t->busy_ms = 0;
-	t->wait_ms = (uint16_t)(WAIT + (TC_Random() & 0x1FFu) * 4u / 5u);
-}
-
-/* the packets of a message into pkt; from and id are in k */
-static void split(TextCore_t *t, TxtPkt_t *k, const char *text, unsigned n)
-{
-	unsigned at = 0;
-
-	t->parts = (uint8_t)((n + CHARS(t) - 1u) / CHARS(t));
-	for (unsigned i = 0; i < t->parts; i++) {
-		unsigned c = 0;
-		__builtin_memset(k->text, 0, sizeof k->text);
-		k->part = (uint8_t)i;
-		k->total = t->parts;
-		while (c < CHARS(t) && at < n)
-			k->text[c++] = text[at++];
-		SEAL(t)(k, t->pkt[i]);
-	}
+	t->wait_ms = (uint16_t)(WAIT_MS + (TC_Random() & 0x1FFu) * 4u / 5u);
 }
 
 static void send(TextCore_t *t, const char *text)
 {
+	const TcProto_t *p = t->proto;
 	TxtPkt_t k;
-	unsigned n = 0;
-#if TC_ROOMS
+	unsigned n = 0, at = 0;
 	char full[TXT_MAX + 1u];
-
-	if (!text[0])
-		return;
-	put(put(put(full, t->name), ":"), text);
-	text = full;
-	t->heard = 0;
-	t->names[0] = 0;
-#endif
 
 	while (text[n])
 		n++;
 	if (!n)
 		return;
+	if (!t->plain) {
+		put(put(put(full, gRadioName), ":"), text);
+		text = full;
+		for (n = 0; text[n]; )
+			n++;
+	}
 	if (t->waiting) {
 		TC_Say(t, "STILL SENDING");
 		return;
 	}
-#if !TC_ROOMS
-	if (!CHARS(t)) {                     /* UV-K5: the text as it is, 72 bytes */
+	if (!p->chars) {                     /* UV-K5: the text as it is, 72 bytes */
 		const char *why;
 		uint8_t *b = &t->pkt[0][0];      /* 96 bytes */
 		__builtin_memset(b, 0, 72);
@@ -422,111 +351,24 @@ static void send(TextCore_t *t, const char *text)
 			TC_Say(t, why);
 		return;
 	}
-#endif
 	t->id++;
-	__builtin_memset(&k, 0, sizeof k);
-	k.from = t->me;
-	k.id = t->id;
-	split(t, &k, text, n);
+	t->parts = (uint8_t)((n + p->chars - 1u) / p->chars);
+	for (unsigned i = 0; i < t->parts; i++) {
+		unsigned c = 0;
+		__builtin_memset(&k, 0, sizeof k);
+		k.from = t->me;
+		k.id = t->id;
+		k.part = (uint8_t)i;
+		k.total = t->parts;
+		while (c < p->chars && at < n)
+			k.text[c++] = text[at++];
+		p->seal(&k, t->pkt[i]);
+	}
 	add(t, TC_SENDING, t->id, text);
 	t->waiting = true;
 	t->tries = 0;
 	send_now(t);
 }
-
-#if TC_ROOMS
-#define SPREAD (TC_Random() % 700u)      /* several may answer: not all at once, and only when it is quiet */
-
-static void unwant(TextCore_t *t, uint8_t from, uint8_t id)
-{
-	for (uint8_t i = 0; i < t->wants; i++)
-		if (t->want_from[i] == from && t->want_id[i] == id) {
-			t->wants--;
-			t->want_from[i] = t->want_from[t->wants];
-			t->want_id[i] = t->want_id[t->wants];
-		}
-}
-
-/* somebody says which messages they have: what we have more is passed on */
-static void wanted(TextCore_t *t, const TxtPkt_t *k)
-{
-	if (k->from == t->me)
-		return;
-	t->wants = 0;
-	for (uint8_t i = 0; i < t->n; i++) {
-		bool has = t->msg[i].from == k->from;
-		for (unsigned j = 0; j < TXA_BODY; j += 2u)
-			has |= (uint8_t)k->text[j] == t->msg[i].from && (uint8_t)k->text[j + 1u] == t->msg[i].id;
-		if (!has) {
-			t->want_from[t->wants] = t->msg[i].from;
-			t->want_id[t->wants++] = t->msg[i].id;
-		}
-	}
-	t->want_ms = (uint16_t)(400u + TC_Random() % 2000u);
-}
-
-/* one passed on, the oldest first */
-static void pass_on(TextCore_t *t)
-{
-	TxtPkt_t k;
-	unsigned n = 0;
-	uint8_t from = t->want_from[t->wants - 1u], id = t->want_id[t->wants - 1u];
-
-	for (uint8_t i = 0; i < t->n; i++)
-		if (t->msg[i].from == from && t->msg[i].id == id) {
-			__builtin_memset(&k, 0, sizeof k);
-			k.from = from;
-			k.id = id;
-			k.relay = true;
-			while (t->msg[i].text[n])
-				n++;
-			split(t, &k, t->msg[i].text, n);
-			(void)transmit(t, &t->pkt[0][0], t->parts);
-			break;
-		}
-	unwant(t, from, id);
-	t->want_ms = (uint16_t)(600u + t->lead_ms + TC_Random() % 600u);
-	t->redraw = true;
-}
-
-static void answered(TextCore_t *t, const TxtPkt_t *k)
-{
-	unsigned n;
-
-	for (n = 0; n < t->heard; n++)
-		if (t->heard_by[n] == k->from)
-			return;
-	if (!n)
-		t->learned = t->offset;
-	if (n < sizeof t->heard_by)
-		t->heard_by[t->heard++] = k->from;
-	__builtin_memcpy(t->names, k->text, TC_NAME);
-	t->wait_ms = (uint16_t)(WAIT);       /* the others may still answer */
-	t->redraw = true;
-}
-
-void TC_Sync(TextCore_t *t)
-{
-	TxtPkt_t k;
-
-	if (!TC_Idle(t)) {
-		TC_Say(t, "STILL SENDING");
-		return;
-	}
-	__builtin_memset(&k, 0, sizeof k);
-	k.from = t->me;
-	k.id = ++t->id;
-	k.kind = TXK_SYNC;
-	for (uint8_t i = 0; i < t->n; i++) {
-		k.text[2u * i] = (char)t->msg[i].from;
-		k.text[2u * i + 1u] = (char)t->msg[i].id;
-	}
-	SEAL(t)(&k, t->pkt[0]);
-	TC_Say(t, transmit(t, t->pkt[0], 1) ? "TX REFUSED" : "ASKED");
-}
-#else
-#define SPREAD 0u
-#endif
 
 static void got(TextCore_t *t, const TxtPkt_t *k)
 {
@@ -534,34 +376,19 @@ static void got(TextCore_t *t, const TxtPkt_t *k)
 	char b[TXT_PARTS * TXT_CHARS + 1u];
 
 	if (!k->total) {
-#if TC_ROOMS
-		if (k->kind == TXK_SYNC)
-			wanted(t, k);
-		else if (t->waiting && k->to == t->me && k->re == t->id)
-			answered(t, k);
-#else
 		if (t->waiting && k->to == t->me && k->re == t->id) {
 			t->learned = t->offset;
 			settle(t, TC_DELIVERED);
 		}
-#endif
 		return;
 	}
 	if (k->from == t->me)                /* our own, off the air again */
 		return;
 	t->re_to = k->from;
 	t->re_id = k->id;
-#if TC_ROOMS
-	if (k->relay)                        /* another one passes it on: we need not */
-		unwant(t, k->from, k->id);
-#endif
-	for (i = 0; i < TC_SEEN; i++)
+	for (i = 0; i < 4u; i++)
 		if (t->seen_id[i] == k->id && t->seen_from[i] == k->from) {
-#if TC_ROOMS
-			if (k->relay)
-				return;
-#endif
-			t->re_ms = (uint16_t)(REPLY_MS + SPREAD + PART * (k->total - 1u - k->part));
+			t->re_ms = (uint16_t)(REPLY_MS + PART_MS * (k->total - 1u - k->part));
 			t->re_old = 0;
 			return;
 		}
@@ -582,19 +409,12 @@ static void got(TextCore_t *t, const TxtPkt_t *k)
 	t->in_total = 0;
 	t->seen_from[t->seen_at] = k->from;
 	t->seen_id[t->seen_at] = k->id;
-	t->seen_at = (uint8_t)((t->seen_at + 1u) % TC_SEEN);
-#if TC_ROOMS
-	add(t, TC_IN, k->id, b)->from = k->from;
-	if (k->relay)
-		return;
-#else
-	add(t, TC_IN, k->id, b);
-#endif
-	t->re_ms = (uint16_t)(REPLY_MS + SPREAD + PART * (k->total - 1u - k->part));
+	t->seen_at = (uint8_t)((t->seen_at + 1u) & 3u);
+	t->re_ms = (uint16_t)(REPLY_MS + PART_MS * (k->total - 1u - k->part));
 	t->re_old = 0;
+	add(t, TC_IN, k->id, b);
 }
 
-#if !TC_ROOMS
 static void got_plain(TextCore_t *t)     /* UV-K5: printable, with an end */
 {
 	const char *s = (const char *)t->rx;
@@ -609,7 +429,6 @@ static void got_plain(TextCore_t *t)     /* UV-K5: printable, with an end */
 	t->good++;
 	add(t, TC_IN, 0, s);
 }
-#endif
 
 static void reply(TextCore_t *t)
 {
@@ -620,11 +439,8 @@ static void reply(TextCore_t *t)
 	k.id = t->re_id;
 	k.to = t->re_to;
 	k.re = t->re_id;
-#if TC_ROOMS
-	put(k.text, t->name);
-#endif
 	/* pkt holds the message on its way: the reply is made in the receive buffer, which is free now */
-	SEAL(t)(&k, (uint8_t *)t->rx);
+	t->proto->seal(&k, (uint8_t *)t->rx);
 	(void)transmit(t, (const uint8_t *)t->rx, 1);
 	t->redraw = true;
 }
@@ -634,12 +450,9 @@ void TC_Tick(TextCore_t *t)
 	TxtPkt_t k;
 
 	if (rx_poll(t)) {
-#if !TC_ROOMS
 		if (!t->proto->chars)
 			got_plain(t);
-		else
-#endif
-		if (OPEN(t)((const uint8_t *)t->rx, &k)) {
+		else if (t->proto->open((const uint8_t *)t->rx, &k)) {
 			t->good++;
 			got(t, &k);
 		} else
@@ -654,33 +467,19 @@ void TC_Tick(TextCore_t *t)
 		t->re_old = (uint16_t)(t->re_old + APP_TICK_MS);
 		if (t->re_ms > APP_TICK_MS)
 			t->re_ms = (uint16_t)(t->re_ms - APP_TICK_MS);
-		else if (busy_air() && t->re_old < OLD)
-			t->re_ms = (uint16_t)(QUIET_MS + SPREAD);
+		else if (busy_air() && t->re_old < REPLY_OLD)
+			t->re_ms = QUIET_MS;
 		else {
 			t->re_ms = 0;
-			if (t->re_old < OLD)
+			if (t->re_old < REPLY_OLD)
 				reply(t);
 		}
 		return;
 	}
-#if TC_ROOMS
-	if (!t->waiting && t->wants) {
-		if (t->want_ms > APP_TICK_MS)
-			t->want_ms = (uint16_t)(t->want_ms - APP_TICK_MS);
-		else if (busy_air())
-			t->want_ms = (uint16_t)(QUIET_MS + TC_Random() % 500u);
-		else
-			pass_on(t);
-	}
-#endif
 	if (!t->waiting)
 		return;
 	if (t->wait_ms > APP_TICK_MS)
 		t->wait_ms = (uint16_t)(t->wait_ms - APP_TICK_MS);
-#if TC_ROOMS
-	else if (t->heard)
-		settle(t, TC_DELIVERED);
-#endif
 	else if (t->tries >= TRIES) {
 		settle(t, TC_FAILED);
 		TC_Say(t, "NO ANSWER");
@@ -720,7 +519,7 @@ static uint16_t color_of(const TcMsg_t *m)
 
 static void draw_list(TextCore_t *t)
 {
-	char b[40], *o;
+	char b[24], *o;
 
 	for (uint8_t i = 0; i < TC_MSGS; i++) {
 		b[0] = 0;
@@ -743,26 +542,18 @@ static void draw_list(TextCore_t *t)
 	APPS_PutInt(o, t->bad);
 	TC_Line(TC_MSGS, b, COLOR_DIM);
 	TC_Line(TC_MSGS + 1u, "", COLOR_DIM);
-#if TC_ROOMS
-	if (t->heard) {
-		put(put(APPS_PutInt(b, t->heard), " GOT IT: "), t->names);
-		TC_Line(TC_MSGS + 1u, b, COLOR_RX);
-	}
-#endif
 	if (t->waiting) {
 		o = put(b, "TRY ");
 		o = APPS_PutInt(o, t->tries);
 		put(o, "  EXIT STOPS");
 		bottom(t, b);
 	} else
-		bottom(t, TC_ROOMS ? "1 WRITE 3 SET 4 SYNC" : "1 WRITE   2 QUICK");
+		bottom(t, "1 WRITE   2 QUICK");
 }
 
 void TC_Draw(TextCore_t *t, bool full)
 {
-#if !TC_ROOMS
 	static const char *const STATE[] = { "RECEIVED", "SENDING", "SENT", "DELIVERED", "NOT DELIVERED" };
-#endif
 	char b[12];
 
 	if (!full && !t->redraw)
@@ -772,7 +563,7 @@ void TC_Draw(TextCore_t *t, bool full)
 		t->full = false;
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
 		APPS_FormatMhz(b, gVfo.freq);
-		UI_TitleBar(TITLE(t), b);
+		UI_TitleBar(t->proto->name, b);
 	}
 	if (t->view == V_LIST) {
 		draw_list(t);
@@ -781,25 +572,20 @@ void TC_Draw(TextCore_t *t, bool full)
 	if (t->view == V_READ) {
 		TcMsg_t *m = &t->msg[t->sel];
 		m->fresh = false;
-#if !TC_ROOMS
 		TC_Line(0, STATE[m->state], color_of(m));
-#endif
 		lines(2, m->text, 3, COLOR_TEXT);
-		bottom(t, TC_ROOMS || m->state == TC_IN ? "1 ANSWER   EXIT BACK" : "EXIT BACK");
+		bottom(t, m->state == TC_IN ? "1 ANSWER   EXIT BACK" : "EXIT BACK");
 	} else if (t->view == V_TYPE) {
 		char c[TXT_MAX + 2u];
 		TEXT_Line(&t->te, c, TXT_MAX);
 		TC_Line(0, TEXT_ModeName(&t->te), COLOR_INFO);
 		lines(2, c, 3, COLOR_WARN);
 		bottom(t, "MENU SEND * DEL F 123");
-	}
-#if !TC_ROOMS
-	else {
+	} else {
 		for (uint8_t i = 0; i < QUICKS && i < ROWS; i++)
 			TC_Line(i, QUICK[(t->quick >= ROWS ? t->quick - ROWS + 1u : 0) + i], (t->quick >= ROWS ? t->quick - ROWS + 1u : 0) + i == t->quick ? COLOR_ACCENT : COLOR_TEXT);
 		bottom(t, "MENU SEND  EXIT BACK");
 	}
-#endif
 }
 
 static void go(TextCore_t *t, uint8_t view)
@@ -822,7 +608,6 @@ AppsResult_t TC_Key(TextCore_t *t, KEY_Code_t k)
 		}
 		return APPS_STAY;
 	}
-#if !TC_ROOMS
 	if (t->view == V_QUICK) {
 		if (k == KEY_ACT_UP || k == KEY_ACT_DOWN)
 			t->quick = (uint8_t)((t->quick + (k == KEY_ACT_UP ? QUICKS - 1u : 1u)) % QUICKS);
@@ -835,7 +620,6 @@ AppsResult_t TC_Key(TextCore_t *t, KEY_Code_t k)
 		}
 		return APPS_STAY;
 	}
-#endif
 	if (k == KEY_ACT_EXIT) {
 		if (t->view == V_READ)
 			go(t, V_LIST);
@@ -854,17 +638,11 @@ AppsResult_t TC_Key(TextCore_t *t, KEY_Code_t k)
 		go(t, V_READ);
 	else if (k == KEY_1 || (k == KEY_ACT_MENU && !t->n)) {
 		t->edit[0] = 0;
-		TEXT_Start(&t->te, t->edit, EDIT_MAX, TEXT_FREE);
+		TEXT_Start(&t->te, t->edit, t->plain ? TXT_MAX : TXT_MAX - NAME_LEN - 1u, TEXT_FREE);
 		go(t, V_TYPE);
-	}
-#if !TC_ROOMS
-	else if (k == KEY_2)
+	} else if (k == KEY_2) {
 		go(t, V_QUICK);
-#else
-	else if (k == KEY_4 && t->view == V_LIST)
-		TC_Sync(t);
-#endif
-	else if (k == KEY_0 && t->view == V_LIST && TC_Idle(t)) {
+	} else if (k == KEY_0 && t->view == V_LIST && TC_Idle(t)) {
 		t->n = t->sel = 0;
 	}
 	return APPS_STAY;
@@ -880,12 +658,8 @@ void TC_Enter(TextCore_t *t)
 	t->waiting = false;
 	t->re_ms = t->say_ms = 0;
 	t->in_total = t->in_have = 0;
-#if TC_ROOMS
-	t->wants = 0;
-	t->heard = 0;
-#endif
 	t->sel = 0;
-	t->offset = t->learned = MODEM(t)->offset;
+	t->offset = t->learned = t->proto->modem->offset;
 	t->redraw = t->full = true;
 	rx_arm(t);
 }

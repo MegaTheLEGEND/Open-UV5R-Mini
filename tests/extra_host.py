@@ -38,17 +38,20 @@ for l in r.stdout.splitlines():
 SRC = os.path.join(ROOT, 'src')
 UI = os.path.join(ROOT, 'build', 'ui')
 os.makedirs(UI, exist_ok=True)
+J = ['STAR', 'HASH'] + list('12345678') + ['MENU', '5t', 'MENU', '3', '5t']       # AES TEXT: into a server's channel 3
 RUNS = {
     'glass': ['2', '400t', 'STAR'], 'level': ['200t', '1', 'MENU', '100t', '2'], 'sat': ['HASH', 'MENU', '20000t'], 'mdcid': ['50t'],
     'tonecall': ['MENU', '50t'], 'metronome': ['MENU', '130t'], 'calc': ['1', '2', 'STAR', '5', 'AB', '8', 'MENU'], 'bitchat': ['3', '5t', 'EXIT', '1', '2', '2'], 'mines': ['5', '20t', '4', '4', '0'],
+    'aestext': [J + x for x in (['EXIT', 'EXIT'], ['EXIT'], ['1', '4', '4', 'HASH'] + list('1234567890123456789') + ['MENU', '900t'], ['1', '2', '3'], ['3', 'DOWN', 'MENU'], ['EXIT', 'EXIT', '0'])],
 }
 for n, keys in RUNS.items():
     exe = os.path.join(OUT, n + '.exe')
     subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(ROOT, 'web', 'extra', n + '.c').replace(os.sep, '/'),
                     '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC, '-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] +
                    [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c')], check=True)
-    r = subprocess.run([exe, os.path.join(UI, 'extra_%s.ppm' % n)] + keys, stdout=subprocess.PIPE, text=True)
-    print(n, r.stdout.strip())
-    bad |= r.returncode != 0 or 'on_air 1' in r.stdout
+    for i, more in enumerate(keys if isinstance(keys[0], list) else [keys]):
+        r = subprocess.run([exe, os.path.join(UI, 'extra_%s%s.ppm' % (n, i or ''))] + more, stdout=subprocess.PIPE, text=True)
+        print(n, r.stdout.strip())
+        bad |= r.returncode != 0 or 'on_air 1' in r.stdout
 print('FAILED' if bad else 'ALL OK')
 sys.exit(bad)

@@ -141,9 +141,6 @@ void MODULES_Init(void)
 #if APP_TEXT_ENABLE
 	add(&APP_TEXT, 0, MOD_TEXT, 0);
 #endif
-#if APP_TEXTAES_ENABLE
-	add(&APP_TEXTAES, 0, MOD_TEXTAES, 0);
-#endif
 #if APP_BTSCAN_ENABLE
 	add(&APP_BTSCAN, 0, MOD_BTSCAN, MOD_F_BT);
 #endif

@@ -11,7 +11,7 @@ never with the real phone app.** It needs a system newer than 1.0.3 and 16 KB in
 | Signs what it sends (Ed25519), checks what it reads | Passing messages on: the radio has one link, and the phone connects to it |
 | Long messages the phone compressed, up to 160 characters shown | Letters the font doesn't have: they show as `?` |
 
-Keys: 1 or MENU write, 2 who is here, 3 your name, 0 clear, UP and DOWN older ones. Bitchat must be open on the phone: iOS does
+Keys: 1 or MENU write, 2 who is here, 3 the radio's name (Bluetooth and TEXT use it too), 0 clear, UP and DOWN older ones. Bitchat must be open on the phone: iOS does
 not look for a new device in the background the same way.
 
 Every time the app opens it makes new keys, so others see a new person. Nothing is stored. The radio has no clock: it takes the

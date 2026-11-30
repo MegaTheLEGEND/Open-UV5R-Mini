@@ -1,7 +1,7 @@
 /* Open-UV5R-Mini: BT CHIRP (ENABLE_APP_BTCHIRP): MENU -> BLUETOOTH -> BT CHIRP. CHIRP programming over Bluetooth:
  * the same protocol as the cable (app/program.c), on the BLE serial link (the Nordic UART Service, bt/gatt.c).
  *
- * While it is open the radio advertises as "UV5R-MINI". On the PC, tools/ble_serial.py connects to it and offers
+ * While it is open the radio advertises under its name (store/name.h). On the PC, tools/ble_serial.py connects to it and offers
  * the link as a TCP port; in CHIRP: Radio -> Download (or Upload), port "Custom...", socket://localhost:5005, radio
  * Baofeng UV-5R Mini. Each download or upload is one session; the app stays open for the next one. After an upload
  * the radio loads the new channels and settings at once, as after a cable upload.
@@ -13,6 +13,7 @@
 #include "app/program.h"
 #include "bt/bt.h"
 #include "driver/st7735s.h"
+#include "store/name.h"
 #include "ui/helper.h"
 #include "ui/status.h"
 #include "ui/theme.h"
@@ -40,7 +41,8 @@ static void draw(bool full)
 #if PROGRAM_BT
 	UI_TitleRight(S.linked ? "LINKED" : "WAITING", S.linked ? COLOR_RX : COLOR_DIM);
 	if (full) {
-		UI_PrintString("NAME UV5R-MINI", 2, ROW_Y(0), COLOR_TEXT, COLOR_BG, 1);
+		UI_PrintString("NAME", 2, ROW_Y(0), COLOR_TEXT, COLOR_BG, 1);
+		UI_PrintString(gRadioName, 32, ROW_Y(0), COLOR_TEXT, COLOR_BG, 1);
 		UI_PrintString("PC: BLE_SERIAL.PY", 2, ROW_Y(2), COLOR_DIM, COLOR_BG, 1);
 		UI_PrintString("CHIRP PORT CUSTOM:", 2, ROW_Y(3), COLOR_DIM, COLOR_BG, 1);
 		UI_PrintString("SOCKET://LOCALHOST", 2, ROW_Y(4), COLOR_DIM, COLOR_BG, 1);

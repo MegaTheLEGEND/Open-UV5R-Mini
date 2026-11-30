@@ -4,6 +4,7 @@ import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf } from './li
 import { buildAll } from './lib/ownbuild.js';
 import { APPS, appPicture } from './lib/appinfo.js';
 import { loadExtra } from './lib/extra.js';
+import { warnOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
 import { installOwn, removeOwn, radioApps, marketVersion } from './apps.js';
 
@@ -99,7 +100,8 @@ function card(x) {
   const c = el('article', 'app-card'), b = el('div', 'app-body'), head = el('div', 'app-head');
   head.append(el('h3', null, x.a.name));
   if (x.state === 'installed' || x.state === 'update') head.append(el('span', 'badge ' + x.state, x.state === 'update' ? 'Update' : 'Installed'));
-  b.append(head, el('p', 'app-text', x.a.about.charAt(0).toUpperCase() + x.a.about.slice(1)));
+  const warn = warnOf(x.a.code);
+  b.append(head, ...(warn ? [el('p', 'app-warn', warn)] : []), el('p', 'app-text', x.a.about.charAt(0).toUpperCase() + x.a.about.slice(1)));
   const bits = [x.state === 'update' ? `${verText(x.mod.ver)} → ${verText(x.a.ver)}` : 'version ' + verText(x.a.ver), ...(x.a.path ? [x.a.path] : [])];
   if (x.state === 'taken') bits.push('has the name of one of the site\'s apps, so it can\'t be installed');
   if (x.twice) bits.push('another repository has an app of this name');

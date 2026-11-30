@@ -20,13 +20,16 @@ export function versionOf(code) {
   return +m[1] << 8 | +m[2];
 }
 // USER_APP("NAME", ...): its name, or ''
-export const nameOf = code => /\bUSER_APP\s*\(\s*"([^"\n]{0,24})"/.exec(code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))?.[1] || '';
+export const nameOf = code => /\bUSER_APP(?:_RX)?\s*\(\s*"([^"\n]{0,24})"/.exec(code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))?.[1] || '';
 
 // #define APP_NEEDS "NAME": a system function an older system may not have. false: these sources don't have it
 export function hasNeeds(files, code) {
   const m = /^[ 	]*#[ 	]*define[ 	]+APP_NEEDS[ 	]+"(\w+)"/m.exec(code), t = files['src/module/api.S'] || '';
   return !m || t.split(/[^A-Za-z0-9_]/).includes(m[1]);
 }
+
+// #define APP_WARN "...": shown on the app's card, or ''
+export const warnOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_WARN[ \t]+"([^"\n]{1,120})"/m.exec(code)?.[1] || '';
 
 // What to run: the WEATHER app's own compile and link, with another file and another place.
 export function planUser(files) {
@@ -104,6 +107,7 @@ export async function buildUser({ files, code, mods = null, taken = [], compile,
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
   if (!hasNeeds(files, code)) throw new Error(`${name} needs a newer system: update the radio first (Update everything, above)`);
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
+  if (mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
   const { job, step } = planUser(files);
   const c = await compile(job);
   for (const l of c.log) log(l);

@@ -144,6 +144,8 @@ fn EXTFLASH_Read
 fn EXTFLASH_Program
 fn BK4819_TakeFlags
 fn BT_AclSend
+fn NAME_Set
+fn STORE_Put
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -160,6 +162,7 @@ var gMonApp 4
 var gTextActive 4
 var gFindHub 64
 var gBtRaw 24
+var gRadioName 16
 
 
 
@@ -183,9 +186,9 @@ module cwbeacon  10 1      256   CWBEACON   radio  1.1  -
 module fcopy     11 2      224   FCOPY      radio  1.0  -
 module snake     12 1      0     SNAKE      radio  1.1  -
 module btscan    13 4      0     BTSCAN     bt     1.0  src/bt/le_adv.c
-module btbeacon  14 1      96    BTBEACON   bt     1.0  src/bt/le_adv.c
+module btbeacon  14 1      96    BTBEACON   bt     1.1  src/bt/le_adv.c
 module btserial  15 1      384   BTSERIAL   bt     1.0  -
-module btchirp   16 1      96    BTCHIRP    bt     1.0  -
+module btchirp   16 1      96    BTCHIRP    bt     1.1  -
 module btinfo    17 1      0     BTINFO     bt     1.1  -
 module sysinfo   18 1      0     SYSINFO    hidden 1.1  -
 module waterfall 19 1      0     WATERFALL  radio  1.2  -
@@ -196,6 +199,6 @@ module timer     23 1      64    TIMER      radio  1.1  -
 module hamref    24 1      0     HAMREF     radio  1.0  -
 module dodge     25 1      0     DODGE      radio  1.0  -
 module reflex    26 1      0     REFLEX     radio  1.0  -
+module text      28 4      0     TEXT       radio  1.1  src/app/textcore.c src/radio/txt.c
 module findhub   27 2      0     FINDHUB    bt     1.0  -
-module text      28 4      0     TEXT       radio  1.0  src/app/textcore.c src/radio/txt.c
-module textaes   29 4      0     TEXTAES    radio  1.1  src/radio/txt.c src/radio/txtaes.c src/driver/aes.c
+# id 29 was AES TEXT, an extra app now (web/extra/aestext.c): don't use it again

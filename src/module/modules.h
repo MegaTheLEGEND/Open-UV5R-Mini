@@ -3,7 +3,7 @@
 #define MODULE_MODULES_H
 
 #define API_MAJOR 1u
-#define API_COUNT 137u
+#define API_COUNT 139u
 enum {
 	MOD_WEATHER = 1,
 	MOD_HEARD = 2,
@@ -31,9 +31,8 @@ enum {
 	MOD_HAMREF = 24,
 	MOD_DODGE = 25,
 	MOD_REFLEX = 26,
-	MOD_FINDHUB = 27,
 	MOD_TEXT = 28,
-	MOD_TEXTAES = 29,
+	MOD_FINDHUB = 27,
 };
 #define MOD_RAM        0x0002A900u   /* the modules' RAM: the shared area, then each one's own */
 #define MOD_RAM_SHARED 0x600u

@@ -123,14 +123,14 @@ void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_
  * place; anything else reads the sector, erases it and writes it back, then reads the record back to check. */
 static uint8_t s_sec[4096];
 
-static int write_rec(uint16_t n, const uint8_t rec[CHANNEL_SIZE])
+int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 {
-	uint32_t a = (uint32_t)n * CHANNEL_SIZE, base = a & ~0xFFFu;
+	uint32_t base = a & ~0xFFFu;
 	uint8_t old[CHANNEL_SIZE], back[CHANNEL_SIZE];
 	bool clear_only = true;
 	unsigned i;
 
-	if (n >= CHANNEL_COUNT || a + CHANNEL_SIZE > 0x8000u)    /* never past the channel area */
+	if ((a & 31u) || (a >= CHANNEL_COUNT * CHANNEL_SIZE && (a < STORE_LO || a >= STORE_HI)))
 		return -1;
 	EXTFLASH_Read(a, old, sizeof old);
 	for (i = 0; i < CHANNEL_SIZE; i++)
@@ -161,7 +161,7 @@ int CHANNEL_Save(uint16_t n, const Channel_t *ch)
 		return -1;
 	EXTFLASH_Read((uint32_t)n * CHANNEL_SIZE, old, sizeof old);
 	CHANNEL_Encode(rec, ch, old);
-	return write_rec(n, rec);
+	return STORE_Put((uint32_t)n * CHANNEL_SIZE, rec);
 }
 
 int CHANNEL_Delete(uint16_t n)
@@ -170,6 +170,6 @@ int CHANNEL_Delete(uint16_t n)
 
 	for (unsigned i = 0; i < CHANNEL_SIZE; i++)
 		rec[i] = 0xFF;                                       /* empty, as stock and CHIRP leave it */
-	return write_rec(n, rec);
+	return n < CHANNEL_COUNT ? STORE_Put((uint32_t)n * CHANNEL_SIZE, rec) : -1;
 }
 #endif

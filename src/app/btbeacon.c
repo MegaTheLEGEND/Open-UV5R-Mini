@@ -10,6 +10,7 @@
 #include "bt/bt.h"
 #include "bt/le_adv.h"
 #include "driver/st7735s.h"
+#include "store/name.h"
 #include "ui/helper.h"
 #include "ui/status.h"
 #include "ui/theme.h"
@@ -18,7 +19,6 @@
 
 static const uint16_t INTERVALS[] = { 100, 250, 500, 1000, 2000 };
 static const char *const MODES[] = { "NAME", "IBEACON", "URL" };
-#define BEACON_NAME "UV5R-MINI"
 #define BEACON_URL  "https://chirpmyradio.com"
 /* this project's own iBeacon UUID (random, made for it): 4f50454e-5556-3552-8d1a-6b2e9a10c7e3 */
 static const uint8_t UUID[16] = { 0x4F, 0x50, 0x45, 0x4E, 0x55, 0x56, 0x35, 0x52,
@@ -40,7 +40,7 @@ static void row(uint8_t r, const char *t, uint16_t fg) { UI_PrintPadded(t, 2, RO
 static void build(void)
 {
 	switch (S.mode) {
-	case 0: S.len = LeAdv_BuildName(S.data, BEACON_NAME); break;
+	case 0: S.len = LeAdv_BuildName(S.data, gRadioName); break;
 	case 1: S.len = LeAdv_BuildIBeacon(S.data, UUID, 1, 1, -59); break;
 	default: S.len = LeAdv_BuildEddystoneUrl(S.data, BEACON_URL, -20); break;
 	}
@@ -73,7 +73,7 @@ static void draw(bool full)
 	o = put(b, "TYPE ");
 	put(o, MODES[S.mode]);
 	row(0, b, COLOR_ACCENT);
-	row(1, S.mode == 0 ? BEACON_NAME : S.mode == 1 ? "UUID 4F50454E..C7E3" : "CHIRPMYRADIO.COM", COLOR_TEXT);
+	row(1, S.mode == 0 ? gRadioName : S.mode == 1 ? "UUID 4F50454E..C7E3" : "CHIRPMYRADIO.COM", COLOR_TEXT);
 	o = put(b, "EVERY ");
 	o = APPS_PutInt(o, INTERVALS[S.ivl]);
 	put(o, " MS");

@@ -58,7 +58,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Apps: spectrum, signal meter, channel book, snake; system info | **work on a radio** (2026-11-24) |
 | FM broadcast radio app, with RDS | **plays on a radio** (2026-11-26); RDS decodes, weakly |
 | APRS (beacon out, packets in); sub-GHz remotes (receive only) | written, PC-tested; the sub-GHz receiver saw a remote on a radio but couldn't decode it |
-| Text messages to other radios (TEXT); an AES research mode, for a dummy load only | written, PC and emulator tested; not on a radio |
+| Text messages to other radios (TEXT); an AES research mode with servers and channels, for a dummy load only | written, PC and emulator tested; not on a radio |
 | Bluetooth (BLE): scanner, beacon, info | **work on a radio** (2026-11-27) |
 | Bluetooth (BLE): serial link, CHIRP over Bluetooth, pairing | a phone connects to BT SERIAL and data goes both ways, but the link drops after a few seconds (2026-11-27); 1.0.1's fix not yet tried. CHIRP over Bluetooth and pairing: PC- and emulator-tested only |
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | written; PC- and emulator-tested only. What to test: [testing.md](testing.md) |
@@ -74,8 +74,8 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | Menu | What |
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
-| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, BREAKOUT, MORSE, CW BEACON, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, ANTENNA, TIMER, HAM REF, DODGE, REFLEX, TEXT, AES TEXT (research only, off by default; both [docs/TEXT.md](docs/TEXT.md)) |
-| Extra apps | GLASS, LEVEL, SAT, MDC ID, TONECALL, CALC, METRONOME, MINES, BITCHAT: not in a build, put in from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) ([list](docs/MAKE-APPS.md#extra-apps)) |
+| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, BREAKOUT, MORSE, CW BEACON, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, ANTENNA, TIMER, HAM REF, DODGE, REFLEX, TEXT ([docs/TEXT.md](docs/TEXT.md)) |
+| Extra apps | GLASS, LEVEL, SAT, MDC ID, TONECALL, CALC, METRONOME, MINES, BITCHAT, AES TEXT (research only, for a dummy load): not in a build, put in from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps) ([list](docs/MAKE-APPS.md#extra-apps)) |
 | BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB (experimental, off by default, [docs/FINDHUB.md](docs/FINDHUB.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 

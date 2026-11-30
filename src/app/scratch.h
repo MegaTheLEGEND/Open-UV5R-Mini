@@ -1,5 +1,5 @@
 /* Open-UV5R-Mini: 16 KB of RAM for one job at a time: the cable update mode's loader (core), a patch or a module being
- * received and checked (app/updater.c), the sub-GHz capture, the key test's flash test. */
+ * received and checked (app/updater.c), the sub-GHz capture, what big apps keep while open. */
 #ifndef APP_SCRATCH_H
 #define APP_SCRATCH_H
 

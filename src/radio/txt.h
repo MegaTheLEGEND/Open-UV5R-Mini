@@ -1,4 +1,4 @@
-/* Open-UV5R-Mini: text messages in the BK4819's FSK packets (app/text.c, app/textaes.c; docs/TEXT.md).
+/* Open-UV5R-Mini: text messages in the BK4819's FSK packets (app/text.c, web/extra/aestext.c; docs/TEXT.md).
  *
  * 5RM packets: 32 bytes, as the UV-5R Mini mod by jakegarrett13-afk sends them (its protocol, learned by reading; none of
  * its code is here):
@@ -13,7 +13,7 @@
  *
  * AES packets (our own, research only): 32 bytes, XORed the same way:
  *   0     0xC5
- *   1-3   as above, up to 3 parts; the 8 of byte 3: passed on for somebody who missed it, not answered
+ *   1-3   as above, up to 5 parts; the 8 of byte 3: passed on for somebody who missed it, not answered
  *   4-8   random
  *   9-25  17 characters, or for a reply (parts 0) its two bytes, a 0 and the answering one's name, or 0, 0, 1 and the sender and
  *         number of up to 7 messages somebody has (what is missing is wanted); encrypted with AES-128 in counter mode; the counter block is bytes 4-8,
@@ -29,7 +29,7 @@
 #define TXT_LEN   32u                    /* bytes in a packet */
 #define TXT_CHARS 25u                    /* characters in a part, at most */
 #define TXT_MAX   50u                    /* characters in a message */
-#define TXT_PARTS 3u
+#define TXT_PARTS 3u                     /* TEXT: 2 of them, 72 bytes of a K5 packet */
 
 typedef struct {
 	uint8_t from, id, part, total;       /* total 0: a reply to `to`'s message `re` */
@@ -43,6 +43,7 @@ void TXT_Seal(const TxtPkt_t *k, uint8_t *p);
 bool TXT_Open(const uint8_t *p, TxtPkt_t *k);
 
 #define TXA_CHARS  17u
+#define TXA_PARTS  5u                    /* packets in a message */
 #define TXA_BODY   14u                   /* bytes after a reply's kind */
 enum { TXK_REPLY, TXK_SYNC };
 #define TXA_PHRASE 16u                   /* characters in a passphrase */

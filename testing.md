@@ -200,11 +200,18 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] TEXT 5RM with a radio that has jakegarrett13-afk's mod, both ways
 - \[ \] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
 - \[ \] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
-- \[ \] AES TEXT, into dummy loads only: it opens (the AES block passes its test), two radios with the same passphrase read each other, another passphrase shows nothing
+- \[ \] Radio name: after the update the radio has one (MENU, SYSTEM, RADIO NAME), another on a second radio; the same after switching off and on
+- \[ \] Radio name: changed on the radio and on the web page's Tools tab; kept after switching off; channels, settings and DTMF codes are as before
+- \[ \] Radio name: BT SERIAL, BT CHIRP and BT BEACON show up under it on a phone
+- \[ \] TEXT: messages start with the name; 3 leaves it out; TEXT still opens after the update (its place in the flash moved)
+- \[ \] AES TEXT: installs from the extra apps on the Apps page; an older AES TEXT has to be deleted first, and the page says so
+- \[ \] AES TEXT, into dummy loads only: it opens (the AES block passes its test), two radios with the same password read each other, another password shows nothing
 - \[ \] AES TEXT, dummy loads: 3 changes the speed on both; which of 150 to 4800 baud get through, and which are the most reliable
 - \[ \] AES TEXT, dummy load and a meter: LOW and HIGH power
 - \[ \] AES TEXT, dummy loads: with CARRIER 500 the first message is heard; with none, is it?
-- \[ \] AES TEXT, dummy loads: three radios: both others answer, names show; another room reads nothing; 4 gets what a radio missed
+- \[ \] AES TEXT, dummy loads: three radios: both others answer, names show; 4 gets what a radio missed
+- \[ \] AES TEXT, dummy loads: two servers joined on one radio, messages from both and from several channels arrive; unread numbers, `*`, the line that says where
+- \[ \] AES TEXT: the servers are there after switching off and on; leaving one takes it away for good
 - \[ \] Make an app (web page): HELLO as it is, over the cable: it is in APPS after the restart and works; installed again with a change it replaces the old one
 - \[ \] Make an app: over Bluetooth; DICE and WATCH; deleted on the Apps page and in the menu; every other app still opens
 - \[ \] Make an app: an app with an endless loop in `tick`: the radio restarts, the app can be deleted
@@ -218,7 +225,7 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[ \] BITCHAT: installs after the page says what to delete; opens at once; Bitchat open on a phone nearby connects (`CONNECTED`, then a count of people)
-- \[ \] BITCHAT: the radio's name shows on the phone; a message each way; say iPhone or Android, and what the bottom line says
+- \[ \] BITCHAT: the radio's name shows on the phone; 3 changes it everywhere; a message each way; say iPhone or Android, and what the bottom line says
 - \[ \] BITCHAT: stays connected for five minutes; after EXIT the radio receives as before and BT SERIAL still connects
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 r"""Bridge the radio's Bluetooth serial link (BLE, Nordic UART Service) to a TCP port, for CHIRP or a terminal.
 
-On the radio: MENU -> BLUETOOTH -> BT CHIRP (or BT SERIAL). It advertises as "UV5R-MINI".
+On the radio: MENU -> BLUETOOTH -> BT CHIRP (or BT SERIAL). It advertises under its name (MENU -> SYSTEM -> RADIO NAME).
 On the PC:
 
     pip install bleak                       # once
-    python tools/ble_serial.py              # finds UV5R-MINI, listens on localhost:5005
+    python tools/ble_serial.py              # finds the radio, listens on localhost:5005
     python tools/ble_serial.py --scan       # list BLE devices with the serial service
 
 Then in CHIRP: Radio -> Download from radio, port "Custom...", type  socket://localhost:5005 , vendor Baofeng,
@@ -43,11 +43,11 @@ async def find(name, address, timeout):
     from bleak import BleakScanner
     if address:
         return address
-    print(f'looking for {name} ...')
+    print('looking for', name or 'a radio', '...')
     dev = await BleakScanner.find_device_by_filter(
-        lambda d, a: (d.name == name) or (NUS in [u.lower() for u in a.service_uuids]), timeout=timeout)
+        lambda d, a: d.name == name if name else NUS in [u.lower() for u in a.service_uuids], timeout=timeout)
     if not dev:
-        sys.exit(f'{name} not found: is BT CHIRP or BT SERIAL open on the radio?')
+        sys.exit(f'{name or "the radio"} not found: is BT CHIRP or BT SERIAL open on the radio?')
     return dev
 
 
@@ -108,7 +108,7 @@ async def run(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--name', default='UV5R-MINI', help='the radio\'s BLE name (default UV5R-MINI)')
+    ap.add_argument('--name', default='', help='the radio\'s name, if there are several')
     ap.add_argument('--address', help='connect to this BLE address instead of searching')
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=5005)

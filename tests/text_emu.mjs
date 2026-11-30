@@ -1,11 +1,13 @@
-// TEXT and AES TEXT (src/app/text.c, textaes.c) in the built image in the emulator: what goes into the modem's FIFO, what
+// TEXT (src/app/text.c) and AES TEXT (web/extra/aestext.c, built as the page does it) in the built image in the emulator: what goes into the modem's FIFO, what
 // comes out of it, replies, sending again, the K5 packets; the AES block's model in emu/aes.py, checked here with node's AES.
-//   make ufw ENABLE_APP_TEXTAES=1 ...; node tests/text_emu.mjs
+//   make ufw ...; node tests/text_emu.mjs
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { createCipheriv } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { LineLink } from '../web/lib/remote.js';
+import { radioInfo } from '../web/lib/updater.js';
+import { buildExtra } from './userbuild.mjs';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
 
 let bad = 0;
@@ -61,10 +63,10 @@ function openA(k, hex) {
 }
 
 class Emu extends LineLink {
-  constructor(ext) {
+  constructor(ext, add = null) {
     super();
     this.air = []; this.text = []; this.at = 0;
-    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--calib', '--ext', ext], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--calib', '--ext', ext, ...(add ? ['--add', add] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('#fsk ')) { const [, f, pa, hex, r72, ms] = l.split(' '); this.air.push({ f: +f, pa: +pa, hex, r72: +r72, ms: +ms }); return; }
       if (l.startsWith('#text ')) this.text.push(l.slice(6));
@@ -83,6 +85,8 @@ class Emu extends LineLink {
   async rows() { const out = []; for (const s of (await readConf(this)).sections) out.push(...await readSection(this, s.id)); return out; }
   async set(n, what) { const r = (await this.rows()).find(x => x.name === n), o = await readOptions(this, r); await putSetting(this, r.id, o.indexOf(what)); }
   async home() { for (let i = 0; i < 5 && !(await this.state()).includes('screen MAIN'); i++) await this.key('EXIT'); }
+  async row(n) { return (await this.rows()).find(x => x.name === n); }
+  async keep(file) { this.p.stdin.write(`EXT ${file}\n\n`); await this.cmd('ping'); await this.cmd('ping'); }
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
 const crc = b => { let c = 0; for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1) & 0xFFFF; } return c; };
@@ -97,9 +101,27 @@ const r = new Emu(FILE);
 await r.cmd('ping');
 await r.cmd('events 1');
 for (const x of await r.rows()) if (x.name === 'DUAL WATCH') await putSetting(r, x.id, 0);
+let me = (await r.row('RADIO NAME')).value;
+check(/^[A-Z]{4} [A-Z]{4} [1-9]\d$/.test(me), 'the radio has a name: ' + me);
+const mods = (await radioInfo(r)).mods;
+await r.key('MENU');                     // MENU, SYSTEM (the last before ABOUT), RADIO NAME
+await r.key('UP'); await r.key('UP');
+await r.key('MENU');
+for (let i = 0; i < 12; i++) await r.key('DOWN');
+await r.key('MENU');
+for (let i = 0; i < 12; i++) await r.key('*');
+await r.key('2');
+await r.digits('45');
+await r.key('MENU');
+me = (await r.row('RADIO NAME')).value;
+check(me === 'A45', 'typed on the radio: ' + me);
+await r.key('MENU');
+await r.key('1');
+await r.key('EXIT');
+check((await r.row('RADIO NAME')).value === 'A45', 'EXIT drops what was typed');
+await r.home();
 for (const c of '145520') await r.key(c);
 await r.set('LAMP PRESS', 'TEXT');
-await r.set('A/B HOLD', 'AES TEXT');
 await r.key('LAMP');
 check((await r.state()).includes('app TEXT'), 'open: ' + await r.state());
 
@@ -109,7 +131,7 @@ await r.digits('4711');
 await r.key('MENU');
 await r.until(() => r.air.length, 5000, 'sent');
 let k = open5(r.air[0].hex);
-check(k && k.text === '4711' && k.total === 1 && k.part === 0 && k.from, '5RM packet: ' + JSON.stringify(k));
+check(k && k.text === me + ':4711' && k.total === 1 && k.part === 0 && k.from, '5RM packet: ' + JSON.stringify(k));
 check(r.air[0].f === 14552000, 'on the frequency, not the receiver\'s: ' + r.air[0].f);
 r.hear(seal5(77, k.id, 0, 0, [k.from, k.id]));
 await r.until(() => r.text.includes('DELIVERED'), 4000, 'the reply: delivered');
@@ -147,10 +169,11 @@ await r.key('2');
 await r.key('MENU');                     // OK
 await r.until(() => r.text.includes('FAILED'), 40000, 'no answer: given up');
 check(r.air.length - n === 8 && r.air.slice(n).every(x => x.hex === r.air[n].hex), 'sent 8 times: ' + (r.air.length - n));
-check(open5(r.air[n].hex).text === 'OK', 'a ready message');
+check(open5(r.air[n].hex).text === me + ':OK', 'a ready message');
 
-// --- K5
+// --- K5, without the name
 await r.key('*');
+await r.key('3');
 n = r.air.length;
 await r.key('1');
 await r.digits('73');
@@ -166,102 +189,203 @@ check(r.text.length === n, 'K5: rubbish is not shown');
 await r.key('*');
 await r.home();
 
-// --- AES
-await r.cmd('key AB 900');
-await r.wait(1300);
-check((await r.state()).includes('app AES_TEXT'), 'AES: open: ' + await r.state());
-n = r.air.length;
-await r.key('1');
-await r.key('MENU');
-await r.key('*');                        // the warning read
-await r.digits('12345');
-await r.key('MENU');                     // too short
-await r.key('6');                        // TEXT_Start: letters again
-await r.key('*');
-await r.digits('678');
-await r.key('MENU');
-await r.wait(800);
-check(r.air.length === n, 'AES: nothing sent before that');
-const K = keys('12345678');
-await r.key('1');
-await r.digits('0123456789012345678');
-await r.key('MENU');
-if (await r.until(() => r.air.length > n + 1, 8000, 'AES: sent, two parts')) {
-  const p = r.air.slice(n, n + 2).map(x => openA(K, x.hex));
-  check(p[0] && p[1] && /^R\d+:0123456789012345678$/.test(p[0].text + p[1].text), 'AES: node reads it, with the name: ' + JSON.stringify(p));
-  check(p[0] && p[0].nonce !== p[1].nonce && p[0].total === 2, 'AES: each part its own random bytes');
-  check(!r.air.slice(n).some(x => Buffer.from(x.hex, 'hex').includes('0123') || lfsr(Buffer.from(x.hex, 'hex')).includes('0123')), 'AES: not in clear');
-  r.hear(sealA(keys('87654321'), 9, 1, 0, 0, [p[0].from, p[0].id]));   // another passphrase
-  await r.wait(1200);
-  check(!r.text.slice(-1).includes('DELIVERED'), 'AES: a reply under another key counts for nothing');
-  n = r.air.length;
-  r.hear(sealA(K, 9, 1, 0, 0, [p[0].from, p[0].id, 0, ...Buffer.from('BOB')]));
-  await r.wait(700);
-  check(r.text.at(-1) !== 'DELIVERED', 'AES: others may still answer');
-  r.hear(sealA(K, 8, 1, 0, 0, [p[0].from, p[0].id, 0, ...Buffer.from('AMY')]));
-  await r.wait(400);
-  await r.until(() => r.text.at(-1) === 'DELIVERED', 12000, 'AES: the replies under ours: delivered');
-  n = r.air.length;
-  r.hear(sealA(K, 9, 2, 0, 1, 'secret'));
-  await r.until(() => r.text.at(-1) === 'SECRET', 4000, 'AES: received');
-  await r.until(() => r.air.length > n, 4000, 'AES: answered');
-  a = openA(K, r.air.at(-1).hex);
-  check(a && a.total === 0 && a.to === 9 && a.re === 2, 'AES: the answer: ' + JSON.stringify(a));
-  // one passed on by another: shown once, not answered
-  n = r.air.length;
-  r.hear(sealA(K, 7, 40, 0, 9, 'EVE:OLD'));
-  await r.until(() => r.text.at(-1) === 'EVE:OLD', 4000, 'AES: one passed on is taken');
-  await r.wait(2500);
-  check(r.air.length === n, 'AES: and not answered');
-  // somebody has only that one and 'secret': ours is passed on
-  r.hear(sealA(K, 6, 50, 0, 0, [0, 0, 1, 9, 2, 7, 40]));
-  await r.until(() => r.air.length >= n + 2, 12000, 'AES: what somebody misses is passed on');
-  const q = r.air.slice(n, n + 2).map(x => openA(K, x.hex));
-  check(q.every(x => x && x.relay && x.from === p[0].from && x.id === p[0].id && x.total === 2) && q[0].text + q[1].text === p[0].text + p[1].text, 'AES: as it was: ' + JSON.stringify(q.map(x => x && x.text)));
-  await r.wait(4000);
-  check(r.air.length === n + 2, 'AES: once, and nothing else');
-  // 4: we ask, saying what we have
-  await r.key('4');
-  await r.until(() => r.air.length > n + 2, 4000, 'AES: 4 asks');
-  a = openA(K, r.air.at(-1).hex);
-  check(a && a.total === 0 && a.kind === 1 && a.body.subarray(0, 6).equals(Buffer.from([7, 40, 9, 2, p[0].from, p[0].id])), 'AES: with what we have: ' + a?.body.toString('hex'));
-  const low = r.air.at(-1).pa;
-  check(low >> 8 === 40, 'AES: low power at first: ' + (low >> 8));
-  check(r.air.at(-1).r72 === 4646 && r.air.at(-1).ms >= 500 && r.air.at(-1).ms < 1200, `AES: 450 baud, half a second of carrier first: ${r.air.at(-1).r72} ${r.air.at(-1).ms}`);
-  // settings: speed, power, room
-  await r.key('3');
-  await r.key('MENU');                     // 1200 baud
-  await r.key('DOWN');
-  await r.key('MENU');                     // high
-  await r.key('DOWN'); await r.key('DOWN');
-  await r.key('MENU');                     // room 1
-  await r.key('EXIT');
-  const R1 = keys('12345678', 1);
-  n = r.text.length;
-  r.hear(sealA(K, 9, 60, 0, 1, 'other room'));
-  await r.wait(1500);
-  check(r.text.length === n, 'AES: another room is not read');
-  n = r.air.length;
-  r.hear(sealA(R1, 9, 61, 0, 1, 'BOB:THIS ROOM'));
-  await r.until(() => r.text.at(-1) === 'BOB:THIS ROOM', 4000, 'AES: this room is');
-  await r.until(() => r.air.length > n, 4000, 'AES: answered in it');
-  check(!!openA(R1, r.air.at(-1).hex) && r.air.at(-1).pa >> 8 === 100, 'AES: under its key, high power: ' + (r.air.at(-1).pa >> 8));
-  check(r.air.at(-1).r72 === 12389, 'AES: 1200 baud: ' + r.air.at(-1).r72);
-  const m = Buffer.from(sealA(R1, 9, 3, 0, 1, 'changed'), 'hex');
-  m[12] ^= 1;
-  n = r.text.length;
-  r.hear(m.toString('hex'));
-  await r.wait(1500);
-  check(r.text.length === n, 'AES: a changed packet is thrown away');
-}
-await r.home();
-check((await r.state()).includes('screen MAIN'), 'back on the main screen');
-check(r.air[0].pa >> 8 === 100, `power: TEXT the side's: ${r.air[0].pa >> 8}`);
 r.end();
+check(r.air[0].pa >> 8 === 100, `power: TEXT the side's: ${r.air[0].pa >> 8}`);
+
+// ------------------------------------------------------------------ AES TEXT
+const app = await buildExtra('aestext', mods);
+writeFileSync('build/tmp/aestext.bin', app.data);
+const ADD = `${app.at.toString(16)}=build/tmp/aestext.bin`;
+console.log(`      AES TEXT: ${app.size} bytes at ${app.at.toString(16)}`);
+async function start(file, env = {}) {
+  Object.assign(process.env, env);
+  const e = new Emu(file, ADD);
+  await e.cmd('ping');
+  await e.cmd('events 1');
+  for (const x of await e.rows()) if (x.name === 'DUAL WATCH') await putSetting(e, x.id, 0);
+  for (const c of '145520') await e.key(c);
+  await e.set('A/B HOLD', 'AES TEXT');
+  return e;
+}
+async function open(e) {
+  await e.cmd('key AB 900');
+  await e.wait(1300);
+  check((await e.state()).includes('app AES_TEXT'), 'AES: open: ' + await e.state());
+}
+let q = await start(FILE);
+await putSetting(q, (await q.row('RADIO NAME')).id, 'TESTER');
+check((await q.row('RADIO NAME')).value === 'TESTER', 'a new name');
+await open(q);
+n = q.air.length;
+await q.key('1');
+await q.key('MENU');
+await q.key('*');                        // the warning read: no server yet, so it asks for a password
+await q.digits('12345');
+await q.key('MENU');                     // too short
+await q.key('6');                        // TEXT_Start: letters again
+await q.key('*');
+await q.digits('678');
+await q.key('MENU');
+await q.wait(800);
+await q.key('MENU');                     // SERVER 1
+await q.key('0');                        // its channel 0
+check(q.air.length === n, 'AES: nothing sent before that');
+const K = keys('12345678'), K7 = keys('12345678', 7), B2 = keys('87654321', 2);
+await q.key('1');
+await q.digits('0123456789012345678');
+await q.key('MENU');
+if (await q.until(() => q.air.length > n + 1, 8000, 'AES: sent, two parts')) {
+  const p = q.air.slice(n, n + 2).map(x => openA(K, x.hex));
+  check(p[0] && p[1] && p[0].text + p[1].text === 'TESTER:0123456789012345678', 'AES: node reads it, with the radio\'s name: ' + JSON.stringify(p));
+  check(p[0] && p[0].nonce !== p[1].nonce && p[0].total === 2, 'AES: each part its own random bytes');
+  check(!q.air.slice(n).some(x => Buffer.from(x.hex, 'hex').includes('0123') || lfsr(Buffer.from(x.hex, 'hex')).includes('0123')), 'AES: not in clear');
+  q.hear(sealA(B2, 9, 1, 0, 0, [p[0].from, p[0].id]));   // another password
+  await q.wait(1200);
+  check(!q.text.slice(-1).includes('DELIVERED'), 'AES: a reply under another key counts for nothing');
+  q.hear(sealA(K7, 9, 1, 0, 0, [p[0].from, p[0].id]));   // another channel
+  await q.wait(1200);
+  check(!q.text.slice(-1).includes('DELIVERED'), 'AES: nor one in another channel');
+  q.hear(sealA(K, 9, 1, 0, 0, [p[0].from, p[0].id, 0, ...Buffer.from('BOB')]));
+  await q.wait(700);
+  check(q.text.at(-1) !== 'DELIVERED', 'AES: others may still answer');
+  q.hear(sealA(K, 8, 1, 0, 0, [p[0].from, p[0].id, 0, ...Buffer.from('AMY')]));
+  await q.wait(400);
+  await q.until(() => q.text.at(-1) === 'DELIVERED', 12000, 'AES: the replies under ours: delivered');
+  n = q.air.length;
+  q.hear(sealA(K, 9, 2, 0, 1, 'secret'));
+  await q.until(() => q.text.at(-1) === 'SECRET', 4000, 'AES: received');
+  await q.until(() => q.air.length > n, 4000, 'AES: answered');
+  a = openA(K, q.air.at(-1).hex);
+  check(a && a.total === 0 && a.to === 9 && a.re === 2 && a.body.subarray(0, 7).toString('latin1') === 'TESTER\0', 'AES: the answer, with the name: ' + JSON.stringify(a));
+  // one passed on by another: shown once, not answered
+  n = q.air.length;
+  q.hear(sealA(K, 7, 40, 0, 9, 'EVE:OLD'));
+  await q.until(() => q.text.at(-1) === 'EVE:OLD', 4000, 'AES: one passed on is taken');
+  await q.wait(2500);
+  check(q.air.length === n, 'AES: and not answered');
+  // somebody has only that one and 'secret': ours is passed on
+  q.hear(sealA(K, 6, 50, 0, 0, [0, 0, 1, 9, 2, 7, 40]));
+  await q.until(() => q.air.length >= n + 2, 12000, 'AES: what somebody misses is passed on');
+  const w = q.air.slice(n, n + 2).map(x => openA(K, x.hex));
+  check(w.every(x => x && x.relay && x.from === p[0].from && x.id === p[0].id && x.total === 2) && w[0].text + w[1].text === p[0].text + p[1].text, 'AES: as it was: ' + JSON.stringify(w.map(x => x && x.text)));
+  await q.wait(4000);
+  check(q.air.length === n + 2, 'AES: once, and nothing else');
+  // 4: we ask, saying what we have
+  await q.key('4');
+  await q.until(() => q.air.length > n + 2, 4000, 'AES: 4 asks');
+  a = openA(K, q.air.at(-1).hex);
+  check(a && a.total === 0 && a.kind === 1 && a.body.subarray(0, 6).equals(Buffer.from([7, 40, 9, 2, p[0].from, p[0].id])), 'AES: with what we have: ' + a?.body.toString('hex'));
+  const low = q.air.at(-1).pa;
+  check(low >> 8 === 40, 'AES: low power at first: ' + (low >> 8));
+  check(q.air.at(-1).r72 === 4646 && q.air.at(-1).ms >= 500 && q.air.at(-1).ms < 1200, `AES: 450 baud, half a second of carrier first: ${q.air.at(-1).r72} ${q.air.at(-1).ms}`);
+  // another channel of the server, not the open one: read and answered under its own key
+  n = q.air.length;
+  q.hear(sealA(K7, 9, 60, 0, 1, 'BOB:IN SEVEN'));
+  await q.until(() => q.text.at(-1) === 'BOB:IN SEVEN', 4000, 'AES: another channel is followed');
+  await q.until(() => q.air.length > n, 4000, 'AES: answered');
+  check(!!openA(K7, q.air.at(-1).hex) && !openA(K, q.air.at(-1).hex), 'AES: under that channel\'s key');
+  // a server that was not joined
+  n = q.text.length;
+  q.hear(sealA(B2, 9, 61, 0, 1, 'SAM:NOT YET'));
+  await q.wait(1500);
+  check(q.text.length === n, 'AES: a server we are not in is not read');
+  // * goes to the unread one: what is typed there goes into channel 7
+  n = q.air.length;
+  await q.key('*');
+  await q.key('1');
+  await q.digits('7');
+  await q.key('MENU');
+  await q.until(() => q.air.length > n, 6000, 'AES: sent there');
+  a = openA(K7, q.air[n].hex);
+  check(a?.text === 'TESTER:7', 'AES: * goes to the channel with the new message: ' + a?.text);
+  q.hear(sealA(K7, 9, 1, 0, 0, [a.from, a.id, 0, ...Buffer.from('BOB')]));
+  await q.until(() => q.text.at(-1) === 'DELIVERED', 8000, 'AES: delivered');
+  // settings: speed, power; kept but for the power
+  await q.key('3');
+  await q.key('MENU');                     // 1200 baud
+  await q.key('DOWN');
+  await q.key('MENU');                     // high
+  await q.key('EXIT');
+  n = q.air.length;
+  q.hear(sealA(K7, 9, 62, 0, 1, 'BOB:FAST'));
+  await q.until(() => q.air.length > n, 4000, 'AES: answered');
+  check(q.air.at(-1).r72 === 12389 && q.air.at(-1).pa >> 8 === 100, `AES: 1200 baud, high power: ${q.air.at(-1).r72} ${q.air.at(-1).pa >> 8}`);
+  // a message as long as they get: five parts
+  n = q.air.length;
+  await q.key('1');
+  await q.digits('1234567890'.repeat(6) + '1234');
+  await q.key('MENU');
+  await q.until(() => q.air.length >= n + 5, 15000, 'AES: a long one');
+  const L = q.air.slice(n, n + 5).map(x => openA(K7, x.hex));
+  check(L.every((x, i) => x && x.part === i && x.total === 5) && L.map(x => x.text).join('') === 'TESTER:' + '1234567890'.repeat(6) + '1234', 'AES: five parts: ' + L.map(x => x?.text).join(''));
+  await q.key('EXIT');                     // stop it
+  await q.until(() => q.text.at(-1) === 'FAILED', 8000, 'AES: stopped');
+  // the second server
+  await q.key('EXIT');
+  await q.key('EXIT');                     // the list: one server, then JOIN
+  await q.key('DOWN');
+  await q.key('MENU');
+  await q.digits('87654321');
+  await q.key('MENU');
+  await q.wait(800);
+  for (let i = 0; i < 8; i++) await q.key('*');       // the name: another one
+  await q.digits('2');
+  await q.key('MENU');
+  n = q.air.length;
+  q.hear(sealA(B2, 9, 70, 0, 1, 'SAM:HELLO'));
+  await q.until(() => q.text.at(-1) === 'SAM:HELLO', 4000, 'AES: the second server is followed');
+  await q.until(() => q.air.length > n, 4000, 'AES: answered');
+  check(!!openA(B2, q.air.at(-1).hex), 'AES: under its key');
+  n = q.air.length;
+  q.hear(sealA(K, 9, 71, 0, 1, 'BOB:AND THIS'));
+  await q.until(() => q.text.at(-1) === 'BOB:AND THIS', 4000, 'AES: and the first one still');
+  await q.until(() => q.air.length > n, 4000, 'AES: answered');
+  const m = Buffer.from(sealA(K, 9, 3, 0, 1, 'changed'), 'hex');
+  m[12] ^= 1;
+  n = q.text.length;
+  q.hear(m.toString('hex'));
+  await q.wait(1500);
+  check(q.text.length === n, 'AES: a changed packet is thrown away');
+}
+await q.home();
+check((await q.state()).includes('screen MAIN'), 'back on the main screen');
+await q.keep('build/tmp/text_ext2.bin');
+const at = readFileSync('build/tmp/text_ext2.bin');
+check(at.subarray(0xA800, 0xA807).toString('latin1') === 'TESTER\0' && at[0xA820] === 0xA5 && at[0xA840] === 0xA5 && at[0xA860] === 0xFF, 'the name and both servers are in the flash');
+check(!at.includes('12345678') && !at.includes('87654321'), 'no password in it');
+q.end();
+
+// switched off and on again: still in both, at that speed, with low power; then one is left
+q = await start('build/tmp/text_ext2.bin');
+check((await q.row('RADIO NAME')).value === 'TESTER', 'the name after a restart');
+await open(q);
+await q.key('*');
+n = q.air.length;
+q.hear(sealA(B2, 9, 80, 0, 1, 'SAM:AGAIN'));
+await q.until(() => q.text.at(-1) === 'SAM:AGAIN', 4000, 'AES: after a restart: the second server');
+await q.until(() => q.air.length > n, 4000, 'AES: answered');
+check(q.air.at(-1).r72 === 12389 && q.air.at(-1).pa >> 8 === 40, `AES: the speed kept, the power low again: ${q.air.at(-1).r72} ${q.air.at(-1).pa >> 8}`);
+await q.key('DOWN');
+await q.key('0');
+await q.key('EXIT');                     // no
+await q.key('0');
+await q.key('MENU');                     // leave the second
+n = q.text.length;
+q.hear(sealA(B2, 9, 81, 0, 1, 'SAM:GONE?'));
+await q.wait(1500);
+check(q.text.length === n, 'AES: left: not read any more');
+q.hear(sealA(K, 9, 82, 0, 1, 'BOB:STILL'));
+await q.until(() => q.text.at(-1) === 'BOB:STILL', 4000, 'AES: the other one is');
+await q.wait(1500);
+await q.home();
+await q.keep('build/tmp/text_ext3.bin');
+const left = readFileSync('build/tmp/text_ext3.bin');
+check(left[0xA820] === 0xA5 && left.subarray(0xA840, 0xA860).every(v => v === 255) && left.subarray(0xA800, 0xA807).toString('latin1') === 'TESTER\0', 'its key is gone from the flash, the rest is there');
+q.end();
 
 // an AES block that gives a wrong answer: the app does nothing
 process.env.EMU_AES_BAD = '1';
-const b = new Emu(FILE);
+const b = new Emu('build/tmp/text_ext2.bin', ADD);
 await b.cmd('ping');
 await b.set('LAMP PRESS', 'AES TEXT');
 await b.key('LAMP');
