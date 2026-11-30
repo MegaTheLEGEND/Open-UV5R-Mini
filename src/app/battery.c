@@ -140,3 +140,47 @@ void BATTERY_Watch(uint32_t sum32, uint32_t load)
 			s_charging = false;
 	}
 }
+
+/* asleep: two readings against the four before, so 0.2 s after the plug. Those before may be from before a listen window, when
+ * nothing is read */
+static int16_t s_doze[6];
+static uint8_t s_dozes, s_settle;
+
+void BATTERY_Slept(void)
+{
+	s_dozes = 0;
+	s_settle = 20;                       /* 2 s: the screen has only just gone off */
+}
+
+bool BATTERY_WatchSleep(uint32_t sum16)
+{
+	int16_t mv = (int16_t)(sum16 * 435u / 640u);
+	int lo, hi, sum = 0;
+	bool came;
+
+	if (sum16 == 0xFFFFFFFFu || s_rest > 270u)
+		return false;
+	if (s_settle) {
+		s_settle--;
+		return false;
+	}
+	push(s_doze, &s_dozes, 6, mv);
+	if (s_dozes < 6)
+		return false;
+	lo = hi = s_doze[2];
+	for (int i = 2; i < 6; i++) {
+		sum += s_doze[i];
+		lo = s_doze[i] < lo ? s_doze[i] : lo;
+		hi = s_doze[i] > hi ? s_doze[i] : hi;
+	}
+	sum /= 4;
+	if (hi - lo > 16)
+		return false;
+	came = s_doze[0] - sum >= EDGE && s_doze[1] - sum >= EDGE;
+	if (!came && !(sum - s_doze[0] >= EDGE && sum - s_doze[1] >= EDGE))
+		return false;
+	s_dozes = 0;
+	lo = s_charging;
+	s_charging = came;
+	return came && !lo;
+}

@@ -25,6 +25,10 @@ uint16_t BATTERY_Millivolts(void);         /* smoothed, 0 if none */
 void    BATTERY_Watch(uint32_t sum32, uint32_t load);
 void    BATTERY_Sagged(void);              /* it transmits: the voltage recovers for minutes after that */
 bool    BATTERY_Charging(void);
+/* The same while the radio sleeps, where nearly nothing draws current: every 100 ms with the receiver off, 16 results added up.
+ * Slept: it has just gone to sleep. true: the charger has just come */
+void    BATTERY_Slept(void);
+bool    BATTERY_WatchSleep(uint32_t sum16);
 uint8_t BATTERY_Percent(void);            /* 0..100 from the calibrated thresholds (battery.c) */
 
 #endif

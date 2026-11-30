@@ -251,6 +251,9 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] The same with the screen dark, with percent or volts shown (green), with Bluetooth on, with the battery nearly full, with another charger
 - \[ \] Charger in while a station is heard, while an app is open, or before switching on: the bolt comes in three to ten minutes (or not: say so)
 - \[ \] No bolt without a charger in a day's use: after transmitting, FM radio, flashlight, scanning, sleep
+- \[ \] SLEEP NOW, wait five seconds, charger in: the screen comes on within half a second (a second while it listens) with the bolt; it sleeps again by itself; pulled: it stays asleep, the bolt is gone at the next wake
+- \[ \] Asleep for a night without a charger: the screen does not come on by itself
+- \[ \] Screen dark but not asleep, charger in: the light comes on within ten seconds
 - \[ \] On an iPhone's home screen: opens on the remote control and says that Safari can't reach the radio
 - \[ \] Top bar: Bluetooth's sign, blue with a link, grey while waiting, gone when off; on the main screen and in apps; F still shows instead while on
 - \[ \] BT SERIAL, remote control linked, EXIT: the link stays and the remote works on every screen; it opens FM RADIO and comes back after it; five minutes after the PC goes, Bluetooth is off

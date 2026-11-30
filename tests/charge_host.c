@@ -84,6 +84,25 @@ int main(void)
 	for (int i = 0; i < 20; i++)
 		feed(8335 + noise(4), 1);
 	check(!BATTERY_Charging(), "then pulled");
+	/* asleep: every 100 ms */
+	fresh();
+	s_charging = false;
+	BATTERY_Slept();
+	int woke = 0, n = 0;
+	for (int i = 0; i < 36000; i++)          /* an hour, nothing happens; a small drift, noise, the screen's going off before */
+		woke += BATTERY_WatchSleep((uint32_t)((7600 - i * .002 + (i < 15 ? -40 : 0) + noise(6)) * 640 / 435));
+	check(!woke, "asleep for an hour: not woken");
+	for (n = 0; n < 20 && !BATTERY_WatchSleep((uint32_t)((7528 + 60 + noise(6)) * 640 / 435)); n++)
+		;
+	check(n <= 2 && BATTERY_Charging(), "asleep, the charger comes: woken at once");
+	printf("      after %d readings of 100 ms\n", n + 1);
+	woke = 0;
+	for (int i = 0; i < 6000; i++)
+		woke += BATTERY_WatchSleep((uint32_t)((7588 + i * .01 + noise(6)) * 640 / 435));
+	check(!woke && BATTERY_Charging(), "charging on: not woken again");
+	for (int i = 0; i < 30; i++)
+		woke += BATTERY_WatchSleep((uint32_t)((7588 + noise(6)) * 640 / 435));
+	check(!woke && !BATTERY_Charging(), "pulled asleep: seen, not woken");
 	/* the ADC doesn't answer */
 	BATTERY_Watch(0xFFFFFFFFu, 1);
 	check(!BATTERY_Charging(), "no reading: nothing");

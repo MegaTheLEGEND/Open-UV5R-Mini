@@ -3793,6 +3793,7 @@ static void sleep_enter(void)
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
+	BATTERY_Slept();
 	ST7735S_SetBacklight(false);
 	s_light_on = false;
 	ST7735S_Sleep(true);
@@ -3863,6 +3864,16 @@ static void sleep_tick(bool busy)
 			IO_LedRx(s_blink_ms < 50u);
 		if (sleep_rx_free())
 			duty_tick(SLEEP_OFF_MS, SLEEP_LISTEN_MS);
+		/* the charger comes: the screen on, as with a signal. 300 ms after a listen window the battery is calm again */
+		static uint16_t look_ms;
+		if (s_duty_on && !s_listening && s_phase_ms >= 300u && !BCAST_On() && (look_ms = (uint16_t)(look_ms + APP_TICK_MS)) >= 100u) {
+			look_ms = 0;
+			if (BATTERY_WatchSleep(ADC_Sum(ADC_CH_BATTERY, 16))) {
+				s_by_signal = true;      /* asleep again after a while */
+				sleep_wake();
+				return;
+			}
+		}
 		/* the CPU stops between ticks: only with the receiver off, nothing coming in on the cable and no Bluetooth */
 		gSystemRest = RADIO_RxAsleep() && !gSystemIdle && !UPD_Busy()
 		              && !(s_cable_used && gAppsUptimeMs - s_cable_ms < 5000u)
@@ -4473,9 +4484,12 @@ void APP_Tick(void)
 		s_batt_ticks = 0;
 		BATTERY_Set(sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / 32u));
 		/* what draws current: while a station is heard or an app plays it changes all the time */
+		bool was = BATTERY_Charging();
 		BATTERY_Watch(sum, s_asleep || s_app || RADIO_State() == RADIO_RX_OPEN ? 0
 		              : 1u | (uint32_t)RADIO_State() << 1 | (uint32_t)s_light_on << 5 | (uint32_t)s_lamp_mode << 6 | (uint32_t)SCAN_Active() << 8
 		                | (uint32_t)s_screen << 9);
+		if (BATTERY_Charging() && !was)
+			light_wake();
 	}
 	{
 		/* under 5 %: "BATTERY LOW" and a low beep at once, then every minute (not while transmitting or asleep) */
