@@ -151,6 +151,7 @@ fn ll_hci_create_conn_cancel
 fn ll_hci_disconnect
 fn le_hci_send_acl_packet
 fn malloc
+fn APP_Notify
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

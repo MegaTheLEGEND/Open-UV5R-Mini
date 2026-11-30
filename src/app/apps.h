@@ -184,6 +184,7 @@ typedef struct {
 	uint32_t from, sum, total;
 	uint8_t  on, again;
 } AppTimer_t;
+void APP_Notify(void);                   /* an app has news: the screen on, the green LED three times fast */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
 
 /* Set by app.c for the apps to read */

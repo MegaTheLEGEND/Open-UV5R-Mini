@@ -3,7 +3,7 @@
 An extra app ([`web/extra/bitchat.c`](../web/extra/bitchat.c), installed from the Apps page) that joins the public chat of the
 [Bitchat](https://github.com/permissionlesstech/bitchat) mesh over Bluetooth LE, by itself. Radios with the app and phones with Bitchat find each
 other; no phone has to be there, and a phone doesn't control anything. **Never on a radio, and never with the real phone app.** It needs
-1.0.5 and 16 KB in one piece; the page says what to delete.
+a system newer than 1.0.5 (2.1: 1.0.5) and 16 KB in one piece; the page says what to delete.
 
 | Works | Does not |
 | --- | --- |
@@ -50,7 +50,8 @@ radio gets no answer.
 | Who connected to us | its requests as before; it is asked for 30 to 50 ms |
 | 15 s without being ready | dropped, not tried for two minutes. A connection that doesn't come in 6 s is called off |
 | The same one twice (an announce with ttl 7 on two links) | the radio takes back the link it made. Between two radios the one with the lower id does |
-| Gone without a word | off the list after two minutes |
+| Gone without a word | off the list after two minutes without a link, a message or an announcement (a phone doesn't announce itself again while linked) |
+| A message comes | the screen comes on, asleep or dark, the green LED blinks three times fast, a beep (2.2; needs the system after 1.0.5) |
 
 ## How it is built in
 

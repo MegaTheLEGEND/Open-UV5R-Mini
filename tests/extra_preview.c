@@ -46,6 +46,7 @@ void APP_Step(int d) { (void)d; }
 void APP_HoldSaves(bool on) { (void)on; }
 void APP_OwnSide(void) {}
 void RADIO_Apply(void) {}
+void APP_Notify(void) { }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; }
 uint16_t RADIO_Rssi(void) { return (uint16_t)(140 + pc_random(9)); }
 RadioState_t RADIO_State(void) { return state; }

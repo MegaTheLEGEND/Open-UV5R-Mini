@@ -427,7 +427,8 @@ fix is in the next build, not tried as built):
 | A link, a command every 5 s for 5 minutes | 60 of 60 answered, 77 to 279 ms, no drop |
 | Remote over Bluetooth: ping, state, screen, a long reply, keys | work; REMOTE stays on after EXIT from BT SERIAL; 4 of 4 reconnects |
 | An app put in over Bluetooth (the page's own updater; MENU on the radio) | works, right checksum after the restart |
-| BITCHAT, the PC as the phone | services found, subscribed, its signed announce of 168 bytes came, 20 s up. No phone with Bitchat tried |
+| BITCHAT, the PC as the phone | services found, subscribed, its signed announce of 168 bytes came, 20 s up |
+| BITCHAT with Sean's phone (2.1) | linked within 3 s, up to 7.5 ms without dropping, messages from the phone arrive, over 8 minutes; the phone's name was lost after two minutes (2.2 keeps it) |
 | Pairing with Windows, passkey | paired and encrypted, 2 of 2; the paired PC back again, 5 of 6 (one 0x3E straight after connecting) |
 
 

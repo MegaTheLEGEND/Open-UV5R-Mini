@@ -288,6 +288,8 @@
 	goto le_hci_send_acl_packet
 	.balign 4
 	goto malloc
+	.balign 4
+	goto APP_Notify
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -574,5 +576,7 @@ ll_hci_disconnect:
 le_hci_send_acl_packet:
 	.weak malloc
 malloc:
+	.weak APP_Notify
+APP_Notify:
 	r0 = 0
 	rts

@@ -13,7 +13,7 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "2.1"
+#define APP_VERSION "2.2"
 #define APP_NEEDS   "ll_hci_create_conn"      // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
@@ -1574,6 +1574,8 @@ static void packet(void)
 			return;
 		} else
 			Put(who, e->nick);
+		if (e)
+			e->ms = gAppsUptimeMs;
 		if (type == T_LEAVE) {
 			if (e) {
 				for (Peer_t *q = e; q + 1 < W->peer + s_peers; q++)
@@ -1584,6 +1586,7 @@ static void packet(void)
 			return;
 		}
 		text_of(add(who)->text, body, n, SAY);
+		APP_Notify();
 		RADIO_Beep(1200, 60);
 	}
 	W->seen[s_seen++ % (sizeof W->seen / sizeof W->seen[0])] = tag;
@@ -1649,18 +1652,13 @@ static void announce(void)
 // ------------------------------------------------------------------ the app
 
 #if MON_ENABLE
-// !app on the cable: advertising, looking, connecting; reports heard, those of Bitchat; then the last Bluetooth events
+// !app on the cable: advertising, looking, connecting; reports heard, those of Bitchat
 static bool mon(const char *a)
 {
 	char b[40];
 
 	PutInt(Put(PutInt(Put(PutInt(Put(b, "@"), s_adv * 100 + s_scan * 10 + s_try), " "), s_reports), " "), s_heard);
 	MON_Line(b);
-	for (u32 i = 0; i < 8; i++) {
-		for (int k = 0; k < 12; k++)
-			UI_FormatHex(b + 1 + 2 * k, gBtLe.log[(gBtLe.log_n + i) & 7u][k], 2);
-		MON_Line(b);
-	}
 	return a != 0;
 }
 #endif
@@ -1907,6 +1905,11 @@ static AppsResult_t tick(bool full)
 	if (gBtRaw.acl == acl) {
 		receive();
 		search();
+		for (Link_t *l = L; l < L + LINKS; l++) {   // linked: here. A phone doesn't say so again while it is
+			Peer_t *e = l->up && l->known ? find(l->id) : 0;
+			if (e)
+				e->ms = gAppsUptimeMs;
+		}
 		for (int i = 0; i < s_peers; i++)       // gone without a word
 			if (gAppsUptimeMs - W->peer[i].ms > 120000u) {
 				for (int k = i; k + 1 < s_peers; k++)

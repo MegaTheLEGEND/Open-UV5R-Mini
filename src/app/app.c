@@ -3582,6 +3582,16 @@ static void sleep_wake(void)
 	light_wake();
 }
 
+static uint16_t s_news_ms;
+
+/* an app has news: the screen on, the green LED three times */
+void APP_Notify(void)
+{
+	sleep_wake();
+	light_wake();
+	s_news_ms = 600;
+}
+
 /* busy: something that keeps the radio awake (a key down, PTT, transmit, an open squelch, scanning, typing) */
 static void sleep_tick(bool busy)
 {
@@ -4388,6 +4398,10 @@ void APP_Tick(void)
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
 		sleep_tick(UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
 		           || s_entry_len || s_eot || s_tail_ms || saving);
+	}
+	if (s_news_ms) {
+		s_news_ms = s_news_ms > APP_TICK_MS ? (uint16_t)(s_news_ms - APP_TICK_MS) : 0;
+		IO_LedRx(s_news_ms % 200u >= 100u || RADIO_State() == RADIO_RX_OPEN);
 	}
 	status_fill();
 	if (s_redraw)
