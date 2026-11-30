@@ -235,9 +235,10 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] The link fix: BT SERIAL, 9 REMOTE: the web remote by Bluetooth shows the screen and presses keys; the radio doesn't hang
 - \[ \] The crystal fix: FM RADIO: a weak station sounds the same or better, and RDS
 - \[ \] The crystal fix: pairing (press 5) with a phone and with Windows
-- \[ \] BITCHAT 2.2: a message while the screen is dark, and while the radio sleeps: the screen comes on, three fast green blinks, a beep; a key then works at once
+- \[x\] BITCHAT 2.2: a message while the screen is dark: the screen comes on, three fast green blinks (Sean, 2026-11-29)
+- \[ \] BITCHAT 2.2: a message while the radio sleeps: the screen comes on, three fast green blinks, a beep; a key then works at once
+- \[ \] BITCHAT 2.3: each person's messages in a colour of their own, on every line of them; what the radio says is grey
 - \[ \] BITCHAT 2.2: the phone's name stays (not ?199C) after ten minutes linked
-- \[ \] BITCHAT 2.1: `!app` on the cable answers while it is open
 - \[ \] BITCHAT 2.0: installs after the page says what to delete; opens at once and says LOOKING FOR OTHERS
 - \[ \] BITCHAT 2.0: one radio and a phone with Bitchat open: they link with nothing to do on either; a message each way; say iPhone or Android, and what the bottom line says
 - \[ \] BITCHAT 2.0: two radios, no phone: they find each other (how long?), a message each way

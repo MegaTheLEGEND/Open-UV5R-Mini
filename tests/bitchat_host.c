@@ -116,7 +116,7 @@ int main(int argc, char **argv)
 					printf("key %d\n", APP_USER.key(KEYS[k].k));
 		if (*l == 'M')
 			for (int i = s_msgs - 1; i >= 0; i--)
-				printf("msg %d %s: %s\n", W->msg[i].own, W->msg[i].who, W->msg[i].text);
+				printf("msg %d %s: %s\n", W->msg[i].color == OWN, W->msg[i].who, W->msg[i].text);
 		if (*l == 'P')
 			for (int i = 0; i < s_peers; i++)
 				printf("peer %s\n", W->peer[i].nick);

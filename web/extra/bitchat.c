@@ -13,7 +13,7 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "2.2"
+#define APP_VERSION "2.3"
 #define APP_NEEDS   "ll_hci_create_conn"      // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
@@ -36,11 +36,12 @@ typedef struct { Fe x, y, z, t; } Ge;
 #define FAST     24u                  // a connection interval (1.25 ms) below this is too quick for the radio
 #define ANN_MS   30000u
 
+enum { OWN = 7 };                    // the colour of what the radio says; the others' are below it
 enum { T_ANNOUNCE = 1, T_MESSAGE = 2, T_LEAVE = 3 };
 enum { F_TO = 1, F_SIGNED = 2, F_PACKED = 4, F_ROUTE = 8, F_RSR = 16 };
 
 typedef struct { uint8_t id[8], key[32]; char nick[NICK + 1]; u32 ms; } Peer_t;
-typedef struct { char who[NICK + 1]; bool own; char text[SAY + 1]; } Msg_t;
+typedef struct { char who[NICK + 1]; uint8_t color; char text[SAY + 1]; } Msg_t;
 
 // one link. out: we connected to it, and use its GATT server; else it connected to us and uses ours
 typedef struct {
@@ -95,10 +96,9 @@ enum { V_CHAT, V_WRITE, V_NICK, V_PEERS };
 static Work_t     *W;
 static Link_t     *L, *s_l;                   // all of them; the one at work
 static TextEntry_t s_te;
-static uint8_t     s_view, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll;
+static uint8_t     s_view, s_peers, s_msgs, s_seen, s_passed, s_bar, s_scroll, s_colors;
 static bool        s_dirty, s_full, s_remote;
 static bool        s_adv, s_scan;             // advertising, looking
-static int         s_reports, s_heard;        // what came in, and of that Bitchat's
 static uint8_t     s_try;                     // connecting to s_want; 2: called off
 static uint8_t     s_want[7], s_want_radio;   // its address type and address, least significant first
 static uint16_t    s_bad;
@@ -1289,7 +1289,6 @@ static void search(void)
 		s_scan = want;
 	}
 	while (s_scan && BT_LePoll(&r)) {
-		s_reports++;
 		bool is = false, radio = false, no = r.type != BT_ADV_IND;
 		uint8_t a[6];
 		for (unsigned i = 0; i + 1u < r.len && r.data[i] && i + r.data[i] < r.len; i += 1u + r.data[i]) {
@@ -1305,7 +1304,6 @@ static void search(void)
 			no = no || (l->up && same(l->addr, a, 6));
 		for (unsigned i = 0; i < sizeof W->bar / sizeof W->bar[0]; i++)
 			no = no || (same(W->bar[i].addr, a, 6) && (int32_t)(W->bar[i].until - gAppsUptimeMs) > 0);
-		s_heard += is;
 		if (!is || no)
 			continue;
 		static const uint8_t HOW[6] = { 36, 0, 0, 0, 0x90, 1 };   // 45 ms, 4 s
@@ -1355,6 +1353,7 @@ static u64 stamp(const uint8_t *p)
 	return v;
 }
 
+static unsigned long_of(const char *s);
 static u64 now(void) { return s_time + (gAppsUptimeMs - s_time_at); }
 
 // what is signed: the packet without its signature, the ttl 0, padded to the next 256 bytes
@@ -1405,7 +1404,11 @@ static Msg_t *add(const char *who)
 	if (s_msgs < MSGS)
 		s_msgs++;
 	Put(W->msg[0].who, who);
-	W->msg[0].own = false;
+	int c = -1;                                 // a colour of their own, the same for all they say
+	for (int i = 1; i < s_msgs && c < 0; i++)
+		if (same((const uint8_t *)W->msg[i].who, (const uint8_t *)who, long_of(who) + 1u))
+			c = W->msg[i].color;
+	W->msg[0].color = (uint8_t)(c < 0 ? s_colors++ % OWN : c);
 	W->msg[0].text[0] = 0;
 	s_scroll = 0;
 	s_dirty = true;
@@ -1651,18 +1654,6 @@ static void announce(void)
 
 // ------------------------------------------------------------------ the app
 
-#if MON_ENABLE
-// !app on the cable: advertising, looking, connecting; reports heard, those of Bitchat
-static bool mon(const char *a)
-{
-	char b[40];
-
-	PutInt(Put(PutInt(Put(PutInt(Put(b, "@"), s_adv * 100 + s_scan * 10 + s_try), " "), s_reports), " "), s_heard);
-	MON_Line(b);
-	return a != 0;
-}
-#endif
-
 static void enter(void)
 {
 	u32 len;
@@ -1700,9 +1691,6 @@ static void enter(void)
 	gBtRaw.addr = 0x42;
 	gBtRaw.acl = acl;
 	gBtRaw.evt = evt;
-#if MON_ENABLE
-	gMonApp = mon;
-#endif
 	BT_Init(got);
 	L = malloc(LINKS * sizeof *L);              // of Bluetooth's heap, which goes with it
 	if (!L) {
@@ -1718,9 +1706,6 @@ static void enter(void)
 
 static void leave(void)
 {
-#if MON_ENABLE
-	gMonApp = 0;
-#endif
 	TEXT_End();
 	if (gBtRaw.acl == acl) {
 		if (s_scan)
@@ -1759,7 +1744,7 @@ static void say(void)
 	if (s_note)
 		return;
 	m = add(gRadioName);
-	m->own = true;
+	m->color = OWN;
 	Put(m->text, W->edit);
 	W->edit[0] = 0;
 }
@@ -1822,6 +1807,7 @@ static unsigned long_of(const char *s)
 	return n;
 }
 
+static const uint16_t COLORS[OWN + 1] = { COLOR_INFO, COLOR_WARN, COLOR_RX, RGB565(255, 130, 220), RGB565(255, 140, 40), RGB565(190, 150, 255), COLOR_TEXT, COLOR_DIM };
 static void draw_chat(void)
 {
 	char b[COLS + 1], *o;
@@ -1839,7 +1825,7 @@ static void draw_chat(void)
 			for (unsigned i = (unsigned)l * COLS; n < COLS && i < all; i++)
 				b[n++] = i < w ? e->who[i] : i == w ? ':' : i == w + 1u ? ' ' : e->text[i - w - 2u];
 			b[n] = 0;
-			Print(row--, b, e->own ? COLOR_DIM : l ? COLOR_TEXT : COLOR_INFO);
+			Print(row--, b, COLORS[e->color]);
 		}
 	}
 	while (row >= 0)
