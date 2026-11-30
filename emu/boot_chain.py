@@ -214,6 +214,10 @@ def main():
                 if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
                     signal[0] = int(line[3:])
                     line = ''
+                if line.startswith('BATT '):     # BATT 694: the battery's ADC result, 10.875 mV a step
+                    batt = int(line[5:])
+                    p.read_hooks[0x1E3104] = lambda base, v=batt: v
+                    line = ''
                 if line.startswith('DTMF '):     # DTMF D123D: heard, while there is a signal
                     dtmf[:] = ['0123456789ABCD*#'.index(x) for x in line[5:].strip()]
                     line = ''

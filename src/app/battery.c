@@ -86,15 +86,18 @@ uint8_t BATTERY_Percent(void)
 #define EDGE  35            /* mV in some seconds: the charger came or went */
 #define TREND 15            /* mV up in three minutes: it charges, though nobody saw it start */
 #define FALL  12            /* mV down in three minutes: it doesn't */
+#define DROP  25            /* mV under the highest since, at the same load: it was pulled while nothing could be compared */
 
 static bool     s_charging;
+static int16_t  s_peak;                  /* the highest of the 30 s values while charging, at load s_peak_load */
+static uint32_t s_peak_load;
 static uint32_t s_load;
 static uint16_t s_still, s_rest;         /* seconds the load is the same; seconds until a transmission is forgotten */
 static int16_t  s_mv[6], s_long[7];      /* the last seconds; every 30 s. Newest first */
 static uint8_t  s_mvs, s_longs;
 
 bool BATTERY_Charging(void) { return s_charging; }
-void BATTERY_Sagged(void)   { s_rest = 300; }
+void BATTERY_Sagged(void)   { s_rest = 300; s_peak_load = 0; }
 
 static void push(int16_t *a, uint8_t *n, uint8_t max, int16_t v)
 {
@@ -132,6 +135,19 @@ void BATTERY_Watch(uint32_t sum32, uint32_t load)
 	}
 	if (s_still % 30u || s_rest)
 		return;
+	if (!s_charging)
+		s_peak_load = 0;
+	else if (load != s_peak_load) {
+		if (!s_peak_load) {              /* only one load is followed: the first */
+			s_peak_load = load;
+			s_peak = mv;
+		}
+	} else if (mv > s_peak)
+		s_peak = mv;
+	else if (s_peak - mv >= DROP) {
+		s_charging = false;
+		s_peak_load = 0;
+	}
 	push(s_long, &s_longs, 7, mv);
 	if (s_longs == 7) {
 		if (s_long[0] - s_long[6] >= TREND && s_long[3] > s_long[6] && s_long[0] > s_long[3])

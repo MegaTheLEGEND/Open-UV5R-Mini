@@ -1,4 +1,5 @@
-// Sleep with an app open, in the built image in the emulator: the receiver's duty cycle, a signal, asleep again, a key.
+// Sleep in the built image in the emulator: the charger, then with an app open the receiver's duty cycle, a signal, asleep
+// again, a key.
 //   node tests/sleep_emu.mjs
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -53,10 +54,47 @@ const bk30 = async () => { const r = await link.cmd('bk 30'); return /(?:=|\s)\s
 const onShare = async n => { let s = 0; for (let i = 0; i < n; i++) { s += await bk30(); await idle(20); } return s / n; };
 await link.cmd('ping');
 console.log((await link.cmd('bk 30')).join(' '));
-for (const s of (await readConf(link)).sections) {
-  const r = (await readSection(link, s.id)).find(r => r.name === 'SLEEP');
-  if (r) check((await putSetting(link, r.id, 1)).value === '1 MIN', 'SLEEP 1 MIN');
+const set = {};
+for (const s of (await readConf(link)).sections)
+  for (const r of await readSection(link, s.id))
+    set[r.name] = async (v, want) => check((await putSetting(link, r.id, v)).value === want, r.name + ' ' + want);
+await set.SLEEP(1, '1 MIN');
+const batt = async n => { p.stdin.write(`BATT ${n}
+`); await idle(5); };
+const asleep = async () => await onShare(60) < 0.35;
+await batt(694);
+await set['BAT SAVE'](0, 'OFF');
+await home();
+for (const on of [1, 0]) {
+  await set['CHG SLEEP'](on, on ? 'ON' : 'OFF');
+  await key('EXIT');
+  check(!await asleep(), 'awake');
+  await wait(68000);
+  check(await asleep(), 'a minute: asleep');
+  const t = await up();
+  await batt(700);
+  let ms = 0;
+  while (!ms && await up() - t < 6000) {     // awake: the receiver on for longer than a listen window
+    let n = 0;
+    while (n < 12 && await bk30()) { n++; await idle(10); }
+    if (n === 12) ms = await up() - t;
+  }
+  check(ms, 'the charger wakes it; seen awake after ' + ms + ' ms');
+  if (on) {
+    await wait(22000);
+    check(await asleep(), 'asleep again soon, though charging');
+    await batt(694);
+    await wait(5000);
+    check(await asleep(), 'unplugged: stays asleep');
+  } else {
+    await wait(100000);
+    check(!await asleep(), 'CHG SLEEP off: awake while it charges');
+    await batt(694);
+    await wait(34000);
+    check(await asleep(), 'unplugged: asleep');
+  }
 }
+await set['CHG SLEEP'](1, 'ON');
 for (const [name, tries] of [['TIMER', [[3, -5]]], ['SPECTRUM', [[0, 3], [0, 7], [3, 3]]]]) {
   await open(name, tries);
   check(await onShare(20) > 0.9, name + ': awake, the receiver is on');

@@ -253,6 +253,9 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] No bolt without a charger in a day's use: after transmitting, FM radio, flashlight, scanning, sleep
 - \[x\] SLEEP NOW, then the charger in: the screen comes on (2026-11-30)
 - \[ \] It comes on within half a second (a second while it listens), with the bolt; it sleeps again by itself; pulled: it stays asleep, the bolt is gone at the next wake
+- \[ \] CHG SLEEP OFF (SYSTEM) and SLEEP 1 MIN, charger in: still awake after two minutes; pulled: asleep a minute later (15 s if the charger had woken it)
+- \[ \] The same with the charger pulled while an app is open: it still goes to sleep later
+- \[ \] CHG SLEEP is kept over power-off; with it OFF, SLEEP NOW still sleeps while charging
 - \[ \] Asleep for a night without a charger: the screen does not come on by itself
 - \[ \] Screen dark but not asleep, charger in: the light comes on within ten seconds
 - \[ \] On an iPhone's home screen: opens on the remote control and says that Safari can't reach the radio

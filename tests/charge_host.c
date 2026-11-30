@@ -14,7 +14,7 @@ static const struct { short s, mv; } REC[] = {
 static int bad, t;
 static void check(int ok, const char *what) { bad += !ok; printf("%s %s\n", ok ? "ok   " : "FAIL ", what); }
 static void feed(double mv, unsigned load) { t++; BATTERY_Watch((uint32_t)(mv * 1280 / 435 + .5), load); }
-static void fresh(void) { s_charging = false; s_load = 0; s_still = s_rest = 0; s_mvs = s_longs = 0; t = 0; }
+static void fresh(void) { s_charging = false; s_load = s_peak_load = 0; s_still = s_rest = 0; s_mvs = s_longs = 0; t = 0; }
 static double noise(double a) { return a * (rand() % 2001 - 1000) / 1000.0; }
 
 int main(void)
@@ -84,6 +84,20 @@ int main(void)
 	for (int i = 0; i < 20; i++)
 		feed(8335 + noise(4), 1);
 	check(!BATTERY_Charging(), "then pulled");
+	/* pulled while an app is open, its sinking missed too: lower than it was at the same load */
+	fresh();
+	for (int i = 0; i < 30; i++)
+		feed(7600, 1);
+	for (int i = 0; i < 300; i++)
+		feed(7670 + i * .05 + noise(4), 1);
+	for (int i = 0; i < 400; i++)
+		feed(7590, 0);
+	for (int i = 0; i < 60; i++)
+		feed(7600 + noise(4), 2);        /* lit */
+	check(BATTERY_Charging(), "pulled in an app: not seen yet");
+	for (int i = 0; i < 40; i++)
+		feed(7605 + noise(4), 1);
+	check(!BATTERY_Charging(), "but with the next quiet half minute");
 	/* asleep: every 100 ms */
 	fresh();
 	s_charging = false;

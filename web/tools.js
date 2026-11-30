@@ -24,7 +24,7 @@ const HELP = {
   'RPT TAIL': 'Keeps the speaker off this long after you let go of PTT.', 'PTT ID': 'Sends your DTMF code at the start, the end, or both.',
   'VOX': 'Talking keys the radio.', 'DTMF HOLD': 'How long a received code stays on the screen.',
   'SHOW A AS': 'How side A shows a channel.', 'SHOW B AS': 'How side B shows a channel.',
-  'BAT SAVE': 'The receiver sleeps part of the time when nothing happens.', 'SLEEP': 'Screen off after this long.',
+  'BAT SAVE': 'The receiver sleeps part of the time when nothing happens.', 'SLEEP': 'Screen off after this long.', 'CHG SLEEP': 'Off: the radio stays awake while it charges, and sleeps again after you unplug it.',
   'LOCK PTT': 'The key lock also locks PTT.', 'MENU EXIT': 'The menu closes by itself after this long.',
   '= PRESS': 'What the = key does on the main screen.', '= DOUBLE': 'Two quick presses of =.', '= HOLD': 'Holding =.',
   'LAMP PRESS': 'The flashlight key on the main screen. Everywhere else it is still the flashlight.',

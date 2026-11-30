@@ -788,6 +788,7 @@ static const uint8_t BSAVE_OFF[] = { 0, 1, 2, 4 };       /* off time in 100 ms *
 static uint8_t s_bsave = 3;              /* 1:4; from the stock byte when ours is not set */
 static bool    s_sleep_now;              /* SLEEP NOW chosen: sleep once the keys are let go */
 static uint8_t s_sleep_set = SLEEP_DEFAULT;
+static uint8_t s_chg_sleep = 1;          /* CHG SLEEP: off, no sleep by itself while it is charged */
 
 static uint8_t s_bt_on;                  /* the remote control's link, for paired phones, from power-on (bg_tick) */
 #define RAW(o) &gStock.raw[o]
@@ -822,6 +823,7 @@ static const SetItem_t SET_ITEMS[] = {
 	{ "MENU HOLD",  &s_key_act[K_MENU],   KA_MAX, L_KEYACT, 0, 0, 0,    false },
 	{ "AM FIX",     &s_am_fix,          2,  L_ONOFF,     0,   0,   0,    false },   /* row 28 */
 	{ "BLUETOOTH",  &s_bt_on,           2,  L_ONOFF,     0,   0,   0,    false },   /* row 29: the first one under BLUETOOTH */
+	{ "CHG SLEEP",  &s_chg_sleep,       2,  L_ONOFF,     0,   0,   0,    false },   /* row 30: sleeps while it is charged too */
 };
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
@@ -861,7 +863,7 @@ static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -3029,7 +3031,7 @@ enum {
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
 	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
 	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT, 5 AM FIX off,
-	                                  * 6 BLUETOOTH */
+	                                  * 6 BLUETOOTH, 7 CHG SLEEP off */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
@@ -3158,6 +3160,7 @@ static void start_from_stock(void)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
 	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
+	s_chg_sleep = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x80u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
 	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
 		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
@@ -3332,7 +3335,7 @@ static void save_now(void)
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
-	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0));
+	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
 	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
@@ -3703,6 +3706,8 @@ static void eq_tick(bool ptt)
  *  - Sleep, after F4HWN's SetOff (MENU -> SLEEP, or SLEEP NOW): after the set time the last 10 s blink the
  *    backlight; then the panel sleeps, the backlight is off, listen SLEEP_LISTEN_MS, off SLEEP_OFF_MS; the green
  *    LED blinks every 5 s (F4HWN blinks its red one every 2 s). A key wakes it (and is not acted on), as does PTT.
+ *    The charger wakes it too. With CHG SLEEP off the time does not run while it is charged (SLEEP NOW still works): it
+ *    does from the unplugging on, SLEEP_AGAIN_MS of it if the charger had woken it.
  *    A signal wakes it too; SLEEP_AGAIN_MS after that signal it sleeps again (2026-11-29: before, it stayed up for the
  *    whole time set, so with a busy channel it hardly ever slept). An open app that only uses the receiver (SPECTRUM)
  *    is left and entered again at waking; one that plays or records something (FM RADIO, WEATHER, MARINE, APRS,
@@ -3883,7 +3888,9 @@ static void sleep_tick(bool busy)
 		              ;
 		return;
 	}
-	if (s_idle_sleep_ms < 0xFFFF0000u)
+	if (BATTERY_Charging() && !s_chg_sleep)
+		s_idle_sleep_ms = 0;             /* and no battery save: the receiver's going on and off would hide the unplugging */
+	else if (s_idle_sleep_ms < 0xFFFF0000u)
 		s_idle_sleep_ms += APP_TICK_MS;
 	if (s_by_signal && (!limit || limit > SLEEP_AGAIN_MS))
 		limit = SLEEP_AGAIN_MS;          /* also after SLEEP NOW with SLEEP off */
