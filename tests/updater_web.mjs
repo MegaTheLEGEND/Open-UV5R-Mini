@@ -19,13 +19,16 @@ class Link extends LineLink {
     let l = new TextDecoder().decode(b).trim();
     p.stdin.write('TICK 20\n');
     if (l.startsWith('!up d')) { n++; if (n === 5) return; if (n === 9) l = l.slice(0, 40) + '~' + l.slice(41); if (n % 10 === 2) l = l.slice(0, 50) + l.slice(51); if (n % 10 === 7) l = l.slice(0, 60) + (l[60] === 'A' ? 'B' : 'A') + l.slice(61); }
+    if (l.startsWith('!up d ')) most = Math.max(most, ++flying);
     p.stdin.write(l + '\n');
     if (l.startsWith('!up state')) p.stdin.write('KEY MENU\n');
     if (l.startsWith('!up done')) p.stdin.write('TICK 1500\n');
   }
 }
 const link = new Link();
-lines.on('line', l => { l = l.trim(); if (l === 'READY') ready(); else if (l === 'RESTART') restarted = true; else if (l[0] === '@') link.gotText(l + '\r\n'); else if (l.startsWith('BAD')) { console.log(l); process.exit(1); } });
+link.ble = !!process.env.UPD_BLE;             // Bluetooth: several lines on their way
+let flying = 0, most = 0;
+lines.on('line', l => { l = l.trim(); if (l === 'READY') ready(); else if (l === 'RESTART') restarted = true; else if (l[0] === '@') { if (l[1] !== 'u') flying = Math.max(0, flying - 1); link.gotText(l + '\r\n'); } else if (l.startsWith('BAD')) { console.log(l); process.exit(1); } });
 await started;
 const have = await radioInfo(link), img = readFileSync(next);
 const c = compare(have, new Uint8Array(img));
@@ -54,6 +57,7 @@ if (await waitMenu(link) !== 'go') throw new Error('no go');
 await install(link, have, c, { system: true, mods: c.changed, old: systemOf(new Uint8Array(readFileSync(image))), log: s => console.log('  ' + s) });
 await new Promise(r => setTimeout(r, 500));
 if (!restarted) throw new Error('no restart');
+if (have.ahead !== 3 || (link.ble ? most < 2 : most > 1)) throw new Error(`lines on their way: ${most}`);
 const ix = { releases: [{ tag: 'v1.1.0', sha: 'aaaa' + '0'.repeat(36) }], commits: [{ sha: 'aaaa' + '0'.repeat(36) }, { sha: 'ce74105' + '1'.repeat(33) }] };
 for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['ce74105-dirty', 'ce74'], ['v1.0.1-15-gce74105-dirty', 'ce74'], ['dev', undefined]])
   if (commitOf(ix, b)?.sha.slice(0, 4) !== want) throw new Error('commitOf ' + b);

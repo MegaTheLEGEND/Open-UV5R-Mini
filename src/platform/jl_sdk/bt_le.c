@@ -74,14 +74,15 @@ extern uint8_t __btram_heap_start[], __btram_heap_end[];
 
 /* ------------------------------------------------------------------ state */
 #define REP_N 8
+#define IN_N  32u                        /* a power of two. Three lines of an update (UPD_AHEAD) are 24 frames */
 static struct {
 	BT_LeReport_t rep[REP_N];
 	uint8_t  rr, rw, rn;
 	uint32_t reports, dropped, events;
 	uint8_t  addr[6];                    /* our random static address, most significant byte first */
 	/* L2CAP frames received on the connection, handled in BTLE_Tick (the main loop) */
-	uint8_t  in[4][GATT_MTU + 8];
-	uint8_t  in_len[4];
+	uint8_t  in[IN_N][GATT_MTU + 8];
+	uint8_t  in_len[IN_N];
 	uint8_t  ir, iw, in_n;
 	uint8_t  frag[GATT_MTU + 8];         /* a frame that came in more than one ACL packet */
 	uint8_t  frag_len, frag_want;
@@ -100,7 +101,10 @@ static uint8_t s_guard;                  /* this link is for a paired phone: one
 static uint32_t s_conn_ms;
 static uint8_t s_key_at = 4;             /* the next key to hand out, of 4 */
 static uint8_t s_irk[16];                /* the identity key: paired phones know the radio by it under any address */
-static volatile uint8_t s_upd_due, s_upd_n; /* ask the phone for a slower connection (see BTLE_Tick) */
+static volatile uint8_t s_upd_due, s_upd_n; /* ask the phone for another connection interval (see rate) */
+static bool     s_fast;                  /* much goes over the link */
+static uint8_t  s_upd_id;
+static uint32_t s_rate_ms, s_busy_ms, s_rate_n;
 
 static uint8_t s_on;                     /* the controller is running */
 static uint8_t s_scan, s_adv;            /* what the apps asked for */
@@ -117,10 +121,13 @@ static volatile uint8_t s_credits;       /* ACL packets the controller can still
 static uint16_t s_handle;
 static uint32_t s_credit_ms;             /* when the last packet went out without a credit back */
 static BT_ReceiveHandler_t s_rx;
-/* The connection rate we ask for (1.25 ms units): 30-50 ms, no latency, 4 s timeout, for the battery (L2CAP Connection
- * Parameter Update Request). */
+/* The connection rate we ask for (1.25 ms units; L2CAP Connection Parameter Update Request): 30-50 ms for the battery, 15 ms (the
+ * least an iPhone gives) while much goes over the link. No latency, 4 s timeout. */
 #define CONN_MIN 24u
 #define CONN_MAX 40u
+#define CONN_FAST 12u
+#define FAST_FRAMES 8u                   /* frames in half a second that are much; */
+#define FAST_MS 5000u                    /* and how long after the last such half second it stays fast */
 #define CONN_TIMEOUT 400u
 #define CREDITS 6                        /* of config_btctler_le_acl_total_nums (8) */
 BtLeStats_t gBtLe;
@@ -160,14 +167,14 @@ static void report(const uint8_t *p, int n)  /* LE Advertising Report, after the
 
 static void in_push(const uint8_t *f, int n)   /* one whole L2CAP frame: length, channel, payload */
 {
-	if (R.in_n >= 4 || n > (int)sizeof R.in[0]) {
+	if (R.in_n >= IN_N || n > (int)sizeof R.in[0]) {
 		gBtLe.acl_dropped++;
 		return;
 	}
 	for (int i = 0; i < n; i++)
 		R.in[R.iw][i] = f[i];
 	R.in_len[R.iw] = (uint8_t)n;
-	R.iw = (uint8_t)((R.iw + 1u) & 3u);
+	R.iw = (uint8_t)((R.iw + 1u) & (IN_N - 1u));
 	R.in_n++;
 }
 
@@ -292,7 +299,7 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 		gBtLe.last_sub = packet[2];
 		if (packet[2] == 0x02)               /* LE Advertising Report */
 			report(packet + 3, size - 3);
-		else if (packet[2] == 0x03 && size >= 8 && packet[3] == 0 && (unsigned)(packet[6] | packet[7] << 8) < CONN_MIN)
+		else if (packet[2] == 0x03 && size >= 8 && packet[3] == 0 && !s_fast && (unsigned)(packet[6] | packet[7] << 8) < CONN_MIN)
 			s_upd_due = 1;                   /* LE Connection Update Complete, faster than we asked: again */
 		else if (packet[2] == 0x01 && size >= 6 && packet[3] == 0) {   /* LE Connection Complete, success */
 			s_handle = (uint16_t)((packet[4] | packet[5] << 8) & 0x0FFFu);
@@ -319,6 +326,9 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 			s_conn_ms = SYSTEM_Ms();
 			s_upd_due = 1;
 			s_upd_n = 0;
+			s_fast = false;
+			s_rate_ms = s_conn_ms;
+			s_rate_n = gBtLe.acl_in + gBtLe.acl_out;
 			s_conn = 1;
 			gBtLe.conns++;
 		} else if (packet[2] == 0x05 && size >= 15) {   /* LE Long Term Key Request: answered in BTLE_Tick */
@@ -418,7 +428,7 @@ static void serve(void)                  /* the frames received: through the GAT
 		busy = false;
 		if (!R.in_n)                         /* a new link in the meantime */
 			return;
-		R.ir = (uint8_t)((R.ir + 1u) & 3u);
+		R.ir = (uint8_t)((R.ir + 1u) & (IN_N - 1u));
 		R.in_n--;
 		if (n > 0)
 			l2cap_send(cid, out, n);
@@ -659,6 +669,28 @@ static void adv_tick(void)
 	}
 }
 
+/* a fast connection while much goes over the link, a slow one again after it */
+static void rate(void)
+{
+	uint32_t now = SYSTEM_Ms(), n = gBtLe.acl_in + gBtLe.acl_out;
+	bool fast = s_fast;
+
+	if (now - s_rate_ms < 500u)
+		return;
+	s_rate_ms = now;
+	if (n - s_rate_n >= FAST_FRAMES) {
+		s_busy_ms = now;
+		fast = true;
+	} else if (now - s_busy_ms > FAST_MS)
+		fast = false;
+	s_rate_n = n;
+	if (fast != s_fast) {
+		s_fast = fast;
+		s_upd_n = 0;
+		s_upd_due = 1;
+	}
+}
+
 /* ------------------------------------------------------------------ the main loop's part */
 void BTLE_Tick(void)
 {
@@ -698,13 +730,14 @@ void BTLE_Tick(void)
 		if (!n || l2cap_send(L2CAP_CID_SMP, k, n))
 			s_key_at++;
 	}
+	if (s_conn)
+		rate();
 	if (s_conn && s_upd_due && s_upd_n < 3u) {
-		static const uint8_t REQ[12] = { 0x12, 0, 8, 0, CONN_MIN, 0, CONN_MAX, 0, 0, 0,
-		                                 (uint8_t)CONN_TIMEOUT, CONN_TIMEOUT >> 8 };
-		uint8_t r[12];
-		for (int i = 0; i < 12; i++)
-			r[i] = REQ[i];
-		r[1] = (uint8_t)(0x40u + s_upd_n);  /* identifier */
+		uint8_t r[12] = { 0x12, 0, 8, 0, CONN_MIN, 0, CONN_MAX, 0, 0, 0, (uint8_t)CONN_TIMEOUT, CONN_TIMEOUT >> 8 };
+		if (s_fast)
+			r[4] = r[6] = CONN_FAST;
+		s_upd_id = (uint8_t)((s_upd_id + 1u) & 0x3Fu);
+		r[1] = (uint8_t)(0x40u + s_upd_id);  /* identifier */
 		if (l2cap_send(L2CAP_CID_SIG, r, sizeof r)) {
 			s_upd_due = 0;
 			s_upd_n++;

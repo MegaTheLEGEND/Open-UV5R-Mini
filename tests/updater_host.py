@@ -433,9 +433,11 @@ def main():
     if node and os.path.exists(js):
         n2 = os.path.join(d, 'new.bin')
         open(n2, 'wb').write(bytes(img2[:o]) + bytes(new[o:o + snake['size']]) + bytes(img2[o + snake['size']:]))
-        e = subprocess.run([node, os.path.join(ROOT, 'tests', 'updater_web.mjs'), exe, a.image, out, n2], capture_output=True, text=True)
-        print(e.stdout, e.stderr[-1500:])
-        check(e.returncode == 0, "the web page's side")
+        for ble in ('1', ''):
+            e = subprocess.run([node, os.path.join(ROOT, 'tests', 'updater_web.mjs'), exe, a.image, out, n2], capture_output=True, text=True,
+                               env={**os.environ, 'UPD_BLE': ble})
+            print(e.stdout, e.stderr[-1500:])
+            check(e.returncode == 0, "the web page's side" + (', several lines on their way (Bluetooth)' if ble else ''))
         f = open(out, 'rb').read()
         check(f[j:j + 4] == b'OUJ1' and plain(f, snake['at'], snake['size']) == bytes(new[o:o + snake['size']]), '  system patch and app are there')
     shutil.rmtree(d, ignore_errors=True)

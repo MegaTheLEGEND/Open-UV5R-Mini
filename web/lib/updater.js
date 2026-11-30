@@ -35,6 +35,7 @@ export async function radioInfo(link) {
     } else if (w[0] === 'ver' && d.mods.length) d.mods[d.mods.length - 1].ver = parseInt(w[2], 16);
   }
   if (!('sum' in d)) throw new Refused('this firmware has no patch updates');
+  link.ahead = Math.min(d.ahead || 1, 4);   // how many lines the radio's Bluetooth side has room for; older builds: one
   d.all = [...d.mods, ...d.ext];
   return d;
 }
@@ -70,7 +71,7 @@ function sendData(link, data, progress) {
       if (!q.length) await new Promise(res => { const t = setTimeout(res, ms); wake = () => { clearTimeout(t); res(); }; });
       return q.shift();
     };
-    const window = link.window || 1;   // one line at a time: the radio's cable driver can lose a byte that comes while it answers
+    const window = link.ble && link.ahead || 1;   // by cable one line at a time: the radio's driver can lose a byte that comes while it answers
     try {
       while (acked < data.length) {
         while (off < data.length && pending.length < window) {

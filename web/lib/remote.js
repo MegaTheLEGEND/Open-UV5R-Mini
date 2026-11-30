@@ -116,7 +116,7 @@ export class BleRemote extends LineLink {
     this.tx = await svc.getCharacteristic(NUS_TX);
     this.tx.addEventListener('characteristicvaluechanged', e => this.gotText(dec.decode(e.target.value)));
     await this.tx.startNotifications();
-    this.window = 1;
+    this.ble = true;
     this.name = this.dev.name || 'Bluetooth';
   }
   async write(b) {                      // 20 bytes a write (the default ATT MTU)

@@ -187,7 +187,7 @@ static void info(void)
 {
 	const SysHead_t *sys = (const SysHead_t *)(uintptr_t)MAP_SYSTEM;
 	const ModHead_t *h;
-	char b[120], *o;
+	char b[132], *o;
 
 	o = phex(put(b, "@sys kind="), sys->kind, 2);
 	o = phex(put(o, " layout="), MAP_LAYOUT, 2);
@@ -196,6 +196,7 @@ static void info(void)
 	o = phex(put(o, " end="), sys->end, 8);
 	o = phex(put(o, " stage="), MAP_STAGE_LEN, 6);
 	o = APPS_PutInt(put(o, " batt="), BATTERY_Raw() ? BATTERY_Percent() : -1);
+	o = put(put(o, " ahead="), UPD_AHEAD);
 	put(put(o, " build="), VERSION_Build());
 	MON_Line(b);
 	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {

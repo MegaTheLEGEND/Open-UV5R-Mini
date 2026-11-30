@@ -1,0 +1,138 @@
+/* The BLE backend's serial link on the PC (src/platform/jl_sdk/bt_le.c with the real GATT server and pairing, a pretend controller):
+ * a burst of packets between two ticks is kept whole, and the connection is asked to be fast while much goes over it and slow after.
+ *
+ *   gcc -std=c11 -DBT_LE_ENABLE=1 -DENABLE_BT_LE=1 -Isrc -Wno-attributes -o build/btrate_host tests/btrate_host.c src/bt/gatt.c src/bt/smp.c && build/btrate_host */
+#include <stdio.h>
+#include <string.h>
+#include "platform/jl_sdk/bt_le.c"
+
+static uint32_t now;
+static unsigned req_fast, req_slow, frees, got;
+static int bad;
+static uint8_t last[256];
+
+uint32_t SYSTEM_Ms(void) { return now; }
+void ll_hci_private_free_dma_rx(const uint8_t *p) { (void)p; frees++; }
+int le_hci_send_acl_packet(const uint8_t *p, uint16_t n)
+{
+	uint8_t back[7] = { 0x13, 5, 1, p[0], p[1] & 0x0F, 1, 0 };   /* Number Of Completed Packets: at once */
+	if (n >= 20 && p[6] == 5 && p[8] == 0x12) {           /* L2CAP signalling, Connection Parameter Update Request */
+		unsigned lo = p[12] | p[13] << 8, hi = p[14] | p[15] << 8;
+		if (lo == 12 && hi == 12) req_fast++;
+		else if (lo == 24 && hi == 40) req_slow++;
+		else bad++;
+	}
+	hci_packet_handler(4, back, sizeof back);
+	return 0;
+}
+
+uint8_t __btram_data_start[4], __btram_data_end[4], __btram_data_load[4], __btram_bss_start[4], __btram_bss_end[4], __btram_heap_start[4], __btram_heap_end[4];
+int config_btctler_le_roles, config_btctler_le_hw_nums;
+char gRadioName[16] = "TEST";
+int os_taskq_pend(const char *t, int *m, int n) { (void)t; (void)m; (void)n; return 0; }
+void hci_controller_run_loop(void) { }
+uint8_t CALIB_Byte(uint16_t a) { (void)a; return 0; }
+uint32_t FLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { (void)a; memset(b, 0, n); return n; }
+
+/* the rest of the controller: nothing */
+__asm__(".text\n"
+	".globl bt_max_pwr_set, bt_pll_para, btctrler_task_init, BTGLUE_QueueReset, BTGLUE_TimersReset, BTGLUE_TimersRun, dev_hci_set_event_mask\n"
+	".globl FMGLUE_BtHeap, hci_controller_destory, hci_controller_init, hci_transport_h4_controller_instance, IRQ_Free, IRQ_GlobalOn, IRQ_Init\n"
+	".globl le_controller_set_mac, le_controller_set_random_mac, ll_event_handler, ll_hci_adv_enable, ll_hci_adv_scan_response_set_data\n"
+	".globl ll_hci_adv_set_data, ll_hci_adv_set_params, ll_hci_cmd_handler, ll_hci_disconnect, ll_hci_long_term_key_request_nagative_reply\n"
+	".globl ll_hci_long_term_key_request_reply, ll_hci_scan_enable, ll_hci_scan_set_params, ll_hci_set_event_mask\n"
+	"bt_max_pwr_set: bt_pll_para: btctrler_task_init: BTGLUE_QueueReset: BTGLUE_TimersReset: BTGLUE_TimersRun: dev_hci_set_event_mask:\n"
+	"FMGLUE_BtHeap: hci_controller_destory: hci_controller_init: hci_transport_h4_controller_instance: IRQ_Free: IRQ_GlobalOn: IRQ_Init:\n"
+	"le_controller_set_mac: le_controller_set_random_mac: ll_event_handler: ll_hci_adv_enable: ll_hci_adv_scan_response_set_data:\n"
+	"ll_hci_adv_set_data: ll_hci_adv_set_params: ll_hci_cmd_handler: ll_hci_disconnect: ll_hci_long_term_key_request_nagative_reply:\n"
+	"ll_hci_long_term_key_request_reply: ll_hci_scan_enable: ll_hci_scan_set_params: ll_hci_set_event_mask: ret\n");
+
+static void check(bool ok, const char *what) { printf("%-5s %s\n", ok ? "ok" : "FAIL", what); bad += !ok; }
+
+static void got_bytes(const uint8_t *d, uint16_t n)
+{
+	for (int i = 0; i < n; i++)
+		last[(got + i) & 255u] = d[i];
+	got += n;
+}
+
+static uint16_t rx_handle;
+static void phone(uint16_t cid, const uint8_t *att, int n)   /* one packet from the phone */
+{
+	uint8_t p[64] = { 0x40, 0x20, (uint8_t)(n + 4), 0, (uint8_t)n, 0, (uint8_t)cid, (uint8_t)(cid >> 8) };
+	memcpy(p + 8, att, (size_t)n);
+	hci_packet_handler(2, p, (uint16_t)(8 + n));
+}
+
+static void write20(uint8_t tag)
+{
+	uint8_t a[23] = { 0x52, (uint8_t)rx_handle, (uint8_t)(rx_handle >> 8) };
+	memset(a + 3, tag, 20);
+	phone(4, a, 23);
+}
+
+static void run(uint32_t ms) { for (uint32_t i = 0; i < ms; i += 10) { now += 10; BTLE_Tick(); } }
+
+static void interval(unsigned v)
+{
+	uint8_t e[12] = { 0x3E, 10, 0x03, 0, 0x40, 0, (uint8_t)v, (uint8_t)(v >> 8), 0, 0, 0x90, 1 };
+	hci_packet_handler(4, e, 12);
+}
+
+int main(void)
+{
+	uint8_t e[21] = { 0x3E, 19, 0x01, 0, 0x40, 0, 1, 0, 1, 2, 3, 4, 5, 6, 24, 0, 0, 0, 0x90, 1, 0 };
+
+	s_on = s_ser = 1;
+	now = 1000000;
+	s_rx = got_bytes;
+	s_kind = 1;
+	hci_packet_handler(4, e, sizeof e);
+	run(100);
+	check(s_conn && req_slow == 1 && !req_fast, "a new link: slow asked");
+	for (unsigned h = 1; h < 40 && !got; h++) {           /* the RX characteristic's value: the handle that takes a write */
+		rx_handle = (uint16_t)h;
+		write20(0);
+		run(10);
+	}
+	check(got == 20, "a write gets to the radio");
+	run(10000);
+	req_fast = req_slow = 0;
+	check(!s_fast, "quiet: slow");
+
+	got = 0;
+	frees = 0;
+	for (int i = 0; i < 24; i++)                          /* three lines of an update, between two ticks */
+		write20((uint8_t)(i + 1));
+	run(10);
+	check(got == 480 && frees == 24 && !gBtLe.acl_dropped, "24 packets at once: none lost, every buffer given back");
+	check(last[0] == 13 && last[223] == 24 && last[255] == 13, "in order");
+	run(600);
+	check(s_fast && req_fast == 1 && !req_slow, "much comes in: fast asked, once");
+	interval(12);
+	run(1000);
+	check(req_fast == 1 && !req_slow, "fast given: nothing more asked");
+	interval(6);
+	run(1000);
+	check(!req_slow, "faster than that: left");
+	run(6000);
+	check(!s_fast && req_slow == 1, "quiet for 5 s: slow asked");
+	interval(6);
+	run(100);
+	check(req_slow == 2, "a phone that stays fast when it is quiet: asked again");
+	for (int i = 0; i < 10; i++)
+		interval(6), run(100);
+	check(req_slow == 3, "three times at most");
+	for (int k = 0; k < 4; k++) {                         /* a command now and then */
+		write20(9);
+		run(2000);
+	}
+	check(!s_fast && req_fast == 1, "a command now and then: stays slow");
+	got = 0;
+	for (int i = 0; i < 40; i++)
+		write20(1);
+	run(10);
+	check(got == 640 && gBtLe.acl_dropped == 8, "more than there is room for: the rest is dropped and counted");
+	puts(bad ? "FAILED" : "btrate_host: all passed");
+	return bad != 0;
+}

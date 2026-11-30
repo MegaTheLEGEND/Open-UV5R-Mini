@@ -172,6 +172,17 @@ mode), then Windows Settings → Bluetooth → Add a device → the radio's name
 `python tools/ble_serial.py --scan` lists radios in range; `-v` prints the bytes both ways. The same bridge works for
 BT SERIAL with any TCP terminal (`ncat localhost 5005`).
 
+### Speed
+
+| | |
+| --- | --- |
+| Connection interval | 30 to 50 ms for the battery; 15 ms is asked for while much goes over the link (8 packets in half a second), until 5 s after. A phone that is faster by itself is left alone meanwhile |
+| Update data | three lines on their way (`UPD_AHEAD`, told in `@sys ahead=`); older systems get one at a time. The cable stays at one |
+| Receive queue | 32 packets (`IN_N`), 16 buffers in the controller |
+| Not there | longer packets and the 2M mode: they need parts of the library that are left out (27 KB) |
+
+`tests/btrate_host.c` plays the controller. Not measured on a radio yet.
+
 ### BLUETOOTH ON: the link that stays
 
 Asked for 2026-11-30: pair once, then it always works, without a name or an address anybody could follow. On Sean's radio with a Windows PC (2026-11-30): 18 of 18 reconnects

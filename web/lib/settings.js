@@ -62,7 +62,7 @@ export async function putSetting(link, id, value) {
 const b64 = b => btoa(String.fromCharCode(...b));
 
 export async function readBoot(link, { progress = () => {} } = {}) {
-  const out = new Uint8Array(PIC_BYTES), many = link.window === 1 ? 2 : 4;   // window 1: Bluetooth
+  const out = new Uint8Array(PIC_BYTES), many = link.ble ? 2 : 4;
   for (let off = 0; off < PIC_BYTES;) {
     const start = off;
     for (const l of await cmd(link, `boot r ${off} ${many}`)) {

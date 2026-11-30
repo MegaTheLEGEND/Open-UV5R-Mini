@@ -96,6 +96,14 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] Update the whole system (1 to 2 minutes expected)
 - \[ \] Walk out of range in the middle: the radio carries on
 
+Faster Bluetooth (after 1.0.8), BLUETOOTH ON, timed before and after:
+
+- \[ \] An app and a whole system over Bluetooth from the PC: quicker, no more lines sent again than before
+- \[ \] The link holds through it, and 5 minutes idle after it
+- \[ \] The remote's picture and keys are quicker
+- \[ \] The same from a phone
+- \[ \] BITCHAT beside it still works
+
 Apps in the external flash (1.0.8). Keep the last cable-installable file at hand.
 
 - \[ \] After the system update everything that was in the radio still opens, before anything is moved

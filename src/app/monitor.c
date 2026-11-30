@@ -63,9 +63,18 @@ void MON_Line(const char *s)
 		else
 			UART_Send(p, k);
 	}
-	if (s_on_bt) {
-		(void)BT_Send((const uint8_t *)s, (uint16_t)n);
-		(void)BT_Send((const uint8_t *)"\r\n", 2);
+	if (s_on_bt) {                       /* the line's end in the last packet, not in one of its own */
+		uint8_t t[22];
+		unsigned whole = n - n % 20u, k = 0;
+		if (whole)
+			(void)BT_Send((const uint8_t *)s, (uint16_t)whole);
+		while (whole + k < n) {
+			t[k] = (uint8_t)s[whole + k];
+			k++;
+		}
+		t[k++] = '\r';
+		t[k++] = '\n';
+		(void)BT_Send(t, (uint16_t)k);
 		return;
 	}
 	UART_Send((const uint8_t *)s, n);
