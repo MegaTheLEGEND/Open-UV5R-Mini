@@ -16,7 +16,7 @@ export function entry(code, path, pictures = []) {
   const name = nameOf(code), pic = path.replace(/^.*\//, '').replace(/\.c$/, '.png'), cat = word(code, 'CATEGORY'), news = word(code, 'NEWS');
   if (!name) throw new Error(path + ': no USER_APP line');
   const ver = versionOf(code);
-  return { name, ver, path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: CATS.includes(cat) ? cat : 'Other', text: aboutOf(code, name),
+  return { name, ver, path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: CATS.includes(cat) ? cat : 'Other', text: aboutOf(code, name).replace(/^./, c => c.toUpperCase()),
     warn: warnOf(code), news: news ? { [`${ver >> 8}.${ver & 255}`]: news } : {}, pic: pictures.includes(pic) ? 'apps/pictures/' + pic : null };
 }
 
