@@ -231,6 +231,8 @@ By Bluetooth (BT SERIAL, press 9). The last try (1.0.0) lost the link after a fe
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[ \] Apps page: a 1.0.3 radio is offered 1.0.4; "Update everything" puts it in and the radio starts; then BITCHAT installs (or says what to delete)
 - \[ \] **The crystal fix (after 1.0.5), first of all:** BT SERIAL shows on this PC's scanner, which never heard the radio; nRF Connect shows its service 6E400001 and stays connected for a minute
+- \[ \] **The link fix (after the crystal fix):** BT SERIAL with a phone and with Windows: connected for five minutes; after disconnecting, it can be found again without EXIT
+- \[ \] The link fix: BT SERIAL, 9 REMOTE: the web remote by Bluetooth shows the screen and presses keys; the radio doesn't hang
 - \[ \] The crystal fix: FM RADIO: a weak station sounds the same or better, and RDS
 - \[ \] The crystal fix: pairing (press 5) with a phone and with Windows
 - \[ \] BITCHAT 2.1: `!app` on the cable answers while it is open

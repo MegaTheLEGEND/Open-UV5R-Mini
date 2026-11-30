@@ -49,6 +49,7 @@ extern void ll_hci_adv_set_data(uint8_t len, const uint8_t *data);
 extern int  ll_hci_adv_enable(uint8_t enable);
 extern void ll_hci_adv_scan_response_set_data(uint8_t len, const uint8_t *data);
 extern int config_btctler_le_roles, config_btctler_le_hw_nums;
+extern void ll_hci_private_free_dma_rx(const uint8_t *packet);
 extern int  ll_hci_long_term_key_request_reply(uint16_t handle, const uint8_t *ltk);
 extern int  ll_hci_long_term_key_request_nagative_reply(uint16_t handle);
 
@@ -105,10 +106,8 @@ static volatile uint8_t s_credits;       /* ACL packets the controller can still
 static uint16_t s_handle;
 static uint32_t s_credit_ms;             /* when the last packet went out without a credit back */
 static BT_ReceiveHandler_t s_rx;
-/* The connection rate we ask for (1.25 ms units): 30-50 ms, no latency, 4 s timeout. On Sean's radio (2026-11-27)
- * a phone connected, swapped 7 packets each way, went to 7.5 ms (Android does during service discovery) and the
- * link died 2.4 s later (supervision timeout); the cable monitor went quiet meanwhile, the CPU busy with the
- * radio's interrupts. So the radio asks for a slower rate at once (L2CAP Connection Parameter Update Request). */
+/* The connection rate we ask for (1.25 ms units): 30-50 ms, no latency, 4 s timeout, for the battery (L2CAP Connection
+ * Parameter Update Request). */
 #define CONN_MIN 24u
 #define CONN_MAX 40u
 #define CONN_TIMEOUT 400u
@@ -238,6 +237,8 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 	if (type == 2) {                     /* ACL data from the phone */
 		if (!gBtRaw.acl || !gBtRaw.acl(packet, size))
 			acl_in(packet, size);
+		ll_hci_private_free_dma_rx(packet);  /* config_btctler_hci_standard 0: the host gives the buffer back. Without it the
+		                                      * controller is out of buffers after 8 packets and every link dies */
 		return 0;
 	}
 	if (type != 4 || size < 2)
@@ -364,19 +365,24 @@ int BT_AclSend(const uint8_t *data, uint16_t len, bool first)
 static void serve(void)                  /* the frames received: through the GATT server, answers back */
 {
 	uint8_t out[GATT_MTU + 4];
+	static bool busy;                    /* a receive handler that sends runs this again: its own frame is still first */
 	uint16_t cid;
 
-	while (R.in_n) {
+	while (R.in_n && !busy) {
 		const uint8_t *f = R.in[R.ir];
 		int len = R.in_len[R.ir] - 4, n;
 
 		if (!s_credits && (uint32_t)(SYSTEM_Ms() - s_credit_ms) < 1000u)
 			return;                      /* keep it until the answer can go */
 		cid = (uint16_t)(f[2] | f[3] << 8);
+		busy = true;
 		if (cid == L2CAP_CID_SMP)
 			n = SMP_Input(f + 4, len, out);  /* pairing (bt/smp.c) */
 		else
 			n = GATT_Input(cid, f + 4, len, out, &cid);
+		busy = false;
+		if (!R.in_n)                         /* a new link in the meantime */
+			return;
 		R.ir = (uint8_t)((R.ir + 1u) & 3u);
 		R.in_n--;
 		if (n > 0)

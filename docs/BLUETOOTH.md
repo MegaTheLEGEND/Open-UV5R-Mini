@@ -119,7 +119,7 @@ to flash.
 | Part | State |
 | --- | --- |
 | `src/bt/bt.h` interface, open stubs | done (`BT_WaitMs` added 2026-11-25) |
-| BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`, `ENABLE_BT_LE`) | **scanning and advertising work on Sean's radio** (2026-11-27); one connection for the serial link: **a phone connected** and 7 packets went each way, then the link dropped at the phone's 7.5 ms interval; the 1.0.1 fix (ask for 30-50 ms) is not tried on a radio |
+| BLE backend (`src/platform/jl_sdk/bt_le.c`, `bt_glue.c`, `ENABLE_BT_LE`) | **scanning and advertising work on Sean's radio** (2026-11-27); one connection for the serial link: **a phone connected** and 7 packets went each way, then the link dropped; found and fixed (receive buffers, below), shown over the cable, the fixed build not tried |
 | GATT server with the Nordic UART Service (`src/bt/gatt.c`) | done, PC-tested (`tests/btle_host.py`) |
 | Pairing: LE legacy pairing, passkey on the radio, keys made again instead of stored (`src/bt/smp.c`) | done, PC-tested (the spec's own c1/s1 examples, AES FIPS-197, whole pairings); not tried with a phone |
 | Apps BLE SCAN, BT BEACON, BT INFO | work on Sean's radio |
@@ -383,9 +383,9 @@ reports).
 
 | Try | What the phone saw | What the radio logged | Change made |
 | --- | --- | --- | --- |
-| 1 | the radio's name and an iBeacon; "connect" failed, no scan response | nothing on the connect | — (this PC's Windows scanner never hears the radio at all, beacon included, so it is no help here) |
+| 1 | the radio's name and an iBeacon; "connect" failed, no scan response | nothing on the connect | — (this PC's Windows scanner never heard the radio: the crystal, below) |
 | 2 | failed | LE Connection Complete, then Disconnection Complete reason **0x3E** (connection failed to be established), twice | the controller's interrupt must answer 150 us after the phone's packet; at 48 MHz, with code fetched from the flash at that rate, it seems to miss that. 1.0.1 runs Bluetooth at the FM radio's 160 MHz clock (`FMRX_ClockFast`, flash divider / 1) and puts it back when Bluetooth stops |
-| 3 | "GATT status 8" (supervision timeout) | connected; **7 packets in and 7 out**; LE Connection Update Complete to **7.5 ms**; 2.4 s later reason **0x08** (supervision timeout). The cable monitor went quiet while connected and came back after EXIT | 1.0.1 asks the phone for 30-50 ms at once (L2CAP Connection Parameter Update Request, again if the phone goes faster): Android goes to 7.5 ms during service discovery, and the radio's CPU seems swamped by the controller's interrupts at that rate |
+| 3 | "GATT status 8" (supervision timeout) | connected; **7 packets in and 7 out**; LE Connection Update Complete to **7.5 ms**; 2.4 s later reason **0x08** (supervision timeout). The cable monitor went quiet while connected and came back after EXIT | 1.0.1 asks the phone for 30-50 ms at once (L2CAP Connection Parameter Update Request, again if the phone goes faster): Android goes to 7.5 ms during service discovery, and the radio's CPU seemed swamped by the controller's interrupts at that rate (wrong: below) |
 
 Also in 1.0.1: `get_syscfg_btif_ops` returns a real table (every item "not there") instead of NULL, since the
 controller calls through it (`ops->check_id(110)` in `get_bt_osc_offset_flag`, from `ll_slave.c` and `lmp.c`).
@@ -395,13 +395,26 @@ with either off); the message loop (ours does what JieLi's `btctrler_task` does:
 `hci_controller_run_loop`; type 255 posts only wake it); the frequency offset (`rf.fre_offset` stepped from -150 to
 150, no change).
 
-**The crystal (found 2026-11-30, fix not tried on a radio).** All of the above was with the 24 MHz crystal's load capacitors at 0. The
+**The crystal (found 2026-11-30, fixed, on Sean's radio).** All of the above was with the 24 MHz crystal's load capacitors at 0. The
 library's `clk_set_default_osc_cap` (called at the end of its Bluetooth and FM starts) sets what `clk_init_osc_cap` was given, the SDK's
 boards give it `(0x0a, 0x0a)`, and nothing in our build did; the optimiser made it "clear `0x1E1920` bits 11-18". Stock
 (`sub_01E69B5C`) sets 10 and 10, and its FM start's `0x1E1920 = 0x371D524D` has them too. So all of 2.4 GHz was off frequency, by how much
 is not measured. It fits a PC that never hears the radio, scan responses a phone misses, 0x3E, the timeouts, and on 1.0.5 a
 BITCHAT that looks for minutes and finds no phone that the PC hears at -73 dBm. Now `__wrap_clk_set_default_osc_cap` (`fm_glue.c`, the Makefile's `--wrap`) sets stock's values. With the
-fix, look again at what was tried above: the PC's scanner is worth another try.
+fix the PC's scanner hears the radio (-42 to -48 dBm), its scan response too, for the first time.
+
+**Why links died (found 2026-11-30, on Sean's radio over the cable, with the PC's Bluetooth dongle as the phone).** `config_btctler_hci_standard`
+is 0, JieLi's private mode: the library hands us each received data packet and leaves the buffer ours. `le_hw_upload_data` frees it only in the
+standard mode; the host has to call `ll_hci_private_free_dma_rx(packet)`, and ours never did. There are 8 buffers (`config_btctler_le_rx_nums`),
+so after 8 packets the radio could receive nothing: the `ble4_hw` receive pointers (+0x180) were 0, each connection event ran on to its end, and
+the supervision timeout (0x08) came. That it happened at a faster interval was chance: the 8th packet is in service discovery. Advertising again
+after a disconnect failed for the same reason. Tried over the cable with a routine in RAM that frees them: the link held through three interval
+changes (50, 20, 50 ms) for the 25 s of the test, the PC found both services and subscribed, and the radio advertised again afterwards. The fix
+itself (`hci_packet_handler`) is in the build after 1.0.5's `cbfd839` and not tried on a radio yet.
+
+**A hang (same day).** A command over Bluetooth whose answer is more than one packet: `BT_Send` runs `BTLE_Tick`, which ran `serve()` again for the
+frame still being handled, and so on without end: `!ping` answered in 45 ms, then `@err` for ever and a hung radio. `serve()` now refuses to run
+inside itself. The links were too short to show it before.
 
 **Not yet:** a connection that stays up, BT CHIRP over Bluetooth (the CHIRP protocol is tested on the PC,
 `tests/chirp_host.py`), pairing with a phone. The BLE remote (HID over GATT) is the next one the
