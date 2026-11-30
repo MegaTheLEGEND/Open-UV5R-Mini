@@ -107,7 +107,7 @@ const mods = (await radioInfo(r)).mods;
 await r.key('MENU');                     // MENU, SYSTEM (the last before ABOUT), RADIO NAME
 await r.key('UP'); await r.key('UP');
 await r.key('MENU');
-for (let i = 0; i < 12; i++) await r.key('DOWN');
+for (let i = 0; i < 13; i++) await r.key('DOWN');
 await r.key('MENU');
 for (let i = 0; i < 12; i++) await r.key('*');
 await r.key('2');

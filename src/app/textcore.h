@@ -69,6 +69,8 @@ typedef struct {
 	uint8_t     seen_from[4], seen_id[4], seen_at;
 	/* counts */
 	bool        plain;                   /* without the radio's name in front */
+	bool        quiet;                   /* no DTMF code that opens the app on the others' radios */
+	uint32_t    near;                    /* when somebody was heard, who has the app open: no code needed */
 	uint16_t    syncs, good, bad;
 } TextCore_t;
 

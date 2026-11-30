@@ -25,7 +25,8 @@ static int bad_erase, batt = 90, key_down, restarted;
 uint16_t gAppTickMs = 10;
 uint32_t gAppsUptimeMs = 5000;
 uint32_t gAppsTune; int gAppsChannel; bool gAppsFlashOk;
-bool gDebug, gMonBt, gPicOn;
+bool gDebug, gPicOn;
+uint8_t gMonBt;
 const uint32_t gVariantKind = SYS_KIND_NRF;
 
 /* what the system may write (driver/flash.c WRITABLE): checked here again */
@@ -47,6 +48,7 @@ uint32_t FLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
 	for (uint32_t i = 0; i < n; i++) flash[a + i] &= b[i];
 	return FLASH_OK;
 }
+void APP_BackgroundEnd(void) { }
 void MON_Line(const char *s) { printf("%s\n", s); }
 uint8_t BATTERY_Percent(void) { return (uint8_t)batt; }
 uint8_t BATTERY_Raw(void) { return 100; }

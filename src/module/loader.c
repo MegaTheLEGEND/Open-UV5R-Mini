@@ -223,6 +223,7 @@ void MODULES_Drop(const ModHead_t *h)
 {
 	for (uint8_t i = 0; i < s_n; i++)
 		if (h && s_app[i].head == h) {
+			APP_BackgroundEnd();
 			for (s_n--; i < s_n; i++)
 				s_app[i] = s_app[i + 1u];
 			return;

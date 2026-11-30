@@ -10,6 +10,7 @@
 #include "app/apps.h"
 #if APP_BTCHIRP_ENABLE
 #include "app/btpair.h"
+#include "app/monitor.h"
 #include "app/program.h"
 #include "bt/bt.h"
 #include "driver/st7735s.h"
@@ -87,7 +88,10 @@ static void leave(void)
 {
 #if PROGRAM_BT
 	BTPAIR_Leave();
-	BT_Init(0);
+#if MON_ENABLE
+	if (!gMonBt)                         /* else the remote control's */
+#endif
+		BT_Init(0);
 #endif
 }
 

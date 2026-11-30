@@ -268,6 +268,7 @@ static TcMsg_t *add(TextCore_t *t, uint8_t state, uint8_t id, const char *text)
 	t->redraw = true;
 	if (state == TC_IN) {
 		RADIO_Beep(1200, 120);
+		APP_Notify();
 #if MON_ENABLE
 		MON_Event("text", m->text);
 #endif
@@ -315,6 +316,35 @@ static void send_now(TextCore_t *t)
 	t->wait_ms = (uint16_t)(WAIT_MS + (TC_Random() & 0x1FFu) * 4u / 5u);
 }
 
+/* the radios that don't have the app open: a DTMF code, in a transmission of its own with the channel's tone, opens it
+ * (app.c app_code): D, three digits made of "TEXT", D */
+#define X(h, c) (((h) * 31u + (c)) & 0xFFFFu)
+#define CODE    (X(X(X(X(0u, 'T'), 'E'), 'X'), 'T') % 1000u)
+static void call(TextCore_t *t)
+{
+	static const uint8_t C[5] = { 13, CODE / 100u, CODE / 10u % 10u, CODE % 10u, 13 };
+
+	if (t->quiet || (t->near && gAppsUptimeMs - t->near < 60000u))
+		return;
+	TC_Line(ROWS, "CALLING...", COLOR_TX);
+	modem_off();
+	APP_OwnSide();
+	if (!RADIO_StartTx())                /* refused: transmit says why */
+		return;
+	BK4819_WriteRegister(BK4819_REG_7D, (uint16_t)(BK4819_ReadRegister(BK4819_REG_7D) & ~0x1Fu));   /* no microphone */
+	for (unsigned i = 0; i < 20u; i++) { /* half a second first, for their squelch */
+		SYSTEM_WatchdogClear();
+		if (i >= 10u && (i & 1u))
+			RADIO_TxToneSilence();
+		else if (i >= 10u)
+			RADIO_TxTone(C[(i - 10u) / 2u], false);
+		SYSTEM_DelayMs(i < 10u ? 50 : 70);
+	}
+	RADIO_TxToneOff();
+	RADIO_EndTx();
+	SYSTEM_DelayMs(300);                 /* for the app to open */
+}
+
 static void send(TextCore_t *t, const char *text)
 {
 	const TcProto_t *p = t->proto;
@@ -339,6 +369,7 @@ static void send(TextCore_t *t, const char *text)
 	if (!p->chars) {                     /* UV-K5: the text as it is, 72 bytes */
 		const char *why;
 		uint8_t *b = &t->pkt[0][0];      /* 96 bytes */
+		call(t);
 		__builtin_memset(b, 0, 72);
 		__builtin_memcpy(b, text, n);
 		TC_Line(ROWS, "SENDING...", COLOR_TX);
@@ -367,6 +398,7 @@ static void send(TextCore_t *t, const char *text)
 	add(t, TC_SENDING, t->id, text);
 	t->waiting = true;
 	t->tries = 0;
+	call(t);
 	send_now(t);
 }
 
@@ -457,6 +489,7 @@ void TC_Tick(TextCore_t *t)
 			got(t, &k);
 		} else
 			t->bad++;
+		t->near = t->good ? gAppsUptimeMs : 0;
 		t->redraw = true;
 	}
 	if (t->say_ms && (t->say_ms = t->say_ms > APP_TICK_MS ? (uint16_t)(t->say_ms - APP_TICK_MS) : 0) == 0)

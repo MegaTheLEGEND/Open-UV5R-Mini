@@ -37,10 +37,14 @@ static void keep(char *d, const char *s, unsigned n)
 	d[i] = 0;
 }
 
-void UI_DrawFKey(bool on)
+void UI_DrawFKey(uint8_t what)
 {
-	if (!on) {
+	if (what != UI_F_KEY) {
 		ST7735S_FillRect(1, 1, 9, 9, COLOR_BAR);
+		if (what == UI_F_NEWS)
+			UI_DrawIcon(&ICON_STATUS_NEWS, 1, 1, COLOR_WARN, COLOR_BAR);
+		else if (what)
+			UI_DrawIcon(&ICON_STATUS_BT, 3, 1, what == UI_F_BT ? COLOR_INFO : COLOR_DIM, COLOR_BAR);
 		return;
 	}
 	ST7735S_FillRect(1, 1, 9, 9, COLOR_WARN);   /* "F" in a yellow tag, corners off */

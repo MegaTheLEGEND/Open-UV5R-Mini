@@ -105,14 +105,14 @@ MODULE_SRC += src/app/btserial.c
 ifneq ($(ENABLE_APP_BTSERIAL),0)
 MODULE_LIST += btserial
 endif
-$(BUILD)/mod/btserial.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTSERIAL --defsym=APP_AT=0x01E3D800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BBA0 --defsym=APP_RAM_LEN=384 --defsym=APP_ID=15 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0100
+$(BUILD)/mod/btserial.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTSERIAL --defsym=APP_AT=0x01E3D800 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BBA0 --defsym=APP_RAM_LEN=384 --defsym=APP_ID=15 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0101
 $(BUILD)/mod/btserial.elf: $(BUILD)/src/app/btserial.o
 
 MODULE_SRC += src/app/btchirp.c 
 ifneq ($(ENABLE_APP_BTCHIRP),0)
 MODULE_LIST += btchirp
 endif
-$(BUILD)/mod/btchirp.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTCHIRP --defsym=APP_AT=0x01E3E000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD20 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=16 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0101
+$(BUILD)/mod/btchirp.elf: MOD_ARGS := --defsym=APP_DEF=APP_BTCHIRP --defsym=APP_AT=0x01E3E000 --defsym=APP_UNITS=1 --defsym=APP_RAM=0x0002BD20 --defsym=APP_RAM_LEN=96 --defsym=APP_ID=16 --defsym=APP_FLAGS=1 --defsym=APP_VER=0x0102
 $(BUILD)/mod/btchirp.elf: $(BUILD)/src/app/btchirp.o
 
 MODULE_SRC += src/app/btinfo.c 
@@ -189,7 +189,7 @@ MODULE_SRC += src/app/text.c src/app/textcore.c src/radio/txt.c
 ifneq ($(ENABLE_APP_TEXT),0)
 MODULE_LIST += text
 endif
-$(BUILD)/mod/text.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXT --defsym=APP_AT=0x01E47000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=28 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0101
+$(BUILD)/mod/text.elf: MOD_ARGS := --defsym=APP_DEF=APP_TEXT --defsym=APP_AT=0x01E47000 --defsym=APP_UNITS=4 --defsym=APP_RAM=0x0002A900 --defsym=APP_RAM_LEN=1536 --defsym=APP_ID=28 --defsym=APP_FLAGS=4 --defsym=APP_VER=0x0102
 $(BUILD)/mod/text.elf: $(BUILD)/src/app/text.o $(BUILD)/src/app/textcore.o $(BUILD)/src/radio/txt.o
 
 MODULE_SRC += src/app/findhub.c 

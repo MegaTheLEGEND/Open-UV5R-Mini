@@ -184,7 +184,14 @@ typedef struct {
 	uint32_t from, sum, total;
 	uint8_t  on, again;
 } AppTimer_t;
-void APP_Notify(void);                   /* an app has news: the screen on, the green LED three times fast */
+void APP_Notify(void);                   /* an app has news: the screen on, the green LED three times fast, and the envelope in the top bar
+                                          * until it is opened, if it runs in the background */
+/* From an app's leave(): it goes on in the background. tick(true) each tick, tick(false) when Bluetooth or the scratch RAM is needed by
+ * others: let go of it. At most 256 bytes of RAM are kept; nothing that interrupts use may be there (gBtRaw.own). Opened again: enter(),
+ * with the RAM as it was. false: it can't */
+bool APP_Background(void (*tick)(bool run));
+void APP_BackgroundEnd(void);            /* the system: the scratch RAM or the app itself goes */
+/* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
 
 /* Set by app.c for the apps to read */

@@ -16,7 +16,7 @@ static const char *s_why;                 /* what a refused command answers, if 
 static bool    s_on_bt;                  /* the command being run came over Bluetooth: its replies go back there */
 static bool    s_events = true;
 static uint32_t s_pic_ms;                /* when !pic last came */
-bool           gMonBt;
+uint8_t        gMonBt;
 static uint8_t  s_stream;                /* the picture goes out by itself (!pic s): 1 cable, 2 Bluetooth */
 static uint8_t  s_seq;
 static char     s_out[132];              /* its line on the way out */

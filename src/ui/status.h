@@ -1,7 +1,7 @@
 /* Open-UV5R-Mini: the top bar every screen shares (Sean, 2026-11-27: "all apps should have a fairly similar display,
  * battery in the top right, function indicator to the left").
  *
- *   x 1-9      F, when the function key (#) is on
+ *   x 1-9      F, when the function key (#) is on; else an envelope (a message in an app in the background) or Bluetooth's sign
  *   x 12-      the screen's title
  *   ... -99    the screen's own short text, right-aligned, cut if it would run into the title
  *   x 101-127  the battery: the icon with its bars, or "84%" / "4.1V", as chosen in the menu; or a running timer's time
@@ -19,8 +19,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+enum { UI_F_NONE, UI_F_KEY, UI_F_NEWS, UI_F_BT, UI_F_BT_WAITS };   /* F on; a message; Bluetooth linked, on */
+
 typedef struct {
-	bool    fkey;                    /* F on */
+	uint8_t fkey;                    /* the place on the left: UI_F_ */
 	int8_t  battery;                 /* 0..4 bars, -1 unknown */
 	bool    battery_low, battery_hide;   /* hide: the blink when low */
 	char    battery_text[6];         /* "84%", "4.1V" or a timer's "12:34" instead of the icon; "" = the icon */
@@ -41,7 +43,7 @@ void UI_TitleRight(const char *right, uint16_t color);   /* the right text again
 void UI_StatusRefresh(void);
 void UI_StatusHide(void);
 
-void UI_DrawFKey(bool on);
+void UI_DrawFKey(uint8_t what);
 void UI_DrawBattery(const UiStatus_t *s);
 
 #endif

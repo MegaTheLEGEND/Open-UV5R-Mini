@@ -20,8 +20,8 @@
 #include "radio/txtaes.c"
 #include "driver/aes.c"
 
-#define APP_VERSION "2.0"
-#define APP_NEEDS   "STORE_Put"       // the system function that tells whether the system is new enough
+#define APP_VERSION "2.1"
+#define APP_NEEDS   "APP_Background"       // the system function that tells whether the system is new enough
 #define APP_WARN    "Research mode only. Do not use it without a dummy load."
 
 #define SERVERS  6
@@ -74,6 +74,7 @@ static int16_t     s_offset, s_learned;
 static uint16_t    s_syncs, s_good, s_bad, s_air_ms, s_lead_ms;
 // sending
 static uint8_t     s_me, s_id, s_tries, s_parts;
+static uint32_t    s_near;           // when somebody was heard, who has the app open
 static bool        s_waiting;
 static uint16_t    s_wait_ms, s_busy_ms;
 // who answered the last one sent
@@ -474,6 +475,8 @@ static void add(uint8_t state, uint8_t from, uint8_t id, int srv, int ch, const 
 			s_sel = s_top = 0;
 	}
 	s_dirty = true;
+	if (state == M_IN)
+		APP_Notify();
 	if (state != M_IN)
 		return;
 	RADIO_Beep(1200, 120);
@@ -549,6 +552,40 @@ static void send_now(void)                    // the parts, or the parts again
 	s_wait_ms = (uint16_t)(WAIT + (rnd() & 0x1FFu) * 4u / 5u);
 }
 
+// The radios that don't have the app open: a DTMF code, in a transmission of its own with the channel's tone, opens it on their
+// main screen (app.c app_code): D, three digits made of the app's name, D. Not if somebody was heard in the last minute.
+#define X(h, c) (((h) * 31u + (c)) & 0xFFFFu)
+#define CODE    (X(X(X(X(X(X(X(X(0u, 'A'), 'E'), 'S'), ' '), 'T'), 'E'), 'X'), 'T') % 1000u)
+static void call(void)
+{
+	static const uint8_t C[5] = { 13, CODE / 100u, CODE / 10u % 10u, CODE % 10u, 13 };
+	uint8_t power = gVfo.power;
+	bool ok;
+
+	if (s_near && gAppsUptimeMs - s_near < 60000u)
+		return;
+	Print(9, "CALLING...", COLOR_TX);
+	modem_off();
+	APP_OwnSide();
+	gVfo.power = s_high ? POWER_HIGH : POWER_LOW;
+	ok = RADIO_StartTx();                     // every transmit check applies; refused: transmit says why
+	gVfo.power = power;
+	if (!ok)
+		return;
+	BK4819_WriteRegister(BK4819_REG_7D, (uint16_t)(BK4819_ReadRegister(BK4819_REG_7D) & ~0x1Fu));   // the microphone off
+	for (unsigned i = 0; i < 20u; i++) {      // half a second first, for their squelch
+		SYSTEM_WatchdogClear();
+		if (i >= 10u && (i & 1u))
+			RADIO_TxToneSilence();
+		else if (i >= 10u)
+			RADIO_TxTone(C[(i - 10u) / 2u], false);
+		SYSTEM_DelayMs(i < 10u ? 50 : 70);
+	}
+	RADIO_TxToneOff();
+	RADIO_EndTx();
+	SYSTEM_DelayMs(300);                      // for the app to open
+}
+
 static void send(void)
 {
 	TxtPkt_t k;
@@ -571,6 +608,7 @@ static void send(void)
 	add(M_SENDING, s_me, s_id, s_srv, s_ch, full);
 	s_waiting = true;
 	s_tries = 0;
+	call();
 	send_now();
 }
 
@@ -732,6 +770,7 @@ static void packet(void)                      // whose is it?
 			SYSTEM_WatchdogClear();
 			if (TXA_Open(AES_Encrypt, &W->keys[s][c], (const uint8_t *)s_rx, &k)) {
 				s_good++;
+				s_near = gAppsUptimeMs;
 				got(&k, s, c);
 				s_dirty = true;
 				return;

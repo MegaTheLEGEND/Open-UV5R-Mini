@@ -13,8 +13,8 @@
 #include "platform/jl_sdk/bt_le.h"
 #include "store/name.h"
 
-#define APP_VERSION "2.3"
-#define APP_NEEDS   "ll_hci_create_conn"      // the system function that tells whether the system is new enough
+#define APP_VERSION "2.4"
+#define APP_NEEDS   "APP_Background"      // the system function that tells whether the system is new enough
 
 typedef uint32_t u32;
 typedef uint64_t u64;
@@ -63,6 +63,7 @@ typedef struct {
 	// from the controller, in its order: length, kind, connection handle (2), bytes
 	volatile uint16_t ring_w, ring_r;
 	volatile bool lost;
+	Link_t  *links;
 	uint8_t  ring[RING];
 	uint8_t  in[PKT];                 // the Bitchat packet being read
 	uint16_t in_n;
@@ -108,6 +109,7 @@ static u64         s_time;                    // ms since 1970 at s_time_at: the
 static u32         s_time_at;
 #define WRITTEN    1795996800000u             // 2026-11-30: the radio has no clock, and radios alone need no right one
 static const char *s_note;
+static bool        s_runs, s_ends;            // in the background; not to be
 
 // ------------------------------------------------------------------ SHA-512, SHA-256
 
@@ -569,6 +571,9 @@ static bool ed_check(const uint8_t *m, unsigned n, const uint8_t sig[64], const 
 	return !d;
 }
 
+// from here on small rather than fast
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+
 // ------------------------------------------------------------------ unpacking (deflate)
 
 typedef struct { const uint8_t *p; unsigned n, at, bit; uint8_t *out; unsigned len, max; bool bad; } Inf_t;
@@ -750,6 +755,7 @@ enum { K_MORE, K_FIRST, K_UP, K_DOWN, K_FAILED, K_RATE };
 // inside the controller: keep it. Events have 64 bytes that data can't take
 static void put(uint8_t kind, const uint8_t *handle, const uint8_t *p, unsigned n)
 {
+	Work_t *W = gBtRaw.own;                     // in the background the app's own variables are away
 	uint16_t w = W->ring_w;
 	uint8_t h[4] = { (uint8_t)n, kind, handle[0], handle[1] & 0x0Fu };
 
@@ -784,9 +790,9 @@ static bool evt(const uint8_t *p, uint16_t n)
 	if (p[0] == 0x13)                           // packets that are gone
 		for (int i = 0; i < p[2] && 7 + 4 * i <= n; i++) {
 			const uint8_t *e = p + 3 + 4 * i;
-			Link_t *l = link_of((unsigned)(e[0] | (e[1] & 15) << 8));
-			if (l)
-				l->done = (uint8_t)(l->done + e[2]);
+			for (Link_t *l = ((Work_t *)gBtRaw.own)->links, *z = l + LINKS; l < z; l++)
+				if (l->up && l->handle == (unsigned)(e[0] | (e[1] & 15) << 8))
+					l->done = (uint8_t)(l->done + e[2]);
 		}
 	else if (p[0] == 0x05 && n >= 6)
 		put(K_DOWN, p + 3, p, 0);
@@ -1263,6 +1269,7 @@ static void search(void)
 				l->since = gAppsUptimeMs;
 			}
 		}
+	gBtRaw.links = (uint8_t)n;
 	if (n < LINKS && !s_adv) {
 		BT_Init(got);
 		s_adv = true;
@@ -1653,16 +1660,44 @@ static void announce(void)
 }
 
 // ------------------------------------------------------------------ the app
+static void bt_off(void);
+static void behind(bool run);
+
+static bool bt_on(void)
+{
+	W->ring_r = W->ring_w = 0;
+	gBtRaw.adv = ADV;
+	gBtRaw.adv_len = sizeof ADV;
+	gBtRaw.addr = 0x42;
+	gBtRaw.acl = acl;
+	gBtRaw.evt = evt;
+	gBtRaw.own = W;
+	BT_Init(got);
+	W->links = L = malloc(LINKS * sizeof *L);   // of Bluetooth's heap, which goes with it
+	if (!L) {
+		bt_off();
+		return false;
+	}
+	memset(L, 0, LINKS * sizeof *L);
+	s_adv = true;
+	s_scan = false;
+	s_try = 0;
+	s_next = gAppsUptimeMs + (u32)Random(2000);
+	return true;
+}
 
 static void enter(void)
 {
 	u32 len;
+
+	s_full = s_dirty = true;
+	s_view = V_CHAT;
+	if (s_runs)                                 // it was in the background
+		return;
 	uint8_t *s = SCRATCH_Get(&len);
 
 	W = (Work_t *)(void *)s;
 	memset(W, 0, sizeof *W);
-	s_full = s_dirty = true;
-	s_view = V_CHAT;
 	if (!(BT_Caps() & BT_CAP_LE_DATA)) {
 		return;
 	}
@@ -1686,33 +1721,28 @@ static void enter(void)
 	memcpy(W->id, W->plain, 8);
 	s_time = WRITTEN;
 	s_time_at = gAppsUptimeMs;
-	gBtRaw.adv = ADV;
-	gBtRaw.adv_len = sizeof ADV;
-	gBtRaw.addr = 0x42;
-	gBtRaw.acl = acl;
-	gBtRaw.evt = evt;
-	BT_Init(got);
-	L = malloc(LINKS * sizeof *L);              // of Bluetooth's heap, which goes with it
-	if (!L) {
-		BT_Init(0);
-		gBtRaw.acl = 0;
-		gBtRaw.evt = 0;
-		return;
-	}
-	memset(L, 0, LINKS * sizeof *L);
-	s_adv = true;
-	s_next = gAppsUptimeMs + (u32)Random(2000);
+	bt_on();
 }
 
 static void leave(void)
 {
 	TEXT_End();
+	s_runs = !s_ends && gBtRaw.acl == acl && APP_Background(behind);
+	if (s_runs)
+		return;
+	bt_off();
+	if (W)                                      // the keys too
+		memset(W, 0, sizeof *W);
+}
+
+static void bt_off(void)
+{
 	if (gBtRaw.acl == acl) {
 		if (s_scan)
 			BT_LeScanStop();
 		if (s_try)
 			ll_hci_create_conn_cancel();
-		for (int i = 0; i < LINKS; i++)
+		for (int i = 0; L && i < LINKS; i++)
 			if (L[i].up)
 				ll_hci_disconnect(L[i].handle, 0x13);
 		for (int i = 0; i < 25; i++) {          // they get to say so
@@ -1726,9 +1756,8 @@ static void leave(void)
 		BT_Init(0);
 		gBtRaw.adv = 0;
 		gBtRaw.addr = 0;
+		gBtRaw.links = 0;
 	}
-	if (W)                                      // the keys too
-		memset(W, 0, sizeof *W);
 }
 
 static void say(void)
@@ -1789,7 +1818,10 @@ static AppsResult_t key(KEY_Code_t k)
 		TEXT_Start(&s_te, W->edit, NICK, TEXT_NAME);
 	} else if (k == KEY_0)
 		s_msgs = s_scroll = 0;
-	else if (k == KEY_ACT_UP && s_scroll < 60)
+	else if (k == KEY_9) {
+		s_ends = !s_ends;
+		s_note = s_ends ? "EXIT ENDS IT" : "ON AFTER EXIT";
+	} else if (k == KEY_ACT_UP && s_scroll < 60)
 		s_scroll++;
 	else if (k == KEY_ACT_DOWN && s_scroll)
 		s_scroll--;
@@ -1884,10 +1916,8 @@ static void draw(void)
 	}
 }
 
-static AppsResult_t tick(bool full)
+static void work(void)
 {
-	if (full)
-		s_full = true;
 	if (gBtRaw.acl == acl) {
 		receive();
 		search();
@@ -1910,6 +1940,28 @@ static AppsResult_t tick(bool full)
 		}
 		pump();
 	}
+}
+
+static void behind(bool run)
+{
+	if (!run) {
+		bt_off();
+		s_remote = true;
+	}
+	if (run && gBtRaw.acl != acl)
+		s_remote = !bt_on();
+	if (run)
+		work();
+}
+
+static AppsResult_t tick(bool full)
+{
+	if (full)
+		s_full = true;
+	if (s_runs && !gMonBt)                      // it had to let go of Bluetooth in the background
+		behind(true);
+	else
+		work();
 	if (s_dirty || s_full) {
 		draw();
 		s_dirty = false;
@@ -1917,4 +1969,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-USER_APP("BITCHAT", enter, key, tick, leave, "1  WRITE\n2  WHO IS HERE\n3  YOUR NAME\n0  CLEAR\nUP DOWN  OLDER\n\nFINDS RADIOS WITH\nTHIS APP AND PHONES\nWITH BITCHAT ITSELF");
+#pragma clang attribute pop
+USER_APP("BITCHAT", enter, key, tick, leave, "1  WRITE\n2  WHO IS HERE\n3  YOUR NAME\n9  ON AFTER EXIT, OR NOT\n0  CLEAR\nUP DOWN  OLDER\n\nFINDS RADIOS WITH\nTHIS APP AND PHONES\nWITH BITCHAT ITSELF");

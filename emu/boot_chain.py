@@ -41,6 +41,7 @@ def main():
     ap.add_argument('--held', action='store_true')
     ap.add_argument('--ticks', type=int, default=3)
     ap.add_argument('--serve', action='store_true')
+    ap.add_argument('--bt', action='store_true', help='with --serve: Bluetooth goes on and off, with nothing behind it')
     ap.add_argument('--ext')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
@@ -213,6 +214,9 @@ def main():
                 if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
                     signal[0] = int(line[3:])
                     line = ''
+                if line.startswith('DTMF '):     # DTMF D123D: heard, while there is a signal
+                    dtmf[:] = ['0123456789ABCD*#'.index(x) for x in line[5:].strip()]
+                    line = ''
                 if line.startswith('FSK '):      # FSK hex: a packet at the BK4819's modem, as a transmitter's FIFO had it
                     fsk[:] = [bytes.fromhex(line[4:]), -2]
                     line = ''
@@ -248,6 +252,17 @@ def main():
         for n, f in (('BT_LeAdvStart', adv_start), ('BT_LeAdvStop', adv_stop)):
             if n in sysm:
                 m.observe[sysm[n]] = f
+        bt = [0]
+
+        def bt_init(c):                          # the serial link, or an app's own links
+            if bool(c.R[0]) != bool(bt[0]):
+                print('#bt %d' % bool(c.R[0]), flush=True)
+            bt[0] = c.R[0]
+            ret()
+        if a.bt:                                 # no controller: on and off only
+            for n, f in (('BT_Init', bt_init), ('BTLE_IsOn', lambda c: ret(int(bool(bt[0])))), ('BT_LeScanStart', lambda c: ret(1)), ('BT_LeScanStop', lambda c: ret()),
+                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('malloc', lambda c: ret(0x4000))):
+                m.observe[sysm[n]] = f
         bk = {}
         slept = [0]                              # ms waited with the transmitter on (REG_30) since the last packet
         if 'SYSTEM_DelayMs' in sysm:
@@ -255,7 +270,7 @@ def main():
                 slept[0] += c.R[0] if bk.get(0x30, 0) & 8 else 0
                 ret()
             m.observe[sysm['SYSTEM_DelayMs']] = delay_ms
-        bar = ['']
+        bar, mark = [''], [0]
 
         def status(c):                           # what the top bar shows (UiStatus_t, ui/status.h), as an event line
             u = bus.read(sysm['gUiStatus'], 31)
@@ -264,9 +279,12 @@ def main():
             if t != bar[0]:
                 bar[0] = t
                 print('#bar ' + t, flush=True)
+            if u[0] != mark[0]:                  # its place on the left: UI_F_
+                mark[0] = u[0]
+                print('#mark %d' % u[0], flush=True)
         m.observe[sysm['sleep_tick' if 'sleep_tick' in sysm else 'BATTERY_Level']] = status
         signal = [0]
-        fsk, air = [], []
+        fsk, air, dtmf = [], [], []
 
         def fsk_there():
             return fsk and bk.get(0x59, 0) & 0x1000 and bk.get(0x3F, 0) & 0x1000
@@ -274,6 +292,8 @@ def main():
         def bk_read(c):
             if c.R[0] == 0x0C and (fsk_there() or bk.get(0x59, 0) & 0x800):
                 return ret(1)
+            if c.R[0] == 0x0C and dtmf and signal[0] == 1:
+                return ret(3)
             if c.R[0] in (0x0C, 0x67):
                 f = bk.get(0x38, 0) | bk.get(0x39, 0) << 16
                 heard = bk.get(0x30, 0) and signal[0] in (1, f)
@@ -300,7 +320,9 @@ def main():
                 slept[0] = 0
             if r == 0x02:                        # the flags that were there
                 bk[2] = 0x8000 if bk.get(0x59, 0) & 0x800 else 0
-                if fsk_there():
+                if dtmf and signal[0] == 1:
+                    bk[2], bk[0x0B] = 0x800, dtmf.pop(0) << 8
+                elif fsk_there():
                     k = (bk.get(0x5E, 0) & 7) * 2
                     bk[2] = 2 if fsk[1] < 0 else 0x1000 if fsk[1] + k < len(fsk[0]) else 0x3000
                     fsk[1] = max(fsk[1], 0)

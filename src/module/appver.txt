@@ -13,8 +13,8 @@ fcopy 1.0 E1586399
 snake 1.1 B1A5690D
 btscan 1.0 9D2A7E90
 btbeacon 1.1 4F7DB3BE
-btserial 1.0 F3D4007B
-btchirp 1.1 C390D424
+btserial 1.1 37760301
+btchirp 1.2 5F43F2AB
 btinfo 1.1 FD5CD115
 sysinfo 1.1 D03DB211
 waterfall 1.2 D9DE2779
@@ -25,5 +25,5 @@ timer 1.1 BDD55632
 hamref 1.0 F3E86B71
 dodge 1.0 4BF6AE81
 reflex 1.0 9F9DF862
-text 1.1 0FB67DE7
+text 1.2 279D9364
 findhub 1.0 E978EF14

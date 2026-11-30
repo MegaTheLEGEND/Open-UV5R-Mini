@@ -42,7 +42,7 @@ typedef struct {
 	uint8_t  active;        /* the side keys act on */
 	char     entry[10];     /* typed digits, shown large on the active side; "" when not typing */
 	uint8_t  squelch;
-	bool     fkey;          /* the function key is on */
+	uint8_t  fkey;          /* UI_F_ (ui/status.h) */
 	bool     dual_watch, scan, scan_hold, lamp, strobe, warning, locked;
 	int8_t   battery;       /* 0..4 bars, -1 unknown */
 	bool     battery_low, battery_hide;

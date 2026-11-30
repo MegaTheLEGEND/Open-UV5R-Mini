@@ -11,6 +11,7 @@
 #include "driver/crash.h"
 #include "app/battery.h"
 #include "app/apps.h"
+#include "app/scratch.h"
 #include "store/calib.h"
 #include "store/channels.h"
 #include "app/keys.h"
@@ -205,6 +206,12 @@ static uint8_t  s_tscan_same;
 static char     s_dtmf[17];              /* DTMF heard on receive */
 static uint8_t  s_dtmf_len;
 static uint32_t s_dtmf_ms;
+static uint16_t s_call_app;              /* ms left of an app a DTMF code opened, until a key or a message */
+static void     call_app(const char *d);
+static void     sleep_wake(void);
+static void     light_wake(void);
+static void     app_close(AppsResult_t r);
+static const AppDef_t *s_news;           /* who has a message not seen yet: the top bar's envelope */
 static void     tscan_start(void);
 static void side_switch(void);
 static void dw_end(void);
@@ -244,6 +251,8 @@ static void dtmf_tick(void)
 		s_dtmf[s_dtmf_len++] = c;
 		s_dtmf[s_dtmf_len] = 0;
 		s_dtmf_ms = 0;
+		if (s_dtmf_len >= 5)
+			call_app(s_dtmf + s_dtmf_len - 5);
 	} else if (s_dtmf_len && (s_dtmf_ms += APP_TICK_MS) >= (hang + 3u) * 1000u) {
 		s_dtmf_len = 0;
 		s_dtmf[0] = 0;
@@ -559,7 +568,13 @@ static void status_fill(void)
 	UiStatus_t *v = &gUiStatus;
 	int lvl = BATTERY_Level();
 
-	v->fkey = s_fkey;
+	v->fkey = s_fkey ? UI_F_KEY : UI_F_NONE;
+#if BT_LE_ENABLE
+	if (!s_fkey && BTLE_IsOn())
+		v->fkey = BT_IsConnected() || gBtRaw.links ? UI_F_BT : UI_F_BT_WAITS;
+#endif
+	if (!s_fkey && s_news && (v->fkey == UI_F_NONE || (gAppsUptimeMs & 1024u)))   /* both: in turn */
+		v->fkey = UI_F_NEWS;
 	v->battery = (int8_t)(lvl == 0xFF || !BATTERY_Raw() ? -1 : (lvl * 4 + 5) / 6);
 	v->battery_low = BATTERY_Low();
 	v->battery_hide = v->battery_low && s_batt_ticks % 1000u < 500u;
@@ -2178,16 +2193,97 @@ static void heard_tick(void)
 static bool     s_paused, s_ptt_call;    /* s_ptt_call: PTT answers the call without leaving the app */
 static uint16_t s_call_ms, s_pause_ms;
 
+/* An app going on after it was left (apps.h APP_Background): its RAM is kept here and exchanged with the area the apps
+ * share for each of its ticks. Not while the radio block or the scratch RAM is somebody else's. */
+#define BG_RAM 256u
+static const AppDef_t *s_bg, *s_leaving;
+static void          (*s_bg_tick)(bool run);
+static uint8_t         s_bg_again;       /* the app that lost its RAM: started again when that is free */
+static bool            s_bg_runs;
+static uint32_t        s_bg_ram[BG_RAM / 4u];
+
+static void bg_swap(void)
+{
+	const ModHead_t *h = MODULES_HeadOf(s_bg);
+	uint32_t *p = (uint32_t *)(uintptr_t)(h->data_start & ~3u), *e = (uint32_t *)(uintptr_t)h->bss_end, *k = s_bg_ram;
+
+	while (p < e) {
+		uint32_t v = *p;
+		*p++ = *k;
+		*k++ = v;
+	}
+}
+
+static void bg_run(bool run)
+{
+	if (!s_bg || (!run && !s_bg_runs))
+		return;
+	s_bg_runs = run;
+	bg_swap();
+	s_bg_tick(run);
+	bg_swap();
+}
+
+void APP_BackgroundEnd(void)
+{
+	bg_run(false);
+	if (s_bg)
+		s_bg_again = MODULES_Id(s_bg);
+	s_bg = 0;
+}
+
+uint8_t *SCRATCH_Get(uint32_t *len)
+{
+	APP_BackgroundEnd();                 /* who had it */
+	*len = SCRATCH_LEN;
+	return gScratch;
+}
+
+bool APP_Background(void (*tick)(bool run))
+{
+	const ModHead_t *h = MODULES_HeadOf(s_leaving);
+
+	if (s_bg || !h || h->bss_end - (h->data_start & ~3u) > BG_RAM)
+		return false;
+	s_bg = s_leaving;
+	s_bg_tick = tick;
+	s_bg_runs = true;
+	return true;
+}
+
 static void app_leave(const AppDef_t *a)
 {
-	if (a && !s_paused)
+	if (a && !s_paused) {
+		s_leaving = a;
 		a->leave();
+		s_leaving = 0;
+		if (s_bg == a)
+			bg_swap();
+	}
 	s_paused = false;
+}
+
+/* DTMF that says which app what comes next is for: D, three digits made of its name, D */
+static uint16_t app_code(const char *n)
+{
+	uint16_t h = 0;
+
+	while (*n)
+		h = (uint16_t)(h * 31u + (uint8_t)*n++);
+	return h % 1000u;
 }
 
 /* FIND HUB (app/findhub.c) sends for 5 s every minute in the background: its busy() is that tick, its leave() ends it.
  * Not while the FM receiver, another Bluetooth app or an app that listens by itself needs the radio block or the time. */
 uint32_t gFindHub[FINDHUB_LEN / 4u];
+
+/* an app that needs the radio block (or is being written): those of the Bluetooth menu, the FM radio and UPDATE */
+static bool bt_app(const AppDef_t *a)
+{
+	const ModHead_t *h = MODULES_HeadOf(a);
+
+	return a && (h ? (h->flags & MOD_F_BT) != 0 : a != &APP_TASKS);
+}
 
 static void find_free(const AppDef_t *but)
 {
@@ -2195,6 +2291,13 @@ static void find_free(const AppDef_t *but)
 
 	if (f && f != but)
 		f->leave();
+	if (but && !bt_app(but))
+		return;
+	bg_run(false);
+#if MON_ENABLE
+	if (gMonBt && (!but || !MODULES_Id(but)) && but != &APP_UPDATE)   /* FM: the same radio block */
+		BT_Init(0);
+#endif
 }
 
 static void app_open(const AppDef_t *a)
@@ -2206,6 +2309,8 @@ static void app_open(const AppDef_t *a)
 	}
 	s_paused = false;
 	find_free(a);
+	if (a == &APP_UPDATE)
+		APP_BackgroundEnd();
 	sweep_end();                         /* before the app takes the receiver */
 	BCAST_Stop();                        /* an app has the receiver (and the FM radio app the FM block) to itself */
 	dw_end();
@@ -2214,9 +2319,75 @@ static void app_open(const AppDef_t *a)
 	RADIO_Monitor(false);
 	s_app_from = s_screen;
 	s_app = a;
-	MODULES_Open(a);
+	s_call_app = 0;
+	if (s_news == a)
+		s_news = 0;
+	if (s_bg_again && s_bg_again == MODULES_Id(a))
+		s_bg_again = 0;
+	if (s_bg == a) {                     /* as it was left */
+		bg_swap();
+		s_bg = 0;
+	} else
+		MODULES_Open(a);
 	a->enter();
 	go(SCREEN_APP);
+}
+
+/* "D123D" heard on the main screen: the app it is for, for half a minute if nothing comes */
+static void call_app(const char *d)
+{
+	const ModHead_t *h;
+	unsigned n = 0;
+
+	if (d[0] != 'D' || d[4] != 'D' || s_screen != SCREEN_MAIN || s_app || SCAN_Active() || s_tscan)
+		return;
+	for (int i = 1; i < 4; i++)
+		n = n * 10u + (unsigned)(d[i] - '0');
+	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {
+		const AppDef_t *a = (const AppDef_t *)(uintptr_t)h->def;
+		if (!a->ptt_stays || app_code(a->name) != n)
+			continue;
+		if (s_peek) {                    /* the other side's */
+			dw_end();
+			side_switch();
+		}
+		app_open(a);
+		s_call_app = 30000;
+		sleep_wake();
+		light_wake();
+		return;
+	}
+}
+
+/* the remote control's link, and the app in the background */
+static void bg_tick(void)
+{
+	bool taken = BCAST_On() || bt_app(s_app);
+#if MON_ENABLE
+	static uint32_t alone;
+
+	if (BT_IsConnected() || taken)
+		alone = gAppsUptimeMs;
+	if (gMonBt && (!taken || s_app == &APP_UPDATE)) {
+		if (gMonBt == 2 && gAppsUptimeMs - alone > 300000u)   /* on by itself, and off by itself */
+			gMonBt = 0;
+		BT_Init(gMonBt ? MON_BtReceive : 0);
+	}
+	taken = taken || gMonBt;
+#endif
+	if (s_bg)
+		bg_run(!taken);
+	else if (s_bg_again && !s_app && !taken) {
+		const AppDef_t *a = MODULES_Find(s_bg_again);
+		s_bg_again = 0;
+		if (a) {
+			MODULES_Open(a);
+			a->enter();
+			app_leave(a);
+		}
+	}
+	if (s_call_app && s_app && (s_call_app = s_call_app > APP_TICK_MS ? (uint16_t)(s_call_app - APP_TICK_MS) : 0) == 0)
+		app_close(APPS_EXIT);
 }
 
 /* the app is done: its result says where to go */
@@ -3590,6 +3761,9 @@ void APP_Notify(void)
 	sleep_wake();
 	light_wake();
 	s_news_ms = 600;
+	s_call_app = 0;
+	if (s_bg)
+		s_news = s_bg;
 }
 
 /* busy: something that keeps the radio awake (a key down, PTT, transmit, an open squelch, scanning, typing) */
@@ -3941,15 +4115,10 @@ static void call_tick(bool ptt)
 static void find_tick(void)
 {
 	const AppDef_t *f = BT_LE_ENABLE ? MODULES_Find(MOD_FINDHUB) : 0;
-	const ModHead_t *h = s_app ? MODULES_HeadOf(s_app) : 0;
 
 	if (!f || s_app == f || s_app == &APP_UPDATE || UPD_Busy())   /* it may be written just now (app_open ended it) */
 		return;
-	if (BCAST_On() || hears()
-#if APP_FM_ENABLE
-	    || s_app == &APP_FM
-#endif
-	    || (h && (h->flags & MOD_F_BT)))
+	if (BCAST_On() || hears() || bt_app(s_app))
 		f->leave();
 	else
 		f->busy();
@@ -4313,7 +4482,11 @@ void APP_Tick(void)
 	}
 	if (k != KEY_INVALID || ptt)
 		s_by_signal = false;
-	find_tick();
+	if (!s_bg && !s_bg_again)
+		find_tick();
+	bg_tick();
+	if (k != KEY_INVALID || ptt)
+		s_call_app = 0;
 	call_tick(ptt);
 	if (timer_tick()) {
 		sleep_wake();

@@ -146,6 +146,8 @@ static void leave(void)
 {
 	BTPAIR_Leave();
 #if MON_ENABLE
+	if (!gMonBt && BT_IsConnected())     /* somebody is there: the link stays until they go */
+		gMonBt = 2;
 	if (gMonBt) {
 		BT_Init(MON_BtReceive);          /* REMOTE: the link stays, the monitor takes its bytes */
 		return;

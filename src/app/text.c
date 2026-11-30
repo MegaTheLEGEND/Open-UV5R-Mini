@@ -2,7 +2,8 @@
  * is open. Two kinds of packets, * changes:
  *   5RM  the UV-5R Mini mod by jakegarrett13-afk (radio/txt.h): up to 50 characters, answered by the other radio
  *   K5   the messenger of piotr022's UV_K5_playground: 72 bytes as UV-K5's AirCopy sends them, not answered
- * Each message starts with the radio's name and a colon (3: not). Keys: 1 write, 2 a ready message, UP/DOWN and MENU read one, 0 clear, EXIT. docs/TEXT.md. Not tried on a radio yet. */
+ * Each message starts with the radio's name and a colon (3: not). The first after a minute without a packet calls the others' radios: a DTMF code
+ * opens TEXT on them (4: not). Keys: 1 write, 2 a ready message, UP/DOWN and MENU read one, 0 clear, EXIT. docs/TEXT.md. Not tried on a radio yet. */
 #include "app/textcore.h"
 #if APP_TEXT_ENABLE
 #include "app/keys.h"
@@ -44,6 +45,11 @@ static AppsResult_t key(KEY_Code_t k)
 		TC_Say(&T, T.plain ? "SENT WITHOUT NAME" : "SENT WITH THE NAME");
 		return APPS_STAY;
 	}
+	if (k == KEY_4 && T.view == 0) {
+		T.quiet = !T.quiet;
+		TC_Say(&T, T.quiet ? "CALLS NOBODY" : "OPENS THEIR TEXT");
+		return APPS_STAY;
+	}
 	return TC_Key(&T, k);
 }
 
@@ -55,6 +61,6 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_TEXT = { "TEXT", enter, key, tick, leave, false, true,
-	"1      WRITE\n2      READY MESSAGES\n3      NAME IN FRONT, OR NOT\nUP/DN  PICK   MENU READ\n*      5RM / UV-K5\n0      CLEAR THE LIST\nEXIT   STOP / LEAVE\n"
+	"1      WRITE\n2      READY MESSAGES\n3 NAME IN FRONT, OR NOT\n4 OPEN THEIR TEXT, NOT\nUP/DN  PICK   MENU READ\n*      5RM / UV-K5\n0      CLEAR THE LIST\nEXIT   STOP / LEAVE\n"
 	"WRITING: * DELETES\n F 123/ABC  MENU SENDS\n= DELIVERED ! IT WASNT", 0 };
 #endif

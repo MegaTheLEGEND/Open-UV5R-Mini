@@ -57,9 +57,11 @@ typedef struct {
 	const uint8_t *adv;                  /* connectable advertising data instead of ours, up to 31 bytes */
 	uint8_t        adv_len;
 	uint8_t        addr;                 /* not 0: another device address, so that a phone doesn't take it for the serial link */
-	uint8_t        spare[6];
+	uint8_t        links;                /* how many it has: the top bar's sign */
+	uint8_t        spare[5];
 	bool         (*evt)(const uint8_t *packet, uint16_t size);   /* an HCI event; true: taken. Set before BT_Init: the links are the app's own (it
 	                                       * sends with le_hci_send_acl_packet, connects with ll_hci_create_conn), and BT_Init again advertises again */
+	void          *own;                  /* the app's, for the two above */
 } BtRaw_t;
 extern BtRaw_t gBtRaw;
 /* one ACL packet of up to 27 bytes (first: it starts an L2CAP frame). 1: on its way, 0: no room now, -1: no link.

@@ -35,7 +35,8 @@ void ST7735S_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t c)
 }
 
 uint16_t gAppTickMs = 10;
-uint32_t gAppsUptimeMs = 400000u, gAppsTune, gMonBt;
+uint32_t gAppsUptimeMs = 400000u, gAppsTune;
+uint8_t gMonBt;
 int gAppsChannel;
 Vfo_t gVfo;
 static RadioState_t state = RADIO_RX;
@@ -47,6 +48,7 @@ void APP_HoldSaves(bool on) { (void)on; }
 void APP_OwnSide(void) {}
 void RADIO_Apply(void) {}
 void APP_Notify(void) { }
+bool APP_Background(void (*tick)(bool run)) { (void)tick; return false; }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; }
 uint16_t RADIO_Rssi(void) { return (uint16_t)(140 + pc_random(9)); }
 RadioState_t RADIO_State(void) { return state; }
@@ -55,6 +57,7 @@ void RADIO_EndTx(void) { state = RADIO_RX; }
 const char *RADIO_TxRefusal(void) { return 0; }
 bool RADIO_TxTone(uint8_t c, bool m) { tones = c; return m; }
 void RADIO_TxToneOff(void) {}
+void RADIO_TxToneSilence(void) {}
 void RADIO_ProbeBegin(void) {}
 void RADIO_ProbeEnd(void) {}
 void RADIO_ProbeListen(uint32_t f) { heard = f; }

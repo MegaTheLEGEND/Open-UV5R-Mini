@@ -181,7 +181,41 @@ function counts(toks, dist, at = 0, end = toks.length) {
   if (!df.some(v => v)) df[0] = 1;
   return [lf, df];
 }
-// the cheapest way through b by the code lengths of the way before (as zopfli does it): some seconds, 2 % smaller
+// where to start a new block (with code lengths of its own) so that the whole gets smallest: ends, in tokens
+function split(toks, dist) {
+  const STEP = 400, n = toks.length, grid = [];
+  for (let i = 0; i < n; i += STEP) grid.push(i);
+  grid.push(n);
+  const m = grid.length, sums = [[new Float64Array(286), new Float64Array(30)]];
+  for (let g = 1; g < m; g++) {
+    const [lf, df] = counts(toks, dist, grid[g - 1], grid[g]), L = sums[g - 1][0].slice(), D = sums[g - 1][1].slice();
+    lf[256] = 0;
+    if (df[0] === 1 && !dist.slice(grid[g - 1], grid[g]).some(d => d)) df[0] = 0;
+    lf.forEach((v, i) => { L[i] += v; }); df.forEach((v, i) => { D[i] += v; });
+    sums.push([L, D]);
+  }
+  const size = (from, to) => {
+    const lf = Array.from(sums[to][0], (v, i) => v - sums[from][0][i]), df = Array.from(sums[to][1], (v, i) => v - sums[from][1][i]);
+    lf[256] = 1;
+    if (!df.some(v => v)) df[0] = 1;
+    const ll = lengths(lf, 15), dl = lengths(df, 15);
+    let bits = 17 + 60;
+    lf.forEach((v, i) => { bits += v * (ll[i] + (i > 256 ? LX[i - 257] : 0)) + (ll[i] ? 3.6 : 0.4); });
+    df.forEach((v, i) => { bits += v * (dl[i] + (DX[i] || 0)) + (dl[i] ? 3 : 0.3); });
+    return bits;
+  };
+  const best = new Float64Array(m).fill(1e15), from = new Int32Array(m);
+  best[0] = 0;
+  for (let to = 1; to < m; to++)
+    for (let f = Math.max(0, to - 100); f < to; f++) {
+      const c = best[f] + size(f, to);
+      if (c < best[to]) { best[to] = c; from[to] = f; }
+    }
+  const ends = [];
+  for (let g = m - 1; g > 0; g = from[g]) ends.unshift(grid[g]);
+  return ends;
+}
+// the cheapest way through b by the code lengths of the way before (as zopfli does it): some seconds, 3 % smaller
 function cheapest(b, toks, dist) {
   const n = b.length, HS = 1 << 15, head = new Int32Array(HS).fill(-1), prev = new Int32Array(n), at = new Array(n);
   for (let p = 0; p + 3 <= n; p++) {             // for each place: the lengths there are, each with its nearest distance
@@ -196,14 +230,23 @@ function cheapest(b, toks, dist) {
     at[p] = found;
     prev[p] = head[h]; head[h] = p;
   }
-  for (let pass = 0; pass < 6; pass++) {
-    const [lf, df] = counts(toks, dist), cost = (f, max) => { const len = lengths(f, max); return f.map((v, i) => len[i] || 13); };
-    const lc = cost(lf, 15), dc = cost(df, 15), lenCost = new Float64Array(259);
-    for (let l = 3; l <= 258; l++) { const s = symOf(LB, l); lenCost[l] = lc[257 + s] + LX[s]; }
+  let ends = [toks.length];
+  for (let pass = 0; pass < 12; pass++) {
+    const sets = [], upto = [];                   // each block's costs, and where it ends in b
+    let t = 0, pos = 0;
+    for (const e of ends) {
+      const [lf, df] = counts(toks, dist, t, e), cost = (f, max) => { const len = lengths(f, max); return f.map((v, i) => len[i] || 13); };
+      const lc = cost(lf, 15), dc = cost(df, 15), lenCost = new Float64Array(259);
+      for (let l = 3; l <= 258; l++) { const s = symOf(LB, l); lenCost[l] = lc[257 + s] + LX[s]; }
+      sets.push({ lc, dc, lenCost });
+      for (; t < e; t++) pos += toks[t] < 256 ? 1 : toks[t] - 256;
+      upto.push(pos);
+    }
     const best = new Float64Array(n + 1).fill(1e12), len = new Uint16Array(n + 1), from = new Uint16Array(n + 1);
     best[0] = 0;
-    for (let p = 0; p < n; p++) {
-      const c = best[p] + lc[b[p]], f = at[p] || [];
+    for (let p = 0, k = 0; p < n; p++) {
+      while (p >= upto[k] && k + 1 < sets.length) k++;
+      const { lc, dc, lenCost } = sets[k], c = best[p] + lc[b[p]], f = at[p] || [];
       if (c < best[p + 1]) { best[p + 1] = c; len[p + 1] = 1; }
       for (let i = 0, l = 3; i < f.length; i += 2) {
         const d = symOf(DB, f[i + 1]), base = best[p] + dc[d] + DX[d];
@@ -215,8 +258,9 @@ function cheapest(b, toks, dist) {
       if (len[p] === 1) { toks.push(b[p - 1]); dist.push(0); } else { toks.push(256 + len[p]); dist.push(from[p]); }
     }
     toks.reverse(); dist.reverse();
+    if (pass % 4 === 3) ends = split(toks, dist);
   }
-  return [toks, dist];
+  return [toks, dist, ends];
 }
 export function deflate(b, hard = false) {
   const out = new Out();
@@ -252,9 +296,11 @@ export function deflate(b, hard = false) {
       m = p < b.length ? find(p) : [0, 0];
     } else { toks.push(b[p]); dist.push(0); p++; m = then; }
   }
-  if (hard) [toks, dist] = cheapest(b, toks, dist);
-  for (let at = 0; at < toks.length || at === 0; at += 24000) {
-    const end = Math.min(toks.length, at + 24000), [lf, df] = counts(toks, dist, at, end);
+  let ends = null;
+  if (hard) [toks, dist, ends] = cheapest(b, toks, dist);
+  for (let at = 0, end; at < toks.length || at === 0; at = end) {
+    end = ends ? ends.find(e => e > at) ?? toks.length : Math.min(toks.length, at + 24000);
+    const [lf, df] = counts(toks, dist, at, end);
     const ll = lengths(lf, 15), dl = lengths(df, 15);
     let nl = 286, nd = 30;
     while (nl > 257 && !ll[nl - 1]) nl--;

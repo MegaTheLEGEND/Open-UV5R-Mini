@@ -217,3 +217,11 @@ links twice, first for the size. A place is chosen that no site app wants, then 
 free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
 examples with the site's compiler (`--emu`: and puts one into the built image in the emulator). Repositories: `web/sources.js`,
 `web/lib/repos.js` (`node tests/repos_host.mjs`), `web/lib/ownbuild.js`.
+
+## In the background
+
+`APP_Background(tick)`, called from `leave()`, keeps an app going after EXIT (a system after 1.0.5; `#define APP_NEEDS "APP_Background"`). The system calls `tick(true)` each
+tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true)` again afterwards. At most 256 bytes of the app's RAM are kept, and the
+system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
+through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
+the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [`bitchat.c`](../web/extra/bitchat.c) does all of this.

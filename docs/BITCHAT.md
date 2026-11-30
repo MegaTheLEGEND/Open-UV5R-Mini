@@ -3,7 +3,7 @@
 An extra app ([`web/extra/bitchat.c`](../web/extra/bitchat.c), installed from the Apps page) that joins the public chat of the
 [Bitchat](https://github.com/permissionlesstech/bitchat) mesh over Bluetooth LE, by itself. Radios with the app and phones with Bitchat find each
 other; no phone has to be there, and a phone doesn't control anything. **Never on a radio, and never with the real phone app.** It needs
-a system newer than 1.0.5 (2.1: 1.0.5) and 16 KB in one piece; the page says what to delete.
+a system newer than 1.0.5 (2.4: one with background apps; 2.1: 1.0.5) and 16 KB in one piece; the page says what to delete.
 
 | Works | Does not |
 | --- | --- |
@@ -15,10 +15,13 @@ a system newer than 1.0.5 (2.1: 1.0.5) and 16 KB in one piece; the page says wha
 | Long messages that came compressed, up to 160 characters shown | Letters the font doesn't have: they show as `?` |
 
 Keys: 1 or MENU write, 2 who is here, 3 the radio's name (Bluetooth and TEXT use it too), 0 clear, UP and DOWN older ones. The bottom line says how many
-links there are and how many people are known. The app works while it is open. Bitchat must be open on a phone: iOS does not look
+links there are and how many people are known. Since 2.4 the app goes on after EXIT: the top bar shows Bluetooth's sign, a
+message wakes the screen, blinks, beeps and puts an envelope in the bar until the app is opened again (9: EXIT ends it instead). It waits while the remote
+control, another Bluetooth app or the FM receiver has Bluetooth. SUB-GHZ, AES TEXT and updates take its RAM: it starts anew after them, its messages gone.
+Bitchat must be open on a phone: iOS does not look
 for new devices in the background the same way.
 
-Every time the app opens it makes new keys, so others see a new person. Nothing is stored. The radio has no clock: it starts at a date in
+Every time the app starts it makes new keys, so others see a new person. Nothing is stored. The radio has no clock: it starts at a date in
 the app and takes the latest time anybody announces, signed. Radios alone need no right time; phones don't take old packets, so the radio says who it is
 again when it learns the time.
 

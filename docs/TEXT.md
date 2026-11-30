@@ -23,6 +23,7 @@ two words and a number such as WILD MOTH 37. Bluetooth and BITCHAT use the same 
 | `*` | TEXT: 5RM or UV-K5; AES TEXT: the channel with the newest unread message |
 | 0 | clear the list; in AES TEXT's list of servers: leave one |
 | EXIT | stop sending, back, leave |
+| 4 | TEXT: call the others' radios first, or not (below) |
 
 In the list `<` is received, `>` is sending or sent, `=` was delivered, `!` was not. The bottom line counts sync words found
 and good and bad packets. The seven newest messages are kept while the app is open; there is no RAM to keep them longer. PTT in
@@ -91,3 +92,11 @@ has reviewed it.
 
 `python tests/txt_host.py` (packets, AES-CMAC against RFC 4493) and `node tests/text_emu.mjs` (both apps in the built image in
 the emulator, AES TEXT built as the Apps page does it, which needs `build/site`), which reads and makes the packets with code of its own and node's AES.
+
+## The calling tone
+
+TEXT 1.2 and AES TEXT 2.1 call before a message when nobody was heard for a minute: a transmission of its own, with the channel's tone, with the
+DTMF code `D`, three digits, `D`. The digits are made of the app's name (`app_code` in [`app.c`](../src/app/app.c): for each character
+`h = h * 31 + c`, 16 bits, then modulo 1000). A radio that hears it on its main screen (squelch open) opens the app it has with
+that name, if PTT doesn't close that app, and closes it again after 30 s without a message or a key. AES TEXT still shows its warning first and waits for
+`*`; what comes before that is sent again by the other radio, or 4 gets it. No code goes out for the answer or for another try.
