@@ -443,6 +443,7 @@ static void make_address(void)
 		R.addr[i] = (uint8_t)(b >> 16);
 	}
 	R.addr[0] |= 0xC0u;
+	R.addr[5] ^= 0x2Du;                  /* it was a public address before 1.0.6; phones remember which kind */
 }
 
 /* The pairing secret ER: AES-CBC-MAC of this radio's own BTIF block and calibration bytes under a fixed key. They

@@ -2387,7 +2387,7 @@ static void bt_switch(void)
 /* Not in BT SERIAL and BT CHIRP: they have a pairing mode and a line for it, and are for anybody */
 static void bt_pair_tick(void)
 {
-	static char text[12] = "CODE ";
+	static char pin[12] = "CODE ";
 	static bool shown;
 	bool theirs = s_app && (s_app == MODULES_Find(MOD_BTSERIAL) || s_app == MODULES_Find(MOD_BTCHIRP));
 	int32_t pk = theirs ? -1 : BT_Passkey();
@@ -2402,8 +2402,8 @@ static void bt_pair_tick(void)
 		BT_SetPairable(false);
 	if (pk >= 0) {                       /* typed on the phone */
 		for (int i = 10; i >= 5; i--, pk /= 10)
-			text[i] = (char)('0' + pk % 10);
-		note(text, COLOR_WARN);
+			pin[i] = (char)('0' + pk % 10);
+		note(pin, COLOR_WARN);
 		sleep_wake();
 		light_wake();
 		if (!shown && s_app)
@@ -2413,7 +2413,7 @@ static void bt_pair_tick(void)
 		shown = true;
 	} else if (shown) {
 		shown = false;
-		if (s_note == text)
+		if (s_note == pin)
 			s_note_ms = 0;
 	}
 }
