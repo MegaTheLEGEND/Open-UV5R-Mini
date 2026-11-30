@@ -19,6 +19,12 @@ uint8_t BATTERY_Level(void);               /* 0..6 thresholds passed; 0xFF witho
  * 0x01E4F0B6). */
 bool    BATTERY_Low(void);
 uint16_t BATTERY_Millivolts(void);         /* smoothed, 0 if none */
+/* Whether it is being charged. No pin tells (docs/RE-NOTES.md): only the voltage does, which jumps when the charger comes or
+ * goes. Once a second: 32 results of the battery's channel added up, and what draws current now as a number of the
+ * caller's: two voltages are only compared when it is the same. 0: too much is going on to compare */
+void    BATTERY_Watch(uint32_t sum32, uint32_t load);
+void    BATTERY_Sagged(void);              /* it transmits: the voltage recovers for minutes after that */
+bool    BATTERY_Charging(void);
 uint8_t BATTERY_Percent(void);            /* 0..100 from the calibrated thresholds (battery.c) */
 
 #endif

@@ -22,6 +22,7 @@ extern const Icon_t ICON_STATE_RX;   /* 9x9: speaker with sound: receiving */
 extern const Icon_t ICON_STATE_TX;   /* 9x9: antenna with waves: transmitting */
 extern const Icon_t ICON_STATUS_BATTERY;   /* 17x9: battery frame; the level is drawn inside by code */
 extern const Icon_t ICON_STATUS_BT;   /* 5x9: Bluetooth's sign */
+extern const Icon_t ICON_STATUS_CHARGE;   /* 17x9: the battery frame with a bolt: it is being charged */
 extern const Icon_t ICON_STATUS_DUALWATCH;   /* 13x9: "DW" tag */
 extern const Icon_t ICON_STATUS_LAMP;   /* 9x9: light bulb (flashlight on) */
 extern const Icon_t ICON_STATUS_LOCK;   /* 7x9: padlock (keys locked) */

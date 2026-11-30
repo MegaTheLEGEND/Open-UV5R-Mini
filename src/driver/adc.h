@@ -22,5 +22,6 @@
 void     ADC_Init(void);
 /* One channel, n results averaged; 10-bit (0..1023). 0xFFFF if the ADC never says it's ready. */
 uint16_t ADC_Read(uint8_t channel, uint8_t n);
+uint32_t ADC_Sum(uint8_t channel, uint8_t n);   /* the same, not divided; 0xFFFFFFFF if it is never ready */
 
 #endif

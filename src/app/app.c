@@ -576,7 +576,9 @@ static void status_fill(void)
 	if (!s_fkey && s_news && (v->fkey == UI_F_NONE || (gAppsUptimeMs & 1024u)))   /* both: in turn */
 		v->fkey = UI_F_NEWS;
 	v->battery = (int8_t)(lvl == 0xFF || !BATTERY_Raw() ? -1 : (lvl * 4 + 5) / 6);
-	v->battery_low = BATTERY_Low();
+	if (BATTERY_Charging() && v->battery >= 0)
+		v->battery |= UI_CHARGING;
+	v->battery_low = BATTERY_Low() && !BATTERY_Charging();
 	v->battery_hide = v->battery_low && s_batt_ticks % 1000u < 500u;
 	v->battery_text[0] = 0;
 	if (s_batt_show && BATTERY_Raw()) {            /* "84%" or "4.1V" (K5 feature 4.8) */
@@ -4464,9 +4466,16 @@ void APP_Tick(void)
 		sweep_end();
 
 	/* battery about once a second, never while transmitting (the voltage sags) */
+	if (RADIO_State() == RADIO_TX)
+		BATTERY_Sagged();
 	if ((s_batt_ticks = (uint16_t)(s_batt_ticks + APP_TICK_MS)) >= 1000u && RADIO_State() != RADIO_TX) {
+		uint32_t sum = ADC_Sum(ADC_CH_BATTERY, 32);
 		s_batt_ticks = 0;
-		BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
+		BATTERY_Set(sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / 32u));
+		/* what draws current: while a station is heard or an app plays it changes all the time */
+		BATTERY_Watch(sum, s_asleep || s_app || RADIO_State() == RADIO_RX_OPEN ? 0
+		              : 1u | (uint32_t)RADIO_State() << 1 | (uint32_t)s_light_on << 5 | (uint32_t)s_lamp_mode << 6 | (uint32_t)SCAN_Active() << 8
+		                | (uint32_t)s_screen << 9);
 	}
 	{
 		/* under 5 %: "BATTERY LOW" and a low beep at once, then every minute (not while transmitting or asleep) */

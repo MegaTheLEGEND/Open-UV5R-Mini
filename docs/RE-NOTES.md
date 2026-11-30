@@ -317,7 +317,7 @@ on a radio yet: each row says how sure it is.
 | **PB3** | battery, ADC channel 6 | strong | same function, channel 6. Stock `sub_01E46A30` reads channel 6 for the battery: the 10-bit result >> 2, shown as value × 435 / 10000 V and compared with the six thresholds at external flash `0xF200`. The ADC is at `0x1E3100` (+0 CON, +4 RES): CON = `0xF06E` \| channel << 8, then bits 4 and 6 set; bit 7 = result ready, bit 6 again starts the next (stock `sub_01E3CD74`, `sub_01E3CE94`) |
 | **PA3** | external flash chip select | known | the external-flash routines; see "External SPI flash" |
 | PB2 | pulled-up input | unknown | set in board init; no reader found (maybe the earphone or charge detect) |
-| – | charging | none known | stock doesn't show it and nothing in it looks for it: the battery is charged through its own contacts and USB-C, and stock only reads its voltage (PB3). Whether any pin or the voltage tells is not measured yet |
+| – | charging | no pin that can be read as it is | stock doesn't show it and nothing in it looks for it. On a radio (2026-11-30, charger in and out while ports A to D, the 16 ADC channels and the P33 registers were read five times a second; pins with their digital input off read 0): only the battery's voltage (PB3) changed. In: +65 mV at once, then +30 mV in 45 s. Out: -65 mV at once, then -20 mV in a minute. Loads: backlight 20 mV, another screen 15 mV. `BATTERY_Watch` (`src/app/battery.c`) decides by that |
 | PA0, PA2, PA5, PA11, PA15, PD5 | low-power settings only | – | touched only by the sleep and power-off pin set-ups (`sub_01E48246`, `sub_01E48318`, `sub_01E483DC`, `sub_01E69ECC`, `sub_01E4751E`) |
 
 The three LED/lamp helpers have the same shape: 0 = off, 1 = on, anything else = toggle. In SOS/alarm mode

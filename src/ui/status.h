@@ -23,6 +23,7 @@ enum { UI_F_NONE, UI_F_KEY, UI_F_NEWS, UI_F_BT, UI_F_BT_WAITS };   /* F on; a me
 
 typedef struct {
 	uint8_t fkey;                    /* the place on the left: UI_F_ */
+#define UI_CHARGING 8                /* with the bars */
 	int8_t  battery;                 /* 0..4 bars, -1 unknown */
 	bool    battery_low, battery_hide;   /* hide: the blink when low */
 	char    battery_text[6];         /* "84%", "4.1V" or a timer's "12:34" instead of the icon; "" = the icon */

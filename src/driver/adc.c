@@ -32,24 +32,29 @@ static int wait_ready(void)
 	return 0;
 }
 
-uint16_t ADC_Read(uint8_t channel, uint8_t n)
+uint32_t ADC_Sum(uint8_t channel, uint8_t n)
 {
 	uint32_t sum = 0;
 
-	if (!n)
-		n = 1;
 	ADC_CON = 0xF04Eu | (uint32_t)(channel & 15u) << 8;   /* stock 0xF06E without bit 5 */
 	ADC_CON |= 0x10u;
 	ADC_CON |= 0x40u;
 	if (!wait_ready())                                       /* the first result after a switch is thrown away */
-		return 0xFFFF;
+		return 0xFFFFFFFFu;
 	(void)ADC_RES;
 	ADC_CON |= 0x40u;
 	for (uint8_t i = 0; i < n; i++) {
 		if (!wait_ready())
-			return 0xFFFF;
+			return 0xFFFFFFFFu;
 		sum += ADC_RES & 0x3FFu;
 		ADC_CON |= 0x40u;
 	}
-	return (uint16_t)(sum / n);
+	return sum;
+}
+
+uint16_t ADC_Read(uint8_t channel, uint8_t n)
+{
+	uint32_t sum = ADC_Sum(channel, n ? n : 1);
+
+	return sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / (n ? n : 1u));
 }

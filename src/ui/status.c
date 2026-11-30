@@ -59,6 +59,8 @@ void UI_DrawBattery(const UiStatus_t *v)
 {
 	const uint8_t x = 109;
 	uint16_t c = v->battery_low ? COLOR_TX : COLOR_RX;
+	bool charging = v->battery >= UI_CHARGING;
+	int bars = charging ? v->battery - UI_CHARGING : v->battery;
 
 	ST7735S_FillRect(101, 1, (uint8_t)(LCD_WIDTH - 101), 9, COLOR_BAR);   /* the text is wider than the icon */
 	if (v->timer) {                         /* "12:34": the colon is 3 wide, so five characters fit */
@@ -85,12 +87,14 @@ void UI_DrawBattery(const UiStatus_t *v)
 		return;
 	if (v->battery_text[0]) {               /* percent or volts, right-aligned */
 		UI_PrintString(v->battery_text, (uint8_t)(LCD_WIDTH - 1 - 6 * text_len(v->battery_text)), 2,
-		               v->battery_low ? COLOR_TX : COLOR_TEXT, COLOR_BAR, 1);
+		               v->battery_low ? COLOR_TX : charging ? COLOR_RX : COLOR_TEXT, COLOR_BAR, 1);
 		return;
 	}
-	UI_DrawIcon(&ICON_STATUS_BATTERY, x, 1, v->battery_low ? COLOR_TX : COLOR_DIM, COLOR_BAR);
+	UI_DrawIcon(charging ? &ICON_STATUS_CHARGE : &ICON_STATUS_BATTERY, x, 1, v->battery_low ? COLOR_TX : charging ? COLOR_RX : COLOR_DIM, COLOR_BAR);
+	if (charging)                           /* a bolt in the frame */
+		return;
 	for (int i = 0; i < 4; i++)       /* four cells of 2 x 5 inside the frame */
-		ST7735S_FillRect((uint8_t)(x + 2 + 3 * i), 3, 2, 5, i < v->battery ? c : COLOR_BAR);
+		ST7735S_FillRect((uint8_t)(x + 2 + 3 * i), 3, 2, 5, i < bars ? c : COLOR_BAR);
 }
 
 /* the whole bar for a call; full = not only the bars */

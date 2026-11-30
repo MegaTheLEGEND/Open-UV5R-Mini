@@ -79,3 +79,64 @@ uint8_t BATTERY_Percent(void)
 			return (uint8_t)(PC[i] + (uint32_t)(mv - MV[i]) * (PC[i - 1] - PC[i]) / (MV[i - 1] - MV[i]));
 	return 0;
 }
+
+/* ---- charging. On Sean's radio (2026-11-30, 7.55 V, main screen's load): the charger in, +65 mV within a second, then
+ * +30 mV in 45 s; out, -65 mV, then -20 mV in a minute. The backlight, the lamp or another screen: 10 to 25 mV, which is why the
+ * load must stay the same. Seen otherwise, it would be a transmission's recovery: hence the waits. */
+#define EDGE  35            /* mV in some seconds: the charger came or went */
+#define TREND 15            /* mV up in three minutes: it charges, though nobody saw it start */
+#define FALL  12            /* mV down in three minutes: it doesn't */
+
+static bool     s_charging;
+static uint32_t s_load;
+static uint16_t s_still, s_rest;         /* seconds the load is the same; seconds until a transmission is forgotten */
+static int16_t  s_mv[6], s_long[7];      /* the last seconds; every 30 s. Newest first */
+static uint8_t  s_mvs, s_longs;
+
+bool BATTERY_Charging(void) { return s_charging; }
+void BATTERY_Sagged(void)   { s_rest = 300; }
+
+static void push(int16_t *a, uint8_t *n, uint8_t max, int16_t v)
+{
+	for (uint8_t i = (uint8_t)(max - 1u); i; i--)
+		a[i] = a[i - 1];
+	a[0] = v;
+	if (*n < max)
+		(*n)++;
+}
+
+void BATTERY_Watch(uint32_t sum32, uint32_t load)
+{
+	int16_t mv = (int16_t)(sum32 * 435u / 1280u);   /* 10.875 mV a step, 32 of them */
+
+	if (s_rest)
+		s_rest--;
+	if (sum32 == 0xFFFFFFFFu || !load || load != s_load || s_rest > 270u) {
+		s_load = load;
+		s_still = 0;
+		s_mvs = s_longs = 0;
+		return;
+	}
+	if (s_still < 0xFFFFu)
+		s_still++;
+	if (s_still < 4)                     /* it has only just changed */
+		return;
+	push(s_mv, &s_mvs, 6, mv);
+	if (s_mvs == 6) {                    /* the last two against two from before, which agree with each other */
+		int now = (s_mv[0] + s_mv[1]) / 2, was = (s_mv[4] + s_mv[5]) / 2, calm = s_mv[4] - s_mv[5], sure = s_mv[0] - s_mv[1];
+		if (calm < 16 && calm > -16 && sure < 16 && sure > -16 && (now - was >= EDGE || was - now >= EDGE)) {
+			s_charging = now > was;
+			s_mvs = s_longs = 0;
+			return;
+		}
+	}
+	if (s_still % 30u || s_rest)
+		return;
+	push(s_long, &s_longs, 7, mv);
+	if (s_longs == 7) {
+		if (s_long[0] - s_long[6] >= TREND && s_long[3] > s_long[6] && s_long[0] > s_long[3])
+			s_charging = true;
+		else if (s_long[6] - s_long[0] >= FALL)
+			s_charging = false;
+	}
+}
