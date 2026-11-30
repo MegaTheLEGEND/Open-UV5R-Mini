@@ -181,7 +181,9 @@ BT SERIAL with any TCP terminal (`ncat localhost 5005`).
 | Receive queue | 32 packets (`IN_N`), 16 buffers in the controller |
 | Not there | longer packets and the 2M mode: they need parts of the library that are left out (27 KB) |
 
-`tests/btrate_host.c` plays the controller. Not measured on a radio yet.
+`tests/btrate_host.c` plays the controller. On one NRF radio with a Windows PC (2026-11-30), old system and new, 25 reads of 384 bytes one after
+another: 108 and 62 ms each (median). A ping on a quiet link: 94 ms with both. After 5 minutes without a byte the new one answered on the same
+link. Not measured: update data (three lines on their way), phones, the battery.
 
 ### BLUETOOTH ON: the link that stays
 
