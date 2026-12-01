@@ -152,6 +152,7 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
   so a later update from one of them sends only what changed, with the same switches.
 - **PC**: `python tools/radio_update.py info|apps|system|all|remove --port COM5 --image build/fw/firmware.bin
   [--from OLD.bin]`. Over Bluetooth, `tools/ble_serial.py` and `--port socket://localhost:PORT`.
+- **The cable on another computer**: `tools/cable_bridge.py` (its first lines say how), then `--port socket://localhost:5006`.
 - **Bluetooth**: BLUETOOTH on in the radio's menu, so the link is there on every screen.
 - **On the radio**: hold EXIT on an app in the menu, then MENU: it is deleted, without a restart (battery at 20 % or more;
   only the radio's own MENU key counts). The menu shows each app's version under OPEN.

@@ -49,7 +49,7 @@ class Radio:
     def open(self):
         while True:
             try:
-                self.ser = self.serial_mod.Serial(self.port, self.baud, timeout=0.1)
+                self.ser = self.serial_mod.serial_for_url(self.port, self.baud, timeout=0.1)
                 self.note('--- port %s open' % self.port)
                 return
             except (self.serial_mod.SerialException, OSError) as e:
