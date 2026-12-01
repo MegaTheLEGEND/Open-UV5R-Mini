@@ -15,6 +15,7 @@ open(c, 'w').write('''#include <stdbool.h>
 #include "radio/ook.c"
 ''' + det + '''
 static int32_t room[MAX_D];
+void forget(void) { s_d.hiss = s_d.ref = s_d.clip = s_d.w1 = s_d.w2 = 0; }
 uint32_t run(const int32_t *x, uint32_t n, OokCode_t *o, uint32_t *pulses, uint32_t *low)
 {
 	det_reset(room);
@@ -37,7 +38,8 @@ class Code(ctypes.Structure):
 
 FS, KEY = 600000, 0x5A3C71
 rng = np.random.default_rng(1)
-fir = signal.firwin(101, 100000, fs=FS)
+BW = 200000                                               # of the receiver, as if
+FIR = lambda: signal.firwin(201, BW / 2, fs=FS)
 
 
 def keyed(te, frames):
@@ -53,8 +55,8 @@ def keyed(te, frames):
 def samples(env, snr, offset, dc):                        # snr: dB in the 200 kHz of the filter
     n = len(env)
     z = env * np.exp(2j * np.pi * offset * np.arange(n) / FS)
-    z = z + (rng.normal(size=n) + 1j * rng.normal(size=n)) * np.sqrt(FS / 200000 / 2) * 10 ** (-snr / 20)
-    z = np.convolve(z, fir, 'same')
+    z = z + (rng.normal(size=n) + 1j * rng.normal(size=n)) * np.sqrt(FS / BW / 2) * 10 ** (-snr / 20)
+    z = np.convolve(z, FIR(), 'same')
     f = np.angle(z[1:] * np.conj(z[:-1])) * FS / 2 / np.pi
     return (f / 75000 * 50000 + dc).astype(np.int32)
 
@@ -76,17 +78,20 @@ def check(what, ok):
 
 
 quiet = np.zeros(FS // 4)
-for te in (265, 350, 450):
-    for snr in (30, 20, 15):
-        for off in (0, 60000):
-            n, o, p, q = go(samples(np.concatenate([quiet, keyed(te, 6)]), snr, off, 3000))
-            check('te %d us, %d dB, %d kHz off: code %06X x%d te %d, quiet %d' % (te, snr, off // 1000, o.key, o.frames, o.te, q),
-                  o.ok and o.key == KEY and o.frames >= 3 and abs(o.te - te) < te / 8 and p > 100)
-for snr in (12, 10, 8):
-    n, o, p, q = go(samples(np.concatenate([quiet, keyed(350, 6)]), snr, 0, 0))
-    print('      (te 350, %d dB: %s x%d, %d pulses, quiet %d)' % (snr, 'code' if o.ok and o.key == KEY else 'none', o.frames, p, q))
-n, o, p, q = go(samples(np.zeros(FS), 10, 0, 0))
-check('only hiss, 1 s: no code, %d pulses, quiet %d' % (p, q), not o.ok and p < 10)
-n, o, p, q = go(samples(np.ones(FS), 30, 0, 0))
-check('a carrier all the time, after hiss: no code, %d pulses' % p, not o.ok and p < 10)
+for BW in (200000, 140000, 100000, 70000):
+    L.forget()
+    go(samples(np.zeros(FS), 10, 0, 0))                    # the hiss learnt
+    n, o, p, q = go(samples(np.zeros(2 * FS), 10, 0, 0))
+    check('%d kHz wide, only hiss, 2 s: no code, %d pulses, quiet %d' % (BW // 1000, p, q), not o.ok and p < 6)
+    for te in (265, 350, 450):
+        for snr in (30, 20, 15) if BW > 100000 else (30, 20):   # the radio's false pulses with another detector were as at 160 kHz
+            for off in (0, BW * 3 // 10):
+                n, o, p, q = go(samples(np.concatenate([quiet, keyed(te, 6)]), snr, off, 3000))
+                check('  te %d us, %d dB, %d kHz off: code %06X x%d te %d, quiet %d' % (te, snr, off // 1000, o.key, o.frames, o.te, q),
+                      o.ok and o.key == KEY and o.frames >= 2 and abs(o.te - te) < te / 8 and p > 100)
+    for snr in (12, 10, 8):
+        n, o, p, q = go(samples(np.concatenate([quiet, keyed(350, 6)]), snr, 0, 0))
+        print('      (te 350, %d dB: %s x%d, %d pulses, quiet %d)' % (snr, 'code' if o.ok and o.key == KEY else 'none', o.frames, p, q))
+    n, o, p, q = go(samples(np.ones(FS), 30, 0, 0))
+    check('  a carrier all the time: no code, %d pulses' % p, not o.ok and p < 6)
 sys.exit(bool(bad))

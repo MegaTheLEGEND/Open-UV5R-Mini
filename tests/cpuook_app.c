@@ -3,7 +3,7 @@
 // is quiet, so quiet is taken as on. It is tuned by hand as in cpurx_app.c, straight or on a harmonic of its oscillator (the "ways").
 // Hold the remote's button: each way shows its highest level, how quiet it got (100: hiss) and the pulses of 0.1 to 1.5 ms counted. A way
 // with pulses is kept; a code (PT2262, EV1527) is shown when one is made out. Not part of the firmware.
-#define APP_VERSION "1.0"
+#define APP_VERSION "1.1"
 #include "app/userapp.h"
 #include "bsp/ac695n.h"
 #include "driver/system.h"
@@ -22,7 +22,7 @@ void free(void *p);
 #define R_LOCK  REG32(0x1E1978u)
 #define R_FMDIV REG32(0x1F1750u)
 #define R_IF    REG32(0x1F1708u)
-#define VCO_MIN 38500u               // well inside what it locks to, in 100 kHz
+#define VCO_MIN 38400u               // well inside what it locks to, in 100 kHz
 #define VCO_MAX 44000u
 
 static const uint32_t PRESET[] = { 4339200u, 3150000u, 4180000u, 3900000u, 1624000u };   // 100 Hz; the last: weather, to try it with
@@ -43,10 +43,12 @@ static char      s_typed[8];
 #define MAX_D   560u
 static struct {
 	int32_t  last, *d;
-	uint32_t acc, before, ref, mean, run, pulses;
+	uint32_t acc, w1, w2, ref, clip, run, pulses, held;
 	uint32_t hiss;                   // of every way: with a carrier all the time there is none to compare with
-	uint32_t lowest;                 // quiet, in percent of the hiss
+	uint32_t lowest;                 // how quiet, in percent of the hiss
+	uint32_t now;
 	volatile uint32_t n;
+	uint16_t bin[10];                // how often a window was 0-9, 10-19 ... percent of the hiss
 	uint8_t  k;
 	bool     on;
 	volatile bool full;
@@ -57,53 +59,67 @@ static void det_reset(int32_t *d)
 	s_d.full = true;                 // the interrupt keeps off the list meanwhile
 	s_d.d = d;
 	s_d.n = 0;
-	s_d.ref = s_d.mean = s_d.pulses = s_d.run = 0;
+	s_d.pulses = s_d.run = s_d.held = 0;
+	s_d.ref = s_d.hiss;
+	for (unsigned i = 0; i < 10u; i++)
+		s_d.bin[i] = 0;
 	s_d.lowest = 100;
 	s_d.on = false;
 	s_d.full = d == 0;
+}
+
+static void det_window(uint32_t w)
+{
+	uint32_t m = (w + s_d.w1 + s_d.w2) / 3u, p;
+
+	s_d.w2 = s_d.w1;
+	s_d.w1 = w;
+	if (!s_d.ref)
+		s_d.ref = m;
+	// the hiss: the mean while it is not quiet. A carrier that stays long is one all the time
+	if (!s_d.on || ++s_d.held > 4000u)
+		s_d.ref = (uint32_t)((int32_t)s_d.ref + ((int32_t)(m - s_d.ref) >> 8));
+	if (!s_d.on)
+		s_d.held = 0;
+	if (s_d.ref > s_d.hiss)
+		s_d.hiss += (s_d.ref - s_d.hiss) / 512u + 1u;
+	if (s_d.ref < s_d.hiss / 4u * 3u)
+		s_d.ref = s_d.hiss / 4u * 3u;
+	s_d.clip = s_d.ref / WIN * 2u + 1u;   // the clicks of hiss count for no more than twice its mean
+	p = m / (s_d.ref / 100u + 1u);
+	s_d.now = p;
+	if (p < s_d.lowest)
+		s_d.lowest = p;
+	if (s_d.bin[p > 99u ? 9 : p / 10u] < 65535u)
+		s_d.bin[p > 99u ? 9 : p / 10u]++;
+	s_d.run++;
+	if (s_d.on ? p > 58u : p < 42u) {
+		int32_t us = (int32_t)(s_d.run * 160u / 3u);
+		if (s_d.on && us >= 100 && us <= 1500)
+			s_d.pulses++;
+		if (!s_d.full && s_d.d) {
+			s_d.d[s_d.n++] = s_d.on ? us : -us;
+			if (s_d.n >= MAX_D)
+				s_d.full = true;
+		}
+		s_d.on = !s_d.on;
+		s_d.run = 0;
+	}
 }
 
 static void det_feed(const volatile int32_t *x, uint32_t n)
 {
 	while (n--) {
 		int32_t v = *x++;
-		uint32_t m;
+		uint32_t a = (uint32_t)(v > s_d.last ? v - s_d.last : s_d.last - v) >> 4;
 
-		s_d.acc += (uint32_t)(v > s_d.last ? v - s_d.last : s_d.last - v) >> 4;
 		s_d.last = v;
+		s_d.acc += s_d.clip && a > s_d.clip ? s_d.clip : a;
 		if (++s_d.k < WIN)
 			continue;
 		s_d.k = 0;
-		m = (s_d.acc + s_d.before) / 2u;
-		s_d.before = s_d.acc;
+		det_window(s_d.acc);
 		s_d.acc = 0;
-		if (m > s_d.ref)             // the hiss: up fast, down slow
-			s_d.ref += (m - s_d.ref) >> 5;
-		else
-			s_d.ref -= (s_d.ref - m) >> 12;
-		if (s_d.ref > s_d.hiss)
-			s_d.hiss += (s_d.ref - s_d.hiss) >> 9;
-		if (s_d.ref < s_d.hiss / 4u * 3u)
-			s_d.ref = s_d.hiss / 4u * 3u;
-		s_d.mean += (int32_t)(m - s_d.mean) >> 2;
-		if (s_d.ref) {
-			uint32_t p = s_d.mean / (s_d.ref / 100u + 1u);
-			if (p < s_d.lowest)
-				s_d.lowest = p;
-		}
-		s_d.run++;
-		if (s_d.on ? m > s_d.ref / 8u * 4u : m < s_d.ref / 8u * 3u) {
-			int32_t us = (int32_t)(s_d.run * 160u / 3u);
-			if (s_d.on && us >= 100 && us <= 1500)
-				s_d.pulses++;
-			if (!s_d.full && s_d.d) {
-				s_d.d[s_d.n++] = s_d.on ? us : -us;
-				if (s_d.n >= MAX_D)
-					s_d.full = true;
-			}
-			s_d.on = !s_d.on;
-			s_d.run = 0;
-		}
 	}
 }
 // DETECTOR END
@@ -332,9 +348,17 @@ static void row(uint8_t r)
 		o = hex(Put(o, "CODE "), s_code.key, 6);
 		o = PutInt(Put(o, " X"), s_code.frames);
 		PutInt(Put(o, " TE"), s_code.te);
+	} else if (r == 8) {                                  // how the windows spread over 0-9, 10-19 ... percent of the hiss: 0 none, 9 all
+		uint32_t t = 0;
+		for (unsigned i = 0; i < 10u; i++)
+			t += s_d.bin[i];
+		o = Put(o, "0-99 ");
+		for (unsigned i = 0; i < 10u; i++)
+			*o++ = (char)(s_d.bin[i] ? '1' + s_d.bin[i] * 8u / t : '0');
+		*o = 0;
 	} else if (r == 9) {
 		o = PutInt(Put(o, "HISS "), (int)(s_d.ref / 1000u));
-		PutInt(Put(o, "K NOW "), (int)(s_d.mean / (s_d.ref / 100u + 1u)));
+		PutInt(Put(o, "K NOW "), (int)s_d.now);
 	}
 	Print(r, b, color);
 }
