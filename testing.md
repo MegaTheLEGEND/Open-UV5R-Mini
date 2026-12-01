@@ -192,7 +192,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] REFLEX: green comes at random; the time looks right
 
 - \[x\] POWER TEST (`tests/powertest_app.c`): 1 LATCH, 2 SWITCH, 3 HANG (2026-12-01: POWER STAYED ON, OFF BY SWITCH, STOPPED AT 4.0 S)
-- \[ \] POWER TEST: 5 STAY ON: the radio keeps running with the switch off, counts the seconds, and goes on when it is switched on again; left alone, it is off after 60 s
+- \[x\] POWER TEST: 5 STAY ON: the radio keeps running with the switch off (2026-12-01)
+- \[ \] POWER TEST: 5 STAY ON: it goes on when it is switched on again; left alone, it is off after 60 s
 - \[ \] POWER TEST: after it the radio's name, channels and settings are as before
 - \[ \] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
 

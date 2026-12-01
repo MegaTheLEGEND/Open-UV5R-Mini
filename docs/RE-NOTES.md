@@ -221,7 +221,7 @@ The digits form a 3×3 grid (columns PC5/PC4/PC3, rows PA9/PA8/PA7) with the PA6
 | **PA4** | PTT (main / VFO A) | `sub_01E4D5BC` (PTT handler) starts TX when PA4 or PA12 is low; PA4 + direct key 0 at power-on enters a special mode (`sub_01E492C0`) |
 | **PA12** | second PTT (VFO B) | same handler; flag RAM 0x198C0+2849 = 1 when PA12 is the one pressed, then it switches the active VFO (0x198C0+5878) to match before keying |
 | **PB11** | power-off sense | `sub_01E4C978`: high for 25 ms (bit 11 of the IN register set) → save state, drop PB10, wait 250 ms, halt |
-| **PB10** | power hold latch (high = stay on) | driven high in board init, low on power-off. It and the switch each hold the power (one NRF radio, 2026-12-01, `tests/powertest_app.c`): low for 2 s with the switch on, the power stayed; low and then the switch off, the power went before the firmware saw PB11 high; so the firmware can't switch the radio off while the switch is on. Low and a loop that doesn't clear the watchdog: alive at 4.0 s, not at 4.5 s |
+| **PB10** | power hold latch (high = stay on) | driven high in board init, low on power-off. It and the switch each hold the power (one NRF radio, 2026-12-01, `tests/powertest_app.c`): low for 2 s with the switch on, the power stayed; low and then the switch off, the power went before the firmware saw PB11 high; so the firmware can't switch the radio off while the switch is on. Kept high, the radio runs on with the switch off. Low and a loop that doesn't clear the watchdog: alive at 4.0 s, not at 4.5 s |
 | PB2 | pulled-up input, no reader found yet | |
 
 With the cable in and the remote control busy, PTT-B keyed by itself (Sean, radio, 2026-11-28): our debounce took one low
