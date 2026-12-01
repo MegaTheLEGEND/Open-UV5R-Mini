@@ -101,7 +101,7 @@ Faster Bluetooth (1.0.9), BLUETOOTH ON, timed before and after:
 - \[ \] An app and a whole system over Bluetooth from the PC: quicker, no more lines sent again than before
 - \[ \] The link holds through it, and 5 minutes idle after it
 - \[ \] When the link stops in the middle, the page connects again by itself and the update goes on
-- \[ \] A link that carries more than a thousand packets does not stop (it did with the PC's dongle: docs/BLUETOOTH.md, "Speed")
+- \[ \] With 48 receive buffers (after 1.0.9): long sending as fast as the PC can no longer loses the link
 - \[ \] The remote's picture and keys are quicker
 - \[ \] The same from a phone
 - \[ \] BITCHAT beside it still works

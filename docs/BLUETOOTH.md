@@ -178,20 +178,29 @@ BT SERIAL with any TCP terminal (`ncat localhost 5005`).
 | --- | --- |
 | Connection interval | 30 to 50 ms for the battery; 15 ms is asked for while much goes over the link (8 packets in half a second), until 5 s after. A phone that is faster by itself is left alone meanwhile |
 | Update data | three lines on their way (`UPD_AHEAD`, told in `@sys ahead=`); older systems get one at a time. The cable stays at one |
-| Receive queue | 32 packets (`IN_N`), 16 buffers in the controller |
+| Receive queue | 32 packets (`IN_N`), 48 buffers in the controller |
 | Not there | longer packets and the 2M mode: they need parts of the library that are left out (27 KB) |
 
 `tests/btrate_host.c` plays the controller. On one NRF radio with a Windows PC (2026-11-30), old system and new, 25 reads of 384 bytes one after
 another: 108 and 62 ms each (median). A ping on a quiet link: 94 ms with both. After 5 minutes without a byte the new one answered on the same
 link. An app of 10368 bytes, three lines on their way: 13.0 s, no line sent twice. Windows sends one packet a connection event when each
-write is waited for, so three lines were no quicker there than one (about 115 ms a line); with eight writes on their way a line took 15 ms,
-but the link dropped or stopped in 7 of 12 such runs. Not measured: phones, the battery.
+write is waited for, so three lines were no quicker there than one (about 115 ms a line); with eight writes on their way a line took 15 ms (about 9 KB/s), but the link was lost in all of 6 runs, after 29 to 704 lines.
+Not measured: phones, the battery.
 
-**Links that stop.** The same PC and dongle, lines as long as an update's, writes waited for: in 12 of 14 long runs, after about 500, 1000 or
-2000 packets, the radio answers nothing more, while the link stays and the interval still changes. The second copy of that app stopped so after 41 lines. One short line
-every 600 ms at 50 ms stopped too (about 800 packets), so it is not the fast interval or the lines ahead. Open: the radio, with 16 buffers
-or before that too, or the dongle. The radio goes on, advertises and takes a new link. `sendData` in `web/lib/updater.js` connects again and goes on where the
-radio was (`BleRemote.revive`); tested on the PC only (`tests/updater_web.mjs`).
+**Links that seem to stop (2026-12-01, wrong until then here).** Runs with a Windows test program ended after 500, 1000 or 2000
+packets with the link still up. It was the program: .NET had thrown its Bluetooth objects away, so it no longer heard the answers. The radio's own
+counts (`!bt` on the monitor) went on: every packet came, was decrypted and answered. With the objects kept, 3 of 4 runs of 600
+update-long lines went through, the fourth lost its link.
+
+**Links that are lost** end with 0x08, the supervision timeout, on the radio's side. Probably the receive buffers: the library takes a new one for each packet
+(`__ble_rx_buf_process_conn`), and once it got none nothing ever comes in again. 16 are about 40 ms of a fast sender while the main loop
+does something else. Now 48 (14 KB of the Bluetooth heap). Not tried on a radio.
+
+**The check of a packet.** The library decrypts with a counter of its own (`le_hw_upload_data`), computes the check and throws the result away.
+`__wrap_ccm_memory_v2` (`bt_le.c`) looks at it, tries the counters near it after a wrong one, and ends the link after four wrong in a row. On the radio 40,000 packets were
+right and none was wrong, so this was not a cause of anything; it stays as a guard. `tests/btrate_host.c`.
+
+`sendData` in `web/lib/updater.js` connects again after a lost link and goes on where the radio was (`BleRemote.revive`); tested on the PC only (`tests/updater_web.mjs`).
 
 ### BLUETOOTH ON: the link that stays
 
