@@ -1,9 +1,9 @@
 // CPU RX: whether the processor's FM broadcast receiver can be tuned straight to 800 MHz. Receive only.
 // Its synthesizer (docs/RE-NOTES.md) is set by hand: VCO = 4 x N x LO, stock with N 9 to 15 and a VCO from 3685 MHz. Shown:
 // CTL: the strongest broadcast station, its level tuned by the FM code and then by hand: the same if the hand does it right
-// VCO: the MHz between which it locks; then, with each way (N / the LO's harmonic), the level on the typed frequency and how far that is
-// above 300 kHz beside it; then the levels from 850 to 900 MHz in each way (phone masts send 869 to 894). Not part of the firmware.
-#define APP_VERSION "1.1"
+// VCO: the MHz between which it locks. Then, with each way (N / the LO's harmonic), the level on the typed frequency and how far that
+// is above 300 kHz beside it. Then four sweeps, side by side (SWEEP below). Not part of the firmware.
+#define APP_VERSION "1.2"
 #include "app/userapp.h"
 #include "bsp/ac695n.h"
 #include "driver/system.h"
@@ -22,17 +22,24 @@
 #define R_FMDIV REG32(0x1F1750u)     // the same two numbers for the demodulator
 #define R_IF    REG32(0x1F1708u)     // bits 2-3: 3 1875 kHz, 1 2143, 2 1500
 
-static const struct { uint8_t n, h; } WAY[] = { { 1, 1 }, { 6, 5 }, { 8, 7 }, { 10, 9 } };   // the last as stock's
-#define WAYS   4u
-#define SWEEPS 26u                   // 850 to 900 MHz, every 2
-#define VLO    3000u
+static const struct { uint8_t n, h; } WAY[] = { { 4, 3 }, { 11, 9 } };
+static const struct { uint32_t f, step; uint8_t n, h; } SWEEP[] = {   // 100 Hz; what is there to be heard:
+	{ 8500000u, 20000u, 4, 3 },          // 850 to 900 MHz: phone masts from 869 to 894
+	{ 1619000u, 1000u, 6, 1 },           // 161.9 to 164.4: a weather station between 162.4 and 162.55
+	{ 4820000u, 26000u, 2, 1 },          // 482 to 547: television, 6 MHz wide
+	{ 1920000u, 10000u, 5, 1 },          // 192 to 217: television
+};
+#define WAYS   2u
+#define COLS   4u
+#define SWEEPS 26u
+#define VLO    3700u
 #define VSTEP  25u
 #define VN     57u
 
 static uint32_t s_f, s_next;
 static uint16_t s_vlo, s_vhi, s_step, s_best;
 static int16_t  s_lib, s_own, s_on[WAYS], s_off[WAYS];
-static int8_t   s_lev[WAYS][SWEEPS];
+static int8_t   s_lev[COLS][SWEEPS];
 static uint8_t  s_stage, s_row, s_digits, s_top, s_bad;   // s_bad: ways that did not lock, a bit each
 static uint8_t  s_a, s_code, s_mid, s_lcode, s_ocode, s_ln, s_ca;   // lock bits at both ends, code found; of the FM code and by hand
 static bool     s_ok, s_tried;
@@ -197,15 +204,15 @@ static void work(void)                                    // one piece of it a t
 		}
 		next(3u * WAYS);
 		break;
-	case 5:                                               // 850 to 900 MHz
+	case 5:                                               // the sweeps
 		w = s_step / SWEEPS;
 		k = s_step % SWEEPS;
-		if (tune((850u + 2u * k) * 10000u, WAY[w].n, WAY[w].h)) {
+		if (tune(SWEEP[w].f + SWEEP[w].step * k, SWEEP[w].n, SWEEP[w].h)) {
 			l = level(20);
 			s_lev[w][k] = (int8_t)(l < -127 ? -127 : l > 127 ? 127 : l);
 		} else
 			s_lev[w][k] = -128;
-		next(SWEEPS * WAYS);
+		next(SWEEPS * COLS);
 		break;
 	}
 }
@@ -291,8 +298,8 @@ static void row(uint8_t r)
 			PutInt(Put(o, " ABOVE "), (s_on[w] - s_off[w]) / 2);
 		}
 	} else if ((k = i - 3u - WAYS) < SWEEPS) {
-		o = PutInt(o, (int)(850u + 2u * k));
-		for (w = 0; w < WAYS; w++) {
+		o = PutInt(o, (int)k);
+		for (w = 0; w < COLS; w++) {
 			*o++ = ' ';
 			if (s_lev[w][k] == -128)
 				o = Put(o, "--");
