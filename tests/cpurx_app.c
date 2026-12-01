@@ -3,7 +3,7 @@
 // CTL: the strongest broadcast station, its level tuned by the FM code and then by hand: the same if the hand does it right
 // VCO: the MHz between which it locks; then, with each way (N / the LO's harmonic), the level on the typed frequency and how far that is
 // above 300 kHz beside it; then the levels from 850 to 900 MHz in each way (phone masts send 869 to 894). Not part of the firmware.
-#define APP_VERSION "1.0"
+#define APP_VERSION "1.1"
 #include "app/userapp.h"
 #include "bsp/ac695n.h"
 #include "driver/system.h"
@@ -14,7 +14,8 @@
 #endif
 #define R_CAP   REG32(0x1E1958u)     // bits 26-31: the low 6 bits of the capacitors' code
 #define R_N     REG32(0x1E195Cu)     // bit 0: the code's highest; bits 7-10: N
-#define R_RST   REG32(0x1E1960u)     // bit 14: 0 then 1 starts it again
+#define R_RST   REG32(0x1E1960u)     // bit 14: 0 then 1 starts it again; bits 25 and 19: the lock detector, which the FM code leaves off
+#define DETECT  (1u << 25 | 1u << 19)
 #define R_INT   REG32(0x1E1968u)     // VCO / 48 MHz, bits 4-15
 #define R_FRAC  REG32(0x1E196Cu)     // of 2^24
 #define R_LOCK  REG32(0x1E1978u)     // bits 5-6: differ between the two ends of the capacitors if the VCO can reach
@@ -33,6 +34,7 @@ static uint16_t s_vlo, s_vhi, s_step, s_best;
 static int16_t  s_lib, s_own, s_on[WAYS], s_off[WAYS];
 static int8_t   s_lev[WAYS][SWEEPS];
 static uint8_t  s_stage, s_row, s_digits, s_top, s_bad;   // s_bad: ways that did not lock, a bit each
+static uint8_t  s_a, s_code, s_mid, s_lcode, s_ocode, s_ln, s_ca;   // lock bits at both ends, code found; of the FM code and by hand
 static bool     s_ok, s_tried;
 static char     s_typed[8];
 
@@ -59,10 +61,14 @@ static bool vco_set(uint32_t f)                           // 100 Hz; false: neit
 	R_INT = (R_INT & 0xFFFF000Fu) | (i << 4 & 0xFFFFu);
 	R_FRAC = (R_FRAC & 0xFF000000u) | (frac & 0xFFFFFFu);
 	R_FMDIV = i << 24 | (frac & 0xFFFFFFu);
+	R_RST |= DETECT;
 	a = at(0);
 	b = at(127);
-	if (a == b)
+	s_a = (uint8_t)(a << 4 | b);
+	if (a == b) {
+		R_RST &= ~DETECT;
 		return false;
+	}
 	for (lo = 0, hi = 127; hi - lo > 1u; ) {              // the first code that is not as code 0
 		m = (lo + hi) / 2u;
 		if (at(m) == a)
@@ -78,7 +84,9 @@ static bool vco_set(uint32_t f)                           // 100 Hz; false: neit
 		else
 			lo = m;
 	}
-	(void)at((first + hi) / 2u);
+	s_code = (uint8_t)((first + hi) / 2u);
+	s_mid = (uint8_t)at(s_code);
+	R_RST &= ~DETECT;
 	return true;
 }
 
@@ -124,7 +132,7 @@ static void begin(void)
 {
 	s_stage = 1;
 	s_step = s_best = s_vlo = s_vhi = 0;
-	s_bad = s_top = 0;
+	s_bad = s_top = s_ocode = s_lcode = s_ln = s_ca = 0;
 	s_lib = s_own = -999;
 	memset(s_on, 0, sizeof s_on);
 	memset(s_off, 0, sizeof s_off);
@@ -157,10 +165,13 @@ static void work(void)                                    // one piece of it a t
 	case 2:                                               // it again, then by hand
 		(void)FMRX_Tune(s_best * 100u);
 		s_lib = (int16_t)level(50);
+		s_lcode = (uint8_t)(R_CAP >> 26 | (R_N & 1u) << 6);
+		s_ln = R_N >> 7 & 15u;
 		f = s_best * 1000u;
-		for (k = 9; k < 15u && 4u * k * (f - 18750u) < 37500000u; k++)
-			;
+		k = s_ln;
 		s_own = tune(f, k, 1) ? (int16_t)level(50) : (int16_t)-999;
+		s_ocode = s_code;
+		s_ca = s_a;
 		next(1);
 		break;
 	case 3:                                               // how low and how high it locks
@@ -222,7 +233,7 @@ static AppsResult_t key(KEY_Code_t k)
 		}
 		if (s_ok)
 			begin();
-	} else if (k == KEY_ACT_DOWN && s_top < 5u + SWEEPS - 8u)
+	} else if (k == KEY_ACT_DOWN && s_top < 6u + SWEEPS - 8u)
 		s_top++;
 	else if (k == KEY_ACT_UP && s_top)
 		s_top--;
@@ -260,10 +271,17 @@ static void row(uint8_t r)
 		PutInt(Put(o, " "), s_own);
 		color = s_stage > 2 && s_own - s_lib < 4 && s_lib - s_own < 4 ? COLOR_RX : COLOR_WARN;
 	} else if (i == 1) {
+		o = PutInt(Put(o, "N"), s_ln);
+		o = PutInt(Put(o, " CODE "), s_lcode);
+		o = PutInt(Put(o, " "), s_ocode);
+		o = PutInt(Put(o, " L"), s_ca >> 4);
+		o = PutInt(Put(o, "/"), s_ca & 15);
+		PutInt(Put(o, "/"), s_mid);
+	} else if (i == 2) {
 		o = PutInt(Put(o, "VCO "), s_vlo);
 		PutInt(Put(o, " TO "), s_vhi);
-	} else if (i < 2u + WAYS) {
-		w = i - 2u;
+	} else if (i < 3u + WAYS) {
+		w = i - 3u;
 		o = PutInt(Put(o, "N"), WAY[w].n);
 		o = PutInt(Put(o, "/"), WAY[w].h);
 		if (s_bad & 1u << w)
@@ -272,7 +290,7 @@ static void row(uint8_t r)
 			o = PutInt(Put(o, " "), s_on[w] / 2);
 			PutInt(Put(o, " ABOVE "), (s_on[w] - s_off[w]) / 2);
 		}
-	} else if ((k = i - 2u - WAYS) < SWEEPS) {
+	} else if ((k = i - 3u - WAYS) < SWEEPS) {
 		o = PutInt(o, (int)(850u + 2u * k));
 		for (w = 0; w < WAYS; w++) {
 			*o++ = ' ';
