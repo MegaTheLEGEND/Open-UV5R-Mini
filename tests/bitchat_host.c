@@ -1,9 +1,10 @@
-/* The BITCHAT app (bitchat.c of UV-5R-Mini-Apps) on the PC, its Bluetooth link on stdin and stdout: see tests/bitchat_host.mjs. */
+/* The BITCHAT app (bitchat/ of UV-5R-Mini-Apps, with bitchat_host.cpp, which looks inside) on the PC, its Bluetooth link on stdin and stdout: see tests/bitchat_host.mjs. */
 #define OWN_BT
 #define OWN_LL
 #define main preview_main
 #include "extra_preview.c"
 #undef main
+void inside(char what, const char *p);
 
 static int up, scanning, adverts;
 static BT_LeReport_t rep[8];
@@ -94,13 +95,7 @@ int main(int argc, char **argv)
 			for (int i = 0; i < gBtRaw.adv_len; i++)
 				printf("%02x", gBtRaw.adv[i]);
 			printf("\n");
-		} else if (*l == 'L') {
-			for (int i = 0; i < LINKS; i++)
-				if (L[i].up)
-					printf("link %d %s %s %s\n", L[i].handle, L[i].out ? "out" : "in", L[i].sub ? "ready" : "wait", L[i].radio ? "radio" : "-");
-		} else if (*l == 't')
-			printf("time %llu\n", (unsigned long long)now());
-		else if (*l == 'T')
+		} else if (*l == 'T')
 			for (int n = atoi(p); n > 0; n--) {
 				for (; gone_n; gone_n--) {
 					uint8_t e[7] = { 0x13, 5, 1, (uint8_t)gone[gone_n - 1], 0, 1, 0 };
@@ -114,23 +109,6 @@ int main(int argc, char **argv)
 			for (unsigned k = 0; k < sizeof KEYS / sizeof KEYS[0]; k++)
 				if (!strcmp(p, KEYS[k].name))
 					printf("key %d\n", APP_USER.key(KEYS[k].k));
-		if (*l == 'M')
-			for (int i = s_msgs - 1; i >= 0; i--)
-				printf("msg %d %s: %s\n", W->msg[i].color == OWN, W->msg[i].who, W->msg[i].text);
-		if (*l == 'm')
-			for (int i = s_msgs - 1; i >= 0; i--)
-				printf("pm %d %s: %s\n", W->msg[i].kind, W->msg[i].who, W->msg[i].text);
-		if (*l == 'C')
-			for (int i = 0; i < CHATS; i++)
-				if (W->chat[i].on) {
-					printf("chat ");
-					for (int k = 0; k < 8; k++)
-						printf("%02x", W->chat[i].id[k]);
-					printf(" ");
-					for (int k = 0; k < 32; k++)
-						printf("%02X", W->chat[i].print[k]);
-					printf("\n");
-				}
 		if (*l == 'W') {                         /* the screen, as a picture */
 			FILE *f = fopen(p, "wb");
 			fprintf(f, "P6 128 128 255 ");
@@ -142,30 +120,7 @@ int main(int argc, char **argv)
 			}
 			fclose(f);
 		}
-		if (*l == 'e')
-			printf("edit %s\n", W->edit);
-		if (*l == 'i') {
-			printf("id ");
-			for (int k = 0; k < 8; k++)
-				printf("%02x", W->id[k]);
-			printf("\n");
-		}
-		if (*l == 'P')
-			for (int i = 0; i < s_peers; i++)
-				printf("peer %s\n", W->peer[i].nick);
-		if (*l == 'B')
-			printf("bad %d\n", s_bad);
-		if (*l == 'S') {                         /* sign: for a check against another one's */
-			uint8_t sig[64];
-			unsigned n = (unsigned)strlen(p);
-			CRYPT_EdSign(&W->c, (const uint8_t *)p, n, W->secret, W->pub, sig);
-			printf("sig ");
-			for (int i = 0; i < 64; i++)
-				printf("%02x", sig[i]);
-			for (int i = 0; i < 32; i++)
-				printf("%s%02x", i ? "" : " ", W->pub[i]);
-			printf("\n");
-		}
+		inside(*l, p);
 		printf(".\n");
 		fflush(stdout);
 	}

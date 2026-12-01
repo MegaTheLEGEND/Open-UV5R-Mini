@@ -250,17 +250,23 @@
   </section>
 
   <section id="p-make" role="tabpanel" aria-labelledby="t-make" hidden>
-    <p>Write an app in C, build it in this browser and put it into your radio. Start from an example, or read
+    <p>Write an app in C or C++, build it in this browser and put it into your radio. Start from an example, or read
       <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/MAKE-APPS.md">the guide</a>.</p>
     <div class="actions">
       <select id="mk-open" aria-label="Open an app"></select>
-      <button id="mk-load" type="button">Open a file</button><input type="file" id="mk-file" accept=".c,.txt" hidden>
+      <button id="mk-load" type="button">Open files</button><input type="file" id="mk-file" accept=".c,.cpp,.h,.hpp,.txt,.json" multiple hidden>
       <button id="mk-save" type="button">Save as a file</button>
       <button id="mk-forget" type="button" hidden>Forget this one</button>
     </div>
+    <div class="mk-tabs">
+      <div id="mk-files" role="group" aria-label="The app's files"></div>
+      <button id="mk-add" type="button">Add a file</button>
+      <button id="mk-name" type="button">Rename</button>
+      <button id="mk-drop" type="button" hidden>Remove</button>
+    </div>
     <div class="editor">
       <div id="mk-nums" aria-hidden="true"></div>
-      <textarea id="mk-code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="The app's C code. Escape, then Tab, leaves the editor."></textarea>
+      <textarea id="mk-code" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="The code of the file. Escape, then Tab, leaves the editor."></textarea>
     </div>
     <ul id="mk-errors" class="errors"></ul>
     <p class="app-warn">Nobody checks an app but you. It runs with the whole radio in its hands: a bad one can hang the radio,

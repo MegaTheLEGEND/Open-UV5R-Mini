@@ -1,10 +1,11 @@
-// Apps of people's own: one C file, built against a version's sources with the same steps as the site's apps, linked for a place
+// Apps of people's own: one C file, or several of C and C++ (appfiles.js), built against a version's sources with the same steps as the site's apps, linked for a place
 // that is free in the radio it goes into (docs/MAKE-APPS.md). Used by make.js and, in Node, tests/userapp_host.mjs.
 import { makePlan, BUILTINS } from './plan.js';
 import { MODULES, MODULES_END, UNIT, crc32, moduleAt } from './patch.js';
 import { modulesOfVersion } from './appinfo.js';
+import { splitFiles, mainOf, isCode, isCpp, cxxArgs } from './appfiles.js';
 
-export const SRC = 'src/user/app.c', HEADER = 'src/app/userapp.h';
+export const HEADER = 'src/app/userapp.h';
 export const ID_MIN = 30, ID_MAX = 39;              // the ids of apps that aren't in a build: the site's are below (BUTTON MAP ends at 39)
 const ID_MORE = [64, 95];                           // and these, when the radio has a shelf
 const MOVED = [9, 10, 22, 25, 26];                  // apps that were in a build once and kept their ids
@@ -40,23 +41,28 @@ const quiet = code => /^[ \t]*#[ \t]*define[ \t]+APP_QUIET[ \t]+1/m.test(code);
 // #define APP_TITLE "..." and the like, or ''
 export const word = (code, what) => new RegExp(`^[ \\t]*#[ \\t]*define[ \\t]+APP_${what}[ \\t]+"([^"\\n]{1,60})"`, 'm').exec(code)?.[1] || '';
 
-// What to run: the WEATHER app's own compile and link, with another file and another place.
-export function planUser(files) {
+// What to run: the WEATHER app's own compile and link, with other files and another place. Several files are optimised as one by the
+// linker (-flto): the app would be bigger otherwise
+export function planUser(files, code = '') {
   const plan = makePlan(files, {}, 'user');
   const one = plan.compile.find(j => j.src === 'src/app/weather.c');
   const ld = plan.after.find(s => s.tool === 'ld.lld' && s.args.includes('--defsym=APP_DEF=APP_WEATHER'));
   if (!one || !ld) throw new Error('this version can\'t build single apps');
-  const obj = 'build/user/app.o';
-  const job = { src: SRC, obj, args: one.args.map(a => a === one.src ? SRC : a === one.obj ? obj : a) };
+  const own = splitFiles(code).filter(f => isCode(f.name));
+  const jobs = own.map(f => {
+    const src = 'src/user/' + f.name, obj = 'build/user/' + f.name.replace(/\.\w+$/, '.o');
+    const args = one.args.map(a => a === one.src ? src : a === one.obj ? obj : a);
+    return { src, obj, args: [...(own.length > 1 ? ['-flto'] : []), ...(isCpp(f.name) ? cxxArgs(args) : args)] };
+  });
   const step = (at, units, id, ver, flags = F_SHARED) => {
     const set = { APP_DEF: 'APP_USER', APP_AT: '0x' + at.toString(16), APP_UNITS: units, APP_RAM: '0x' + RAM.toString(16), APP_RAM_LEN: RAM_LEN,
       APP_ID: id, APP_FLAGS: flags, APP_VER: ver };
     const args = ld.args.filter(a => !a.startsWith('--defsym=') && a !== one.obj);
     const o = args.indexOf('-o');
-    args.splice(o, 2, ...Object.entries(set).map(([k, v]) => `--defsym=${k}=${v}`), obj, BUILTINS, '-o', 'build/user/app.elf');
+    args.splice(o, 2, ...Object.entries(set).map(([k, v]) => `--defsym=${k}=${v}`), ...jobs.map(j => j.obj), BUILTINS, '-o', 'build/user/app.elf');
     return { after: [{ tool: 'ld.lld', args }, { tool: 'llvm-objcopy', args: ['-O', 'binary', 'build/user/app.elf', 'build/user/app.bin'] }], output: 'build/user/app.bin' };
   };
-  return { job, step };
+  return { jobs, step };
 }
 
 // The places of the site's apps, which people's own should leave free if they can: [{at, units, id, off}]; off: left out of
@@ -140,16 +146,20 @@ export function checkApp(bin, at, id, units) {
 // build: async (job) -> {code, log, obj}; link: async (plan, objs) -> {code, log, bin}. mods: the main flash's apps or null; have: what
 // radioInfo says of a radio. With a shelf (src/module/shelf.h) the app is made for that, else for a free place of the main flash.
 export async function buildUser({ files, code, have = null, mods = have?.mods || null, taken = [], compile, link, log = () => {} }) {
-  const name = nameOf(code), ver = versionOf(code);
+  const name = nameOf(code), ver = versionOf(code), own = splitFiles(code);
+  if (own.filter(f => nameOf(f.text)).length > 1) throw new Error('USER_APP is in two files: an app has one');
+  if (own.length > 1 && name && !nameOf(mainOf(own).text)) throw new Error('USER_APP has to be in a .c or .cpp file');
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
   if (!hasNeeds(files, code)) throw Object.assign(new Error(`${name} needs a newer system than this radio's`), { needs: code });
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
   if (!have?.shelf && mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
-  const { job, step } = planUser(files);
-  const c = await compile(job);
-  for (const l of c.log) log(l);
-  if (c.code || !c.obj) throw new Error('the compiler found mistakes');
-  const objs = { [job.obj]: c.obj };
+  const { jobs, step } = planUser(files, code), objs = {};
+  for (const job of jobs) {
+    const c = await compile(job);
+    for (const l of c.log) log(l);
+    if (!c.code && c.obj) objs[job.obj] = c.obj;
+  }
+  if (Object.keys(objs).length < jobs.length) throw new Error('the compiler found mistakes');
   const run = async (at, units, id, flags) => {
     const r = await link(step(at, units, id, ver, flags), objs);
     if (r.code || !r.bin) {
@@ -175,19 +185,21 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
 
 // the linker's words for what people do most
 function explain(l) {
-  const u = /undefined symbol: (\S+)/.exec(l);
-  if (u) return `${u[1]}: apps can't use this one. The ones they can are in src/module/modules.def.`;
+  const u = /undefined symbol: (.+)/.exec(l), d = /duplicate symbol: (.+)/.exec(l);
+  if (d) return `error: ${d[1]} is in two of the files: make it static, or have it in one only.`;
+  if (u && /^operator new|^operator delete|^__cxa_/.test(u[1])) return `error: ${u[1]}: not here (new, exceptions and the like need more than the radio has).`;
+  if (u) return `${u[1]}: apps can't use this one. The ones they can are in src/module/modules.def.${/[(]/.test(u[1]) ? ' C functions and the radio\'s headers need extern "C" { } around them in C++.' : ''}`;
   if (l.includes('more RAM')) return 'error: too many variables: apps have 1536 bytes of RAM together.';
   if (l.includes('bigger than its units')) return 'error: the app is too big (16 KB at most).';
   return l;
 }
 
-// the compiler's complaints about the app's own file: [{line, col, kind, text}]
+// the compiler's complaints about the app's own files: [{file, line, col, kind, text}]
 export function complaints(lines) {
   const out = [];
   for (const l of lines) {
-    const m = /^(?:\/)?src\/user\/app\.c:(\d+):(\d+): (?:fatal )?(error|warning): (.*)$/.exec(l);
-    if (m) out.push({ line: +m[1], col: +m[2], kind: m[3], text: m[4] });
+    const m = /^(?:\/)?src\/user\/([\w-]+\.\w+):(\d+):(\d+): (?:fatal )?(error|warning): (.*)$/.exec(l);
+    if (m) out.push({ file: m[1], line: +m[2], col: +m[3], kind: m[4], text: m[5] });
   }
   return out;
 }

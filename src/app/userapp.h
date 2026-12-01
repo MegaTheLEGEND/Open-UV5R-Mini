@@ -6,6 +6,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include "app/app.h"
 #include "app/apps.h"
 #include "app/battery.h"
@@ -23,6 +26,11 @@
 
 void *memcpy(void *to, const void *from, size_t n);
 void *memset(void *to, int v, size_t n);
+#ifdef __cplusplus
+extern const AppDef_t APP_USER;
+}
+#define _Static_assert static_assert
+#endif
 
 /* The app itself, once, at the end of the file: its name in the menu (capitals, 12 characters at most), its four
  * functions, and the help page the flashlight key held shows (lines of up to 21 characters, "\n" between them). */

@@ -1,6 +1,7 @@
-// Apps from other people's GitHub repositories: what a pasted link means, and the apps found there. An app is one .c file with a
-// USER_APP line (docs/MAKE-APPS.md); there is no list to keep. Used by sources.js and tests/repos_host.mjs.
+// Apps from other people's GitHub repositories: what a pasted link means, and the apps found there. An app is one .c or .cpp file with a
+// USER_APP line, or a folder whose manifest.json lists several files (docs/MAKE-APPS.md); there is no list to keep. Used by sources.js and tests/repos_host.mjs.
 import { nameOf, versionOf } from './userapp.js';
+import { splitFiles, joinFiles, mainOf, checkNames, isCode } from './appfiles.js';
 
 export const MAX_FILES = 60, MAX_CODE = 200000;
 
@@ -33,13 +34,25 @@ export function applyManifest(code, man) {
   for (const [k, w] of [['title', 'TITLE'], ['category', 'CATEGORY'], ['description', 'ABOUT'], ['news', 'NEWS'], ['needs', 'NEEDS'], ['warning', 'WARN']]) if (m[k]) out.push([w, s(m[k])]);
   if (m.id) out.push(['ID', String(+m.id)]);
   if (m.quiet) out.push(['QUIET', '1']);
-  return code.replace(/\s*$/, '\n') + '\n/* from manifest.json */\n' + out.map(([w, v]) => `#define APP_${w} ${v}\n`).join('');
+  const add = '\n/* from manifest.json */\n' + out.map(([w, v]) => `#define APP_${w} ${v}\n`).join(''), files = splitFiles(code), main = mainOf(files);
+  return joinFiles(files.map(f => f === main ? { name: f.name, text: f.text.replace(/\s*$/, '\n') + add } : f));
+}
+
+// manifest.json's "sources": ["one.cpp", "two.cpp", "two.h"], null: it has none. Throws when they are not right
+export function sourceList(man) {
+  const m = typeof man === 'string' ? JSON.parse(man) : man;
+  if (m?.sources === undefined) return null;
+  if (!Array.isArray(m.sources) || !m.sources.every(n => typeof n === 'string')) throw new Error('manifest.json: sources is a list of file names');
+  checkNames(m.sources);
+  if (!isCode(m.sources[0])) throw new Error('manifest.json: the first of sources is the file with USER_APP');
+  return m.sources;
 }
 
 // the first comment, without the app's name in front of it: what the card says
 export function aboutOf(code, name) {
   const own = /^[ \t]*#[ \t]*define[ \t]+APP_ABOUT[ \t]+"([^"\n]{1,200})/m.exec(code);
   if (own) return own[1];
+  code = mainOf(splitFiles(code)).text;
   const m = /^\s*(?:\/\/[ \t]*([^\n]*)|\/\*+([\s\S]*?)\*\/)/.exec(code);
   if (!m) return '';
   let t = (m[1] ?? m[2]).replace(/^[ \t]*\*+/gm, ' ').replace(/\s+/g, ' ').trim();
@@ -67,9 +80,9 @@ export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
   const time = Date.parse(c.commit?.committer?.date || '') / 1000 || 0;
   if (known.includes(c.sha)) return { sha: c.sha, same: true };
   const tree = await api(get, `${head}/git/trees/${c.sha}?recursive=1`);
-  const under = repo.path ? repo.path + (repo.path.endsWith('.c') ? '' : '/') : '';
+  const under = repo.path ? repo.path + (isCode(repo.path) ? '' : '/') : '';
   const blobs = tree.tree.filter(t => t.type === 'blob' && t.mode !== '120000' && t.path.startsWith(under));
-  let list = blobs.filter(t => t.path.endsWith('.c')), skipped = [];
+  let list = blobs.filter(t => isCode(t.path)), skipped = [];
   const dir = p => p.slice(0, p.lastIndexOf('/') + 1), mans = new Map(blobs.filter(t => /(^|\/)manifest\.json$/.test(t.path) && t.size < 20000).map(t => [dir(t.path), t.path]));
   for (const t of list.filter(x => x.size > MAX_CODE)) skipped.push({ path: t.path, why: 'too long' });
   list = list.filter(x => x.size <= MAX_CODE);
@@ -85,7 +98,20 @@ export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
       const i = next++;
       codes[i] = await raw(list[i].path);
       const m = nameOf(codes[i]) && mans.get(dir(list[i].path));     // only files with a USER_APP line
-      if (m) try { codes[i] = applyManifest(codes[i], await raw(m)); } catch (e) { skipped.push({ path: list[i].path, why: e.message }); codes[i] = ''; }
+      if (m) try {
+        const man = await raw(m), names = sourceList(man), at = dir(list[i].path), here = list[i].path.slice(at.length);
+        if (names) {                                   // a folder of several files
+          if (!names.includes(here)) { codes[i] = ''; continue; }
+          const size = n => blobs.find(b => b.path === at + n)?.size;
+          for (const n of names) if (size(n) === undefined) throw new Error(`manifest.json: there is no ${n}`);
+          if (names.reduce((a, n) => a + size(n), 0) > MAX_CODE) throw new Error('too long');
+          const texts = await Promise.all(names.map(n => n === here ? codes[i] : raw(at + n)));
+          codes[i] = joinFiles(names.map((name, k) => ({ name, text: texts[k] })));
+          if (mainOf(splitFiles(codes[i])).name !== here) { codes[i] = ''; continue; }   // it is there once, with its own file's path
+        } else if (!here.endsWith('.c')) codes[i] = joinFiles([{ name: here, text: codes[i] }]);
+        codes[i] = applyManifest(codes[i], man);
+      } catch (e) { skipped.push({ path: list[i].path, why: e.message }); codes[i] = ''; }
+      else if (nameOf(codes[i]) && !list[i].path.endsWith('.c')) codes[i] = joinFiles([{ name: list[i].path.replace(/^.*\//, ''), text: codes[i] }]);
     }
   }));
   const apps = [];

@@ -185,8 +185,13 @@ def make_apps(out, src):
     for p in sorted(glob.glob(os.path.join(src, '*', 'manifest.json'))):     # a folder for each app
         d = os.path.dirname(p)
         man = json.load(open(p, encoding='utf-8'))
-        code = os.path.join(d, os.path.basename(man['source']))
-        apps.append({'path': os.path.basename(d) + '/' + os.path.basename(code), 'code': open(code, encoding='utf-8').read(), 'manifest': man})
+        if 'sources' in man:                                                 # several files: the first is the one with USER_APP
+            names = [os.path.basename(n) for n in man['sources']]
+            apps.append({'path': os.path.basename(d) + '/' + names[0], 'manifest': man,
+                         'files': [{'name': n, 'text': open(os.path.join(d, n), encoding='utf-8').read()} for n in names]})
+        else:
+            code = os.path.join(d, os.path.basename(man['source']))
+            apps.append({'path': os.path.basename(d) + '/' + os.path.basename(code), 'code': open(code, encoding='utf-8').read(), 'manifest': man})
         pic = os.path.join(d, os.path.basename(man.get('picture', '') or 'none'))
         if pic.endswith('.png') and os.path.isfile(pic):
             pics.append(os.path.basename(d) + '.png')

@@ -2,7 +2,7 @@
 """The sums in the extra apps (UV-5R-Mini-Apps, or UV5R_APPS): MDC ID reads an encoded packet in every bit order and refuses a damaged one; SAT's pass
 length, elevation and Doppler against the same geometry worked out here; then
 each app drawn with a stand-in LCD, screens in build/ui/extra_*.ppm.   python tests/extra_host.py"""
-import math, os, subprocess, sys
+import json, math, os, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APPS = os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps')
 OUT = os.path.join(ROOT, 'build', 'extra_host')
@@ -48,8 +48,17 @@ RUNS = {
 }
 for n, keys in RUNS.items():
     exe = os.path.join(OUT, n + '.exe')
-    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % os.path.join(APPS, n, n + '.c').replace(os.sep, '/'),
-                    '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC, '-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] +
+    man = json.load(open(os.path.join(APPS, n, 'manifest.json'), encoding='utf-8'))
+    inc = ['-I', os.path.join(ROOT, 'tests'), '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC]
+    objs, appfile = [], os.path.join(APPS, n, man.get('source', '')).replace(os.sep, '/')
+    if 'sources' in man:                             # several files of C++ (and C): each on its own, the harness only calls the app
+        appfile = 'app_extern.h'
+        for f in man['sources']:
+            if f.endswith(('.c', '.cpp')):
+                objs.append(os.path.join(OUT, n + '_' + f + '.o'))
+                subprocess.run((['g++', '-std=c++17', '-include', os.path.join(ROOT, 'tests', 'cxx_app.hpp')] if f.endswith('.cpp') else ['gcc', '-std=c11']) +
+                               ['-O1', '-Wall', '-Wno-attributes', '-Wno-unknown-pragmas', '-fno-exceptions', '-c', '-o', objs[-1], os.path.join(APPS, n, f)] + inc, check=True)
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wno-attributes', '-DAPPFILE="%s"' % appfile] + inc + ['-o', exe, os.path.join(ROOT, 'tests', 'extra_preview.c')] + objs +
                    [os.path.join(SRC, 'ui', f) for f in ('helper.c', 'font.c', 'icons.c', 'status.c', 'textentry.c', '../driver/crypt.c', 'screen_apps.c', '../radio/morse.c')], check=True)
     for i, more in enumerate(keys if keys and isinstance(keys[0], list) else [keys]):
         r = subprocess.run([exe, os.path.join(UI, 'extra_%s%s.ppm' % (n, i or ''))] + more, stdout=subprocess.PIPE, text=True)

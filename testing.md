@@ -296,6 +296,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] On an iPhone's home screen: opens on the remote control and says that Safari can't reach the radio
 - \[ \] Top bar: Bluetooth's sign, blue with a link, grey while waiting, gone when off; on the main screen and in apps; F still shows instead while on
 - \[ \] BT SERIAL, remote control linked, EXIT: the link stays and the remote works on every screen; it opens FM RADIO and comes back after it; five minutes after the PC goes, Bluetooth is off
+- \[ \] BITCHAT 3.1 (C++): installs over 3.0; public chat, private chat and the background work as before
+- \[ \] Make an app: COIN (several files) and BALL (C++) build, install, open and close on the radio
 - \[ \] BITCHAT 3.0: installs on the new system; opens in a second or two; the public chat works as before, with a phone
 - \[ \] BITCHAT 3.0: 2, MENU on the phone's name, write: the phone shows it as a private message; the radio's line ends in + and then ++ (say iPhone or Android)
 - \[ \] BITCHAT 3.0: a private message from the phone: shown with *, a higher beep; the phone shows delivered, and read once the chat is on the screen

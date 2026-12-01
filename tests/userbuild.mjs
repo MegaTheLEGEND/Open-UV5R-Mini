@@ -3,12 +3,19 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { buildApp } from '../web/tools/nodebuild.mjs';
 import { crc32 } from '../web/lib/patch.js';
-import { applyManifest } from '../web/lib/repos.js';
+import { codeOf } from '../web/lib/ours.js';
 import { sectorsOf } from '../web/lib/userapp.js';
 
 export const APPS_DIR = process.env.UV5R_APPS || '../UV-5R-Mini-Apps';
 export const appNames = () => readdirSync(APPS_DIR).filter(n => existsSync(`${APPS_DIR}/${n}/manifest.json`));
-export const appCode = name => applyManifest(readFileSync(`${APPS_DIR}/${name}/${name}.c`, 'utf8').replace(/\r/g, ''), readFileSync(`${APPS_DIR}/${name}/manifest.json`, 'utf8'));
+const textOf = (name, f) => readFileSync(`${APPS_DIR}/${name}/${f}`, 'utf8').replace(/\r/g, '');
+export const manifestOf = name => JSON.parse(textOf(name, 'manifest.json'));
+// its sources, the main one first
+export const sourcesOfApp = name => { const m = manifestOf(name); return m.sources || [m.source]; };
+export const appCode = name => {
+  const manifest = manifestOf(name);
+  return codeOf(manifest.sources ? { manifest, files: manifest.sources.map(n => ({ name: n, text: textOf(name, n) })) } : { manifest, code: textOf(name, manifest.source) });
+};
 
 export function checkout() {
   const files = {};

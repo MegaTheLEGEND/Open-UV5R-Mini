@@ -7,6 +7,8 @@
 
 static int pc_random(int n) { static unsigned s = 7; s = s * 1103515245u + 12345u; return (int)(s >> 8) % n; }
 #define Random pc_random
+int test_random(int n);
+int test_random(int n) { return pc_random(n); }
 
 bool test_pins[128];
 static uint16_t fb[LCD_HEIGHT][LCD_WIDTH];

@@ -3,6 +3,7 @@
 // from GitHub and built on the page. Used by apps.js and, in Node, mkmarket.mjs and tests/userapp_host.mjs.
 import { nameOf, versionOf, warnOf, word, forShelf } from './userapp.js';
 import { aboutOf, applyManifest, fetchRepo } from './repos.js';
+import { joinFiles } from './appfiles.js';
 import { crc32 } from './patch.js';
 
 export const OURS = { owner: 'MegaTheLEGEND', name: 'UV-5R-Mini-Apps', ref: '', path: '' };
@@ -13,19 +14,22 @@ export const sumOf = code => crc32(new TextEncoder().encode(code));
 
 // one source file -> what its card needs
 export function entry(code, path, pictures = []) {
-  const name = nameOf(code), pic = path.replace(/^.*\//, '').replace(/\.c$/, '.png'), cat = word(code, 'CATEGORY'), news = word(code, 'NEWS');
+  const name = nameOf(code), pic = path.replace(/^.*\//, '').replace(/\.(c|cpp)$/, '.png'), cat = word(code, 'CATEGORY'), news = word(code, 'NEWS');
   if (!name) throw new Error(path + ': no USER_APP line');
   const ver = versionOf(code);
   return { name, ver, path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: CATS.includes(cat) ? cat : 'Other', text: aboutOf(code, name).replace(/^./, c => c.toUpperCase()),
     warn: warnOf(code), news: news ? { [`${ver >> 8}.${ver & 255}`]: news } : {}, pic: pictures.includes(pic) ? 'apps/pictures/' + pic : null };
 }
 
+// of the site's copy: its code, with its manifest (mksite.py: code, or files: [{name, text}])
+export const codeOf = a => applyManifest(a.files ? joinFiles(a.files) : a.code, a.manifest);
+
 // the site's copy
 export async function loadOurs(base, get = u => fetch(u, { cache: 'no-cache' })) {
   const r = await get(base + 'apps/index.json');
   if (!r.ok) throw new Error('our apps: ' + r.status);
   const d = await r.json();
-  return { sha: d.sha, time: d.time || 0, pictures: d.pictures, apps: d.apps.map(a => entry(applyManifest(a.code, a.manifest), a.path, d.pictures)) };
+  return { sha: d.sha, time: d.time || 0, pictures: d.pictures, apps: d.apps.map(a => entry(codeOf(a), a.path, d.pictures)) };
 }
 
 // What the repository has now, looked at once in ten minutes; null: nothing newer, or GitHub can't be asked

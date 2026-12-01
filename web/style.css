@@ -223,6 +223,9 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .app-head .exp { margin-left: 0; }
 .editor { display: grid; grid-template-columns: auto minmax(0, 1fr); height: 60vh; min-height: 18rem; margin: .6rem 0; border: 1px solid var(--rule);
   border-radius: 4px; overflow: hidden; font: .85rem/1.45 var(--f-mono); }
+.mk-tabs { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .6rem 0 0; } .mk-tabs + .editor { margin-top: .3rem; }
+#mk-files { display: flex; flex-wrap: wrap; gap: .3rem; } .mk-tabs button { padding: .3rem .6rem; font-size: .82rem; } #mk-files button { font-family: var(--f-mono); }
+#mk-files .on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 #mk-nums { overflow: hidden; padding: .5rem .4rem; text-align: right; opacity: .75; user-select: none; -webkit-user-select: none; }
 #mk-nums span { display: block; }
 #mk-nums .error { color: var(--bad); font-weight: 700; } #mk-nums .warning { color: var(--warn); font-weight: 700; }

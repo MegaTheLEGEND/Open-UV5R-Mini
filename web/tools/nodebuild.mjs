@@ -5,7 +5,8 @@ import { gunzipSync } from 'node:zlib';
 import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { makePlan, SDK_LIBS, BUILTINS } from '../lib/plan.js';
-import { buildUser, hasNeeds, HEADER, SRC } from '../lib/userapp.js';
+import { buildUser, hasNeeds, HEADER } from '../lib/userapp.js';
+import { sourcesOf } from '../lib/appfiles.js';
 import { baseFS, compile, link } from '../lib/buildcore.js';
 
 let module = null;
@@ -58,7 +59,7 @@ export async function buildApp(site, files, code, shelf = { run: 0x1E42000, len:
   const inc = JSON.parse(readFileSync(`${site}/toolchain/clang-include.json`, 'utf8')), libs = {}, log = [];
   for (const k of SDK_LIBS) libs[k] = new Uint8Array(0);
   libs[BUILTINS] = rd('toolchain/libclang_rt.builtins.a');
-  const fs = baseFS({ ...files, ...libs, [SRC]: code }, inc);
+  const fs = baseFS({ ...files, ...libs, ...sourcesOf(code) }, inc);
   return buildUser({ files, code, have: { mods: [], ext: [], all: [], shelf }, log: l => log.push(l),
     compile: async job => compile(module, fs, job), link: async (plan, objs) => link(module, fs, plan, objs) })
     .catch(e => { throw new Error(e.message + ' ' + log.join(' | ')); });

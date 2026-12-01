@@ -28,7 +28,7 @@ Which BK4819 registers USB and AM FIX need, what the gain bits are in dB and the
 (`src/radio/radio.c`); no code of it is copied.
 
 **Bitchat** (checked 2026-11-29): <https://github.com/permissionlesstech/bitchat>, Unlicense (public domain). The protocol of
-BITCHAT (`bitchat.c` in UV-5R-Mini-Apps) was worked out from its source ([BITCHAT.md](BITCHAT.md)); no code of it is copied. The Android app is GPL-3.0
+BITCHAT (`bitchat/` in UV-5R-Mini-Apps) was worked out from its source ([BITCHAT.md](BITCHAT.md)); no code of it is copied. The Android app is GPL-3.0
 and was not used.
 
 **JieLi fw-AC63_BT_SDK** (checked 2026-11-23): <https://github.com/Jieli-Tech/fw-AC63_BT_SDK>. The repository's only licence is Apache-2.0 (`LICENSE`,

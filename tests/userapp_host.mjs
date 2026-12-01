@@ -8,12 +8,13 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { baseFS, compile, link } from '../web/lib/buildcore.js';
 import { SDK_LIBS, BUILTINS } from '../web/lib/plan.js';
-import { hasNeeds, buildUser, forShelf, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf, SRC } from '../web/lib/userapp.js';
+import { hasNeeds, buildUser, forShelf, place, pickId, siteSlots, versionOf, nameOf, complaints, unitsOf } from '../web/lib/userapp.js';
+import { splitFiles, joinFiles, sourcesOf } from '../web/lib/appfiles.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
 import { APPS } from '../web/lib/appinfo.js';
 import { entry, ourRows, fetchOurs, sumOf, OURS } from '../web/lib/ours.js';
 import { withApp } from '../web/lib/ownbuild.js';
-import { appNames, appCode, buildCode, extImage, APPS_DIR } from './userbuild.mjs';
+import { appNames, appCode, buildCode, extImage, manifestOf, sourcesOfApp, APPS_DIR } from './userbuild.mjs';
 import { MODULES, UNIT, roomOf, crc32, verText } from '../web/lib/patch.js';
 
 let bad = 0;
@@ -31,8 +32,11 @@ for (const n of readdirSync('.')) if (n === 'Makefile' || n.endsWith('.mk')) fil
 const libs = { [SDK_LIBS[0]]: 1, [SDK_LIBS[1]]: 1, [SDK_LIBS[2]]: 1, [BUILTINS]: rd('toolchain/libclang_rt.builtins.a') };
 for (const k of SDK_LIBS) libs[k] = new Uint8Array(0);
 
-async function make(code, mods = null, taken = []) {
-  const fs = baseFS({ ...files, ...libs, [SRC]: code }, inc), log = [];
+const own = n => joinFiles(readdirSync(`web/examples/${n}`).map(f => ({ name: f, text: readFileSync(`web/examples/${n}/${f}`, 'utf8').replace(/\r/g, '') })));
+async function make(code, mods = null, taken = [], over = {}) {
+  let src = {};
+  try { src = sourcesOf(code); } catch (e) { return { err: e.message, log: [] }; }
+  const fs = baseFS({ ...files, ...over, ...libs, ...src }, inc), log = [];
   try {
     const m = await buildUser({ files, code, mods, taken, log: l => log.push(l),
       compile: async job => compile(module, fs, job), link: async (plan, objs) => link(module, fs, plan, objs) });
@@ -40,16 +44,16 @@ async function make(code, mods = null, taken = []) {
   } catch (e) { return { err: e.message, log }; }
 }
 const EXTRA = appNames();
-const ex = n => EXTRA.includes(n) ? appCode(n) : readFileSync(`web/examples/${n}.c`, 'utf8');
+const ex = n => EXTRA.includes(n) ? appCode(n) : ['coin', 'ball'].includes(n) ? own(n) : readFileSync(`web/examples/${n}.c`, 'utf8');
 const hello = ex('hello');
 
 const built = {};
-for (const n of ['hello', 'dice', 'watch']) {
+for (const n of ['hello', 'dice', 'watch', 'coin', 'ball']) {
   const r = built[n] = await make(ex(n));
   check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
 }
 // ours, from the apps repository: each for the external flash
-const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => entry(ex(n), `${n}/${n}.c`, readdirSync(`${APPS_DIR}/${n}`)));
+const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => entry(ex(n), `${n}/${sourcesOfApp(n)[0]}`, readdirSync(`${APPS_DIR}/${n}`)));
 check(new Set(ents.map(e => e.name)).size === EXTRA.length && !ents.some(e => STD.includes(e.name)), `${EXTRA.length} apps, names differ`);
 for (const e of ents) check(e.cat !== 'Other' && e.title && e.text.length > 20 && e.pic && e.title !== e.name.toUpperCase() + '!', `${e.name}: "${e.title}", ${e.cat}`);
 check(ents.find(e => e.name === 'AES TEXT').cat === 'Digital', 'AES TEXT is with the digital ones');
@@ -60,8 +64,8 @@ for (const n of EXTRA) {
   radio = withApp(radio, forShelf(x.data, radio, x.name, ex(n)));
 }
 for (const n of EXTRA) {
-  const m = JSON.parse(readFileSync(`${APPS_DIR}/${n}/manifest.json`, 'utf8')), e = ents.find(x => x.name === m.name);
-  check(m.source === n + '.c' && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.cat === m.category && verText(e.ver) === m.version && e.warn === (m.warning || ''), `${n}: the card is what its manifest says`);
+  const m = manifestOf(n), e = ents.find(x => x.name === m.name);
+  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.cat === m.category && verText(e.ver) === m.version && e.warn === (m.warning || ''), `${n}: the card is what its manifest says`);
 }
 check(radio.ext.length === EXTRA.length && new Set(radio.ext.map(m => m.id)).size === EXTRA.length, 'all of them in one radio: ' + radio.ext.map(m => `${m.id} ${m.name}`).join(', '));
 check(radio.shelf.free === 255 - radio.ext.reduce((a, m) => a + m.sectors, 0), `${radio.shelf.free * 4} KB left`);
@@ -108,6 +112,36 @@ check(versionOf('x\n#define APP_VERSION "2.13"') === 0x20D && versionOf('') === 
 check(hasNeeds(files, '#define APP_NEEDS "BT_AclSend"') && !hasNeeds(files, '#define APP_NEEDS "BT_NoSuch"') && hasNeeds(files, ''), 'APP_NEEDS');
 check(nameOf('// USER_APP("NO", \nUSER_APP("YES", a)') === 'YES', 'the name, not in a comment');
 
+// several files, and C++
+const two = own('coin'), cpp = own('ball');
+check(joinFiles(splitFiles(two)) === two && splitFiles(two).length === 3 && splitFiles(hello).length === 1 && joinFiles(splitFiles(hello)) === hello.replace(/\r/g, ''), 'one text and back');
+for (const [n, t] of [['a bad name', '//@file ../x.c\nint a;\n'], ['twice', '//@file a.c\n\n//@file A.c\n'], ['a.c and a.cpp', '//@file a.c\n\n//@file a.cpp\n'], ['only a header', '//@file a.h\n'], ['something in front', 'int x;\n//@file a.c\n'],
+  ['too many', Array.from({ length: 30 }, (_, i) => `//@file f${i}.c\n`).join('')]]) {
+  let e = ''; try { splitFiles(t); } catch (x) { e = x.message; }
+  check(e, `refused, ${n}: ${e}`);
+}
+r = await make(two.replace('w--;', 'w--'));
+check(r.err && complaints(r.log).some(c => c.kind === 'error' && c.file === 'face.c' && c.line > 5 && c.line < 14), 'a mistake in the second file: ' + JSON.stringify(complaints(r.log)[0]));
+r = await make(two.replace('void Face(int heads)\n{', 'void Fase(int heads)\n{').replace('#include "face.h"\n\nstatic void disc', 'static void disc'));
+check(r.err && r.log.some(l => /Face: apps can't/.test(l)), 'a function none of them has: ' + r.log.join(' | ').slice(0, 160));
+r = await make(two + '//@file more.c\nvoid Face(int heads) { (void)heads; }\n');
+check(r.err && r.log.some(l => /Face is in two/.test(l)), 'one that is there twice: ' + r.log.join(' | ').slice(0, 160));
+r = await make(two + '//@file more.c\n#include "app/userapp.h"\n' + hello.slice(hello.indexOf('static int')).replace('HELLO"', 'MORE"'));
+check(/two files/.test(r.err), 'USER_APP twice: ' + r.err);
+r = await make(cpp.replace('static Scene   *s;', 'static Scene   *s;\nstruct Now { uint32_t at; Now() : at(gAppsUptimeMs) {} };\nstatic Now s_now;'));
+check(r.err && complaints(r.log).some(c => c.kind === 'error' && c.file === 'ball.cpp' && /global constructor/.test(c.text)), 'an object that needs a constructor at the start: ' + JSON.stringify(complaints(r.log).find(c => c.kind === 'error')));
+r = await make(cpp.replace('s = new (s_room) Scene;', 's = new Scene;'));
+check(r.err && r.log.some(l => /operator new.*not here/.test(l)), 'new: ' + r.log.join(' | ').slice(0, 160));
+r = await make(cpp.replace('one.shape->step();', 'one.shape->step(); helper(3);').replace('static uint32_t s_next;', 'static uint32_t s_next;\nint helper(int);') + '//@file h.c\nint helper(int v) { return v; }\n');
+check(r.err && r.log.some(l => /helper\(int\).*extern "C"/.test(l)), 'a C function without extern "C": ' + r.log.join(' | ').slice(0, 200));
+r = await make(cpp.replace('one.shape->step();', 'one.shape->step(); helper(3);').replace('static uint32_t s_next;', 'static uint32_t s_next;\nextern "C" int helper(int);') + '//@file h.c\nint helper(int v) { return v; }\n');
+check(r.m, 'C and C++ in one app: ' + (r.err ? r.err + r.log.join('\n') : r.m.size + ' bytes'));
+// a version from before has a header that knows nothing of C++
+const old = files['src/app/userapp.h'].replace(/#ifdef __cplusplus[\s\S]*?#endif\n/g, '');
+check(!/cplusplus/.test(old), 'an older header');
+r = await make(cpp, null, [], { 'src/app/userapp.h': old });
+check(r.m, 'C++ with it: ' + (r.err ? r.err + r.log.join('\n') : r.m.size + ' bytes'));
+
 // places: every site app in the radio, then people's own
 const all = slots.map(s => ({ at: s.at, id: s.id, size: s.units * UNIT, name: 'X' + s.id }));
 let mods = all.slice(), n = 0;
@@ -134,7 +168,7 @@ if (process.argv.includes('--emu')) {
   const { radioInfo } = await import('../web/lib/updater.js');
 
   // after a restart, all used: the compiled code runs against the system's table of functions
-  for (const [n, presses] of [['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
+  for (const [n, presses] of [['coin', ['MENU', 'MENU']], ['ball', ['UP']], ['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
     ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']],
     ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['breakout', ['5', '4', 'UP']], ['cwbeacon', ['2', '*']], ['antenna', ['1', '4', '6', 'MENU', '*']], ['dodge', ['4', '6', 'UP']], ['reflex', ['MENU', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']], ['crypt', ['5']]]) {
     if (process.env.ONLY && process.env.ONLY !== n) continue;

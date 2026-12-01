@@ -21,7 +21,7 @@ friend.
 
 ## How an app is made
 
-One C file. It has four functions and one line that names them:
+One C file is enough. It has four functions and one line that names them (bigger ones: [Several files, and C++](#several-files-and-c)):
 
 ```c
 #include "app/userapp.h"
@@ -69,6 +69,28 @@ Rules that matter:
 - The font has capitals, digits and signs. Small letters do not show.
 - At most 10 apps of your own are in a radio at a time, if there is room.
 - A system update keeps them; a full cable flash takes them out (as it does every app you added).
+
+## Several files, and C++
+
+A small app is one C file. For a bigger one press **Add a file** over the editor: each file has a tab, and mistakes say which file
+they are in. The files are `.c`, `.cpp`, `.h` and `.hpp`, at most 24, all in one folder; `#include "draw.h"` finds the others. One of them has the
+`USER_APP` line and the `APP_...` lines. Together they are optimised like one file, so splitting an app doesn't make it bigger. A name
+that isn't `static` can be used from the other files.
+
+C++ (C++17): rename the file to `.cpp`. Classes, templates, virtual functions, `constexpr`, lambdas and references work.
+
+| Not there | Instead |
+| --- | --- |
+| `new`, `delete` | variables, or placement `new` into a variable (the BALL example). `delete` does nothing |
+| `std::`, `<vector>`, `<string>` and the like | arrays |
+| exceptions, `dynamic_cast`, `typeid` | |
+| an object outside functions whose constructor has to run | `constexpr` constructors, plain structs, or make it in `enter`. The compiler stops at one |
+
+`app/userapp.h` is ready for C++. Other headers of the radio are C: `extern "C" {` before their `#include`, `}` after. The same for a function from
+one of your `.c` files that a `.cpp` file uses.
+
+**Save as a file** makes one text of them all (`name.app.txt`, each file after a line `//@file name`), which **Open files** takes again. That button also takes
+several files at once, with their `manifest.json` if there is one.
 
 ## What an app can use
 
@@ -143,6 +165,8 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | HELLO | keys, text, a beep |
 | DICE | drawing, random numbers, time without waiting |
 | WATCH | borrowing the receiver, levels, bars |
+| COIN | three files of C |
+| BALL | C++: classes, virtual functions, a template |
 
 ### Our apps
 
@@ -172,6 +196,8 @@ opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones,
 | What you see | What it is |
 | --- | --- |
 | `apps can't use this one` | the function isn't in `modules.def`; look for another way, or open an issue |
+| `... is in two of the files` | two files have a function or variable of that name: make it `static`, or keep one |
+| `declaration requires a global constructor` | see [Several files, and C++](#several-files-and-c) |
 | `too many variables` | more than 1,536 bytes; for big tables write `static const` (they stay in flash) |
 | `no room for ...` | delete an app on the Apps page |
 | `DELETE ...` when you open it | an app of the main flash is where this one runs: delete or move that one on the Apps page |
@@ -193,10 +219,11 @@ the main flash.
 
 ## Share it, and install other people's
 
-Put the `.c` file in a public GitHub repository. Others paste its link on the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps)
+Put the `.c` (or `.cpp`) file in a public GitHub repository. Others paste its link on the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps)
 under *Apps from other people*, and get a card for each app, with Install, Update, Delete and the code.
 
-- Any `.c` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
+- Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
+- An app of several files is a folder with a `manifest.json` that lists them, the one with `USER_APP` first: `"sources": ["big.cpp", "part.cpp", "part.hpp"]`.
 - A folder of its own with a `manifest.json` next to the source works too: name, title, version, category, description and the like
   are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
@@ -217,7 +244,8 @@ firmware itself go to `src/app/`, with a line in `modules.def` (`python tools/mk
 ## For developers
 
 `web/make.js` is the page, `web/lib/userapp.js` the build: it takes the compile and link commands of the WEATHER app from the
-version's own Makefile and puts another file and place in. Ids 30 to 39 (BUTTON MAP ends at 39) and then 64 to 95 are those of apps that
+version's own Makefile and puts other files and another place in. An app of several files is one text with `//@file name` lines everywhere on the page
+(`web/lib/appfiles.js`); they are compiled with `-flto`, and C++ with a small header of the page's own, so that it works with versions from before C++. Ids 30 to 39 (BUTTON MAP ends at 39) and then 64 to 95 are those of apps that
 are not in a build; the page picks a free one and writes it into the header. With a shelf ([PATCH-UPDATE](PATCH-UPDATE.md)) it links
 once, for the run slot. Without one it links twice, first for the size, and picks a place that no site app wants, then one of an app
 that is off by default, then any free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
@@ -230,4 +258,4 @@ examples with the site's compiler (`--emu`: and puts one into the built image in
 tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true)` again afterwards. At most 256 bytes of the app's RAM are kept, and the
 system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
-the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [`bitchat.c`](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/blob/main/bitchat/bitchat.c) does all of this.
+the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [BITCHAT](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/tree/main/bitchat) does all of this.

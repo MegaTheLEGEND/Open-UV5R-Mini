@@ -1,7 +1,8 @@
 // Builds people's own apps on the page (userapp.js with the site's compiler): for make.js and sources.js.
 import { loadToolchain, startWorker } from './build.js';
 import { loadIndex, loadVersion } from './versions.js';
-import { buildUser, hasNeeds, sectorsOf, SRC, HEADER } from './userapp.js';
+import { buildUser, hasNeeds, sectorsOf, HEADER } from './userapp.js';
+import { sourcesOf } from './appfiles.js';
 import { APPS } from './appinfo.js';
 
 const BASE = new URL('..', import.meta.url).href;
@@ -25,7 +26,7 @@ export const versionHas = async (sha, code) => hasNeeds(await sources(sha), code
 // code: one app's source; sha: the version to build against; have: what lib/updater.js radioInfo says (null: no radio). -> the module
 export async function buildOwn(code, sha, have, log, out = () => {}, taken = APPS.filter(a => !a.moved).map(a => a.name)) {
   const files = await sources(sha), tc = await loadToolchain(BASE, log);
-  const w = startWorker(tc, { ...files, [SRC]: code });
+  const w = startWorker(tc, { ...files, ...sourcesOf(code) });
   try {
     await w.ready;
     return await buildUser({ files, code, have, taken, log: l => { out(l); log(l); },

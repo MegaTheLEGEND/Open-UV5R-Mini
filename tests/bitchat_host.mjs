@@ -1,4 +1,4 @@
-// BITCHAT (bitchat.c of UV-5R-Mini-Apps) against a pretend phone: GATT discovery as iOS and Android do it, the packets made and checked
+// BITCHAT (bitchat/ of UV-5R-Mini-Apps) against a pretend phone: GATT discovery as iOS and Android do it, the packets made and checked
 // with code of its own and node's Ed25519, SHA-256 and zlib, after permissionlesstech/bitchat's source (BinaryProtocol.swift,
 // Packets.swift). Then a mesh: several radios (processes of the app) and phones, which connect, pass on, go and come back, with
 // this script as the air and the controllers. It can't show that a real controller or phone agrees.   node tests/bitchat_host.mjs
@@ -8,13 +8,16 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createHash, generateKeyPairSync, randomBytes, sign, verify, createPublicKey } from 'node:crypto';
 import { deflateRawSync, deflateSync } from 'node:zlib';
+import { sourcesOfApp } from './userbuild.mjs';
 import { Noise, makeKey, idOf, printOf, sealed, opened, textBody } from './noise_ref.mjs';
 
 mkdirSync('build/extra_host', { recursive: true });
 const APPS = resolve(process.env.UV5R_APPS || '../UV-5R-Mini-Apps').replaceAll('\\', '/');
 const exe = 'build/extra_host/bitchat_host.exe';
-execFileSync('gcc', ['-std=c11', '-O1', '-g', '-Wall', '-Wno-attributes', '-Wno-unused-variable', '-DREMOTE_ENABLE=0', `-DAPPFILE="${APPS}/bitchat/bitchat.c"`, '-Itests/stubs', '-Isrc', '-o', exe,
-  'tests/bitchat_host.c', 'src/driver/crypt.c', ...['helper', 'font', 'icons', 'status', 'textentry'].map(n => `src/ui/${n}.c`)], { stdio: 'inherit' });
+const objs = sourcesOfApp('bitchat').filter(n => n.endsWith('.cpp')).map(n => [`${APPS}/bitchat/${n}`, `build/extra_host/bc_${n}.o`]).concat([['tests/bitchat_host.cpp', 'build/extra_host/bc_host.o']]);
+for (const [src, o] of objs) execFileSync('g++', ['-std=c++17', '-O1', '-g', '-Wall', '-Wno-attributes', '-Wno-unknown-pragmas', '-fno-exceptions', '-fno-rtti', '-DREMOTE_ENABLE=0', '-include', 'tests/cxx_app.hpp', '-Itests/stubs', '-Isrc', `-I${APPS}/bitchat`, '-c', '-o', o, src], { stdio: 'inherit' });
+execFileSync('gcc', ['-std=c11', '-O1', '-g', '-Wall', '-Wno-attributes', '-Wno-unused-variable', '-DREMOTE_ENABLE=0', '-DAPPFILE="app_extern.h"', '-Itests', '-Itests/stubs', '-Isrc', '-o', exe,
+  'tests/bitchat_host.c', ...objs.map(x => x[1]), 'src/driver/crypt.c', ...['helper', 'font', 'icons', 'status', 'textentry'].map(n => `src/ui/${n}.c`)], { stdio: 'inherit' });
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };

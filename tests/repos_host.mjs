@@ -2,6 +2,7 @@
 //   node tests/repos_host.mjs
 import { newerOurs } from '../web/lib/ours.js';
 import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf, aboutOf } from '../web/lib/repos.js';
+import { splitFiles } from '../web/lib/appfiles.js';
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
@@ -51,6 +52,23 @@ r = await fetchRepo(parseRepo('me/apps'), github());
 check(r.apps.map(a => a.name).join() === 'FOUR,SEVEN' && r.apps[0].ver === 0x203 && r.apps[0].about.startsWith("Says 'four'"), 'with a manifest: ' + JSON.stringify(r.apps.map(a => [a.name, a.ver, a.about])));
 check(r.apps[0].code.startsWith(plain('FOUR')) && /APP_TITLE "Four"\n/.test(r.apps[0].code) && /APP_CATEGORY "Games"\n/.test(r.apps[0].code) && /APP_QUIET 1\n/.test(r.apps[0].code), 'its lines are after the source');
 check(r.skipped.map(s => s.path).sort().join() === 'five/five.c,huge.c,six/six.c', 'a wrong name, damaged JSON: left out: ' + JSON.stringify(r.skipped));
+
+// folders of several files, C++
+for (const k of Object.keys(FILES)) delete FILES[k];
+const man = (name, sources) => JSON.stringify({ name, version: '1.1', description: 'It is ' + name + '.', sources });
+Object.assign(FILES, {
+  'big/big.cpp': '// BIG: many files.\n' + plain('BIG'), 'big/part.cpp': 'int part;\r\n', 'big/part.hpp': 'extern int part;\n', 'big/notes.cpp': plain('NOTES'), 'big/manifest.json': man('BIG', ['big.cpp', 'part.cpp', 'part.hpp']),
+  'gone/gone.c': plain('GONE'), 'gone/manifest.json': man('GONE', ['gone.c', 'not.c']), 'out/out.c': plain('OUT'), 'out/manifest.json': man('OUT', ['out.c', '../big/part.cpp']),
+  'one.cpp': '// LONE: one C++ file.\n' + plain('LONE'), 'solo/solo.cpp': plain('SOLO'), 'solo/manifest.json': JSON.stringify({ name: 'SOLO', version: '2.0' }),
+});
+r = await fetchRepo(parseRepo('me/apps'), github());
+check(r.apps.map(a => a.name).join() === 'BIG,LONE,SOLO', 'several files, C++: ' + r.apps.map(a => a.name) + ' ' + JSON.stringify(r.skipped));
+const big = splitFiles(r.apps[0].code);
+check(big.map(f => f.name).join() === 'big.cpp,part.cpp,part.hpp' && big[1].text === 'int part;\n' && /APP_VERSION "1.1"/.test(big[0].text) && r.apps[0].path === 'big/big.cpp' && r.apps[0].ver === 0x101 && r.apps[0].about === 'It is BIG.', 'its files, the manifest in the main one');
+check(splitFiles(r.apps[1].code)[0].name === 'one.cpp' && r.apps[1].about === 'one C++ file.' && splitFiles(r.apps[2].code)[0].name === 'solo.cpp' && r.apps[2].ver === 0x200, 'a single C++ file');
+check(r.skipped.map(s => s.path).sort().join() === 'gone/gone.c,huge.c,out/out.c', 'a missing file, one of another folder: left out: ' + JSON.stringify(r.skipped));
+for (const k of Object.keys(FILES)) delete FILES[k];
+Object.assign(FILES, { 'four/four.c': app('FOUR', '1.0'), 'seven/seven.c': app('SEVEN', '1.0') });
 
 const site = { sha: 's'.repeat(40), time: Date.parse('2026-11-29T01:00:00Z') / 1000, pictures: [] };
 let n = await newerOurs(site, 1e12, github());
