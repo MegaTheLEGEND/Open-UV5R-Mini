@@ -179,7 +179,12 @@ def main():
         ext = bytearray(open(a.ext, 'rb').read() if a.ext else bytes([255]) * 0x200000)
         waiting, held = [], [0, 0]
 
+        pb10, sw, later = [1], [0], [-1]
+
         def keys(c):
+            if later[0] >= 0 and not pb10[0]:
+                held[:] = [later[0], 60]
+                later[0] = -1
             if held[1]:
                 held[1] -= 1
                 ret(held[0])
@@ -217,6 +222,9 @@ def main():
                 if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
                     held[:] = [int(line[4:]), 60]
                     line = ''
+                if line.startswith('KEYLATER '):  # as KEY, once the power-hold latch is low
+                    later[0] = int(line[9:])
+                    line = ''
                 if line.startswith('EXT '):      # the external flash as it is now, into a file
                     open(line[4:].strip(), 'wb').write(ext)
                     line = ''
@@ -226,9 +234,15 @@ def main():
                 if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
                     signal[0] = int(line[3:])
                     line = ''
-                if line.startswith('BATT '):     # BATT 694: the battery's ADC result, 10.875 mV a step
-                    batt = int(line[5:])
-                    p.read_hooks[0x1E3104] = lambda base, v=batt: v
+                if line.startswith('BATT '):     # BATT 694: the battery's ADC result, 10.875 mV a step. BATT 540 3000 600: 540 for 3000 looks, then 600
+                    batt = [int(x) for x in line[5:].split()] + [0, 0]
+                    def adc(base, b=batt):
+                        if b[1]:
+                            b[1] -= 1
+                            if not b[1]:
+                                b[0] = b[2]
+                        return b[0]
+                    p.read_hooks[0x1E3104] = adc
                     line = ''
                 if line.startswith('DTMF '):     # DTMF D123D: heard, while there is a signal
                     dtmf[:] = ['0123456789ABCD*#'.index(x) for x in line[5:].strip()]
@@ -351,7 +365,6 @@ def main():
         for n in sysm:                           # not drawn: it takes most of the time
             if n.startswith('ST7735S_') or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
                 m.observe[sysm[n]] = lambda c: ret()
-        pb10, sw = [1], [0]
         if a.texts:
             def text(c):
                 if sw[0] < 0 and bus.read(c.R[0], 7) == b'OFF NOW':

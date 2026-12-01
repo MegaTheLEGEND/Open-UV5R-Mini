@@ -195,6 +195,12 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[x\] POWER TEST: 5 STAY ON: the radio keeps running with the switch off (2026-12-01)
 - \[ \] POWER TEST: 5 STAY ON: it goes on when it is switched on again; left alone, it is off after 60 s
 - \[ \] POWER TEST: after it the radio's name, channels and settings are as before
+- \[ \] Battery empty (6.0 V or less, half a minute): EMPTY: KEY = 5 MIN and beeps; a key: on for five minutes more
+- \[ \] No key: half a minute later it is dark and silent; a key or PTT shows BATTERY EMPTY and the voltage for five seconds
+- \[ \] Dark: the power switch turns it off; switched on again with the battery still empty: a minute, then dark again
+- \[ \] Dark, charger in: it starts by itself some time later (6.40 V for ten seconds); ABOUT does not say RESTARTED; settings as before
+- \[ \] It never says EMPTY on a battery that is not: transmitting at high power with the battery low, a day's use
+- \[ \] The voltage it shows against a meter; what it draws while it is dark; the pack's voltage after a night of it
 - \[ \] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
 
 ## 6. Computer and phone

@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-01T08:00:00Z', text: 'Battery empty: a warning, then off; KEY = 5 minutes more' },
   { at: '2026-11-30T23:00:00Z', text: 'Faster over Bluetooth: updates, apps and the remote' },
   { at: '2026-11-30T22:20:00Z', text: 'Apps in the external flash: room for all of ours at once' },
   { at: '2026-11-30T19:53:00Z', text: 'CHG SLEEP off: the radio stays awake while it charges' },

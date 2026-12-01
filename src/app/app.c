@@ -10,6 +10,7 @@
 #include "app/bcast.h"
 #include "driver/crash.h"
 #include "app/battery.h"
+#include "app/flat.h"
 #include "app/apps.h"
 #include "app/scratch.h"
 #include "store/calib.h"
@@ -4007,6 +4008,91 @@ static bool ptt_debounced(bool raw, unsigned i)
 	return state[i];
 }
 
+/* The battery is empty (app/flat.h). Counted once a second while nothing transmits: FLAT_WARN_S seconds low, then it says so for as long
+ * again, asleep it doesn't; then everything goes off. A key or PTT while it says so: FLAT_MORE_MS more, as often as one likes. */
+#define FLAT_WARN_S  30u
+#define FLAT_MORE_MS 300000u
+static uint8_t  s_flat_s;
+static bool     s_flat_more;
+static uint32_t s_flat_until;
+
+static void flat_enter(void)
+{
+	sweep_end();
+	SCAN_Stop();
+	tscan_stop();
+	if (s_app) {
+		const AppDef_t *a = s_app;
+		s_app = 0;
+		TEXT_End();
+		app_leave(a);
+	}
+	APP_BackgroundEnd();
+	BCAST_Stop();
+	dw_end();
+	duty_rx_active();
+#if SETTINGS_ENABLE_SAVE
+	if (s_save_due || s_fm_wait)
+		save_now();
+#endif
+	ST7735S_SetBacklight(false);
+	ST7735S_Sleep(true);
+	IO_Lamp(false);
+	IO_LedRx(false);
+	IO_LedTx(false);
+#if APP_FM_ENABLE
+	FMRX_BeepOff();
+#endif
+	RADIO_RxSleep();
+	IO_Amp(0xFF, false);
+#if BT_LE_ENABLE
+	BT_Init(0);
+	for (unsigned i = 0; i < 30u; i++) {     /* the link gets to say so */
+		SYSTEM_DelayMs(10);
+		BTLE_Tick();
+	}
+#endif
+	FLAT_Run();
+}
+
+/* once a second */
+static void flat_tick(void)
+{
+	uint16_t mv = BATTERY_Millivolts();
+
+	if (s_flat_more && (int32_t)(gAppsUptimeMs - s_flat_until) >= 0)
+		s_flat_more = false;
+	if (mv < FLAT_MIN_MV || mv > FLAT_MV || s_flat_more || BATTERY_Charging() || UPD_Busy()
+#if MON_ENABLE
+	    || REMSET_Busy()
+#endif
+	    ) {
+		s_flat_s = 0;
+		return;
+	}
+	s_flat_s++;
+	if (s_flat_s >= FLAT_WARN_S * (s_asleep ? 1u : 2u))
+		flat_enter();
+	if (s_flat_s >= FLAT_WARN_S && !s_asleep) {
+		if (s_flat_s == FLAT_WARN_S)
+			light_wake();
+		note("EMPTY: KEY = 5 MIN", COLOR_TX);
+		if (s_flat_s % 5u == 0)
+			RADIO_Beep(500, 200);
+	}
+}
+
+/* a key or PTT */
+static void flat_key(void)
+{
+	if (s_flat_s >= FLAT_WARN_S) {
+		s_flat_more = true;
+		s_flat_until = gAppsUptimeMs + FLAT_MORE_MS;
+		note("ON FOR 5 MIN MORE", COLOR_WARN);
+	}
+	s_flat_s = 0;
+}
+
 /* what an app's key or tick returned */
 /* Broadcast FM in the VFO (bc_mode): tuning into 87.5-108 MHz picks WFM by itself, leaving 64-108 MHz drops it;
  * the FM receiver plays while the selected side is on WFM on the main screen or in the menus, and stops for an
@@ -4548,8 +4634,10 @@ void APP_Tick(void)
 		sweep_end();
 
 	/* battery about once a second, never while transmitting (the voltage sags) */
-	if (RADIO_State() == RADIO_TX)
+	if (RADIO_State() == RADIO_TX) {
 		BATTERY_Sagged();
+		s_flat_s = 0;
+	}
 	if ((s_batt_ticks = (uint16_t)(s_batt_ticks + APP_TICK_MS)) >= 1000u && RADIO_State() != RADIO_TX) {
 		uint32_t sum = ADC_Sum(ADC_CH_BATTERY, 32);
 		s_batt_ticks = 0;
@@ -4561,11 +4649,12 @@ void APP_Tick(void)
 		                | (uint32_t)s_screen << 9);
 		if (BATTERY_Charging() && !was)
 			light_wake();
+		flat_tick();
 	}
 	{
 		/* under 5 %: "BATTERY LOW" and a low beep at once, then every minute (not while transmitting or asleep) */
 		static uint32_t warn_ms = 60000u;
-		if (BATTERY_Raw() && BATTERY_Percent() < 5) {
+		if (BATTERY_Raw() && BATTERY_Percent() < 5 && s_flat_s < FLAT_WARN_S) {
 			if ((warn_ms += APP_TICK_MS) >= 60000u && RADIO_State() != RADIO_TX && !s_asleep) {
 				warn_ms = 0;
 				note("BATTERY LOW", COLOR_TX);
@@ -4600,6 +4689,8 @@ void APP_Tick(void)
 		} else if (RADIO_TxToneOn())
 			RADIO_TxToneOff();
 	}
+	if (k != KEY_INVALID || ptt)
+		flat_key();
 	if (k != KEY_INVALID || s_key_held != KEY_INVALID)   /* a press lights the screen and still does its job */
 		light_wake();
 	/* Key lock (stock setting 0x1B, kept across power-off): # held 1 s locks and unlocks; while locked, only PTT
