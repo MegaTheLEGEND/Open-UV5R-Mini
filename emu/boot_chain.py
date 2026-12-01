@@ -354,6 +354,8 @@ def main():
         pb10, sw = [1], [0]
         if a.texts:
             def text(c):
+                if sw[0] < 0 and bus.read(c.R[0], 7) == b'OFF NOW':
+                    sw[0] = -sw[0]
                 print('#text %d %d %s' % (c.R[2] & 255, c.R[1] & 255, bus.read(c.R[0], 24).split(b'\0')[0].decode('latin1')), flush=True)
                 ret()
 
@@ -390,8 +392,14 @@ def main():
             seed[0] = seed[0] * 1103515245 + 12345 & 0xFFFFFFFF
             return seed[0]
         p.read_hooks[0x1E3B00] = p.read_hooks[0x1E3B04] = rand
-        # PB11 low: the power switch is on (SWITCH: off while the latch is low)
-        p.read_hooks[0x1E5044] = lambda base: 0xFFFF if sw[0] and not pb10[0] else 0xF7FF
+        def power_switch(base):                  # PB11 low: the power switch is on. SWITCH 1: off while the latch is low; SWITCH -n: off for n looks once OFF NOW is printed
+            if sw[0] < 0:
+                return 0xF7FF
+            if sw[0] > 1:
+                sw[0] -= 1
+                return 0xFFFF
+            return 0xFFFF if sw[0] and not pb10[0] else 0xF7FF
+        p.read_hooks[0x1E5044] = power_switch
         a.limit = 1 << 60
     m.observe[core['CORE_Main']] = note('the core')
     m.observe[core['UPDATE_Mode']] = note('the update mode', True)

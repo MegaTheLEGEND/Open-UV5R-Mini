@@ -66,6 +66,13 @@ await r.key('3'); has(await r.screen(), 'HANDS OFF'); await r.key('MENU'); await
 console.log(await r.screen());
 has(await r.screen(), 'HUNG 8.5 S');
 check(r.latch.join('') === '01', 'the latch is high again: ' + r.latch.join(''));
+r.latch.length = 0;
+await r.key('5'); has(await r.screen(), 'LATCH STAYS ON'); await r.key('MENU');
+r.say('SWITCH -1000'); await r.pings(900);
+console.log(await r.screen());
+x = await r.ext();
+check(on(x)(80) && on(x)(81) && !r.latch.length, 'STAY ON: switched off, on again, the latch never low: ' + r.latch.join(''));
+has(await r.screen(), '5 STAY ON'); has(await r.screen(), 'BACK');
 await r.key('0'); has(await r.screen(), 'FORGET ALL'); await r.key('EXIT');
 await r.key('EXIT');
 check(!(await r.state()).includes('POWER_TEST'), 'EXIT leaves');

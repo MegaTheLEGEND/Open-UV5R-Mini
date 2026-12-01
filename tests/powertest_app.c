@@ -5,6 +5,7 @@
 //   2 SWITCH     low for 15 s, and the switch is turned off meanwhile. Does the switch cut the power with no firmware's help?
 //   3 HANG       as a power-off whose power doesn't go: low, then a loop that doesn't clear the watchdog. Does it restart? After 9 s it gives
 //                up and puts the latch back.
+//   5 STAY ON    the latch stays high after the switch is turned off, 60 s at most. Switched on again within that: the radio goes on.
 //   4 RUNDOWN    the lowest voltage and the time until the radio is flat. It only looks: nothing is switched off.
 //
 // What happened is kept as bits cleared one by one in the external flash (nothing is erased, so the power may go at any moment), and shown
@@ -15,7 +16,7 @@
 #include "driver/gpio.h"
 #include "driver/crash.h"
 
-#define APP_VERSION "1.0"
+#define APP_VERSION "1.1"
 #define APP_WARN "Bench test: it drops the radio's power latch. Charger and cable out."
 
 #define REC   (STORE_LO + 32u * 60u)      // three records, after the name's and AES TEXT's: the marks, the voltages, the time
@@ -27,7 +28,8 @@ enum {                                    // marks: bit numbers
 	M_L_START = 8, M_L_OK = 16,           // 1: five steps each
 	M_S_START = 24, M_S_SEEN, M_S_100, M_S_500, M_S_2000, M_S_NOBODY,
 	M_H_START = 32, M_H_END, M_H_ALIVE = 40,   // 3: alive after 0.5, 1.0 ... 8.5 s
-	M_SELF = 64, M_NOT = 72               // + test: it came back by itself / it did not
+	M_SELF = 64, M_NOT = 72,              // + test: it came back by itself / it did not
+	M_K_OFF = 80, M_K_BACK, M_K_ALIVE = 88   // 5: switched off; on again; alive 5, 10 ... 60 s after the switch
 };
 enum { P_LIST, P_ASK, P_COUNT, P_RUN, P_WIPE, P_BACK };
 
@@ -215,13 +217,54 @@ static void test_hang(void)
 	mark(M_H_END);
 }
 
+// the system's own power-off (PB11 high for 0.2 s) does not run while this does
+static void test_stay(void)
+{
+	uint32_t t0 = SYSTEM_Ms(), off = 0, last = 99;
+	int n = 0;
+
+	for (;;) {
+		SYSTEM_DelayMs(20);
+		if (!off) {
+			if (SYSTEM_Ms() - t0 >= 15000u)
+				return;                   // nobody switched off
+			if (!switch_off())
+				continue;
+			mark(M_K_OFF);
+			off = SYSTEM_Ms();
+			Clear("POWER TEST", "");
+			PrintBig(24, "SWITCH OFF", COLOR_TX);
+			PrintBig(46, "STILL ON", COLOR_RX);
+			Print(8, "SWITCH ON: GO ON", COLOR_TEXT);
+		}
+		uint32_t s = (SYSTEM_Ms() - off) / 1000u;
+		if (s != last) {
+			char b[12];
+			last = s;
+			Put(PutInt(b, (int)s), " S   ");
+			PrintBig(70, b, COLOR_TEXT);
+		}
+		while (n < 12 && s >= 5u * (uint32_t)(n + 1))
+			mark(M_K_ALIVE + n++);
+		if (s >= 60u)
+			return;                       // the system switches the radio off now
+		if (!switch_off()) {
+			SYSTEM_DelayMs(50);           // not a bounce
+			if (!switch_off()) {
+				mark(M_K_BACK);
+				return;
+			}
+		}
+	}
+}
+
 // ------------------------------------------------------------------ the pages
 static void list(void)
 {
 	char b[24];
 	static const char *const N[3] = { "1 LATCH", "2 SWITCH", "3 HANG" };
 
-	Clear("POWER TEST", "");
+	Clear("POWER TEST", CRASH_Restarted() ? "RESTARTED" : "");
 	if (!s_mine) {
 		Print(1, gAppsFlashOk ? "ITS PLACE IS NOT EMPTY" : "NO FLASH", COLOR_TX);
 		return;
@@ -237,21 +280,31 @@ static void list(void)
 	else
 		Put(b, "NOT DONE");
 	Print(7, b, s_low ? COLOR_TEXT : COLOR_DIM);
-	Print(8, s_fail ? "FLASH WRITE FAILED" : CRASH_Restarted() ? "THIS START: RESTARTED" : "THIS START: POWER ON", s_fail ? COLOR_TX : COLOR_DIM);
-	Print(9, "1-4 START  0 WIPE", COLOR_DIM);
+	if (!is(M_K_OFF))
+		Put(b, "5 STAY ON");
+	else {
+		int n = 0;
+		while (n < 12 && is(M_K_ALIVE + n))
+			n++;
+		Put(PutInt(Put(b, "5 STAY ON "), n * 5), is(M_K_BACK) ? " S+ BACK" : " S+");
+	}
+	Print(8, s_fail ? "FLASH WRITE FAILED" : b, s_fail ? COLOR_TX : COLOR_ACCENT);
+	Print(9, "1-5 START  0 WIPE", COLOR_DIM);
 }
 
 static void ask(void)
 {
-	static const char *const L[3][4] = {
+	static const char *const L[4][4] = {
 		{ "LATCH OFF, 5 STEPS", "SWITCH STAYS ON.", "THE RADIO MAY GO OFF", "OR RESTART." },
 		{ "LATCH OFF 15 S.", "TURN THE SWITCH OFF", "WHILE IT SAYS SO.", "" },
 		{ "LATCH OFF AND HANG.", "HANDS OFF FOR 10 S.", "IT MAY RESTART.", "" },
+		{ "LATCH STAYS ON.", "SWITCH OFF WHEN IT", "SAYS SO, THEN ON", "AGAIN IN 60 S." },
 	};
+	const char *const *l = L[s_test == 4 ? 3 : s_test];
 
 	Clear("POWER TEST", "");
 	for (int i = 0; i < 4; i++)
-		Print(i, L[s_test][i], COLOR_TEXT);
+		Print(i, l[i], COLOR_TEXT);
 	Print(5, "CHARGER AND CABLE OUT", COLOR_WARN);
 	Print(6, "OPEN CASE OR BATTERY", COLOR_WARN);
 	Print(7, "IN REACH", COLOR_WARN);
@@ -283,7 +336,9 @@ static void start(int t)
 		s_page = P_RUN;
 		s_part = gAppsUptimeMs;
 		s_next = 0;
-	} else if (t && !latch_held()) {      // where the latch cuts the power, 2 and 3 can only show the same
+	} else if (t == 4)
+		s_page = P_ASK;
+	else if (t && !latch_held()) {      // where the latch cuts the power, 2 and 3 can only show the same
 		Print(8, latch_cut() >= 0 ? "NOT NEEDED: 1 CUTS IT" : "DO 1 FIRST", COLOR_WARN);
 		s_redraw = false;
 	} else if (done(t) || ended(t)) {
@@ -335,7 +390,7 @@ static AppsResult_t key(KEY_Code_t k)
 			return APPS_EXIT;
 		if (!s_mine)
 			return APPS_STAY;
-		if (d >= 1 && d <= 4) {
+		if (d >= 1 && d <= 5) {
 			start(d - 1);
 			return APPS_STAY;
 		}
@@ -375,13 +430,15 @@ static AppsResult_t tick(bool full)
 	if (s_page == P_COUNT && (int32_t)(gAppsUptimeMs - s_at) >= 0) {
 		s_page = P_LIST;
 		Clear("POWER TEST", "");
-		PrintBig(40, s_test == 1 ? "SWITCH" : "WAIT", COLOR_TX);
-		if (s_test == 1)
+		PrintBig(40, s_test == 1 || s_test == 4 ? "SWITCH" : "WAIT", COLOR_TX);
+		if (s_test == 1 || s_test == 4)
 			PrintBig(62, "OFF NOW", COLOR_TX);
 		if (s_test == 0)
 			test_latch();
 		else if (s_test == 1)
 			test_switch();
+		else if (s_test == 4)
+			test_stay();
 		else
 			test_hang();
 		s_redraw = true;
@@ -434,4 +491,4 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-USER_APP("POWER TEST", enter, key, tick, leave, "1 LATCH  2 SWITCH\n3 HANG   4 RUNDOWN\n0      WIPE RESULTS\nCHARGER, CABLE OUT\nEXIT   LEAVE");
+USER_APP("POWER TEST", enter, key, tick, leave, "1 LATCH  2 SWITCH\n3 HANG   4 RUNDOWN\n5 STAY ON\n0      WIPE RESULTS\nCHARGER, CABLE OUT\nEXIT   LEAVE");
