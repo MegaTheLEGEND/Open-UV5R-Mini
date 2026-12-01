@@ -5,9 +5,12 @@
 //   t N VCO                that N and VCO: lock, capacitor code, then level, hiss, mean, spread
 //   s N VCO STEP COUNT MS  the same for up to 24 VCOs, MS of settling each: lines of "lock:level:hiss:mean"
 //   d COUNT                COUNT (up to 256) raw samples, about 600 000 a second
+//   e MODE COUNT US       the level register COUNT (up to 64) times, US apart; MODE 1: its measurement started anew each time
+//   r OFFSET, w OFFSET V  the FM block's own registers (0x1F1700 + OFFSET), hex: whether it can give more than demodulated FM. Only they
+//                         can be written, and not the one that says where its samples go; nothing of the transmitter or the supplies
 //   v VOL                  the sound on, 0 off (VOL 1 to 15): what is tuned, demodulated as broadcast
 // Not part of the firmware.
-#define APP_VERSION "1.0"
+#define APP_VERSION "1.1"
 #include "app/userapp.h"
 #include "app/monitor.h"
 #include "bsp/ac695n.h"
@@ -119,13 +122,7 @@ static uint32_t vco_set(uint32_t f)                       // 100 Hz. The lock bi
 
 static int level(void)
 {
-	int s = 0;
-
-	for (unsigned i = 0; i < 4u; i++) {
-		s += FMRX_Rssi();
-		SYSTEM_DelayMs(1);
-	}
-	return s / 4;
+	return FMRX_Rssi();                                   // ten measurements of 2 ms
 }
 
 static void fresh(void)                                   // measure anew
@@ -142,6 +139,27 @@ static const char *num(const char *s, uint32_t *v)
 	while (*s >= '0' && *s <= '9')
 		*v = *v * 10u + (uint32_t)(*s++ - '0');
 	return s;
+}
+
+static const char *hexnum(const char *s, uint32_t *v)
+{
+	while (*s == ' ')
+		s++;
+	*v = 0;
+	for (;; s++) {
+		uint32_t d = *s >= '0' && *s <= '9' ? (uint32_t)(*s - '0') : *s >= 'A' && *s <= 'F' ? (uint32_t)(*s - 'A' + 10) : 99u;
+		if (d > 15u)
+			return s;
+		*v = *v << 4 | d;
+	}
+}
+
+static char *hex8(char *o, uint32_t v)
+{
+	for (int i = 28; i >= 0; i -= 4)
+		*o++ = "0123456789ABCDEF"[v >> i & 15u];
+	*o = 0;
+	return o;
 }
 
 static char *put_point(char *o, uint32_t lock)
@@ -248,6 +266,45 @@ static bool command(const char *s)
 				MON_Line(b);
 			}
 		}
+		return true;
+	case 'e':
+		s = num(s, &n);
+		s = num(s, &cnt);
+		(void)num(s, &ms);
+		if (cnt > DUMP / 4u || ms > 20000u)
+			return false;
+		for (i = 0; i < cnt; i++) {
+			if (n) {
+				R_IF &= ~0x10u;
+				SYSTEM_DelayUs(40);
+				R_IF |= 0x10u;
+			}
+			SYSTEM_DelayUs(ms);
+			s_dump[i] = (int32_t)R_IF;
+		}
+		for (i = 0; i < cnt; i++) {
+			if (!(i & 7u))
+				o = Put(b, "@e");
+			*o++ = ' ';
+			o = hex8(o, (uint32_t)s_dump[i]);
+			if ((i & 7u) == 7u || i + 1u == cnt)
+				MON_Line(b);
+		}
+		return true;
+	case 'r':
+	case 'w':
+		cnt = s[-1] == 'w';
+		s = hexnum(s, &n);
+		if (n > 0x1Cu || n & 3u)
+			return false;
+		if (cnt) {
+			if (n == 4u)                              // where the samples go
+				return false;
+			(void)hexnum(s, &vco);
+			REG32(0x1F1700u + n) = vco;
+		}
+		hex8(Put(b, "@r "), REG32(0x1F1700u + n));
+		MON_Line(b);
 		return true;
 	case 'v':
 		(void)num(s, &n);
