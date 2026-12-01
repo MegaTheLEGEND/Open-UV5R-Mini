@@ -303,6 +303,9 @@ bool RADIO_RxAsleep(void) { return s_rx_asleep; }
  * byte (a glitch level) is 200 or more, then read REG_67 twice and keep the second (the AGC may still be moving).
  * On a radio (2026-11-24) our first version (1.5 ms, one read) read about 0 everywhere. RADIO_ProbeEnd tunes back
  * to gVfo. */
+static Band_t   s_probe_band = (Band_t)0xFF;   /* the front end ProbeRssi last set */
+static uint32_t s_watch_f;                     /* RADIO_ProbeWatch: what it is tuned to, 0 = not */
+
 void RADIO_ProbeBegin(void)
 {
 	if (s_state == RADIO_TX)
@@ -315,9 +318,9 @@ void RADIO_ProbeBegin(void)
 	s_state = RADIO_RX;
 	s_open_count = s_close_count = 0;
 	s_probe = true;
+	s_watch_f = 0;
 }
 
-static Band_t   s_probe_band = (Band_t)0xFF;   /* the front end ProbeRssi last set */
 static bool     s_listen;                      /* RADIO_ProbeListen: parked with the audio on */
 
 uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
@@ -328,6 +331,7 @@ uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
 		return 0;
 	if (s_listen)
 		RADIO_ProbeListen(0);
+	s_watch_f = 0;
 	if (b != s_probe_band) {
 		front_end(b, false);
 		s_probe_band = b;
@@ -496,6 +500,70 @@ bool RADIO_ProbePeek(void)
 	if (s_listen)
 		return false;                    /* an app's station is playing (WEATHER, MARINE): each look was a gap in it (Sean, 2026-11-28) */
 	return peek_new(RADIO_ProbeRssi(gVfo.freq, 3200));
+}
+
+/* FM RADIO (the MCU's own receiver plays): the BK4819 has nothing else to do, so it stays on gVfo with its audio off and is
+ * looked at every 10 ms. As peek_new: over the squelch's level and 4 dB over what was there before, and the chip's
+ * squelch open for 80 ms without a gap; with a receive tone, that heard too. What stays up for a second and never opens
+ * the squelch is the new floor. */
+#define WATCH_SETTLE 6u                  /* ticks after tuning */
+#define WATCH_START  100u                /* and after ProbeBegin: the FM receiver starts */
+#define WATCH_OPEN   8u
+static uint8_t s_watch_wait, s_watch_open, s_watch_tone, s_watch_up;
+
+bool RADIO_ProbeWatchBusy(void) { return s_watch_open != 0; }
+
+bool RADIO_ProbeWatch(void)
+{
+	static struct { uint32_t f; uint16_t floor16; } s[2];   /* floor16: the level x 16 */
+	static uint8_t at;
+	unsigned i = s[0].f == gVfo.freq ? 0u : s[1].f == gVfo.freq ? 1u : 2u;
+	uint16_t r, tone = TONE_Normalise(gVfo.rx_tone);
+	uint8_t o, c;
+
+	if (!s_probe || s_listen || !gVfo.squelch || s_state == RADIO_TX)
+		return false;
+	if (s_watch_f != gVfo.freq) {
+		front_end(band_of(gVfo.freq), false);
+		s_probe_band = band_of(gVfo.freq);
+		BK4819_SetFrequency(gVfo.freq);
+		BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
+		css_set(tone);
+		BK4819_RxOn();
+		s_rx_asleep = false;
+		squelch_levels();
+		s_watch_wait = s_watch_f ? WATCH_SETTLE : WATCH_START;
+		s_watch_f = gVfo.freq;
+		s_watch_open = s_watch_tone = s_watch_up = 0;
+		return false;
+	}
+	if (s_watch_wait && --s_watch_wait)
+		return false;
+	if (i == 2u) {
+		i = at ^= 1u;
+		s[i].f = gVfo.freq;
+		s[i].floor16 = 0;
+	}
+	r = BK4819_GetRSSI();
+	sq_levels(&o, &c);
+	if (r < o || r * 16u < s[i].floor16 + 8u * 16u) {
+		s[i].floor16 = (uint16_t)(s[i].floor16 + ((int)(r * 16u) - (int)s[i].floor16) / 8);
+		s_watch_open = s_watch_tone = s_watch_up = 0;
+		return false;
+	}
+	if (!BK4819_SquelchOpen()) {
+		s_watch_open = s_watch_tone = 0;
+		if (++s_watch_up >= 100u) {
+			s[i].floor16 = (uint16_t)(r * 16u);
+			s_watch_up = 0;
+		}
+		return false;
+	}
+	s_watch_up = 0;
+	if (s_watch_open < WATCH_OPEN)
+		s_watch_open++;
+	s_watch_tone = tone && !BK4819_CssHeard(css_kind(tone)) ? 0 : s_watch_tone < 3u ? (uint8_t)(s_watch_tone + 1u) : 3u;
+	return s_watch_open >= WATCH_OPEN && s_watch_tone >= 3u;
 }
 
 bool RADIO_ProbeHit(void)

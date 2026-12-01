@@ -687,6 +687,68 @@ int main(void)
 		RADIO_ProbeEnd();
 	}
 
+	/* FM RADIO playing: the receiver stays on gVfo (RADIO_ProbeWatch) */
+	{
+		int n, k;
+		gVfo.freq = 14610000u;
+		gVfo.squelch = 3;
+		gVfo.rx_tone = 0;
+		noise = true;
+		rssi = 250;
+		RADIO_ProbeBegin();
+		for (n = k = 0; n < 600; n++)
+			k += RADIO_ProbeWatch();
+		CHECK(!k && !amp, "watch: noise over the squelch's level is no call (%d)", k);
+		noise = false;
+		for (n = k = 0; n < 60; n++)
+			k += RADIO_ProbeWatch();
+		CHECK(!k, "watch: the same level is the floor, the squelch open or not (%d)", k);
+		noise = true;
+		rssi = 20;
+		for (n = 0; n < 300; n++)
+			RADIO_ProbeWatch();
+		noise = false;
+		rssi = 300;
+		for (n = 0; n < 50 && !RADIO_ProbeWatch(); n++)
+			;
+		CHECK(n < 12, "watch: a signal is a call after %d0 ms", n + 1);
+		noise = true;
+		rssi = 20;
+		for (n = k = 0; n < 200; n++)
+			k += RADIO_ProbeWatch();
+		CHECK(!k, "watch: none after it");
+		for (n = k = 0; n < 200; n++) {          /* clicks of 50 ms */
+			noise = n % 10 >= 5;
+			rssi = noise ? 20 : 300;
+			k += RADIO_ProbeWatch();
+		}
+		CHECK(!k, "watch: clicks are no call (%d)", k);
+		noise = true;
+		gVfo.squelch = 0;
+		noise = false;
+		rssi = 300;
+		for (n = k = 0; n < 50; n++)
+			k += RADIO_ProbeWatch();
+		CHECK(!k, "watch: squelch 0 is none");
+		gVfo.squelch = 3;
+		gVfo.rx_tone = 885;
+		noise = true;
+		rssi = 20;
+		for (n = 0; n < 200; n++)
+			RADIO_ProbeWatch();
+		gVfo.freq = 14620000u;
+		for (n = 0; n < 200; n++)
+			RADIO_ProbeWatch();
+		noise = false;
+		rssi = 300;
+		for (n = k = 0; n < 60; n++)
+			k += RADIO_ProbeWatch();
+		CHECK(!k, "watch: a signal without the receive tone is no call (%d)", k);
+		gVfo.rx_tone = 0;
+		RADIO_ProbeEnd();
+		CHECK(!RADIO_Probing(), "watch: ended");
+	}
+
 	/* USB and AM FIX: the chip set up, and everything as it was afterwards */
 	{
 		const uint16_t r3d = regs[0x3D], r73 = regs[0x73];

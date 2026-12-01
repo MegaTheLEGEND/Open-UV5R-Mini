@@ -4174,7 +4174,7 @@ static void bc_tick(void)
  * app is open takes over the app's top bar, and the app stays open (Sean, 2026-11-29; before, the main screen came up).
  * An app that leaves the receiver on gVfo: the squelch opening (RADIO_RX_OPEN, tone included) is enough, and it goes on
  * underneath. An app that has the receiver (spectrum, FM: RADIO_Probe*): once a second and side a few ms there
- * (RADIO_ProbePeek), two hits in a row; it is left, so the call is heard, and entered again CALL_MS after it.
+ * (RADIO_ProbePeek), two hits in a row; FM RADIO, which only has the MCU's receiver: all the time (fm_watch). It is left, so the call is heard, and entered again CALL_MS after it.
  * Programming over the cable is never interrupted (a CHIRP session runs inside PROGRAM_Poll); neither is
  * transmitting. */
 #ifndef RX_PRIORITY
@@ -4232,6 +4232,35 @@ static bool dw_in_app(void)
 	return !hears();
 }
 
+#if APP_FM_ENABLE
+/* the BK4819 listens to the selected side while FM RADIO plays; with dual watch to both by turns, staying where a signal is
+ * looked at (a tone takes a moment) */
+static bool fm_watch(void)
+{
+	static uint8_t at, ms10;
+	const Vfo_t *o = &s_side[s_active ^ 1u].vfo;
+	bool dw = gStock.raw[SET_DUAL_WATCH] != 0, hit;
+
+	if (!dw)
+		at = 0;
+	if (dw && ++ms10 >= (RADIO_ProbeWatchBusy() ? 60u : 15u)) {
+		ms10 = 0;
+		at ^= 1u;
+	}
+	if (bc_mode(at ? o : &gVfo))         /* broadcast FM: not the BK4819's */
+		return false;
+	if (at) {
+		Vfo_t keep = gVfo;
+		side_save();
+		gVfo = *o;
+		hit = RADIO_ProbeWatch();
+		gVfo = keep;
+	} else
+		hit = RADIO_ProbeWatch();
+	return hit;
+}
+#endif
+
 static bool incoming(void)
 {
 	static uint16_t ms;
@@ -4245,6 +4274,10 @@ static bool incoming(void)
 		hits[0] = hits[1] = 0;
 		return false;
 	}
+#if APP_FM_ENABLE
+	if (s_app == &APP_FM)
+		return fm_watch();
+#endif
 	if ((ms = (uint16_t)(ms + APP_TICK_MS)) < (dw ? 500u : 1000u))
 		return false;
 	ms = 0;

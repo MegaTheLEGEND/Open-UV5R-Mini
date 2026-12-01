@@ -88,6 +88,24 @@ check(!(await state()).includes('app '), 'EXIT during it closes the app: ' + awa
 await rx(0);
 await home();
 check((await state()).includes('screen MAIN'), 'main screen');
+// FM RADIO: the BK4819 listens all the time
+await key('MENU');
+for (const d of '35M') await key(d === 'M' ? 'MENU' : d);   // its number in the menu
+await wait(500);
+check((await state()).includes('app FM_RADIO'), 'open FM RADIO: ' + await state());
+await wait(3000);
+check(!call && (await state()).includes('app FM_RADIO'), 'FM RADIO, no signal: stays, no call: ' + await state());
+{
+  const t = await up();
+  await rx(1);
+  check(await until(() => call, 2000), 'FM RADIO, a call: ' + call);
+  console.log('      after ' + (await up() - t) + ' ms');
+}
+check((await state()).includes('app FM_RADIO'), 'FM RADIO waits');
+await rx(0);
+await wait(9000);
+check(!call && (await state()).includes('app FM_RADIO'), 'FM RADIO goes on');
+await home();
 p.stdin.write('QUIT\n');
 p.kill();
 console.log(bad ? bad + ' FAILED' : 'call_emu: all passed');

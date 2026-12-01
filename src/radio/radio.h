@@ -87,6 +87,8 @@ void         RADIO_ProbeEnd(void);
 /* While an app probes: a short look at gVfo (tuned there, read, tuned back where the app was, listening again if it
  * was), true if its signal is above the squelch's open level. For the receive priority (app.c). */
 bool         RADIO_ProbePeek(void);
+bool         RADIO_ProbeWatch(void);     /* probing, every 10 ms: the receiver stays on gVfo, quiet; true: a call there */
+bool         RADIO_ProbeWatchBusy(void); /* a signal is being looked at: not the time to go to the other side */
 bool         RADIO_ProbeHit(void);       /* probing: is gVfo.freq within 2 dB of the squelch's open level? */
 bool         RADIO_Probing(void);
 bool         RADIO_ProbeListening(void);    /* an app's station is playing (RADIO_ProbeListen) */
