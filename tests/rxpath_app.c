@@ -16,7 +16,7 @@ static const struct { uint8_t div; char name[4]; } TUNE[] = { { 1, "F" }, { 3, "
 static const char PATH[4][5] = { "BOTH", "VHF", "UHF", "NONE" };   // bit 0 PC7, bit 1 GPIO5: 00 both on, 01 VHF, 10 UHF, 11 none
 #define GAINS   2u                                    // the chip's own gain control; its highest gain, fixed
 #define WAYS    (TUNES * 4u * GAINS)
-#define SETTLE  12000u
+#define SETTLE  20u                                   // ms, of the timer: SYSTEM_DelayUs is several times too short at 120 MHz
 #define BESIDE  10000                                 // 10 Hz
 
 static uint32_t s_f, s_next;
@@ -82,9 +82,9 @@ static uint16_t level(uint8_t way, uint8_t at)
 		BK4819_WriteRegister(0x13, s_r13);
 		BK4819_WriteRegister(0x7E, s_r7e);
 	}
-	SYSTEM_DelayUs(SETTLE);
+	SYSTEM_DelayMs(SETTLE);
 	a = BK4819_GetRSSI();
-	SYSTEM_DelayUs(1500);
+	SYSTEM_DelayMs(2);
 	b = BK4819_GetRSSI();
 	return (uint16_t)(a + b);                         // quarters of a dB
 }

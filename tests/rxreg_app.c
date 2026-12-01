@@ -21,7 +21,7 @@ static const uint8_t REGS[] = { 0x13, 0x1F, 0x33, 0x37, 0x3D, 0x3E, 0x43, 0x7E }
 #define NREGS   (sizeof REGS)
 static const char PATH[2][4] = { "UHF", "VHF" };      // PC7 low and GPIO5 set; PC7 high and GPIO5 clear. The transmitter's GPIOs stay off
 #define WAYS    (2u * sizeof SET / sizeof SET[0])
-#define SETTLE  12000u
+#define SETTLE  20u                                   // ms, of the timer: SYSTEM_DelayUs is several times too short at 120 MHz
 #define BESIDE  10000                                 // 10 Hz
 
 static uint32_t s_f, s_next;
@@ -94,9 +94,9 @@ static uint16_t level(uint8_t way, uint8_t at)
 	BK4819_WriteRegister(0x39, (uint16_t)(f >> 16));
 	BK4819_WriteRegister(0x30, 0x0000);               // the VCO again, with the setting
 	BK4819_WriteRegister(0x30, 0xBFF1);
-	SYSTEM_DelayUs(SETTLE);
+	SYSTEM_DelayMs(SETTLE);
 	a = BK4819_GetRSSI();
-	SYSTEM_DelayUs(1500);
+	SYSTEM_DelayMs(2);
 	b = BK4819_GetRSSI();
 	return (uint16_t)(a + b);                         // quarters of a dB
 }
