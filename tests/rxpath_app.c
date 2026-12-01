@@ -1,6 +1,7 @@
 // RX PATH: which way into the receiver is the least deaf at a frequency the radio is not made for. Receive only.
 // A signal that is always there (a control channel, a beacon) is typed; each way is measured on it and 100 kHz beside it, over and
 // over, and the ways are listed by the difference. Not part of the firmware; made on the page (docs/MAKE-APPS.md).
+#define APP_VERSION "1.1"
 #include "app/userapp.h"
 #include "board.h"
 #include "driver/bk4819.h"

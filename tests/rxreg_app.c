@@ -1,6 +1,7 @@
 // RX REG: tuned straight to a frequency the radio is not made for, which of the receiver chip's settings hears the most. Receive only.
 // As RX PATH (rxpath_app.c): a signal that is always there is typed, each setting is measured on it and 100 kHz beside it. The settings
 // are tried one at a time, with the UHF and with the VHF front end, and all are put back on EXIT. Not part of the firmware.
+#define APP_VERSION "1.1"
 #include "app/userapp.h"
 #include "board.h"
 #include "driver/bk4819.h"
