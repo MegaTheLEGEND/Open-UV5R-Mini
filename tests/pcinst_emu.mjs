@@ -48,8 +48,9 @@ await r.key('DOWN');
 check(menu.includes('ASK'), 'keys over the link do not change it: ' + menu);
 await r.own(UP);
 check(menu.includes('APPS'), "the radio's own key does: " + menu);
+check(!menu.includes('SYS'), 'apps only: ' + menu);
 await r.key('UP');
-check(menu.includes('APPS'), 'nor back over the link: ' + menu);
+check(menu.includes('APPS') && !menu.includes('SYS'), 'nor back over the link: ' + menu);
 await r.own(M);
 await r.wait(8000);
 r.p.stdin.write(`EXT ${FILE}
@@ -62,6 +63,30 @@ await r.cmd('ping');
 { const g = await r.ask('0 1 TEST'); check(g === '@up go', `kept over power-off: an app over the cable is let in: ${g}`); }
 await r.wait(300);
 { const g = await r.ask('1 1 TEST'); check(g === '@up ask', `the system is asked for: ${g}`); }
+await r.wait(300);
+{ const g = await r.ask('0 1 DELETE TOY'); check(g === '@up ask', `deleting is asked for: ${g}`); }
+r.end();
+
+r = new Emu('--equals', '--ext', FILE);  // the next value
+await r.cmd('ping');
+await r.wait(500);
+await r.key('DOWN');
+await r.key('DOWN');
+await r.key('MENU');
+await r.key('UP');
+check(menu.includes('APPS') && !menu.includes('SYS'), 'a key over the link does not add the system: ' + menu);
+await r.own(UP);
+check(menu.includes('APPS+SYS'), "the radio's own key does: " + menu);
+await r.own(M);
+await r.wait(8000);
+r.p.stdin.write(`EXT ${FILE}
+`);
+await r.idle(5);
+r.end();
+
+r = new Emu('--ext', FILE);
+await r.cmd('ping');
+{ const g = await r.ask('1 1 TEST'); check(g === '@up go', `kept over power-off: the system over the cable is let in: ${g}`); }
 await r.wait(300);
 { const g = await r.ask('0 1 DELETE TOY'); check(g === '@up ask', `deleting is asked for: ${g}`); }
 r.end();

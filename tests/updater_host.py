@@ -278,6 +278,8 @@ def auto_test(new_radio, mods, old_sum):
     r.raw('BT 0')
     r.raw('AUTO 0')
     no(xmod, 'switched off since')
+    r.raw('AUTO 2')                                # changed under a yes for apps: the system was not in the question
+    no('sys 100 1 %X 2 1 1 2' % old_sum, 'the system without it in the question')
     r.raw('AUTO 1')
     put()
     r.raw('OPEN 30')
@@ -288,6 +290,37 @@ def auto_test(new_radio, mods, old_sum):
     check(state() == '@up ask', 'PC INSTALL: a key sent over the link does not answer it')
     r.raw('KEY MENU')
     check(state() == '@up go', "the radio's MENU does")
+    r.quit()
+
+    # APPS + SYSTEM
+    r = new_radio()
+    r.raw('AUTO 2')
+    no(xmod, 'APPS + SYSTEM without ask')
+    check(ask('ask 0 1 DELETE TOY') == '@up ask', 'APPS + SYSTEM: deleting is asked for')
+    U.cmd(r, 'bye')
+    r.raw('BT 1')
+    check(ask('ask 1 1 TEST') == '@up ask', 'APPS + SYSTEM: Bluetooth is asked for')
+    no('sys 100 1 %X 2 1 1 2' % old_sum, 'APPS + SYSTEM, Bluetooth')
+    U.cmd(r, 'bye')
+    r.raw('BT 0')
+    check(ask('ask 1 1 TEST') == '@up go', 'APPS + SYSTEM: the cable, the system: yes')
+    for line, what in (('rm %X' % m['at'], 'deleting'), ('xrm 1E', 'deleting one of the external flash'), ('try', 'the write test')):
+        no(line, 'APPS + SYSTEM, ' + what)
+    for line, why in (('sys 100 1 %X 2 1 9 2' % old_sum, 'not for this radio'), ('sys 100 1 1 2 1 1 2', 'not for')):
+        try:
+            U.cmd(r, line)
+            check(False, 'APPS + SYSTEM: a wrong system: taken')
+        except U.Refused as e:
+            check(why in str(e), 'APPS + SYSTEM: a wrong system refused: %s' % e)
+    r.raw('AUTO 1')
+    no('sys 100 1 %X 2 1 1 2' % old_sum, 'APPS + SYSTEM set back to APPS')
+    r.raw('BATT 10')
+    r.raw('AUTO 2')
+    try:
+        U.cmd(r, xmod)
+        check(False, 'APPS + SYSTEM: low battery: taken')
+    except U.Refused as e:
+        check('battery' in str(e), 'APPS + SYSTEM: low battery refused: %s' % e)
     r.quit()
 
 

@@ -1226,7 +1226,7 @@ static const char *menu_value(int i, char *b)
 	case M_ABOUT:   return FW_VERSION;
 	case M_REGION:  return TXLOCK_RegionName(TXLOCK_Region());
 	case M_TXLOCK:  return TXLOCK_ModeName(TXLOCK_Mode(), TXLOCK_Region());
-	case M_PCINST:  return gUpdAuto ? "APPS" : "ASK";
+	case M_PCINST:  return gUpdAuto >= 2u ? "APPS+SYS" : gUpdAuto ? "APPS" : "ASK";
 	default:        return "";
 	}
 }
@@ -1325,7 +1325,7 @@ static void menu_change(int i, int dir)
 		if (KEYBOARD_Poll() == KEY_INVALID)      /* a key pressed over the link does not count */
 			RADIO_Beep(400, 120);
 		else
-			gUpdAuto = !gUpdAuto;
+			gUpdAuto = (uint8_t)((gUpdAuto + (dir < 0 ? 2u : 1u)) % 3u);
 		return;
 	case M_MEM:
 		s_mr = s_xf_ok && !s_mr;
@@ -3099,7 +3099,7 @@ enum {
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
 	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
-	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bits 2-3 2 = PC INSTALL on, bit 4 LOCK PTT,
+	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bits 2-3 PC INSTALL: 2 apps, 3 apps + system, bit 4 LOCK PTT,
 	                                  * 5 AM FIX off, 6 BLUETOOTH, 7 CHG SLEEP off */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
@@ -3228,7 +3228,7 @@ static void start_from_stock(void)
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
-	gUpdAuto = ext_ok() && (gStock.ext[EXT_BATT] >> 2 & 3u) == 2u;
+	gUpdAuto = ext_ok() && (gStock.ext[EXT_BATT] >> 2 & 3u) >= 2u ? (gStock.ext[EXT_BATT] >> 2 & 3u) - 1u : 0;
 	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
 	s_chg_sleep = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x80u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
@@ -3405,7 +3405,7 @@ static void save_now(void)
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
-	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? 8u : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
+	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
 	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;

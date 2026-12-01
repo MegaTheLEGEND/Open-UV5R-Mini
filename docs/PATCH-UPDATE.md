@@ -94,8 +94,9 @@ the slot's bytes may change; flash `0x3000` (the head) is never rewritten.
    (by version).
    PC INSTALL (hidden menu, power on with `=` held; ASK unless changed) set to APPS: over the cable, an app for the
    external flash goes in without MENU. Then any program on a PC with the cable in can put an app on the radio, and an
-   app is code that runs with everything the radio can do. The system, apps of the chip's flash, deleting and Bluetooth
-   are asked as ever. Only the radio's own keys change the setting; it is not in the Tools tab.
+   app is code that runs with everything the radio can do. APPS+SYS lets in the system and apps of the chip's flash too
+   (a bad system can need the full cable update; the core and its update mode are never written). Deleting and
+   Bluetooth are always asked; with APPS so are the system and the chip's apps. Only the radio's own keys change the setting; it is not in the Tools tab.
    The radio's screen stays on from the question to the restart (a question nobody answers: 2 minutes).
 3. An app: received whole in RAM, CRC and header checked, then it is written and read back, the header page
    last. A power cut leaves at worst no such app (nor its neighbour in the same sector).

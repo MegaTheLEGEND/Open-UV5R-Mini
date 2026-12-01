@@ -29,7 +29,7 @@ enum { T_NONE, T_SYS, T_MOD, T_SHELF };
 static uint8_t  s_state, s_kind;         /* the question; what is coming in */
 static bool     s_open, s_changed, s_patch;   /* the screen is up; something to restart for; a patch is ready */
 static bool     s_show;
-static bool     s_auto;                  /* yes by PC INSTALL, not by a key: for an app of the external flash, over the cable, only */
+static bool     s_auto;                  /* yes by PC INSTALL, not by a key: over the cable only, for what auto_ok lets in */
 uint8_t         gUpdAuto;
 static uint32_t s_go_ms, s_last_ms, s_restart_ms;
 static char     s_label[22];
@@ -675,10 +675,17 @@ static bool allowed(void)
 
 static bool deleting(void);
 
-/* what PC INSTALL lets in without a key: the answer to `ask` was a key's, or this is the cable and an app of the external flash */
+/* what PC INSTALL lets in without a key: the answer to `ask` was a key's, or this is the cable and
+ * an app of the external flash (1), or also the system and apps of the chip (2). Never a deletion. */
 static bool auto_ok(const char *s)
 {
-	return !s_auto || (gUpdAuto && !MON_OnBt() && (is(s, "xmod") || is(s, "end")));
+	if (!s_auto)
+		return true;
+	if (!gUpdAuto || MON_OnBt())
+		return false;
+	if (is(s, "xmod") || is(s, "end"))
+		return true;
+	return gUpdAuto >= 2u && (is(s, "mod") || (is(s, "sys") && s_want_sys));
 }
 
 bool UPD_Command(const char *s)
@@ -719,7 +726,7 @@ bool UPD_Command(const char *s)
 		s_msg = 0;
 		s_notes = s_note_top = 0;
 		s_show = true;
-		s_auto = gUpdAuto && !MON_OnBt() && !s_want_sys && !deleting();
+		s_auto = gUpdAuto && !MON_OnBt() && (!s_want_sys || gUpdAuto >= 2u) && !deleting();
 		if (s_auto) {
 			s_state = GO;
 			s_go_ms = gAppsUptimeMs;
