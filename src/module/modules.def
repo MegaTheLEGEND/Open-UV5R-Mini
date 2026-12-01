@@ -163,6 +163,13 @@ fn CRYPT_EdCheck
 fn CRYPT_X25519
 fn CRYPT_Seal
 fn CRYPT_Open
+fn FMRX_Open
+fn FMRX_Close
+fn FMRX_Tune
+fn FMRX_Rssi
+fn FMRX_SetVolume
+fn FMRX_BeepPrepare
+fn FMRX_Tap
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

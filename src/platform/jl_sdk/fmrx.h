@@ -105,7 +105,11 @@ void     FMRX_BeepOff(void);
 bool     FMRX_Beep(uint16_t hz, uint16_t ms);
 void     FMRX_BeepTick(uint16_t dt_ms);
 bool     FMRX_Beeping(void);
-void     FMRX_Close(void);
+void     FMRX_Close(void);                  /* also takes the tap off */
+/* An app gets the raw samples (n = 512, about 600 000 a second: the demodulated FM signal) in the interrupt, instead of
+ * JieLi's demodulator and RDS, and fills out with 32 left/right frames of sound, 37 500 a second. 0: as usual again. */
+typedef void (*FmrxTap_t)(const volatile int32_t *x, uint32_t n, int16_t *out);
+void     FMRX_Tap(FmrxTap_t f);
 bool     FMRX_IsOpen(void);
 /* true when the receiver was stopped because its interrupt came far too often (FMRX_Open then returns false):
  * on Sean's radio (2026-11-25) it came every 240 us instead of 853 and left no time for the keys, the screen or the

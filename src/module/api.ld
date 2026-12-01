@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 156;
+API_COUNT = 163;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -157,6 +157,13 @@ CRYPT_EdCheck = 0x01E062E0;
 CRYPT_X25519 = 0x01E062E4;
 CRYPT_Seal = 0x01E062E8;
 CRYPT_Open = 0x01E062EC;
+FMRX_Open = 0x01E062F0;
+FMRX_Close = 0x01E062F4;
+FMRX_Tune = 0x01E062F8;
+FMRX_Rssi = 0x01E062FC;
+FMRX_SetVolume = 0x01E06300;
+FMRX_BeepPrepare = 0x01E06304;
+FMRX_Tap = 0x01E06308;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;

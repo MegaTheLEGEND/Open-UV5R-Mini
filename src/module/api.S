@@ -312,6 +312,20 @@
 	goto CRYPT_Seal
 	.balign 4
 	goto CRYPT_Open
+	.balign 4
+	goto FMRX_Open
+	.balign 4
+	goto FMRX_Close
+	.balign 4
+	goto FMRX_Tune
+	.balign 4
+	goto FMRX_Rssi
+	.balign 4
+	goto FMRX_SetVolume
+	.balign 4
+	goto FMRX_BeepPrepare
+	.balign 4
+	goto FMRX_Tap
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -622,5 +636,19 @@ CRYPT_X25519:
 CRYPT_Seal:
 	.weak CRYPT_Open
 CRYPT_Open:
+	.weak FMRX_Open
+FMRX_Open:
+	.weak FMRX_Close
+FMRX_Close:
+	.weak FMRX_Tune
+FMRX_Tune:
+	.weak FMRX_Rssi
+FMRX_Rssi:
+	.weak FMRX_SetVolume
+FMRX_SetVolume:
+	.weak FMRX_BeepPrepare
+FMRX_BeepPrepare:
+	.weak FMRX_Tap
+FMRX_Tap:
 	r0 = 0
 	rts

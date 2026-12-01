@@ -270,6 +270,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] TRUNK: on a P25 control channel (851-869 MHz, outdoors, near the site): does SYNC go up while it searches? at which TRY?
 - \[x\] TRUNK opens and searches; no 800 MHz signal gets to the chip: every channel reads -132 dBm, the noise at 451 MHz -101 (2026-12-01). Its decoder read a live control channel from an SDR recording
 - \[x\] RX PATH (`tests/rxpath_app.c`, made on the page): which path, tuning and gain shows the most DB on a channel that is always there (one NRF radio: tuned to a third, about +2.5 dB on one control channel and +1.2 dB on another, gone 25 kHz away; far from the 14 dB TRUNK needs)
+- \[ \] P25 FM (`p25fm` in UV-5R-Mini-Apps, needs a system with `FMRX_Tap`): it starts, the sound of the FM receiver is there, the keys still answer, EXIT gives back the radio and the key beeps
+- \[ \] P25 FM on a P25 signal in the FM band (a test transmitter): FRAMES counts; on a control channel above 108 MHz: whether FRAMES ever counts
 - \[ \] TRUNK: LOCKED, the system's number and the calls are right (against a scanner or RadioReference); how many OK and BAD
 - \[ \] TRUNK: A/B follows a call and comes back when it ends; EXIT: the radio receives as before
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock

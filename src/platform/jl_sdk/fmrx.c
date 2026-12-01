@@ -704,6 +704,8 @@ __attribute__((unused)) static IRQ_HANDLER void fm_isr_ours(void)
 	s_fi_n++;
 }
 
+static FmrxTap_t volatile s_tap;         /* an app that has the raw samples instead of the demodulator (FMRX_Tap) */
+
 /* The FM interrupt we run: fmhw_isr's steps (as fm_isr_ours above, without the logging), with RDS first. RDS needs
  * the raw FM samples before fm_dem: read after it (from fm_sample_output_handler) the pilot loop never locked on
  * Sean's radio (2026-11-26, cable log: "pilot 0" on every station; fm_dem appears to work in its input buffer). */
@@ -718,6 +720,11 @@ __attribute__((section(".ramfunc.fm"))) static IRQ_HANDLER void fm_isr_rds(void)
 		return;
 	if (*(volatile uint8_t *)(uintptr_t)s_fi_dem == 0) {
 		in = *(volatile uint32_t *)(uintptr_t)(s_fi_base + 24u) + ((~hf << 6) & 0x800u);
+		if (s_tap) {                         /* an app has the samples: it makes the sound too */
+			s_tap((const volatile int32_t *)(uintptr_t)in, 512u, (int16_t *)(uintptr_t)s_fi_out);
+			fm_sample_output_handler((int16_t *)(uintptr_t)s_fi_out, 128);
+			return;
+		}
 		RDS_FeBlock((const volatile int32_t *)(uintptr_t)in, 512u);
 		fm_dem((void *)(uintptr_t)in, (void *)(uintptr_t)st, (void *)(uintptr_t)s_fi_out);
 	}
@@ -1183,8 +1190,11 @@ bool FMRX_Open(uint32_t khz, uint32_t mode)
 	return true;
 }
 
+void FMRX_Tap(FmrxTap_t f) { s_tap = f; }
+
 void FMRX_Close(void)
 {
+	s_tap = 0;
 	if (!s_open)
 		return;
 	s_open = false;
