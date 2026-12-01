@@ -44,6 +44,7 @@ def main():
     ap.add_argument('--bt', action='store_true', help='with --serve: Bluetooth goes on and off, with nothing behind it')
     ap.add_argument('--ext')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
+    ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--add', action='append', default=[], metavar='ADDR=FILE', help='a module put into the flash at an address')
     ap.add_argument('--limit', type=int, default=120_000_000)
@@ -219,6 +220,9 @@ def main():
                 if line.startswith('EXT '):      # the external flash as it is now, into a file
                     open(line[4:].strip(), 'wb').write(ext)
                     line = ''
+                if line.startswith('SWITCH '):
+                    sw[0] = int(line[7:])
+                    line = ''
                 if line.startswith('RX '):       # RX 1: a strong signal at the BK4819, RX 0: none, RX f: on f (10 Hz) only
                     signal[0] = int(line[3:])
                     line = ''
@@ -347,6 +351,24 @@ def main():
         for n in sysm:                           # not drawn: it takes most of the time
             if n.startswith('ST7735S_') or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
                 m.observe[sysm[n]] = lambda c: ret()
+        pb10, sw = [1], [0]
+        if a.texts:
+            def text(c):
+                print('#text %d %d %s' % (c.R[2] & 255, c.R[1] & 255, bus.read(c.R[0], 24).split(b'\0')[0].decode('latin1')), flush=True)
+                ret()
+
+            def fill(c):
+                if c.R[2] & 255 == 128 and c.R[3] & 255 == 128:
+                    print('#cls', flush=True)
+                ret()
+
+            def latch(base, v):
+                if v >> 10 & 1 != pb10[0]:
+                    pb10[0] = v >> 10 & 1
+                    print('#latch %d' % pb10[0], flush=True)
+            m.observe[sysm['UI_PrintString']] = m.observe[sysm['UI_PrintPadded']] = text
+            m.observe[sysm['ST7735S_FillRect']] = fill
+            p.write_hooks[0x1E5040] = latch
         ak, ad = [], []                          # the AES block (src/driver/aes.c)
 
         def aes_con(base, v):
@@ -368,7 +390,8 @@ def main():
             seed[0] = seed[0] * 1103515245 + 12345 & 0xFFFFFFFF
             return seed[0]
         p.read_hooks[0x1E3B00] = p.read_hooks[0x1E3B04] = rand
-        p.read_hooks[0x1E5044] = lambda base: 0xF7FF          # PB11 low: the power switch is on
+        # PB11 low: the power switch is on (SWITCH: off while the latch is low)
+        p.read_hooks[0x1E5044] = lambda base: 0xFFFF if sw[0] and not pb10[0] else 0xF7FF
         a.limit = 1 << 60
     m.observe[core['CORE_Main']] = note('the core')
     m.observe[core['UPDATE_Mode']] = note('the update mode', True)

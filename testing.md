@@ -191,6 +191,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] DODGE: keys are fast enough to play; MENU plays again
 - \[ \] REFLEX: green comes at random; the time looks right
 
+- \[ \] POWER TEST (`tests/powertest_app.c`, put in with the Make an app page; case open, charger and cable out): 1 LATCH says whether the power goes with the switch on
+- \[ \] POWER TEST: where it stayed on, 2 SWITCH and 3 HANG, and what they say; afterwards the radio's name, channels and settings are as before
+- \[ \] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
+
 ## 6. Computer and phone
 
 - \[ \] Web remote by cable: the real picture with colors, keys, long press
