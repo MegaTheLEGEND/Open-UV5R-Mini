@@ -50,6 +50,8 @@ void MON_Clear(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 			s_shadow[r][c] = 0;
 }
 
+bool MON_OnBt(void) { return s_on_bt; }
+
 void MON_Line(const char *s)
 {
 	unsigned n = 0;

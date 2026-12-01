@@ -29,6 +29,8 @@ enum { T_NONE, T_SYS, T_MOD, T_SHELF };
 static uint8_t  s_state, s_kind;         /* the question; what is coming in */
 static bool     s_open, s_changed, s_patch;   /* the screen is up; something to restart for; a patch is ready */
 static bool     s_show;
+static bool     s_auto;                  /* yes by PC INSTALL, not by a key: for an app of the external flash, over the cable, only */
+uint8_t         gUpdAuto;
 static uint32_t s_go_ms, s_last_ms, s_restart_ms;
 static char     s_label[22];
 #define NOTE_ROWS 18u
@@ -671,6 +673,14 @@ static bool allowed(void)
 	return true;
 }
 
+static bool deleting(void);
+
+/* what PC INSTALL lets in without a key: the answer to `ask` was a key's, or this is the cable and an app of the external flash */
+static bool auto_ok(const char *s)
+{
+	return !s_auto || (gUpdAuto && !MON_OnBt() && (is(s, "xmod") || is(s, "end")));
+}
+
 bool UPD_Command(const char *s)
 {
 	uint32_t v[7];
@@ -689,7 +699,7 @@ bool UPD_Command(const char *s)
 		return true;
 	}
 	if (is(s, "state")) {
-		MON_Line(UPD_Busy() ? "@up busy" : s_state == ASK ? "@up ask" : s_state == GO ? "@up go" : s_state == NO ? "@up no" : "@up idle");
+		MON_Line(UPD_Busy() ? "@up busy" : s_state == ASK || (s_auto && s_state == GO && !s_open) ? "@up ask" : s_state == GO ? "@up go" : s_state == NO ? "@up no" : "@up idle");
 		return true;
 	}
 	if (is(s, "ask")) {
@@ -703,12 +713,17 @@ bool UPD_Command(const char *s)
 		s_label[n] = 0;
 		s_want_sys = (uint8_t)v[0];
 		s_want_mods = (uint8_t)v[1];
-		if (s_state == GO && gAppsUptimeMs - s_go_ms <= CONSENT_MS && s_open)
+		if (s_state == GO && !s_auto && gAppsUptimeMs - s_go_ms <= CONSENT_MS && s_open)
 			return true;                 /* already yes */
 		s_state = ASK;
 		s_msg = 0;
 		s_notes = s_note_top = 0;
 		s_show = true;
+		s_auto = gUpdAuto && !MON_OnBt() && !s_want_sys && !deleting();
+		if (s_auto) {
+			s_state = GO;
+			s_go_ms = gAppsUptimeMs;
+		}
 		return true;
 	}
 	if (is(s, "note")) {
@@ -741,6 +756,8 @@ bool UPD_Command(const char *s)
 	}
 	if (!allowed())
 		return false;
+	if (!auto_ok(s))
+		return fail("press MENU");
 	if (is(s, "try")) {
 		try_write();
 		return true;
@@ -938,6 +955,7 @@ static AppsResult_t key(KEY_Code_t k)
 		return APPS_STAY;
 	if (s_state == ASK && k == KEY_ACT_MENU) {
 		s_state = GO;
+		s_auto = false;
 		s_go_ms = s_last_ms = gAppsUptimeMs;
 		draw(true);
 		return APPS_STAY;

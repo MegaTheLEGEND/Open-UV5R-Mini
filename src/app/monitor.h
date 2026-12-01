@@ -46,6 +46,7 @@ void MON_Feed(const uint8_t *b, int n);  /* bytes from the cable */
 void MON_BtReceive(const uint8_t *b, uint16_t n);   /* bytes from the Bluetooth serial link (bt/bt.h handler) */
 extern uint8_t gMonBt;                   /* BT SERIAL's REMOTE, 1: the link stays on after the app, for the monitor; 2: because it was linked then */
 void MON_Pump(void);                     /* every tick: sends some of the picture, never waits */
+bool MON_OnBt(void);                     /* the command being run came over Bluetooth */
 void MON_Line(const char *s);            /* one line to the PC, "\r\n" added */
 void MON_Event(const char *kind, const char *text);   /* "#kind text", when events are on */
 /* the LCD text shadow (ui/helper.c, driver/st7735s.c) */

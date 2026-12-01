@@ -6,6 +6,8 @@
  *   !up note TEXT              one more line of what is new, for the question's screen (after ask)
  *   !up ask SYS N LABEL        shows UPDATE AVAILABLE on the radio: SYS 1 = the system too, N apps. The person at the
  *                              radio answers with its own keys (a key pressed over the link doesn't count)
+ *                              With PC INSTALL on (gUpdAuto, hidden menu item) the cable needs no answer for apps of the
+ *                              external flash: xmod only. The system, apps of the chip's flash and deleting are asked as ever
  *   !up state                  @up idle | ask | go | no | busy
  *   !up sys LEN CRC OLD NEW STEPS KIND LAYOUT    (hex) a system patch follows; needs go
  *   !up mod ADDR LEN CRC       (hex) a module follows; needs go
@@ -26,6 +28,7 @@
 extern const AppDef_t APP_UPDATE;        /* the screen */
 bool UPD_WantsScreen(void);              /* an update is offered or coming in: show the screen */
 #define UPD_AHEAD "3"                   /* lines of data a sender may send over Bluetooth without waiting (bt_le.c IN_N) */
+extern uint8_t gUpdAuto;                 /* PC INSTALL: only the radio's own keys set it (app.c) */
 bool UPD_Busy(void);                     /* bytes are coming in or being written: no transmitting */
 bool UPD_KeepsLight(void);               /* an update is asked for or under way: the screen stays on */
 const char *UPD_Delete(const AppDef_t *app);   /* takes the app out of the flash and the list: 0, or why not */

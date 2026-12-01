@@ -2,7 +2,7 @@
 """OUR image's whole power-on in the emulator: the core, a system patch that waits (--patch: a made-up change of the
 running system, put in the stage and the journal as the updater does), the system's start, then the main loop.
 
-    python emu/boot_chain.py --isa ../pi32v2-isa [--patch] [--ticks 3] [--held] [--serve [--ext FILE]]
+    python emu/boot_chain.py --isa ../pi32v2-isa [--patch] [--ticks 3] [--held] [--serve [--ext FILE] [--equals]]
 
 Keys up (--held: PTT-A + = down, so the update mode must start). The flash functions, which drive the flash controller
 the emulator lacks, are Python here: the same calls, on a raw flash image with the stored bytes encrypted.
@@ -39,6 +39,7 @@ def main():
     ap.add_argument('--tools', default='E:/toolchains/pi32v2-llvm/bin')
     ap.add_argument('--patch', action='store_true')
     ap.add_argument('--held', action='store_true')
+    ap.add_argument('--equals', action='store_true')
     ap.add_argument('--ticks', type=int, default=3)
     ap.add_argument('--serve', action='store_true')
     ap.add_argument('--bt', action='store_true', help='with --serve: Bluetooth goes on and off, with nothing behind it')
@@ -145,6 +146,8 @@ def main():
     for at in (0x1E5004, 0x1E5044, 0x1E5084, 0x1E50C4):      # the ports' inputs: nothing pressed
         p.read_hooks[at] = lambda base: 0xFFFF
     p.read_hooks[0x1E3100] = lambda base: p.regs[base] | 0x80
+    if a.equals:                                 # = alone held at power-on: the menu at its hidden items
+        p.read_hooks[0x1E5084] = lambda base: 0xFFFB
     if a.held:
         low = ('UPDATE_Requested',)
 

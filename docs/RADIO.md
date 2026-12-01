@@ -128,7 +128,7 @@ decodes it on the PC, to compare with the radio's own capture.
 On by default (`ENABLE_TX`, features.mk; transmits on a radio since 2026-11-24). Mic gain comes from the radio's
 calibration and VOX works as stock (stock VOX setting; the mic level on PA1). Transmit is guarded:
 
-- only where the TX lock allows (`src/radio/txlock.h`): HAM by default (144–148 and 420–450 MHz in the US), or LOCKED, GMRS / PMR446 / UHF CB by region, HAM + that service, UNLOCKED. Switch on with `=` held: the menu opens at its hidden items, REGION and TX LOCK. Never AM, never airband or 200–300 MHz (no TX path there);
+- only where the TX lock allows (`src/radio/txlock.h`): HAM by default (144–148 and 420–450 MHz in the US), or LOCKED, GMRS / PMR446 / UHF CB by region, HAM + that service, UNLOCKED. Switch on with `=` held: the menu opens at its hidden items, REGION, TX LOCK and PC INSTALL ([PATCH-UPDATE](PATCH-UPDATE.md)). Never AM, never airband or 200–300 MHz (no TX path there);
 - the PA bias and gain come from the radio's own calibration (High or Low, by frequency), as the stock app does it;
   no calibration for a frequency (or none at all) means no transmit;
 - a channel's own TX frequency is checked the same way, and receive-only channels never transmit;

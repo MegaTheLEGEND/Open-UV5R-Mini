@@ -84,6 +84,8 @@ int EXTFLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
 }
 void APP_BackgroundEnd(void) { }
 void APP_Evicted(const AppDef_t *a) { (void)a; printf("EVICTED\n"); }
+static bool on_bt;
+bool MON_OnBt(void) { return on_bt; }
 void MON_Line(const char *s) { printf("%s\n", s); }
 uint8_t BATTERY_Percent(void) { return (uint8_t)batt; }
 uint8_t BATTERY_Raw(void) { return 100; }
@@ -171,6 +173,10 @@ int main(int c, char **v)
 			no_ext = atoi(l + 6);
 		else if (!strncmp(l, "EXTXOR ", 7))
 			ext[strtoul(l + 7, 0, 16)] ^= 0x10;
+		else if (!strncmp(l, "AUTO ", 5))
+			gUpdAuto = (uint8_t)atoi(l + 5);
+		else if (!strncmp(l, "BT ", 3))
+			on_bt = atoi(l + 3);
 		else if (!strncmp(l, "BATT ", 5))
 			batt = atoi(l + 5);
 		else if (!strncmp(l, "KEY ", 4) || !strncmp(l, "FAKE ", 5)) {

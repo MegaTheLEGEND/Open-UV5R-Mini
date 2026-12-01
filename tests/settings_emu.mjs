@@ -35,7 +35,7 @@ check(conf.sections.some(s => s.name === 'BLUETOOTH'), 'BLUETOOTH has its own se
 for (const s of conf.sections) s.rows = await readSection(link, s.id);
 const all = () => conf.sections.flatMap(s => s.rows), row = n => all().find(r => r.name === n);
 check(all().length >= 45 && new Set(all().map(r => r.id)).size === all().length, `${all().length} rows, each with its own id`);
-check(!row('REGION') && !row('TX LOCK') && !row('SAVE CH') && !row('KEY TEST'), 'no hidden rows, no actions');
+check(!row('REGION') && !row('TX LOCK') && !row('PC INSTALL') && !row('SAVE CH') && !row('KEY TEST'), 'no hidden rows, no actions');
 check(!row('CH NAME'), 'no channel name while on a VFO');
 if (process.argv.includes('--no-aprs')) {
   check(!all().some(r => r.name.startsWith('APRS')) && !!row('FM RADIO STATION'), 'without the APRS app its settings are not listed, the others are');

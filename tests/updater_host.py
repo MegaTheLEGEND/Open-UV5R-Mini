@@ -224,6 +224,73 @@ def shelf_test(new_radio, mods):
     r.quit()
 
 
+def auto_test(new_radio, mods, old_sum):
+    """PC INSTALL: apps of the external flash over the cable without MENU, and nothing else"""
+    import zlib
+    r = new_radio()
+    a = shelf_app(U.info(r)['api'])
+
+    def state():
+        return U.cmd(r, 'state')[-1]
+
+    def put():
+        U.cmd(r, 'xmod %X %X' % (len(a), zlib.crc32(a)))
+        U.send_data(r, a)
+        U.cmd(r, 'end')
+
+    def no(line, what):
+        try:
+            U.cmd(r, line)
+            check(False, 'PC INSTALL: %s: taken' % what)
+        except U.Refused as e:
+            check('press MENU' in str(e) or 'ask' in str(e), 'PC INSTALL: %s refused: %s' % (what, e))
+
+    def ask(line):
+        U.cmd(r, line)
+        r.raw('TICK 50')
+        return state()
+
+    xmod = 'xmod %X %X' % (len(a), zlib.crc32(a))
+    check(ask('ask 0 1 TEST') == '@up ask', 'PC INSTALL off: asked')
+    no(xmod, 'off, xmod')
+    U.cmd(r, 'bye')
+    r.raw('AUTO 1')
+    no(xmod, 'without ask')
+    check(ask('ask 1 1 TEST') == '@up ask', 'PC INSTALL: the system is asked for')
+    no(xmod, 'an app before that answer')
+    U.cmd(r, 'bye')
+    check(ask('ask 0 1 DELETE TOY') == '@up ask', 'PC INSTALL: deleting is asked for')
+    U.cmd(r, 'bye')
+    r.raw('BT 1')
+    check(ask('ask 0 1 TEST') == '@up ask', 'PC INSTALL: Bluetooth is asked for')
+    no(xmod, 'Bluetooth')
+    U.cmd(r, 'bye')
+    r.raw('BT 0')
+    U.cmd(r, 'ask 0 1 TEST')
+    r.raw('TICK 50')
+    check(state() == '@up go', 'PC INSTALL: the cable, an app: yes')
+    m = mods[0]
+    for line, what in (('mod %X %X %X' % (m['at'], m['size'], m['crc']), 'an app of the chip'), ('rm %X' % m['at'], 'deleting one'),
+                       ('sys 100 1 %X 2 1 1 2' % old_sum, 'the system'), ('xrm 1E', 'deleting one of the external flash'), ('try', 'the write test')):
+        no(line, what)
+    r.raw('BT 1')
+    no(xmod, 'Bluetooth after the yes of the cable')
+    r.raw('BT 0')
+    r.raw('AUTO 0')
+    no(xmod, 'switched off since')
+    r.raw('AUTO 1')
+    put()
+    r.raw('OPEN 30')
+    check(any(l.startswith('OPENED SLOT') for l in r.lines), 'PC INSTALL: the app is in and opens')
+    U.cmd(r, 'bye')
+    check(ask('ask 1 1 TEST') == '@up ask', 'PC INSTALL: the system is still asked for after it')
+    r.raw('FAKE MENU')
+    check(state() == '@up ask', 'PC INSTALL: a key sent over the link does not answer it')
+    r.raw('KEY MENU')
+    check(state() == '@up go', "the radio's MENU does")
+    r.quit()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--image', default=os.path.join(ROOT, 'build', 'fw', 'firmware.bin'))
@@ -253,6 +320,7 @@ def main():
     check(U.update(r, image, out=quiet) is False, 'the same image: nothing to do')
 
     shelf_test(new_radio, mods)
+    auto_test(new_radio, mods, h['sum'])
 
     # without a press on the radio nothing goes
     m = mods[0]

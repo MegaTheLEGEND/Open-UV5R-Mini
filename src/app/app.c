@@ -852,13 +852,14 @@ static const SetItem_t SET_ITEMS[] = {
  * without PTT-A), which opens the menu at the first of them. They go again when the menu is left. */
 #define M_REGION   M_NORMAL
 #define M_TXLOCK   (M_NORMAL + 1)
-#define M_COUNT    (M_NORMAL + 2)
+#define M_PCINST   (M_NORMAL + 2)        /* PC INSTALL (app/updater.h): set by the radio's own keys only */
+#define M_COUNT    (M_NORMAL + 3)
 
 static bool s_menu_hidden;               /* the hidden items are in the list */
 
 /* Sections (Sean, 2026-11-24): the first page lists them, with ABOUT at the bottom; items are numbered on from one
  * section to the next, so a number typed on any page goes straight to its item. CHANNEL holds what a channel keeps
- * (SAVE CH writes it), and squelch. The hidden items (REGION, TX LOCK) are the last of SYSTEM. */
+ * (SAVE CH writes it), and squelch. The hidden items (REGION, TX LOCK, PC INSTALL) are the last of SYSTEM. */
 #define SI(n) (M_SET0 + (n))             /* SET_ITEMS row n */
 #define BT_ROW (MON_ENABLE && BT_LE_ENABLE)  /* BLUETOOTH ON/OFF, before the Bluetooth apps */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
@@ -870,8 +871,8 @@ static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, 
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
 #endif
-                                   M_REGION, M_TXLOCK };
-#define HIDDEN_N 2                       /* the hidden items at the end of SEC_SYS */
+                                   M_REGION, M_TXLOCK, M_PCINST };
+#define HIDDEN_N 3                       /* the hidden items at the end of SEC_SYS */
 static const uint8_t SEC_KEYS[] = { M_EQ_PRESS, M_EQ_DBL, M_EQ_HOLD, SI(24), SI(25), SI(26), SI(27) };
 
 /* APPS and BLUETOOTH: one row per app found in flash (module/loader.h); menu ids M_APP0 + n, the radio apps first,
@@ -973,6 +974,7 @@ static const char *menu_name(int i)
 	case M_BTNMAP:  return "BUTTON MAP";
 	case M_REGION:  return "REGION";
 	case M_TXLOCK:  return "TX LOCK";
+	case M_PCINST:  return "PC INSTALL";
 	default:        return "";
 	}
 }
@@ -1224,6 +1226,7 @@ static const char *menu_value(int i, char *b)
 	case M_ABOUT:   return FW_VERSION;
 	case M_REGION:  return TXLOCK_RegionName(TXLOCK_Region());
 	case M_TXLOCK:  return TXLOCK_ModeName(TXLOCK_Mode(), TXLOCK_Region());
+	case M_PCINST:  return gUpdAuto ? "APPS" : "ASK";
 	default:        return "";
 	}
 }
@@ -1318,6 +1321,12 @@ static void menu_change(int i, int dir)
 		TXLOCK_Set((TxLock_t)m, TXLOCK_Region());
 		return;
 	}
+	case M_PCINST:
+		if (KEYBOARD_Poll() == KEY_INVALID)      /* a key pressed over the link does not count */
+			RADIO_Beep(400, 120);
+		else
+			gUpdAuto = !gUpdAuto;
+		return;
 	case M_MEM:
 		s_mr = s_xf_ok && !s_mr;
 		if (s_mr)
@@ -1445,7 +1454,7 @@ static void draw_menu(void)
 			int id = sec_item(s_menu_sec, m.top + r);
 			m.name[r] = menu_name(id);
 			m.num[r] = (uint8_t)(first + m.top + r);
-			m.hidden[r] = id == M_REGION || id == M_TXLOCK;
+			m.hidden[r] = id == M_REGION || id == M_TXLOCK || id == M_PCINST;
 		}
 		m.value = menu_value(s_menu_sel, b);
 		if (s_menu_sel >= M_APP0 && menu_app(s_menu_sel)) {   /* the version, small */
@@ -1480,7 +1489,7 @@ static void draw_menu(void)
 			UI_MenuDraw(&m, s_redraw);
 			return;
 		}
-		m.corner_warn |= s_menu_sel == M_REGION || s_menu_sel == M_TXLOCK;
+		m.corner_warn |= s_menu_sel == M_REGION || s_menu_sel == M_TXLOCK || s_menu_sel == M_PCINST;
 	}
 	p = m.corner;
 	if (s_menu_num_len) {                /* the number being typed */
@@ -3090,8 +3099,8 @@ enum {
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
 	EXT_REGION = 9,                  /* Region_t + 1; 0 = not set */
-	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bit 4 LOCK PTT, 5 AM FIX off,
-	                                  * 6 BLUETOOTH, 7 CHG SLEEP off */
+	EXT_BATT = 10,                   /* bits 0-1 battery on the status bar: 0 icon, 1 percent, 2 volts; bits 2-3 2 = PC INSTALL on, bit 4 LOCK PTT,
+	                                  * 5 AM FIX off, 6 BLUETOOTH, 7 CHG SLEEP off */
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
@@ -3219,6 +3228,7 @@ static void start_from_stock(void)
 	if (ext_ok() && (gStock.ext[EXT_BATT] & 3u) <= 2)
 		s_batt_show = gStock.ext[EXT_BATT] & 3u;
 	s_am_fix = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x20u));
+	gUpdAuto = ext_ok() && (gStock.ext[EXT_BATT] >> 2 & 3u) == 2u;
 	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
 	s_chg_sleep = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x80u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
@@ -3395,7 +3405,7 @@ static void save_now(void)
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
-	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
+	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? 8u : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
 	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
@@ -4907,6 +4917,7 @@ static bool is_setting(int id)           /* a menu row that is a value to change
 #if KEYTEST_ENABLE
 	case M_KEYTEST:
 #endif
+	case M_PCINST:                       /* not over the link */
 		return false;
 	case M_NAME:
 		return SETTINGS_ENABLE_SAVE && s_xf_ok;
