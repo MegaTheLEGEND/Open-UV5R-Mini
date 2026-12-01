@@ -16,7 +16,7 @@ static const struct { uint8_t div; char name[4]; } TUNE[] = { { 1, "F" }, { 3, "
 static const char PATH[4][5] = { "BOTH", "VHF", "UHF", "NONE" };   // bit 0 PC7, bit 1 GPIO5: 00 both on, 01 VHF, 10 UHF, 11 none
 #define GAINS   2u                                    // the chip's own gain control; its highest gain, fixed
 #define WAYS    (TUNES * 4u * GAINS)
-#define SETTLE  9000u
+#define SETTLE  12000u
 #define BESIDE  10000                                 // 10 Hz
 
 static uint32_t s_f, s_next;
@@ -61,15 +61,15 @@ static void leave(void)
 	APP_HoldSaves(false);
 }
 
-// on the signal (0) or beside it: below (1), above (2)
+// beside the signal: below (0, 1), on it (2), above it (3)
 static uint16_t level(uint8_t way, uint8_t at)
 {
 	uint32_t f = s_f;
 	uint16_t r33, a, b;
 	uint8_t path = way / GAINS % 4u;
 
-	if (at)
-		f = at == 1 ? f - BESIDE : f + BESIDE;
+	if (at != 2)
+		f = at < 2 ? f - BESIDE : f + BESIDE;
 	f /= TUNE[way / GAINS / 4u].div;
 	(void)RADIO_ProbeRssi(f, 0);
 	GPIO_Write(PIN_RX_FRONT, path & 1u);
@@ -201,13 +201,14 @@ static AppsResult_t tick(bool full)
 	}
 	if (s_f) {
 		uint16_t l = level(s_way, s_at);
-		if (s_at)
-			off = (uint16_t)(off + l);
-		else {
-			on = l;
+		// the first is thrown away: after another way the gain control takes longer than one reading to settle
+		if (s_at == 0)
 			off = 0;
-		}
-		if (++s_at == 3u) {
+		else if (s_at == 2)
+			on = l;
+		else
+			off = (uint16_t)(off + l);
+		if (++s_at == 4u) {
 			s_at = 0;
 			s_on[s_way] += on;
 			s_off[s_way] += off;
