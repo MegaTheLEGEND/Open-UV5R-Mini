@@ -22,4 +22,9 @@ typedef struct {
 } BtLeStats_t;
 extern BtLeStats_t gBtLe;
 
+/* received packets of an encrypted link: right at once; with an earlier counter (came twice, thrown away); with a later one
+ * (some before it never came); with none near; and the reason of the last disconnect */
+typedef struct { uint32_t ok, twice, lost, bad, last_slip_ok; uint8_t reason, slip; } BtMic_t;
+extern BtMic_t gBtMic;
+
 #endif

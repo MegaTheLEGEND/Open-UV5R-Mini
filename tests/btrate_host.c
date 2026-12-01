@@ -1,5 +1,6 @@
 /* The BLE backend's serial link on the PC (src/platform/jl_sdk/bt_le.c with the real GATT server and pairing, a pretend controller):
- * a burst of packets between two ticks is kept whole, and the connection is asked to be fast while much goes over it and slow after.
+ * a burst of packets between two ticks is kept whole, and the connection is asked to be fast while much goes over it and slow after;
+ * and the check of received packets: the counter is put right after one that came twice or never.
  *
  *   gcc -std=c11 -DBT_LE_ENABLE=1 -DENABLE_BT_LE=1 -Isrc -Wno-attributes -o build/btrate_host tests/btrate_host.c src/bt/gatt.c src/bt/smp.c && build/btrate_host */
 #include <stdio.h>
@@ -33,6 +34,32 @@ int os_taskq_pend(const char *t, int *m, int n) { (void)t; (void)m; (void)n; ret
 void hci_controller_run_loop(void) { }
 uint8_t CALIB_Byte(uint16_t a) { (void)a; return 0; }
 uint32_t FLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { (void)a; memset(b, 0, n); return n; }
+
+/* the library's decryption: the first byte of the key is the sum, the counter (low byte) is in the check, the plain text is the packet */
+void __real_ccm_memory_v2(const uint8_t *key, const uint8_t *nonce, const uint8_t *aad, uint32_t aad_len, uint8_t *out, uint32_t len,
+                          const uint8_t *in, uint8_t *mic, uint32_t mic_len, uint32_t decrypt)
+{
+	(void)aad; (void)aad_len; (void)mic_len; (void)decrypt;
+	memcpy(out, in, len);
+	for (int i = 0; i < 4; i++)
+		mic[i] = (uint8_t)(nonce[i] ^ key[0]);
+}
+
+static struct { uint32_t count, iv[2]; uint8_t key[16]; } inst;   /* as in the library's link: the counter 12 bytes before the key */
+
+/* a packet the phone sent with counter c, as le_hw_upload_data hands it over: what the radio makes of it, 0 = thrown away */
+static int packet(uint32_t c)
+{
+	uint8_t in[14] = { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 }, out[10], mic[16], nonce[13] = { 0 };
+
+	for (int i = 0; i < 4; i++) {
+		in[10 + i] = (uint8_t)((uint8_t)(c >> 8 * i) ^ inst.key[0]);
+		nonce[i] = (uint8_t)(inst.count >> 8 * i);
+	}
+	inst.count++;                            /* the library counts first */
+	__wrap_ccm_memory_v2(inst.key, nonce, nonce, 1, out, 10, in, mic, 4, 1);
+	return out[0] == 10 && out[9] == 19 ? 1 : out[0] == 0xFF && out[9] == 0xFF ? 0 : -1;
+}
 
 /* the rest of the controller: nothing */
 __asm__(".text\n"
@@ -133,6 +160,25 @@ int main(void)
 		write20(1);
 	run(10);
 	check(got == 640 && gBtLe.acl_dropped == 8, "more than there is room for: the rest is dropped and counted");
+	inst.key[0] = 0x5A;
+	inst.count = 7;
+	check(packet(900) == 1 && !gBtMic.ok && !gBtMic.bad, "no right one yet: not ours to judge");
+	inst.count = 0;
+	for (uint32_t i = 0; i < 300; i++)
+		if (packet(i) != 1)
+			bad++;
+	check(gBtMic.ok == 300 && !bad, "300 in order");
+	check(packet(299) == 0 && packet(300) == 1 && gBtMic.twice == 1 && gBtMic.ok == 301, "one that came twice is thrown away, the next is right");
+	check(packet(302) == 1 && packet(303) == 1 && gBtMic.lost == 1 && gBtMic.ok == 302, "one that never came: the next is good, and so on");
+	check(packet(311) == 1 && packet(312) == 1 && gBtMic.lost == 2, "eight that never came");
+	check(packet(310) == 0 && packet(313) == 1 && gBtMic.twice == 2, "an old one again");
+	check(packet(5000) == 0 && packet(314 + 1) == 1 && s_mic_row == 0 && gBtMic.bad == 1, "rubbish, then in step again");
+	uint32_t cn = 400;
+	for (int i = 0; i < 4; i++)
+		(void)packet(cn += 1000);
+	check(s_mic_row == 4 && gBtMic.bad == 5, "four of them: out of step");
+	run(10);
+	check(s_mic_row == 0, "the link is ended");
 	puts(bad ? "FAILED" : "btrate_host: all passed");
 	return bad != 0;
 }

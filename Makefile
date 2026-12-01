@@ -48,7 +48,7 @@ BASE_CFLAGS := --target=pi32v2 -Os -ffreestanding -fno-builtin -ffunction-sectio
 CFLAGS := $(BASE_CFLAGS) $(FEATURE_FLAGS)
 # the core is the same in every build: no feature switch reaches it
 CORE_CFLAGS := $(BASE_CFLAGS) -DCORE_BUILD=1
-LDFLAGS := -T src/firmware.ld --gc-sections --wrap=clk_set_default_osc_cap
+LDFLAGS := -T src/firmware.ld --gc-sections --wrap=clk_set_default_osc_cap --wrap=ccm_memory_v2
 
 OBJ := $(addprefix $(BUILD)/,$(SYS_SRC:.c=.o) $(SYS_ASM:.S=.o))
 CORE_OBJ := $(addprefix $(BUILD)/core/,$(CORE_SRC:.c=.o) $(CORE_ASM:.S=.o))

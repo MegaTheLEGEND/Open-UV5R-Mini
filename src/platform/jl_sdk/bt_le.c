@@ -165,6 +165,79 @@ static void report(const uint8_t *p, int n)  /* LE Advertising Report, after the
 	}
 }
 
+/* The library decrypts a received packet with a counter of its own and throws the check of the result away: once the counter is
+ * one off, all that comes is rubbish while the link stays up. So the check is made here (the Makefile puts this in place of the
+ * library's), and after a wrong one the counters near it are tried. key: in the library's link, the counter is 12 bytes before it
+ * (le_hw_upload_data). The packet that is not to be used is filled with FF: no length, no opcode. */
+BtMic_t gBtMic;
+static const uint8_t *s_mic_key;
+static uint32_t s_mic_conn;
+static bool     s_mic_seen;              /* this link had a right one: the check is what we think it is */
+static uint8_t  s_mic_row;               /* wrong ones in a row */
+
+void __real_ccm_memory_v2(const uint8_t *key, const uint8_t *nonce, const uint8_t *aad, uint32_t aad_len, uint8_t *out, uint32_t len,
+                          const uint8_t *in, uint8_t *mic, uint32_t mic_len, uint32_t decrypt);
+
+static bool mic_ok(const uint8_t *a, const uint8_t *b)
+{
+	return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
+void __wrap_ccm_memory_v2(const uint8_t *key, uint8_t *nonce, const uint8_t *aad, uint32_t aad_len, uint8_t *out, uint32_t len,
+                          const uint8_t *in, uint8_t *mic, uint32_t mic_len, uint32_t decrypt)
+{
+	static const int8_t TRY[] = { -1, 1, -2, 2, 3, 4, 5, 6, 7, 8, -3, -4 };
+	volatile uint32_t *count = (volatile uint32_t *)(uintptr_t)(key - 12);
+	uint32_t c;
+
+	__real_ccm_memory_v2(key, nonce, aad, aad_len, out, len, in, mic, mic_len, decrypt);
+	if (!decrypt || mic_len != 4u)
+		return;
+	if (key != s_mic_key || s_mic_conn != gBtLe.conns) {
+		s_mic_key = key;
+		s_mic_conn = gBtLe.conns;
+		s_mic_seen = false;
+		s_mic_row = 0;
+	}
+	if (mic_ok(mic, in + len)) {
+		s_mic_seen = true;
+		s_mic_row = 0;
+		gBtMic.ok++;
+		return;
+	}
+	if (!s_mic_seen)
+		return;
+	c = nonce[0] | nonce[1] << 8 | nonce[2] << 16 | (uint32_t)nonce[3] << 24;
+	for (unsigned i = 0; i < sizeof TRY; i++) {
+		uint32_t t = c + (uint32_t)(int32_t)TRY[i];
+		if (TRY[i] < 0 && c < (uint32_t)-TRY[i])
+			continue;
+		for (int k = 0; k < 4; k++)
+			nonce[k] = (uint8_t)(t >> 8 * k);
+		__real_ccm_memory_v2(key, nonce, aad, aad_len, out, len, in, mic, mic_len, decrypt);
+		if (!mic_ok(mic, in + len))
+			continue;
+		gBtMic.slip = (uint8_t)TRY[i];
+		gBtMic.last_slip_ok = gBtMic.ok;
+		s_mic_row = 0;
+		if (TRY[i] > 0) {                    /* what was lost stays lost; this one is good */
+			gBtMic.lost++;
+			*count = t + 1u;
+			return;
+		}
+		gBtMic.twice++;
+		*count = c;                          /* it came before: it doesn't count */
+		for (uint32_t k = 0; k < len; k++)
+			out[k] = 0xFF;
+		return;
+	}
+	gBtMic.bad++;
+	if (s_mic_row < 255u)
+		s_mic_row++;
+	for (uint32_t k = 0; k < len; k++)
+		out[k] = 0xFF;
+}
+
 static void in_push(const uint8_t *f, int n)   /* one whole L2CAP frame: length, channel, payload */
 {
 	if (R.in_n >= IN_N || n > (int)sizeof R.in[0]) {
@@ -347,6 +420,8 @@ int hci_packet_handler(uint8_t type, const uint8_t *packet, uint16_t size)
 			s_enc_due = 1;
 		break;
 	case 0x05:                           /* Disconnection Complete */
+		if (size >= 6)
+			gBtMic.reason = packet[5];
 		if (size >= 6 && packet[2] == 0 && s_conn) {
 			s_conn = 0;
 		}
@@ -729,6 +804,10 @@ void BTLE_Tick(void)
 		int n = SMP_Key(s_key_at, k);
 		if (!n || l2cap_send(L2CAP_CID_SMP, k, n))
 			s_key_at++;
+	}
+	if (s_conn && s_mic_row >= 4u) {     /* out of step for good: a new link, as the standard says */
+		s_mic_row = 0;
+		ll_hci_disconnect(s_handle, 0x13);
 	}
 	if (s_conn)
 		rate();

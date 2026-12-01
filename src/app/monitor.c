@@ -7,6 +7,7 @@
 #include "bt/bt.h"
 #include "driver/bk4819.h"
 #include "driver/uart.h"
+#include "platform/jl_sdk/bt_le.h"
 
 bool (*gMonApp)(const char *args);
 
@@ -183,6 +184,25 @@ static bool run(const char *s)
 		MON_Line(b);
 		return true;
 	}
+#if BT_LE_ENABLE
+	if (is(s, "bt")) {                   /* links, packets in, out, dropped; right, twice, lost, wrong, reason of the last end (bt_le.h) */
+		const uint32_t v8[8] = { gBtLe.conns, gBtLe.acl_in, gBtLe.acl_out, gBtLe.acl_dropped, gBtMic.ok, gBtMic.twice, gBtMic.lost, gBtMic.bad };
+		o = put(b, "@bt");
+		for (unsigned i = 0; i < 8u; i++) {
+			*o++ = ' ';
+			o = phex(o, v8[i], 5);
+		}
+		*o++ = ' ';
+		o = phex(o, gBtMic.reason, 2);
+		*o++ = ' ';
+		o = phex(o, gBtMic.slip, 2);
+		*o++ = ' ';
+		o = phex(o, gBtMic.last_slip_ok, 5);
+		*o = 0;
+		MON_Line(b);
+		return true;
+	}
+#endif
 	if (is(s, "state")) {
 		o = put(b, "@");
 		APP_MonState(o, sizeof b - 1u);
