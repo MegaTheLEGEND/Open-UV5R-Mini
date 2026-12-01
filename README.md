@@ -12,7 +12,7 @@ Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.8 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.9 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
 Much else is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
@@ -40,7 +40,7 @@ flasher (both kinds) and `tools/setup.py` accept only the stock file whose SHA-2
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.8 has
+## What 1.0.9 has
 
 | Part | State |
 | --- | --- |
@@ -63,7 +63,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Bluetooth (BLE): scanner, beacon, info | **work on a radio** (2026-11-27) |
 | Bluetooth (BLE): serial link, CHIRP over Bluetooth, pairing | pairing by code, the remote control and reconnecting **work on a radio** with a PC (2026-11-30), not yet tried with a phone. CHIRP over Bluetooth: PC- and emulator-tested only |
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | **used on a radio** |
-| Apps added later kept in the external flash | new in 1.0.8; PC- and emulator-tested only |
+| Apps added later kept in the external flash | since 1.0.8; PC- and emulator-tested only |
 | Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
 | Remote control from a PC over the cable or Bluetooth, also as MCP tools | **works on a radio**; not tried with a phone |
 | Clock on the screen, digital voice | to do |
@@ -114,7 +114,7 @@ rescue route. Then either:
 - **Your own build**: [docs/BUILDING.md](docs/BUILDING.md) has every step, from the tools to a file on the radio. In
   short, after the one-time set-up: `make ufw TOOLCHAIN=<pi32v2-llvm>/bin`.
 
-A release tag (`v1.0.8`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
+A release tag (`v1.0.9`) makes a draft GitHub release with `firmware.bin` for a few switch sets, never a `.ufw` (that
 would hold Baofeng's loader); `tools/mkufw.py` or the web flasher combines one with your own stock file.
 
 ## Working on it
