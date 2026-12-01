@@ -180,6 +180,7 @@ lists and protocols only).
 | LEVEL | lowest, average and highest level; four readings kept to compare antennas | PortaPack Mayhem (Level) |
 | SAT | FM satellites with the Doppler followed through a pass that starts when you press MENU; receive only | losehu's UV-K5 firmware |
 | MDC ID | unit numbers of MDC1200 radios, with the BK4819's modem; receive only | RT-880 and UV-K5 firmwares |
+| TRUNK | an experiment: a P25 system's control channel read with the BK4819's two-tone modem (below): who talks where; no P25 voice; receive only | scanners |
 | TONECALL | a tone burst of 1000, 1450, 1750 or 2100 Hz for repeaters; the TX lock counts | RT-890 and 1o11 UV-K5 firmwares |
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
@@ -190,6 +191,19 @@ lists and protocols only).
 
 BITCHAT and BREAKOUT were used on a radio; the others were not. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
 opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones, radios and the air for BITCHAT; `node tests/text_emu.mjs` uses AES TEXT in the emulator.
+
+### How TRUNK reads P25
+
+| What | How |
+| --- | --- |
+| The signal | 4800 symbols a second of four tones; the BK4819's modem knows two, so one of each symbol's two bits is lost |
+| Why that is enough | a control channel message goes through a code of rate 1/2 with four states, and in each state the signs of the two symbols sent are different for all four inputs: the signs alone can be followed. What is lost is the error correction; CRC-16 and the last dibit tell good blocks |
+| Some of it back | a block with one wrong bit is tried 98 ways; one like a message that came before (8 bits) is taken as that message |
+| In a simulation (`python tests/p25_host.py`) | 91 % of the blocks at 14 dB signal to noise, 99 % at 16; 200 Hz off frequency is fine, 400 loses almost half. No model of the chip's filters or of simulcast |
+| The modem | sync word `CF5F` (the signs of the sync's end), packets of 2 KB; in them `p25.c` finds each frame. It searches receiver offset (+-2.1 kHz), AFC on or off and four receive filters, 0.9 s each. Whether the chip locks on P25 at all is not known |
+| Voice | 72 of the 144 bits of a frame would come: not enough for the 88 that are in it |
+
+`node tests/trunk_emu.mjs` runs the app as compiled for the radio. The control channel is typed on the radio, or sites and talkgroups go into `systems.h` in a copy of your own.
 
 ## When something goes wrong
 

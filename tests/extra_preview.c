@@ -62,9 +62,11 @@ void RADIO_TxToneOff(void) {}
 void RADIO_TxToneSilence(void) {}
 void RADIO_ProbeBegin(void) {}
 void RADIO_ProbeEnd(void) {}
-void RADIO_ProbeListen(uint32_t f) { heard = f; }
+static uint32_t last_heard;
+void RADIO_ProbeListen(uint32_t f) { heard = f; last_heard = f ? f : last_heard; }
 uint16_t RADIO_ProbeLevel(void) { return 130; }
-uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t us) { (void)us; return (uint16_t)(f > 14590000u && f < 14610000u ? 190 : f > 16200000u && f < 16260000u ? 150 : 60 + pc_random(20)); }
+static uint32_t probed;
+uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t us) { (void)us; probed = f; return f > 80000000u ? (uint16_t)(f > 85149000u && f < 85151000u ? 150 : 90) : (uint16_t)(f > 14590000u && f < 14610000u ? 190 : f > 16200000u && f < 16260000u ? 150 : 60 + pc_random(20)); }
 static FskRxStat_t stat;
 static uint16_t fifo[FSKRX_RAW];
 void FSKRX_Start(uint8_t m) { (void)m; }
@@ -112,8 +114,53 @@ void EXTFLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { memcpy(b, ext + a, n); 
 int STORE_Put(uint32_t a, const uint8_t r[32]) { memcpy(ext + a, r, 32); return 0; }
 static uint16_t bk[256];
 void BK4819_WriteRegister(uint8_t r, uint16_t v) { bk[r] = v; }
-uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x0C ? 1 : r == 0x02 ? 0x8000 : bk[r]; }
-uint16_t BK4819_TakeFlags(uint16_t f) { (void)f; return 0; }
+/* EXTRA_FSK f FILE (environment): a stream of bits on f (10 Hz), as the modem gives them once it found the sync word: four words about every
+ * 13 ms, when it is tuned within 250 Hz of it with the receiver 4800 baud fast */
+static const uint8_t *air;
+static size_t air_n, air_i;
+static uint32_t air_f, air_at;
+static bool air_on;
+static bool air_there(void)
+{
+	static uint8_t *buf;
+	if (!buf) {
+		const char *e = getenv("EXTRA_FSK"), *name = e ? strchr(e, ' ') : 0;
+		FILE *f = name ? fopen(name + 1, "rb") : 0;
+		buf = calloc(1, 4u << 20);
+		if (f) {
+			air_n = fread(buf, 1, 4u << 20, f);
+			fclose(f);
+			air_f = (uint32_t)atoi(e);
+		}
+		air = buf;
+	}
+	return air_n && bk[0x58] == 0x0307 && bk[0x72] == 49557 && !(bk[0x73] & 0x10) && (bk[0x59] & 0x1000) && probed + 25u >= air_f && probed <= air_f + 25u;
+}
+uint16_t BK4819_ReadRegister(uint8_t r)
+{
+	if (r == 0x5F && air_there()) {
+		uint16_t v = (uint16_t)(air[air_i] << 8 | air[air_i + 1]);
+		air_i = (air_i + 2) % air_n;
+		return v;
+	}
+	return r == 0x0C ? 1 : r == 0x02 ? 0x8000 : bk[r];
+}
+uint16_t BK4819_TakeFlags(uint16_t f)
+{
+	if (!air_there()) {
+		air_on = false;
+		return 0;
+	}
+	if (!air_on) {
+		air_on = true;
+		air_at = gAppsUptimeMs;
+		return f & BK4819_INT_FSK_SYNC;
+	}
+	if (gAppsUptimeMs - air_at < 13u)
+		return 0;
+	air_at += 13u;
+	return f & BK4819_INT_FSK_FULL;
+}
 uint16_t BK4819_GetRSSI(void) { return 60; }
 
 #include APPFILE
@@ -151,6 +198,6 @@ int main(int n, char **a)
 		fputc(c >> 11 << 3, f); fputc((c >> 5 & 63) << 2, f); fputc((c & 31) << 3, f);
 	}
 	fclose(f);
-	printf("tones %d txs %d on_air %d tuned %u bad %u\n", tones, txs, state == RADIO_TX, (unsigned)heard, bad);
+	printf("tones %d txs %d on_air %d tuned %u heard %u bad %u\n", tones, txs, state == RADIO_TX, (unsigned)heard, (unsigned)last_heard, bad);
 	return bad != 0;
 }

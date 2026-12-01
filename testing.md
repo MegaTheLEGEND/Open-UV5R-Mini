@@ -267,6 +267,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] LEVEL: readings 1 to 4 kept, the difference in dB makes sense with two antennas
 - \[ \] SAT: a real pass heard from rise to set; the Doppler shown goes from + to -
 - \[ \] MDC ID: a radio that sends MDC1200 is shown with its number (HEARD goes up without GOOD: bit order or tone is wrong, say so)
+- \[ \] TRUNK: on a P25 control channel (851-869 MHz, outdoors, near the site): does SYNC go up while it searches? at which TRY?
+- \[ \] TRUNK: LOCKED, the system's number and the calls are right (against a scanner or RadioReference); how many OK and BAD
+- \[ \] TRUNK: A/B follows a call and comes back when it ends; EXIT: the radio receives as before
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[ \] Apps page: a 1.0.3 radio is offered 1.0.4; "Update everything" puts it in and the radio starts; then BITCHAT installs (or says what to delete)

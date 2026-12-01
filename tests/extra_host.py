@@ -44,6 +44,7 @@ RUNS = {
     'glass': ['2', '400t', 'STAR'], 'level': ['200t', '1', 'MENU', '100t', '2'], 'sat': ['HASH', 'MENU', '20000t'], 'mdcid': ['50t'],
     'tonecall': ['MENU', '50t'], 'metronome': ['MENU', '130t'], 'calc': ['1', '2', 'STAR', '5', 'AB', '8', 'MENU'], 'bitchat': ['3', '5t', 'EXIT', '1', '2', '2'], 'mines': ['5', '20t', '4', '4', '0'],
     'breakout': ['5', '200t'], 'antenna': [], 'dodge': ['4', '300t'], 'cwbeacon': ['2'], 'reflex': ['MENU', '600t', '5'],
+    'trunk': ['8', '5', '1', '5', 'MENU', '300t'],
     'aestext': [J + x for x in (['EXIT', 'EXIT'], ['EXIT'], ['1', '4', '4', 'HASH'] + list('1234567890123456789') + ['MENU', '900t'], ['1', '2', '3'], ['3', 'DOWN', 'MENU'], ['EXIT', 'EXIT', '0'])],
 }
 for n, keys in RUNS.items():

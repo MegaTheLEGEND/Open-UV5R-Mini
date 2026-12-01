@@ -169,7 +169,7 @@ if (process.argv.includes('--emu')) {
 
   // after a restart, all used: the compiled code runs against the system's table of functions
   for (const [n, presses] of [['coin', ['MENU', 'MENU']], ['ball', ['UP']], ['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
-    ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']],
+    ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']], ['trunk', ['8', '5', '1', 'MENU', 'AB', 'DOWN', '*', '#', 'VM']],
     ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['breakout', ['5', '4', 'UP']], ['cwbeacon', ['2', '*']], ['antenna', ['1', '4', '6', 'MENU', '*']], ['dodge', ['4', '6', 'UP']], ['reflex', ['MENU', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']], ['crypt', ['5']]]) {
     if (process.env.ONLY && process.env.ONLY !== n) continue;
     const code = n === 'crypt' ? readFileSync('tests/crypt_app.c', 'utf8') : ex(n);
