@@ -16,6 +16,8 @@ let n = 0, restarted = false;
 
 class Link extends LineLink {
   async write(b) {
+    if (this.dead) { if (dead++ % 2) throw new Error('no reply'); return; }
+    if (this.ble && n % 8 === 4 && n !== cut) { cut = n; this.dead = true; cuts++; return; }   // the link stops
     let l = new TextDecoder().decode(b).trim();
     p.stdin.write('TICK 20\n');
     if (l.startsWith('!up d')) { n++; if (n === 5) return; if (n === 9) l = l.slice(0, 40) + '~' + l.slice(41); if (n % 10 === 2) l = l.slice(0, 50) + l.slice(51); if (n % 10 === 7) l = l.slice(0, 60) + (l[60] === 'A' ? 'B' : 'A') + l.slice(61); }
@@ -27,7 +29,8 @@ class Link extends LineLink {
 }
 const link = new Link();
 link.ble = !!process.env.UPD_BLE;             // Bluetooth: several lines on their way
-let flying = 0, most = 0;
+if (link.ble) link.revive = async () => { link.dead = false; revived++; };
+let cut = 0, cuts = 0, dead = 0, revived = 0, flying = 0, most = 0;
 lines.on('line', l => { l = l.trim(); if (l === 'READY') ready(); else if (l === 'RESTART') restarted = true; else if (l[0] === '@') { if (l[1] !== 'u') flying = Math.max(0, flying - 1); link.gotText(l + '\r\n'); } else if (l.startsWith('BAD')) { console.log(l); process.exit(1); } });
 await started;
 const have = await radioInfo(link), img = readFileSync(next);
@@ -63,4 +66,5 @@ for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['ce74105-dirty', 'ce74'], ['v1
   if (commitOf(ix, b)?.sha.slice(0, 4) !== want) throw new Error('commitOf ' + b);
 p.stdin.write('QUIT\n');
 await new Promise(r => p.on('exit', r));
-console.log('  web updater: ok');
+if (link.ble && (!cuts || revived !== cuts)) throw new Error(`the link stopped ${cuts} times, revived ${revived}`);
+console.log('  web updater: ok' + (cuts ? `, the link stopped ${cuts} times` : ''));

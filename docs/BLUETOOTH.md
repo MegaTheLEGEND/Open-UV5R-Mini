@@ -183,7 +183,15 @@ BT SERIAL with any TCP terminal (`ncat localhost 5005`).
 
 `tests/btrate_host.c` plays the controller. On one NRF radio with a Windows PC (2026-11-30), old system and new, 25 reads of 384 bytes one after
 another: 108 and 62 ms each (median). A ping on a quiet link: 94 ms with both. After 5 minutes without a byte the new one answered on the same
-link. Not measured: update data (three lines on their way), phones, the battery.
+link. An app of 10368 bytes, three lines on their way: 13.0 s, no line sent twice. Windows sends one packet a connection event when each
+write is waited for, so three lines were no quicker there than one (about 115 ms a line); with eight writes on their way a line took 15 ms,
+but the link dropped or stopped in 7 of 12 such runs. Not measured: phones, the battery.
+
+**Links that stop.** The same PC and dongle, lines as long as an update's, writes waited for: in 12 of 14 long runs, after about 500, 1000 or
+2000 packets, the radio answers nothing more, while the link stays and the interval still changes. The second copy of that app stopped so after 41 lines. One short line
+every 600 ms at 50 ms stopped too (about 800 packets), so it is not the fast interval or the lines ahead. Open: the radio, with 16 buffers
+or before that too, or the dongle. The radio goes on, advertises and takes a new link. `sendData` in `web/lib/updater.js` connects again and goes on where the
+radio was (`BleRemote.revive`); tested on the PC only (`tests/updater_web.mjs`).
 
 ### BLUETOOTH ON: the link that stays
 

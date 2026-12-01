@@ -72,14 +72,33 @@ function sendData(link, data, progress) {
       return q.shift();
     };
     const window = link.ble && link.ahead || 1;   // by cable one line at a time: the radio's driver can lose a byte that comes while it answers
+    const revive = async () => {                  // Bluetooth: a new link; the radio keeps what it has for 20 s (src/app/updater.c)
+      await link.revive();
+      q.length = 0; off = acked; pending = [];
+      await link.send('ping').catch(() => {});    // ends a line that was cut off
+      while (await recv(700) !== undefined);
+    };
+    let lost = false, revived = 0, at = -1;
+    link.hold = true;
     try {
       while (acked < data.length) {
-        while (off < data.length && pending.length < window) {
+        if (lost || link.revive && quiet === 2) {
+          lost = false;
+          if (acked === at) { if (++revived > 2) throw new Refused('the radio stopped answering'); } else { at = acked; revived = 0; }
+          quiet = 0;
+          await revive();
+        }
+        while (!lost && off < data.length && pending.length < window) {
           const piece = data.subarray(off, off + CHUNK);
           // behind '=': a check of the line, which a radio with an older build doesn't look at
-          await link.send(`up d ${hex(off)} ${b64(piece).replace(/=+$/, '')}=${hex(crc32(piece) & 0xFFFF).padStart(4, '0')}`);
+          try { await link.send(`up d ${hex(off)} ${b64(piece).replace(/=+$/, '')}=${hex(crc32(piece) & 0xFFFF).padStart(4, '0')}`); } catch (e) {
+            if (!link.revive) throw e;
+            lost = true;
+            break;
+          }
           off += piece.length; pending.push(off);
         }
+        if (lost) continue;
         const l = await recv(3000);
         if (l === 'ok') { if (pending.length) acked = pending.shift(); quiet = 0; progress(acked, data.length); }
         else if (l?.startsWith('up want ')) {
@@ -92,7 +111,7 @@ function sendData(link, data, progress) {
           off = acked; pending = [];
         }
       }
-    } finally { link.onReply = () => {}; }
+    } finally { link.hold = false; link.onReply = () => {}; }
   });
 }
 

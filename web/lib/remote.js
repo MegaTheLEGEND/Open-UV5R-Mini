@@ -90,6 +90,11 @@ export class SerialRemote extends LineLink {
   }
 }
 
+function within(ms, p) {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('no reply')), ms); })]).finally(() => clearTimeout(t));
+}
+
 export class BleRemote extends LineLink {
   // a radio this page may already use (after a reload; not every browser tells)
   static async known(id) {
@@ -98,7 +103,7 @@ export class BleRemote extends LineLink {
   async open(dev = null) {
     this.dev = dev || await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }], optionalServices: [NUS] })
       .catch(() => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [NUS] }));
-    this.onGone = () => { if (this.closed) return; this.closed = true; this.onEvent('Bluetooth link closed'); this.onClosed?.(); };
+    this.onGone = () => { if (this.closed || this.hold) return; this.closed = true; this.onEvent('Bluetooth link closed'); this.onClosed?.(); };
     this.dev.addEventListener('gattserverdisconnected', this.onGone);
     let gatt;
     try { gatt = await this.dev.gatt.connect(); } catch (e) {     // one remembered from before a refresh has to be heard first
@@ -111,16 +116,35 @@ export class BleRemote extends LineLink {
       }).finally(() => stop.abort());
       gatt = await this.dev.gatt.connect();
     }
+    await this.attach(gatt);
+    this.ble = true;
+    this.name = this.dev.name || 'Bluetooth';
+  }
+  async attach(gatt) {
     const svc = await gatt.getPrimaryService(NUS);
     this.rx = await svc.getCharacteristic(NUS_RX);
     this.tx = await svc.getCharacteristic(NUS_TX);
     this.tx.addEventListener('characteristicvaluechanged', e => this.gotText(dec.decode(e.target.value)));
     await this.tx.startNotifications();
-    this.ble = true;
-    this.name = this.dev.name || 'Bluetooth';
+  }
+  // Links can stop in the middle of much data, some with the browser none the wiser: a new one to the same radio. hold: one that
+  // closes by itself meanwhile is not the end (lib/updater.js).
+  async revive() {
+    for (let n = 0; n < 2 && !this.closed; n++) {
+      try { this.dev.gatt.disconnect(); } catch { /* */ }
+      await new Promise(r => setTimeout(r, 700));
+      try {
+        await within(5000, (async () => this.attach(await this.dev.gatt.connect()))());
+        this.buf = '';
+        return;
+      } catch { /* */ }
+    }
+    this.hold = false;
+    this.onGone();
+    throw new Error('the Bluetooth link was lost');
   }
   async write(b) {                      // 20 bytes a write (the default ATT MTU)
-    for (let i = 0; i < b.length; i += 20) await this.rx.writeValueWithoutResponse(b.subarray(i, i + 20));
+    for (let i = 0; i < b.length; i += 20) await within(3000, this.rx.writeValueWithoutResponse(b.subarray(i, i + 20)));
   }
   async close() {
     this.closed = true;
