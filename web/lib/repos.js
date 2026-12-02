@@ -50,14 +50,14 @@ export function sourceList(man) {
 
 // the first comment, without the app's name in front of it: what the card says
 export function aboutOf(code, name) {
-  const own = /^[ \t]*#[ \t]*define[ \t]+APP_ABOUT[ \t]+"([^"\n]{1,200})/m.exec(code);
+  const own = /^[ \t]*#[ \t]*define[ \t]+APP_ABOUT[ \t]+"([^"\n]{1,600})/m.exec(code);
   if (own) return own[1];
   code = mainOf(splitFiles(code)).text;
   const m = /^\s*(?:\/\/[ \t]*([^\n]*)|\/\*+([\s\S]*?)\*\/)/.exec(code);
   if (!m) return '';
   let t = (m[1] ?? m[2]).replace(/^[ \t]*\*+/gm, ' ').replace(/\s+/g, ' ').trim();
   if (t.toUpperCase().startsWith(name + ':')) t = t.slice(name.length + 1).trim();
-  return t.length > 200 ? t.slice(0, 199).trim() + '…' : t;
+  return t.length > 600 ? t.slice(0, 599).trim() + '…' : t;
 }
 
 async function api(get, path) {

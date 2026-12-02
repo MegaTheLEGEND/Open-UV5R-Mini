@@ -86,12 +86,12 @@ check(stateOf({ name: 'ONE', ver: 1 }, null, []).state === 'available', 'no radi
 {
   const { entry, HW, ourRows } = await import('../web/lib/ours.js');
   const m = app('WIRE', '1.0', '#define APP_MOD "a wire to PC6"\n#define APP_CATEGORY "Listen"\n'), e = entry(m, 'wire/wire.c'), t = entry(m + '#define APP_MOD_TRIED "a radio, 2026-12"\n', 'wire/wire.c');
-  check(e.cat === HW && e.hidden && e.warn === 'Needs a change to the radio: a wire to PC6.', 'a hardware mod: its own section, hidden, said on the card: ' + e.warn);
-  check(t.cat === HW && !t.hidden, 'tried with it: shown');
+  check(e.cat === HW && !e.hidden && e.warn === 'Hardware mod: it needs a wire to PC6. Not yet tried with the change on a radio.', 'a hardware mod: its own section, said first on the card: ' + e.warn);
+  check(t.cat === HW && !t.hidden && t.warn === 'Hardware mod: it needs a wire to PC6.', 'tried with it: no "not yet tried"');
   const p = entry(app('PLAIN', '1.0', '#define APP_CATEGORY "Hardware mod"\n'), 'p.c');
   check(!p.hidden && p.cat === 'Other', 'the section only by APP_MOD');
-  check(ourRows([e], null, null)[0].hidden === true, 'the page gets the mark');
+  check(ourRows([e], null, null)[0].cat === HW, 'the page gets the section');
 }
-check(aboutOf('#include <x>\n// no', 'A') === '' && aboutOf('// ' + 'x'.repeat(400), 'A').length === 200, 'no comment, a long one');
+check(aboutOf('#include <x>\n// no', 'A') === '' && aboutOf('// ' + 'x'.repeat(700), 'A').length === 600, 'no comment, a long one');
 console.log(bad ? bad + ' FAILED' : 'repos_host: all passed');
 process.exit(bad ? 1 : 0);
