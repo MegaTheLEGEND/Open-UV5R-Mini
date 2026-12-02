@@ -10,8 +10,6 @@ makes your radio yours:
 With a dump you can always put the radio back exactly as it was, even if an update goes wrong and the radio won't start
 (the [rescue route](TESTING.md#the-rescue-route)). Without one, a radio that loses its stock firmware may have no way back.
 
-**Keep your dump private.** It holds Baofeng's code and your radio's own calibration. Don't share or upload it, and never
-commit it: `firmware/` is git-ignored for that.
 
 What works today, tried on one NRF V0.27 radio (2026-11-21): two full reads identical, and a full restore from the dump.
 There is no cable-only way yet. The K1 cable reaches only one USB wire, so the case has to be opened.
