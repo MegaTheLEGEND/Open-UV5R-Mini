@@ -183,7 +183,8 @@ lists and protocols only).
 | LEVEL | lowest, average and highest level; four readings kept to compare antennas | PortaPack Mayhem (Level) |
 | SAT | FM satellites with the Doppler followed through a pass that starts when you press MENU; receive only | losehu's UV-K5 firmware |
 | MDC ID | unit numbers of MDC1200 radios, with the BK4819's modem; receive only | RT-880 and UV-K5 firmwares |
-| RX-P25 | P25 Phase 1 through the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): finds control channels, follows each call to its voice channel, shows the talkgroup and who talks; voice frames to a PC; receive only; in **Hardware mod** | scanners |
+| RX-P25 | P25 Phase 1 through the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): finds control channels, follows each call to its voice channel, shows the talkgroup and who talks, plays the voice on the speaker (mbelib, ISC); receive only; in **Hardware mod** | scanners |
+| NXDN48 | NXDN48 and NXDN96 through the receive-audio wire: finds control channels (memory channels or a 450-470 MHz sweep), follows calls, plays the voice on the speaker (AMBE+2 by mbelib, ISC); receive only; in **Hardware mod** | scanners, DSD |
 | TONECALL | a tone burst of 1000, 1450, 1750 or 2100 Hz for repeaters; the TX lock counts | RT-890 and 1o11 UV-K5 firmwares |
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
