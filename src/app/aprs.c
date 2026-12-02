@@ -68,7 +68,6 @@ static uint16_t   s_say_ms, s_stat_ms;
 static uint32_t   s_beacon_ms;           /* until the next timed beacon */
 static uint32_t s_last;                  /* gAppsUptimeMs when the timers last ran */
 static bool     s_vmode;                 /* running as the main screen's mode (gAppMode) */
-static uint32_t s_vm_ms;
 /* editing a text row */
 static char       s_ed[8];
 static uint8_t    s_ed_n;
@@ -439,7 +438,8 @@ static void draw(bool full)
 /* on the air now, through the usual transmit checks; done: what to say then (0: nothing, nor why not) */
 static bool tx_frame(const uint8_t *f, unsigned n, const char *done)
 {
-	Vfo_t was = gVfo;                    /* as a mode: the side's own VFO, but no tone or PTT ID over the packet */
+	uint16_t tone = gVfo.tx_tone;        /* as a mode: the side's own VFO, but no tone or PTT ID over the packet */
+	uint8_t  pid = gVfo.ptt_id;
 	bool ok;
 
 	FSKRX_Stop();
@@ -452,7 +452,8 @@ static bool tx_frame(const uint8_t *f, unsigned n, const char *done)
 		RADIO_SendAfsk(f, n, PRE_FLAGS);
 		RADIO_EndTx();
 	}
-	gVfo = was;
+	gVfo.tx_tone = tone;
+	gVfo.ptt_id = pid;
 	FSKRX_Start(s_mode);
 	if (!ok) {
 		const char *why = RADIO_TxRefusal();
@@ -605,7 +606,7 @@ static void message(const AprsHeard_t *h)
 /* As a mode: a station heard (not again within DUP_MS) on the main screen: "W1AW-9 12.3MI NE", or what it is */
 static void pop(const Heard_t *e)
 {
-	static const char *const DIR[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+	static const char DIR[] = "N\0\0NE\0E\0\0SE\0S\0\0SW\0W\0\0NW";   /* 3 bytes each: no table of pointers */
 	char b[24], *o = put(b, e->h.from);
 
 	*o++ = ' ';
@@ -614,7 +615,7 @@ static void pop(const Heard_t *e)
 		uint16_t brg;
 		o = dist_text(o, APRS_Distance(s_c.lat, s_c.lon, e->h.lat, e->h.lon, miles(), &brg));
 		o = put(o, miles() ? "MI " : "KM ");
-		put(o, DIR[(unsigned)((brg + 22u) / 45u) % 8u]);
+		put(o, &DIR[(unsigned)((brg + 22u) / 45u) % 8u * 3u]);
 	} else
 		put(o, e->h.kind);
 	APP_ModeSay(b, COLOR_INFO);
@@ -733,23 +734,26 @@ static void vm_tick(bool run)
 	if ((n = FSKRX_Poll(&f)) != 0)
 		heard(f, n);
 	timers(true);
-	if (gAppsUptimeMs - s_vm_ms >= 250u) {
-		s_vm_ms = gAppsUptimeMs;
-		vm_regs();
-	}
+	vm_regs();                           /* one register read a tick */
 }
 
-static void vm_start(void)
+/* the settings, the receiver and the timers: as the app (fresh = the beacon timer from the start) or as a mode */
+static void start(bool fresh)
 {
 	uint8_t p[APRS_PACK_LEN];
 
 	APP_AprsConf(p);
 	APRS_Unpack(p, &s_c);
-	if (!s_beacon_ms || s_beacon_ms > every_ms())
-		s_beacon_ms = every_ms();        /* kept while the mode stops and starts again */
-	s_last = s_vm_ms = gAppsUptimeMs;
-	vm_regs();
+	if (fresh || !s_beacon_ms || s_beacon_ms > every_ms())
+		s_beacon_ms = every_ms();        /* as a mode: kept while it stops and starts again */
+	s_last = gAppsUptimeMs;
 	FSKRX_Start(s_mode);
+}
+
+static void vm_start(void)
+{
+	vm_regs();
+	start(false);
 	s_vmode = true;
 }
 
@@ -914,7 +918,7 @@ static bool mon(const char *a)
 		return true;
 	}
 	if (mword(&a, "raw")) {
-		static uint16_t w[FSKRX_RAW];
+		uint16_t w[FSKRX_RAW];           /* not static: the debug build's module RAM is full */
 		unsigned n = FSKRX_Raw(w);
 		for (unsigned i = 0; i < n; ) {
 			o = put(b, "@");
@@ -998,14 +1002,10 @@ static bool mon(const char *a)
 /* ------------------------------------------------------------------ the app */
 static void enter(void)
 {
-	uint8_t p[APRS_PACK_LEN];
-
 	if (gAppMode) {                      /* as the main screen's mode */
 		vm_start();
 		return;
 	}
-	APP_AprsConf(p);
-	APRS_Unpack(p, &s_c);
 	s_vfo_was = gVfo;
 	APP_HoldSaves(true);
 	gVfo.freq = aprs_freq();
@@ -1016,15 +1016,13 @@ static void enter(void)
 	gVfo.mod = MOD_FM;
 	gVfo.ptt_id = 0;
 	RADIO_Apply();
-	FSKRX_Start(s_mode);
+	start(true);
 #if DEBUGGING
 	gMonApp = mon;
 #endif
 	s_view = V_LIST;
 	s_sel = 0;
 	s_say_ms = 0;
-	s_beacon_ms = every_ms();
-	s_last = gAppsUptimeMs;
 	s_redraw = true;
 	s_drawn = 0xFF;
 }

@@ -111,6 +111,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] After the system update everything that was in the radio still opens, before anything is moved
 - \[ \] The Apps page shows two memories; CALC and BITCHAT in the main flash say *Can move*; **Update everything** moves them, HAM REF too; all open after the restart
 - \[ \] The external flash's data is as before: calibration (power, squelch), channels, settings, power-on picture
+- \[ \] After the RAM fix for FM transmit (the power-on picture and calibration are read through the shared scratch RAM): the picture shows whole at power-on, HIGH/LOW power and the squelch act as before
+- \[ \] A build with FM transmit ticked on the web page builds and starts
 - \[ \] CALC, BREAKOUT, GLASS opened one after the other: each opens within a second (how long?), the right one, and works
 - \[ \] The same app again opens at once; after switching off and on too
 - \[ \] Thirty times back and forth between two of them: never a wrong screen, a hang or a restart

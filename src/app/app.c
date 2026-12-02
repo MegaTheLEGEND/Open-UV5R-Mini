@@ -3334,11 +3334,13 @@ void APP_SetFm(uint32_t khz, uint8_t vol)
 
 static bool splash(void)
 {
-	static uint8_t b[2048];              /* 8 rows a piece */
+	uint8_t *const b = gScratch;         /* 8 rows a piece; only at power-on, when nothing has the scratch RAM yet
+	                                      * (a buffer of its own made the build with FM transmit too big for the RAM) */
+	enum { SPLASH_PIECE = 2048 };
 	bool blank = true;
 
-	EXTFLASH_Read(SPLASH_ADDR, b, sizeof b);
-	for (unsigned i = 0; i < sizeof b && blank; i++)
+	EXTFLASH_Read(SPLASH_ADDR, b, SPLASH_PIECE);
+	for (unsigned i = 0; i < SPLASH_PIECE && blank; i++)
 		blank = b[i] == 0xFFu;
 	if (blank)
 		return false;
@@ -3348,11 +3350,11 @@ static bool splash(void)
 	/* a few rows at a time: the flash and the LCD share SPI1 (the LCD's pixels go out by DMA), so each read finishes
 	 * before its rows are drawn and each window ends before the next read (Sean, 2026-11-27: reading inside one
 	 * open window drew two white rows, then black, then the radio restarted) */
-	for (uint32_t a = 0; a < 128u * 128u * 2u; a += sizeof b) {
+	for (uint32_t a = 0; a < 128u * 128u * 2u; a += SPLASH_PIECE) {
 		if (a)
-			EXTFLASH_Read(SPLASH_ADDR + a, b, sizeof b);
-		ST7735S_SetWindow(0, (uint8_t)(a / 256u), 128, (uint8_t)(sizeof b / 256u));   /* 256 bytes a row */
-		for (unsigned i = 0; i < sizeof b; i += 2u)
+			EXTFLASH_Read(SPLASH_ADDR + a, b, SPLASH_PIECE);
+		ST7735S_SetWindow(0, (uint8_t)(a / 256u), 128, (uint8_t)(SPLASH_PIECE / 256u));   /* 256 bytes a row */
+		for (unsigned i = 0; i < SPLASH_PIECE; i += 2u)
 			ST7735S_PushPixel((uint16_t)(b[i] | b[i + 1u] << 8));
 		ST7735S_End();
 		SYSTEM_WatchdogClear();
@@ -3681,8 +3683,8 @@ void APP_Init(void)
 	if (gAppsFlashOk)
 		mode_load();
 	if (s_xf_ok) {
-		static uint8_t cal[CALIB_LEN];
-		EXTFLASH_Read(CALIB_ADDR, cal, sizeof cal);
+		uint8_t *cal = gScratch;         /* copied by CALIB_Set; nothing has the scratch RAM yet at power-on */
+		EXTFLASH_Read(CALIB_ADDR, cal, CALIB_LEN);
 		CALIB_Set(cal);
 		NAME_Load();
 	}
