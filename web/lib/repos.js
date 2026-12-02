@@ -31,7 +31,7 @@ export function applyManifest(code, man) {
   if (!m || typeof m !== 'object' || !m.name || !m.version) throw new Error('manifest.json: name and version are missing');
   if (m.name !== nameOf(code)) throw new Error(`manifest.json says ${m.name}, the source ${nameOf(code)}`);
   const out = [['VERSION', s(m.version)]];
-  for (const [k, w] of [['title', 'TITLE'], ['category', 'CATEGORY'], ['description', 'ABOUT'], ['news', 'NEWS'], ['needs', 'NEEDS'], ['warning', 'WARN']]) if (m[k]) out.push([w, s(m[k])]);
+  for (const [k, w] of [['title', 'TITLE'], ['category', 'CATEGORY'], ['description', 'ABOUT'], ['news', 'NEWS'], ['needs', 'NEEDS'], ['warning', 'WARN'], ['mod', 'MOD'], ['modTried', 'MOD_TRIED']]) if (m[k]) out.push([w, s(m[k])]);
   if (m.id) out.push(['ID', String(+m.id)]);
   if (m.quiet) out.push(['QUIET', '1']);
   const add = '\n/* from manifest.json */\n' + out.map(([w, v]) => `#define APP_${w} ${v}\n`).join(''), files = splitFiles(code), main = mainOf(files);

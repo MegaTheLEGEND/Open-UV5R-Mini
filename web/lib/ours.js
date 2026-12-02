@@ -8,17 +8,20 @@ import { crc32 } from './patch.js';
 
 export const OURS = { owner: 'MegaTheLEGEND', name: 'UV-5R-Mini-Apps', ref: '', path: '' };
 const STORE = 'uv5r-ours', EVERY = 10 * 60e3;
-export const CATS = ['Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other'];
+export const CATS = ['Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other', 'Hardware mod'];
+// An app that needs a change to the radio itself (APP_MOD: what change) has a section of its own, and is not shown until it has been
+// tried with the change on a radio (APP_MOD_TRIED: by whom, when). ?mods in the page's address shows them anyway, for trying them.
+export const HW = 'Hardware mod';
 
 export const sumOf = code => crc32(new TextEncoder().encode(code));
 
 // one source file -> what its card needs
 export function entry(code, path, pictures = []) {
-  const name = nameOf(code), pic = path.replace(/^.*\//, '').replace(/\.(c|cpp)$/, '.png'), cat = word(code, 'CATEGORY'), news = word(code, 'NEWS');
+  const name = nameOf(code), pic = path.replace(/^.*\//, '').replace(/\.(c|cpp)$/, '.png'), cat = word(code, 'CATEGORY'), news = word(code, 'NEWS'), hw = word(code, 'MOD');
   if (!name) throw new Error(path + ': no USER_APP line');
   const ver = versionOf(code);
-  return { name, ver, path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: CATS.includes(cat) ? cat : 'Other', text: aboutOf(code, name).replace(/^./, c => c.toUpperCase()),
-    warn: warnOf(code), news: news ? { [`${ver >> 8}.${ver & 255}`]: news } : {}, pic: pictures.includes(pic) ? 'apps/pictures/' + pic : null };
+  return { name, ver, path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: hw ? HW : CATS.includes(cat) && cat !== HW ? cat : 'Other', text: aboutOf(code, name).replace(/^./, c => c.toUpperCase()),
+    warn: [hw && 'Needs a change to the radio: ' + hw.replace(/[.]$/, '') + '.', warnOf(code)].filter(Boolean).join(' '), hidden: !!hw && !word(code, 'MOD_TRIED'), news: news ? { [`${ver >> 8}.${ver & 255}`]: news } : {}, pic: pictures.includes(pic) ? 'apps/pictures/' + pic : null };
 }
 
 // of the site's copy: its code, with its manifest (mksite.py: code, or files: [{name, text}])

@@ -56,6 +56,8 @@ USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
 | `APP_VERSION` | What the menu and the Apps page show. 1.0 if you leave it out. |
 | `USER_APP_RX` | Instead of `USER_APP`: the app has the receiver to itself, so a call doesn't come over it and dual watch waits. |
 | `APP_WARN` | Optional, a sentence in quotes: shown on the app's card. |
+| `APP_MOD` | Optional, a short sentence: the change to the radio the app needs (a wire, a part). Such an app is in the section **Hardware mod** and is shown only with `APP_MOD_TRIED`, or with `?mods` in the page's address. |
+| `APP_MOD_TRIED` | With `APP_MOD`: who tried it with the change on a radio, and when. Only then is it shown to everyone. In `manifest.json`: `mod`, `modTried`. |
 | `APP_NEEDS` | Optional, `"BT_AclSend"` for example: a system function older systems don't have. The page then says to update the radio first. |
 
 Rules that matter:
