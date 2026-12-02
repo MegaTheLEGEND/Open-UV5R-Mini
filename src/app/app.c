@@ -1705,6 +1705,16 @@ static struct {
 	uint8_t  n;
 } s_skip __attribute__((section(".ram2.scanskip")));
 
+/* PC6 (pin 34, MIC): a receive-audio wire from the radio chip may be soldered to it (docs/RE-NOTES.md). Whatever ran before,
+ * it is an input from here on, with no pulls and no digital input, so it can never drive against the radio chip's audio. */
+static void pc6_guard(void)
+{
+	GPIOC->DIR |= 1u << 6;
+	GPIOC->PU &= ~(1u << 6);
+	GPIOC->PD &= ~(1u << 6);
+	GPIOC->DIE &= ~(1u << 6);
+}
+
 static void skip_clear(void)
 {
 	for (unsigned i = 0; i < sizeof s_skip.map; i++)
@@ -3487,6 +3497,7 @@ void APP_Init(void)
 	MODULES_Init();
 	APP_HeardClear();
 	BOARD_Init();
+	pc6_guard();
 	ST7735S_KeepDark(true);             /* lit once, with the picture or the main screen (below) */
 	ST7735S_Init();
 	KEYBOARD_Init();
