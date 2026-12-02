@@ -124,14 +124,15 @@ OTHER = tsbk(0x3C, [1, 2, 3, 4, 5, 6, 7, 8], 1)
 LEVEL = {1: 3, 0: 1, 2: -1, 3: -3}
 
 
-def wire(sym, snr, rng, drop=0.0, inv=False, run=3):
+def wire(sym, snr, rng, drop=0.0, inv=False, run=3, amp=120):
     """the receive-audio wire as the system reads it: 24 000 a second, 5 a symbol, DC 470 counts, x16; drop: the share of samples
     filled in (runs of `run`) while the ADC reads something else (driver/wire.h)"""
     u = np.zeros(len(sym) * 5)
     u[::5] = [LEVEL[s] * (-1 if inv else 1) for s in sym]
-    x = np.convolve(u, signal.firwin(41, 2600, fs=24000) * 5, 'same') / 3 * 120 * 16
-    x += rng.standard_normal(len(x)) * 120 * 16 * 10 ** (-snr / 20)
-    x = np.clip(np.round(x + 470 * 16 - 512 * 16), -32767, 32767).astype(np.int16)
+    x = np.convolve(u, signal.firwin(41, 2600, fs=24000) * 5, 'same') / 3 * amp
+    x += rng.standard_normal(len(x)) * amp * 10 ** (-snr / 20)
+    x = (np.clip(np.round(x + 470), 0, 1023).astype(np.int32) - 512) * 16       # the converter's own steps
+    x = x.astype(np.int16)
     if drop:
         keep = np.ones(len(x), bool)
         i = 0
@@ -159,15 +160,16 @@ sym = [rnd.randrange(4) for _ in range(200)]
 for i in range(30):
     sym += frame(0x2A5, 7, [d for m in [[IDEN, NET, GRANT], [RFSS, UPD, OTHER], [MOT, IDVU, TDMA]][i % 3] for d in coded(m)])
 sym += [rnd.randrange(4) for _ in range(100)]
-for snr, drop, inv, least in ((40, 0, False, 90), (20, 0, False, 88), (20, 0.02, False, 88), (14, 0.02, False, 85), (20, 0, True, 88), (14, 0, False, 60)):
-    run(wire(sym, snr, np.random.default_rng(1), drop, inv))
+for snr, drop, inv, least, amp in ((40, 0, False, 90, 120), (20, 0, False, 88, 120), (20, 0.02, False, 88, 120), (14, 0.02, False, 85, 120), (20, 0, True, 88, 120),
+                                     (14, 0, False, 60, 120), (20, 0, False, 85, 14), (14, 0, False, 60, 14), (20, 0, False, 60, 7)):
+    run(wire(sym, snr, np.random.default_rng(1), drop, inv, amp=amp))
     calls = {c.tg: c for c in G.call if c.tg}
     ok = S.tsbk_ok >= least and G.wacn == 0xABCDE and G.sys == 0x123 and (G.rfss, G.site) == (1, 9) and G.cc == 85102500
     ok &= sorted(calls) == [1001, 1002, 1003, 1004]
     ok &= 1001 in calls and calls[1001].freq == 85103750 and calls[1001].src == 1234567 and calls[1001].opts == 0x44
     ok &= 1002 in calls and calls[1002].freq == 85105000 and 1004 in calls and calls[1004].src == 777 and calls[1004].freq == 85107500
-    check(ok, 'SNR %d dB%s%s: %d of 90 messages, the network, the site, four calls on their frequencies' % (
-        snr, ', %d %% of samples filled in' % round(drop * 100) if drop else '', ', upside down' if inv else '', S.tsbk_ok))
+    check(ok, 'SNR %d dB, levels +-%d counts%s%s: %d of 90 messages, the network, the site, four calls on their frequencies' % (
+        snr, amp, ', %d %% of samples filled in' % round(drop * 100) if drop else '', ', upside down' if inv else '', S.tsbk_ok))
 run(np.random.default_rng(3).standard_normal(24000 * 20).astype(np.float32).__mul__(1500).astype(np.int16))
 check(G.msgs == 0 and G.grants == 0, 'nothing out of 20 s of noise (%d syncs)' % S.syncs)
 print('rxp25_host: ' + ('all passed' if not bad else '%d failed' % bad))
