@@ -296,7 +296,7 @@ within 3 s once that is over. Each side's mode is kept in the external flash.
 There is no screen of its own while it runs: `APP_ModeSay(text, color)` puts one short line (21 characters, in capitals) on the main
 screen's bottom for 8 s, as other radios show who talks or an APRS station. Say it once per thing heard, not on every frame:
 `TG 1201 FROM 4417`, `GRP 3 ENCRYPTED`, `W1AW-9 12.3MI NE`, `MSG FROM W1AW-9` (with `APP_Notify()` for the envelope). Needs
-`#define APP_NEEDS "APP_ModeSay"` (systems after 1.0.11). Anything the mode sends waits until the channel is clear (`RADIO_Carrier()`).
+`#define APP_NEEDS "APP_ModeSay"` (system 1.0.12). Anything the mode sends waits until the channel is clear (`RADIO_Carrier()`).
 
 The same shape in every mode app: `vm_start()` from `enter()`, `vm_tick(run)` given to `APP_Background` in `leave()`, `vm_end()`
 for `tick(false)`, `vm_regs()` every 250 ms for the chip registers the mode needs (the system may set them back), `vm_who()` for
