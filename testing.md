@@ -300,6 +300,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] The same with RX-P25 on a P25 frequency
 - \[ \] With a mode set: opening an app and leaving it, changing the frequency, sending, switching off and on: the mode comes back by itself, the radio as before
 - \[ \] MODULATION back to FM: the radio sounds as before (squelch, volume, the filters)
+- \[ \] Channel settings follow the channel: set MODULATION (e.g. NXDN48), STEP and SQUELCH on a channel, CH SAVE; another channel and back brings them; the VFO keeps its own (VFO on P25, a channel on FM: VFO/MR switches the mode)
+- \[ \] A channel saved with a mode while DUAL WATCH is on: the bottom line says DW PAUSED: NAME, and the mode plays
+- \[ \] Channels from CHIRP or stock (no settings of ours): AUTO, no mode, the side's step and squelch; CHIRP still reads and writes them
 - \[ \] VFO/MR to channels and back: the VFO is where it was tuned, not the channel's frequency (both sides; also after power-on in channel mode)
 - \[ \] Typing 462.5625 (4625625, MENU) and 446.00625 (44600625) tunes there; 146520 and a pause still works as before
 - \[ \] POWER: HIGH, LOW, OFF; OFF refuses PTT on that channel, is kept with the channel, and CHIRP reads it as duplex off; the POWER key only switches HIGH/LOW

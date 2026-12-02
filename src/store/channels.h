@@ -7,6 +7,9 @@
  *   12 signal code (group call list entry), 13 PTT-ID: 0 off, 1 at TX start, 2 at the end, 3 both
  *   14 bits 0-1: 0 = High power, else Low
  *   15 bit 6: 1 = narrow; bit 2: scan
+ *   16-19 ours (CHIRP and stock leave them as they are): 16 the app mode's id (0 none), 17 bits 0-1 modulation
+ *     (Modulation_t), 4-7 step, 18 squelch, 19 = 0x5A ^ (16 + 17 + 18). Without that check byte (00 or FF from stock or
+ *     CHIRP) the channel has none of them: AUTO, no mode, the side's step and squelch.
  *   20-31 name, ASCII, ends at 0x00 or 0xFF
  *   empty: first byte 0xFF
  */
@@ -25,6 +28,8 @@ typedef struct {
 	uint16_t rx_tone, tx_tone;    /* radio/tones.h encoding; 0 = none */
 	bool     low_power, narrow, scan;
 	uint8_t  ptt_id;          /* 0-3 */
+	bool     has_ext;         /* bytes 16-19 are ours: the four below */
+	uint8_t  mode, mod, step, squelch;
 	char     name[13];
 } Channel_t;
 

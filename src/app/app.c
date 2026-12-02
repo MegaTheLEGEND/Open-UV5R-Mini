@@ -205,7 +205,9 @@ static uint8_t  s_active;                /* 0 = A, 1 = B */
 /* Modes of apps (MOD_F_MODE, apps.h gAppMode): each side's, by the app's id (0: the chip's own, gVfo.mod), kept in a
  * record of the external flash (channels.h STORE_LO + 8 * 32: 'M', A, B, the sum). The side's VFO is FM meanwhile. */
 #define MODE_REC (STORE_LO + 8u * 32u)
-static uint8_t  s_mode[2];
+static uint8_t  s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
+static uint8_t  s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
+static uint8_t  s_dw_said;               /* the mode "DW PAUSED" was said for */
 static uint8_t  s_mode_run;              /* the app running as a mode now (0: none) */
 static uint32_t s_mode_freq, s_mode_try; /* the frequency it runs on; when the last start was tried */
 static bool     s_bg_mode;               /* the background app is a mode: its RAM stays in place (no bg_swap) */
@@ -254,15 +256,15 @@ static void mode_load(void)
 
 	EXTFLASH_Read(MODE_REC, r, sizeof r);
 	if (r[0] == 'M' && (uint8_t)(r[0] + r[1] + r[2]) == r[3]) {
-		s_mode[0] = r[1];
-		s_mode[1] = r[2];
+		s_mode[0] = s_vfo_mode[0] = r[1];
+		s_mode[1] = s_vfo_mode[1] = r[2];
 	}
 }
 
 static void mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
-	uint8_t r[CHANNEL_SIZE] = { 'M', s_mode[0], s_mode[1], (uint8_t)('M' + s_mode[0] + s_mode[1]) }, was[4];
+	uint8_t r[CHANNEL_SIZE] = { 'M', s_vfo_mode[0], s_vfo_mode[1], (uint8_t)('M' + s_vfo_mode[0] + s_vfo_mode[1]) }, was[4];
 
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	if (gAppsFlashOk && (was[0] != r[0] || was[1] != r[1] || was[2] != r[2] || was[3] != r[3]))
@@ -1345,6 +1347,11 @@ static int channel_write(int n)
 	c.narrow = gVfo.narrow;
 	c.scan = had ? old.scan : true;
 	c.ptt_id = gVfo.ptt_id;
+	c.has_ext = true;                    /* the channel's own modulation, mode, step and squelch */
+	c.mode = s_mode[s_active];
+	c.mod = (uint8_t)gVfo.mod;
+	c.step = gVfo.step;
+	c.squelch = gVfo.squelch;
 	return CHANNEL_Save((uint16_t)n, &c);
 }
 
@@ -1432,6 +1439,7 @@ static void menu_change(int i, int dir)
 			uint8_t volume = gVfo.volume;
 			gVfo = s_vfo_keep[s_active];
 			gVfo.volume = volume;
+			s_mode[s_active] = s_vfo_mode[s_active];
 			s_ch = -1;
 			s_ch_name[0] = 0;
 		} else {
@@ -1480,7 +1488,10 @@ static void menu_change(int i, int dir)
 			gVfo.mod = MOD_FM;
 			s_mode[s_active] = r.id;
 		}
-		mode_save();
+		if (!s_mr) {
+			s_vfo_mode[s_active] = s_mode[s_active];
+			mode_save();
+		}
 		break;
 	}
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(gVfo.rx_tone, dir); break;
@@ -1688,6 +1699,13 @@ static bool channel_set(int n)
 	gVfo.power = ch.low_power ? POWER_LOW : POWER_HIGH;
 	gVfo.ptt_id = ch.ptt_id;
 	gVfo.narrow = ch.narrow;
+	gVfo.wfm = false;
+	gVfo.mod = ch.has_ext ? (Modulation_t)ch.mod : MOD_AUTO;   /* the memory's, not the side's (Sean) */
+	s_mode[s_active] = ch.mode;
+	if (ch.has_ext && ch.step < RADIO_StepCount)
+		gVfo.step = ch.step;
+	if (ch.has_ext && ch.squelch <= 9u)
+		gVfo.squelch = ch.squelch;
 	return true;
 }
 
@@ -2529,6 +2547,16 @@ static void mode_tick(void)
 
 	if (s_mode_run && (!ok || want != s_mode_run || gVfo.freq != s_mode_freq || !s_bg))
 		mode_stop();
+	if (want && gStock.raw[SET_DUAL_WATCH] && s_dw_said != want && s_screen == SCREEN_MAIN && mode_name(want)) {
+		static char t[22];               /* a mode keeps its side: dual watch waits, and the bottom line says so */
+		char *o = t;
+		for (const char *q = "DW PAUSED: "; *q; ) *o++ = *q++;
+		for (const char *q = mode_name(want); *q && o < t + 21; ) *o++ = *q++;
+		*o = 0;
+		APP_ModeSay(t, COLOR_WARN);
+		s_dw_said = want;
+	} else if (!want || !gStock.raw[SET_DUAL_WATCH])
+		s_dw_said = 0;
 	if (!want)
 		s_mode_why = 0;
 	else if (!s_app && !s_paused && RADIO_State() != RADIO_TX)   /* what keeps it off for longer than a moment */
@@ -3633,16 +3661,17 @@ static void save_now(void)
 		uint16_t ch = s_side[i].ch < 0 ? 0xFFFFu : (uint16_t)s_side[i].ch;
 		gStock.ext[EXT_CH_A + 2 * i] = (uint8_t)ch;
 		gStock.ext[EXT_CH_A + 2 * i + 1] = (uint8_t)(ch >> 8);
-		gStock.ext[EXT_MOD_A + i] = (uint8_t)((unsigned)s_side[i].vfo.mod | (s_key_act[K_AB + i] + 1u) << 2);
+		gStock.ext[EXT_MOD_A + i] = (uint8_t)((unsigned)(s_side[i].mr && s_vfo_kept[i] ? s_vfo_keep[i] : s_side[i].vfo).mod
+		                                      | (s_key_act[K_AB + i] + 1u) << 2);
 	}
 	gStock.raw[SET_SQUELCH] = gVfo.squelch;  /* the active side's, for stock and CHIRP; each side's in its VFO record */
 	gStock.raw[SET_ACTIVE_SIDE] = s_active;
 	gStock.raw[SET_WORK_MODE] = (uint8_t)((s_side[0].mr ? 0x01u : 0u) | (s_side[1].mr ? 0x10u : 0u));
 	for (int i = 0; i < 2; i++) {
-		const Vfo_t *v = &s_side[i].vfo;
+		const Vfo_t *v = s_side[i].mr && s_vfo_kept[i] ? &s_vfo_keep[i] : &s_side[i].vfo;   /* the VFO's, not a channel's */
 		StockVfo_t *sv = &gStock.vfo[i];
 		sv->squelch = v->squelch;        /* kept in channel mode too: it is the side's, not the VFO frequency's */
-		if (s_side[i].mr || v->freq > FREQ_SAVED_MAX)
+		if ((s_side[i].mr && !s_vfo_kept[i]) || v->freq > FREQ_SAVED_MAX)
 			continue;
 		sv->freq = v->freq;
 		sv->rx_tone = v->rx_tone;
@@ -3913,6 +3942,8 @@ static void key_action(uint8_t a)
 		s_mr = false;
 		s_ch = -1;
 		s_ch_name[0] = 0;
+		s_vfo_mode[s_active] = s_mode[s_active];
+		mode_save();
 		note("CHANNEL TO VFO", COLOR_INFO);
 		break;
 	default:

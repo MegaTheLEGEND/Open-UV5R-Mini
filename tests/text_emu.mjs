@@ -119,6 +119,7 @@ await r.key('EXIT');
 check((await r.row('RADIO NAME')).value === 'A45', 'EXIT drops what was typed');
 await r.home();
 for (const c of '145520') await r.key(c);
+await r.wait(1700);                         // three decimals finish after a pause
 await r.set('LAMP PRESS', 'TEXT');
 await r.key('LAMP');
 check((await r.state()).includes('app TEXT'), 'open: ' + await r.state());
@@ -201,6 +202,7 @@ async function start(file, env = {}) {
   await e.cmd('events 1');
   for (const x of await e.rows()) if (x.name === 'DUAL WATCH') await putSetting(e, x.id, 0);
   for (const c of '145520') await e.key(c);
+  await e.wait(1700);
   await e.set('A/B HOLD', 'AES TEXT');
   return e;
 }

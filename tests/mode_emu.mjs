@@ -55,6 +55,7 @@ check(have.ext.map(m => m.name).sort().join() === 'CALC,NXDN48', 'both apps ther
 for (const x of await r.rows()) if (x.name === 'DUAL WATCH') await putSetting(r, x.id, 0);
 await r.set('LAMP PRESS', 'CALC');
 for (const c of '446006') await r.key(c);   // a UHF frequency (446.00625 MHz, receive only here)
+await r.wait(1700);                         // three decimals finish after a pause (more could follow)
 await r.home();
 await r.set('MODULATION', 'NXDN48');
 await r.wait(4000);
