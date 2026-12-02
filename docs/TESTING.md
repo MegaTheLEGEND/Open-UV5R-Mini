@@ -60,6 +60,7 @@ reaches only USB D−, and the battery's USB-C port only charges.
    cable straight into the PC, not a hub. Leave `V` unconnected. Unplug the K1 cable.
 2. An ESP32 sends the key that starts the mode: [tools/jl_usbkey](../tools/jl_usbkey/README.md).
 3. Read or write the flash with kagaimiq's [jl-uboot-tool](https://github.com/kagaimiq/jl-uboot-tool), one sector at a time.
+   A full backup step by step: [DUMP.md](DUMP.md).
 
 Done on one radio (2026-11-21): a full read, a test sector written and read back, and all 256 sectors restored from a backup,
 equal byte for byte. There is no chip to clip a programmer onto: the flash is inside the AC695N's package.

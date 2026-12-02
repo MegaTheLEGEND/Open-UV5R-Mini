@@ -111,7 +111,7 @@ Drawn on a PC by the firmware's own screen code (`python tests/ui_preview.py --s
 
 ## Getting it on a radio
 
-Read [docs/TESTING.md](docs/TESTING.md) first: back up your radio's flash (it holds your calibration) and know the
+Read [docs/TESTING.md](docs/TESTING.md) first: back up your radio's flash ([how](docs/DUMP.md); it holds your calibration) and know the
 rescue route. Then either:
 
 - **The web flasher** (Chrome or Edge on a desktop): <https://megathelegend.github.io/Open-UV5R-Mini/flash.html>
@@ -157,6 +157,7 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 | [ROADMAP](docs/ROADMAP.md) | What's done, what was tried on a radio, and what's next |
 | [RADIO](docs/RADIO.md) | Using the firmware: keys, menus, typing text, remote control from the PC |
 | [TESTING](docs/TESTING.md) | Flashing a radio safely, crashes, and getting back to stock |
+| [DUMP](docs/DUMP.md) | A full backup of your radio (flash dump) before you flash anything, step by step |
 | [BUILDING](docs/BUILDING.md) | Building the firmware and putting it on a radio: tools, commands, feature switches |
 | [WEB-FLASHER](docs/WEB-FLASHER.md) | The web builder and flasher: use, what the site holds, tests |
 | [MAKE-APPS](docs/MAKE-APPS.md) | Make your own app on the web page and install it |
