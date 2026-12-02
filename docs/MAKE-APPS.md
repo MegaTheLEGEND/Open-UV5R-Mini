@@ -56,8 +56,9 @@ USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
 | `APP_VERSION` | What the menu and the Apps page show. 1.0 if you leave it out. |
 | `USER_APP_RX` | Instead of `USER_APP`: the app has the receiver to itself, so a call doesn't come over it and dual watch waits. |
 | `APP_WARN` | Optional, a sentence in quotes: shown on the app's card. |
-| `APP_MOD` | Optional, a short sentence: the change to the radio the app needs (a wire, a part). Such an app is in the section **Hardware mod** and is shown only with `APP_MOD_TRIED`, or with `?mods` in the page's address. |
-| `APP_MOD_TRIED` | With `APP_MOD`: who tried it with the change on a radio, and when. Only then is it shown to everyone. In `manifest.json`: `mod`, `modTried`. |
+| `APP_MOD` | Optional, a sentence (up to 400 characters): the change to the radio the app needs (a wire, a part). Such an app is in the section **Hardware mod**, and its card says so first, in red. |
+| `APP_MOD_TRIED` | With `APP_MOD`: who tried it with the change on a radio, and when. Without it the card adds "Not yet tried with the change on a radio". In `manifest.json`: `mod`, `modTried`. |
+| `APP_MODE` | Optional, `1`: the app offers a mode for MODULATION on the main screen (system 1.0.11; `#define APP_NEEDS "gAppMode"`). See below. |
 | `APP_NEEDS` | Optional, `"BT_AclSend"` for example: a system function older systems don't have. The page then says to update the radio first. |
 
 Rules that matter:
@@ -276,3 +277,19 @@ tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true
 system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
 the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [BITCHAT](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/tree/main/bitchat) does all of this.
+
+### A mode for MODULATION
+
+An app with `#define APP_MODE 1` is offered in MODULATION after AUTO, FM, AM and USB, under its name. When a side is set to it, the
+main screen shows the name instead of FM, and the system runs the app on that side's frequency:
+
+1. `enter()` is called with `gAppMode` set to the frequency (10 Hz units; 0 when the app is opened the usual way). The radio is already
+   tuned and stays the system's: get ready (`WIRE_Start` and the like) and return.
+2. `leave()` follows at once: call `APP_Background(tick)` there. The app's RAM stays in place the whole time (there is no app on the
+   screen), so interrupts may use it, and there is no 256-byte limit.
+3. `tick(true)` comes each tick on the main screen; `tick(false)` once at the end: let go of everything and call `RADIO_Apply()` if you
+   changed the chip's registers.
+
+It ends when another app opens, the side, its mode or frequency changes, or the radio sends, scans or dual-watches, and starts again
+within 3 s once that is over. Each side's mode is kept in the external flash. RX-P25 and NXDN48 do this.
+

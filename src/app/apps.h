@@ -182,6 +182,10 @@ extern bool     gAppsFlashOk;            /* the external flash answered (channel
 extern uint32_t gAppsUptimeMs;           /* since power-on */
 /* Set by an app before it returns APPS_TUNE / APPS_CHANNEL (and kept current by a ptt_tunes app) */
 extern uint32_t gAppsTune;
+/* While an app that offers a mode (MOD_F_MODE) is entered as that mode: the main screen's frequency (10 Hz); else 0. Its enter()
+ * then readies the mode and its leave() calls APP_Background; tick(false) ends the mode. Its RAM stays in place meanwhile (the
+ * main screen has no app), so interrupts may use it, and it ends before any app opens. */
+extern uint32_t gAppMode;
 extern int      gAppsChannel;
 
 #if APP_SPECTRUM_ENABLE

@@ -31,6 +31,7 @@ typedef struct {
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
 	bool     narrow, high_power;
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
+	char     mode[9];       /* an app's mode (MODULATION): its name instead of FM/AM; "" = none */
 	uint8_t  state;         /* UI_STATE_IDLE, UI_STATE_RX, UI_STATE_TX */
 	char     since[5];      /* how long ago something was heard there: "42S", "5M", "2H"; "" = not since power-on */
 	bool     since_new;     /* less than a minute */

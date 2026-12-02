@@ -70,6 +70,8 @@ typedef struct {
 #define MOD_F_RUN       8u              /* made for the run slot: on the shelf, or a copy of that */
 #define MOD_F_QUIET    16u              /* its keys leave dual watch alone (games) */
 #define MOD_F_CALL     32u              /* the shelf's: its AppDef_t has ptt_stays */
+#define MOD_F_MODE     64u              /* offers a mode for MODULATION: runs in the background on the main screen's
+                                         * frequency (app.c mode_tick; #define APP_MODE 1 in the app) */
 typedef struct {
 	uint32_t magic;
 	uint16_t api_major, api_count;      /* built with: needs this major, at least this many entries */

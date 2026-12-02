@@ -175,7 +175,7 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 	if (s->wfm)                          /* receive only: no power letter */
 		x = pill(x, y, "WFM", c);
 	else {
-		x = pill(x, y, s->am > 1 ? "USB" : s->am ? "AM" : "FM", c);
+		x = pill(x, y, s->mode[0] ? s->mode : s->am > 1 ? "USB" : s->am ? "AM" : "FM", c);
 		x = pill(x, y, s->narrow ? "N" : "W", c);
 		x = pill(x, y, s->high_power ? "H" : "L", active && s->high_power ? COLOR_WARN : c);   /* power as a letter */
 	}
@@ -264,6 +264,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		}
 	}
 	if (full || active != was || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->high_power != o->high_power
+	    || differ(s->mode, o->mode)
 	    || s->shift != o->shift || s->tone_kind != o->tone_kind || differ(s->tone, o->tone))
 		draw_tags(s, (uint8_t)(y + 35), active);
 }

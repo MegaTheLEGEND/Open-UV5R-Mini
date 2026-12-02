@@ -185,6 +185,73 @@ typedef struct {
 } Side_t;
 static Side_t   s_side[2];
 static uint8_t  s_active;                /* 0 = A, 1 = B */
+
+/* Modes of apps (MOD_F_MODE, apps.h gAppMode): each side's, by the app's id (0: the chip's own, gVfo.mod), kept in a
+ * record of the external flash (channels.h STORE_LO + 8 * 32: 'M', A, B, the sum). The side's VFO is FM meanwhile. */
+#define MODE_REC (STORE_LO + 8u * 32u)
+static uint8_t  s_mode[2];
+static uint8_t  s_mode_run;              /* the app running as a mode now (0: none) */
+static uint32_t s_mode_freq, s_mode_try; /* the frequency it runs on; when the last start was tried */
+static bool     s_bg_mode;               /* the background app is a mode: its RAM stays in place (no bg_swap) */
+
+/* the k-th app with a mode; false after the last */
+static bool mode_row(int k, ModRow_t *r)
+{
+	for (int i = 0; MODULES_Row(i, r); i++)
+		if ((r->flags & MOD_F_MODE) && k-- == 0)
+			return true;
+	return false;
+}
+
+static int mode_count(void)
+{
+	ModRow_t r;
+	int n = 0;
+
+	while (mode_row(n, &r))
+		n++;
+	return n;
+}
+
+static int mode_index(uint8_t id)        /* its place in the list; -1: not in this radio (now) */
+{
+	ModRow_t r;
+
+	for (int k = 0; id && mode_row(k, &r); k++)
+		if (r.id == id)
+			return k;
+	return -1;
+}
+
+static const char *mode_name(uint8_t id) /* 0: none */
+{
+	ModRow_t r;
+	int k = mode_index(id);
+
+	return k >= 0 && mode_row(k, &r) ? r.name : 0;
+}
+
+static void mode_load(void)
+{
+	uint8_t r[4];
+
+	EXTFLASH_Read(MODE_REC, r, sizeof r);
+	if (r[0] == 'M' && (uint8_t)(r[0] + r[1] + r[2]) == r[3]) {
+		s_mode[0] = r[1];
+		s_mode[1] = r[2];
+	}
+}
+
+static void mode_save(void)
+{
+#if SETTINGS_ENABLE_SAVE
+	uint8_t r[CHANNEL_SIZE] = { 'M', s_mode[0], s_mode[1], (uint8_t)('M' + s_mode[0] + s_mode[1]) }, was[4];
+
+	EXTFLASH_Read(MODE_REC, was, sizeof was);
+	if (gAppsFlashOk && (was[0] != r[0] || was[1] != r[1] || was[2] != r[2] || was[3] != r[3]))
+		(void)STORE_Put(MODE_REC, r);
+#endif
+}
 static bool     s_peek;                  /* dual watch: tuned to the other side for a moment */
 static bool     s_peek_held;             /* ... and it opened */
 static bool     s_dw_runs;               /* dual watch is on and really watching both sides now */
@@ -453,6 +520,10 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	u->am = vf->mod == MOD_USB ? 2 : vf->mod == MOD_AM || (vf->mod == MOD_AUTO && vf->freq >= 10800000u && vf->freq < 13600000u);
 	u->narrow = vf->narrow || u->am;
 	u->wfm = bc_mode(vf);
+	{
+		const char *m = mode_name(s_mode[n]);
+		copy_text(u->mode, m && !u->wfm ? m : "", sizeof u->mode);
+	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
 	u->high_power = vf->power == POWER_HIGH;
@@ -1151,7 +1222,7 @@ static const char *menu_value(int i, char *b)
 	case M_VOL:     return UI_FormatDec(b, gVfo.volume, 2);
 	case M_STEP:    return fmt_step(b, RADIO_Step());
 	case M_BW:      return L_BW[bw_index()];
-	case M_MOD:     return L_MOD[gVfo.mod];
+	case M_MOD:     return mode_name(s_mode[s_active]) ? mode_name(s_mode[s_active]) : L_MOD[gVfo.mod];
 	case M_RXTONE:  return TONE_Format(b, gVfo.rx_tone);
 	case M_TXTONE:  return TONE_Format(b, gVfo.tx_tone);
 	case M_SHIFT:   return gVfo.rx_only ? "RX ONLY" : vfo_shift() > 0 ? "+" : vfo_shift() < 0 ? "-" : "OFF";
@@ -1366,7 +1437,20 @@ static void menu_change(int i, int dir)
 			gVfo.narrow = i == 1;
 		break;
 	}
-	case M_MOD:   gVfo.mod = (Modulation_t)((gVfo.mod + 4 + dir) % 4); break;
+	case M_MOD: {                        /* AUTO, FM, AM, USB, then the modes of apps */
+		int n = 4 + mode_count(), k = mode_index(s_mode[s_active]);
+		ModRow_t r;
+		k = ((k >= 0 ? 4 + k : (int)gVfo.mod) + n + dir) % n;
+		if (k < 4) {
+			gVfo.mod = (Modulation_t)k;
+			s_mode[s_active] = 0;
+		} else if (mode_row(k - 4, &r)) {
+			gVfo.mod = MOD_FM;
+			s_mode[s_active] = r.id;
+		}
+		mode_save();
+		break;
+	}
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(gVfo.rx_tone, dir); break;
 	case M_TXTONE: gVfo.tx_tone = TONE_Step(gVfo.tx_tone, dir); break;
 	case M_SHIFT: {                      /* OFF, +, - */
@@ -2264,6 +2348,9 @@ static uint32_t        s_bg_ram[BG_RAM / 4u];
 static void bg_swap(void)
 {
 	const ModHead_t *h = MODULES_HeadOf(s_bg);
+
+	if (s_bg_mode)
+		return;
 	uint32_t *p = (uint32_t *)(uintptr_t)(h->data_start & ~3u), *e = (uint32_t *)(uintptr_t)h->bss_end, *k = s_bg_ram;
 
 	while (p < e) {
@@ -2310,7 +2397,7 @@ bool APP_Background(void (*tick)(bool run))
 {
 	const ModHead_t *h = MODULES_HeadOf(s_leaving);
 
-	if (s_bg || !h || h->bss_end - (h->data_start & ~3u) > BG_RAM)
+	if (s_bg || !h || (!s_bg_mode && h->bss_end - (h->data_start & ~3u) > BG_RAM))
 		return false;
 	s_bg = s_leaving;
 	s_bg_tick = tick;
@@ -2367,6 +2454,50 @@ static void find_free(const AppDef_t *but)
 #endif
 }
 
+/* The active side's mode: its app entered as that mode (gAppMode) and left to go on in the background. Ended when another
+ * app opens, the side, its mode or its frequency changes, or the radio does something else (sends, scans, dual watch, the
+ * FM receiver); started again 3 s later at most. */
+static void mode_stop(void)
+{
+	if (s_bg_mode && s_bg)
+		APP_BackgroundEnd();
+	if (s_bg_mode)
+		s_bg_again = 0;                  /* not started again as an app */
+	s_bg_mode = false;
+	s_mode_run = 0;
+}
+
+static void mode_tick(void)
+{
+	uint8_t want = s_mode[s_active];
+	bool ok = want && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && !SCAN_Active() && !s_tscan
+	          && !s_dw_runs && !s_peek;
+	const AppDef_t *a;
+	const char *why;
+
+	if (s_mode_run && (!ok || want != s_mode_run || gVfo.freq != s_mode_freq || !s_bg))
+		mode_stop();
+	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
+		return;
+	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;
+	if (!(a = MODULES_Find(want)) || !(a = MODULES_Ready(a, &why)))
+		return;
+	if (s_bg)                            /* one app in the background: the mode */
+		APP_BackgroundEnd();
+	s_bg_again = 0;
+	gAppMode = gVfo.freq;
+	s_bg_mode = true;
+	MODULES_Open(a);
+	a->enter();
+	app_leave(a);
+	gAppMode = 0;
+	if (s_bg == a) {
+		s_mode_run = want;
+		s_mode_freq = gVfo.freq;
+	} else
+		s_bg_mode = false;
+}
+
 /* An app of the external flash is copied where it can run first. 0: it can't, and the screen says why */
 static const AppDef_t *app_ready(const AppDef_t *a)
 {
@@ -2389,6 +2520,7 @@ static void app_open(const AppDef_t *a)
 {
 	ModRow_t r;
 
+	mode_stop();                         /* its RAM is the apps' */
 	if (!a) {                            /* not in this radio */
 		note("APP NOT INSTALLED", COLOR_WARN);
 		RADIO_Beep(400, 120);
@@ -3531,6 +3663,8 @@ void APP_Init(void)
 	SHELF_Init();
 	MODULES_Reshelve();
 	gAppsFlashOk = s_xf_ok;
+	if (gAppsFlashOk)
+		mode_load();
 	if (s_xf_ok) {
 		static uint8_t cal[CALIB_LEN];
 		EXTFLASH_Read(CALIB_ADDR, cal, sizeof cal);
@@ -3988,7 +4122,7 @@ static void sleep_tick(bool busy)
 			return;
 		}
 	}
-	if (bs && s_screen == SCREEN_MAIN && !BCAST_On() && s_idle_sleep_ms >= BSAVE_IDLE_MS) {
+	if (bs && s_screen == SCREEN_MAIN && !BCAST_On() && !s_mode_run && s_idle_sleep_ms >= BSAVE_IDLE_MS) {
 		duty_start();
 		duty_tick((uint16_t)(bs * 100u), BSAVE_LISTEN_MS);
 	} else
@@ -4792,6 +4926,7 @@ void APP_Tick(void)
 		s_by_signal = false;
 	if (!s_bg && !s_bg_again)
 		find_tick();
+	mode_tick();
 	bg_tick();
 	if (k != KEY_INVALID || ptt)
 		s_call_app = 0;
@@ -5095,7 +5230,7 @@ static int list_info(int id, int *at)
 	case M_VOL:      *at = gVfo.volume; return 16;
 	case M_STEP:     *at = gVfo.step; return RADIO_StepCount;
 	case M_BW:       *at = bw_index(); return bw_count();
-	case M_MOD:      *at = gVfo.mod; return 4;
+	case M_MOD:      *at = mode_index(s_mode[s_active]) >= 0 ? 4 + mode_index(s_mode[s_active]) : (int)gVfo.mod; return 4 + mode_count();
 	case M_RXTONE:   *at = TONE_Index(gVfo.rx_tone); return TONE_INDEXES;
 	case M_TXTONE:   *at = TONE_Index(gVfo.tx_tone); return TONE_INDEXES;
 	case M_SHIFT:    *at = gVfo.rx_only ? -1 : vfo_shift() > 0 ? 1 : vfo_shift() < 0 ? 2 : 0; return 3;
@@ -5127,7 +5262,10 @@ const char *SETLIST_Option(int id, int k, char b[24])
 	case M_TSCANSAVE: return L_TSAVE[k];
 	case M_STEP:     return fmt_step(b, (uint16_t)(RADIO_Steps[k] / (gVfo.mod == MOD_USB ? 25u : 1u)));
 	case M_BW:       return L_BW[k];
-	case M_MOD:      return L_MOD[k];
+	case M_MOD: {
+		ModRow_t r;
+		return k < 4 ? L_MOD[k] : mode_row(k - 4, &r) ? r.name : "";
+	}
 	case M_RXTONE: case M_TXTONE: return TONE_Format(b, TONE_Step(0, k));
 	case M_SHIFT:    return L_SHIFT[k];
 	case M_POWER:    return L_POWER[k];
@@ -5383,6 +5521,11 @@ void APP_MonState(char *out, unsigned max)
 	if (s_screen == SCREEN_APP && s_app) {
 		for (q = " app "; *q; ) *o++ = *q++;
 		for (q = s_app->name; *q; q++)
+			*o++ = *q == ' ' ? '_' : *q;
+	}
+	if (s_mode_run && mode_name(s_mode_run)) {   /* an app running as the main screen's mode */
+		for (q = " mode "; *q; ) *o++ = *q++;
+		for (q = mode_name(s_mode_run); *q; q++)
 			*o++ = *q == ' ' ? '_' : *q;
 	}
 	for (q = " freq "; *q; ) *o++ = *q++;

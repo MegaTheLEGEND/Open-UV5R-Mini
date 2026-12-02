@@ -188,3 +188,4 @@ gTextActive = 0x00014124;
 gFindHub = 0x00014128;
 gBtRaw = 0x00014168;
 gRadioName = 0x00014180;
+gAppMode = 0x00014190;

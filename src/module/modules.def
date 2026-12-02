@@ -196,6 +196,7 @@ var gTextActive 4
 var gFindHub 64
 var gBtRaw 24
 var gRadioName 16
+var gAppMode 4
 
 
 
