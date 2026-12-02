@@ -138,6 +138,35 @@ int main(int argc, char **argv)
 	UI_MainDraw(&v, true);
 	snprintf(path, sizeof path, "%s/main_idle.ppm", dir);
 	dump(path);
+	{
+		/* channel mode with names (DISPLAY: NAME), as app.c side_view fills it: the name large, number and frequency small */
+		UiMain_t n;
+
+		memset(&n, 0, sizeof n);
+		side(&n.side[0], 14655000u, "005 146.550", UI_TONE_NONE, "");
+		strcpy(n.side[0].big, "SIMPLEX");
+		n.side[0].high_power = true;
+		n.side[0].meter = 1;
+		side(&n.side[1], 44200000u, "012 442.000", UI_TONE_CTCSS, "100.0");
+		strcpy(n.side[1].big, "RPT 70CM");
+		n.side[1].shift = 1;
+		n.side[1].high_power = true;
+		n.squelch = 3; n.battery = 4;
+		n.bottom_color = COLOR_DIM;
+		UI_MainDraw(&n, true);
+		snprintf(path, sizeof path, "%s/main_names.ppm", dir);
+		dump(path);
+		/* receiving on a named channel, the other side a long name on two lines */
+		n.side[0].state = UI_STATE_RX;
+		n.side[0].meter = 5;
+		side(&n.side[1], 46256250u, "001 462.5625", UI_TONE_NONE, "");
+		strcpy(n.side[1].big, "FAMILY CH 1");
+		n.side[1].narrow = true;
+		n.dual_watch = true;
+		UI_MainDraw(&n, true);
+		snprintf(path, sizeof path, "%s/main_names_rx.ppm", dir);
+		dump(path);
+	}
 	for (v.fkey = UI_F_NEWS; v.fkey <= UI_F_BT_WAITS; v.fkey++) {   /* the place on the left of the bar */
 		UI_MainDraw(&v, false);
 		snprintf(path, sizeof path, "%s/bar_%d.ppm", dir, v.fkey);
