@@ -255,6 +255,9 @@ function tab() {
   if (now === 'remote') poll();
 }
 for (const id in TABS) $('t-' + id).addEventListener('click', () => { location.hash = '#' + id; });
+// the top bar's links too: "remote.html#apps" from "remote.html?app=1" (the installed app) loaded the page again and lost
+// the Bluetooth link (Sean); in place they only change the tab
+for (const id in TABS) $('n-' + id)?.addEventListener('click', e => { e.preventDefault(); location.hash = '#' + id; });
 window.addEventListener('hashchange', tab);
 tab();
 

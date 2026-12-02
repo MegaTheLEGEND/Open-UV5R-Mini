@@ -300,6 +300,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] The same with RX-P25 on a P25 frequency
 - \[ \] With a mode set: opening an app and leaving it, changing the frequency, sending, switching off and on: the mode comes back by itself, the radio as before
 - \[ \] MODULATION back to FM: the radio sounds as before (squelch, volume, the filters)
+- \[ \] VFO/MR to channels and back: the VFO is where it was tuned, not the channel's frequency (both sides; also after power-on in channel mode)
+- \[ \] Typing 462.5625 (4625625, MENU) and 446.00625 (44600625) tunes there; 146520 and a pause still works as before
+- \[ \] POWER: HIGH, LOW, OFF; OFF refuses PTT on that channel, is kept with the channel, and CHIRP reads it as duplex off; the POWER key only switches HIGH/LOW
+- \[ \] Web page installed as an app: Bluetooth stays connected when switching Apps, Remote and Tools
 - \[ \] A mode with DUAL WATCH on: the DW tag goes while the side has a mode, and the mode plays (before, dual watch kept it off without a word)
 - \[ \] When a mode can't run, the bottom line says why once (MODE OFF: SCANNING, UPDATE WAITING, MODE APP NOT THERE, ...)
 - \[ \] RX-P25 1.3 / NXDN48 1.2 as a mode: a call shows `TG ... FROM ...` (or `GRP ...`) on the main screen's bottom once, not on every frame; an encrypted one says ENCRYPTED in yellow

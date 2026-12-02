@@ -96,7 +96,8 @@ static uint16_t s_lamp_ms;
  * top bar. On the main screen F then a key does what holding that key does, and F goes off; in an app F then UP / DOWN
  * stand for # and * (the apps' second pair). F is for one key, then off, on every screen (Sean, 2026-11-27). */
 static bool     s_fkey;
-static char     s_entry[7];              /* digits typed, MHz then kHz */
+static char     s_entry[8];              /* digits typed, MHz then the decimals (up to 5: 10 Hz, "462.5625") */
+static uint32_t s_entry_t;               /* gAppsUptimeMs of the last digit: 3 decimals or more finish after a pause */
 static uint8_t  s_entry_len;
 static uint8_t  s_entry_dot;             /* * typed: how many of them are the MHz; 0: three */
 static uint8_t  s_menu_sel, s_menu_edit;
@@ -271,6 +272,8 @@ static void mode_save(void)
 static bool     s_peek;                  /* dual watch: tuned to the other side for a moment */
 static bool     s_peek_held;             /* ... and it opened */
 static bool     s_dw_runs;               /* dual watch is on and really watching both sides now */
+static Vfo_t    s_vfo_keep[2];           /* each side's VFO while it shows channels: VFO/MR back puts it back (Sean) */
+static bool     s_vfo_kept[2];
 static void side_save(void);
 
 static char *put_num(char *p, unsigned n)          /* decimal, no padding; returns the end */
@@ -719,7 +722,7 @@ static void main_view(UiMain_t *v)
 			for (int k = 0; k < 3; k++)
 				v->entry[i++] = k < s_entry_len ? s_entry[k] : '-';
 		} else
-			for (int k = 0, m = s_entry_dot ? s_entry_dot : 3; k < m + 3; k++) {
+			for (int k = 0, m = s_entry_dot ? s_entry_dot : 3, e = s_entry_len > m + 3 ? s_entry_len : m + 3; k < e; k++) {
 				if (k == m)
 					v->entry[i++] = '.';
 				v->entry[i++] = k < s_entry_len ? s_entry[k] : '-';
@@ -1205,7 +1208,10 @@ static const char *const L_AB[] = { "A", "B" };
 static const char *const L_MEM[] = { "VFO", "CHANNELS" };
 static const char *const L_BW[] = { "WIDE", "NARROW", "BROADCAST" };
 static const char *const L_SHIFT[] = { "OFF", "+", "-" };
-static const char *const L_POWER[] = { "HIGH", "LOW" };
+/* OFF: no transmitting on this channel or VFO (Sean: a per-channel TX inhibit); kept as stock's receive-only channel, TX
+ * frequency FF FF FF FF, which CHIRP shows as duplex "off". The same as SHIFT's RX ONLY. */
+static const char *const L_POWER[] = { "HIGH", "LOW", "OFF" };
+static int power_index(void) { return gVfo.rx_only ? 2 : gVfo.power == POWER_LOW; }
 static uint8_t tsave_index(void) { return gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0; }
 static uint8_t scanmode_index(void) { return gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1; }
 static uint8_t bw_index(void) { return bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0; }
@@ -1253,7 +1259,7 @@ static const char *menu_value(int i, char *b)
 		*p = 0;
 		return b;
 	}
-	case M_POWER:   return L_POWER[gVfo.power == POWER_LOW ? 1 : 0];
+	case M_POWER:   return L_POWER[power_index()];
 #if SETTINGS_ENABLE_SAVE
 	case M_CHSAVE: {
 		Channel_t c;
@@ -1415,10 +1421,20 @@ static void menu_change(int i, int dir)
 			gUpdAuto = (uint8_t)((gUpdAuto + (dir < 0 ? 2u : 1u)) % 3u);
 		return;
 	case M_MEM:
+		if (!s_mr) {
+			s_vfo_keep[s_active] = gVfo;
+			s_vfo_kept[s_active] = true;
+		}
 		s_mr = s_xf_ok && !s_mr;
 		if (s_mr)
 			channel_show(CHANNEL_Next(s_ch < 0 ? -1 : s_ch - 1, +1));
-		else {
+		else if (s_vfo_kept[s_active]) {     /* where the VFO was, not the channel's frequency */
+			uint8_t volume = gVfo.volume;
+			gVfo = s_vfo_keep[s_active];
+			gVfo.volume = volume;
+			s_ch = -1;
+			s_ch_name[0] = 0;
+		} else {
 			gVfo.tx_freq = 0;
 			gVfo.rx_only = false;
 		}
@@ -1491,7 +1507,16 @@ static void menu_change(int i, int dir)
 			shift_set(sh);
 		break;
 	}
-	case M_POWER: gVfo.power = gVfo.power == POWER_LOW ? POWER_HIGH : POWER_LOW; break;
+	case M_POWER:
+		if (!dir)                        /* the POWER key: HIGH / LOW only */
+			gVfo.power = gVfo.power == POWER_LOW ? POWER_HIGH : POWER_LOW;
+		else {
+			int k = (power_index() + (dir < 0 ? 2 : 1)) % 3;
+			gVfo.rx_only = k == 2;
+			if (k < 2)
+				gVfo.power = k ? POWER_LOW : POWER_HIGH;
+		}
+		break;
 #if SETTINGS_ENABLE_SAVE
 	case M_CHSAVE:
 		if (s_ch_pick < 0)
@@ -1683,17 +1708,17 @@ static void entry_finish(void)
 		channel_show(n >= 1 && n <= CHANNEL_COUNT ? (int)n - 1 : -1);
 		return;
 	}
-	uint32_t khz = 0;
+	uint32_t f = 0;                      /* 10 Hz units: the MHz and five decimals */
 
-	for (int i = 0; i < (s_entry_dot ? s_entry_dot : 3) + 3; i++)
-		khz = khz * 10 + (uint32_t)(i < s_entry_len ? s_entry[i] - '0' : 0);
+	for (int i = 0; i < (s_entry_dot ? s_entry_dot : 3) + 5; i++)
+		f = f * 10 + (uint32_t)(i < s_entry_len ? s_entry[i] - '0' : 0);
 	s_entry_len = 0;
-	if (!FREQ_OK(khz * 100u)) {
+	if (!FREQ_OK(f)) {
 		RADIO_Beep(400, 120);
 		changed();
 		return;
 	}
-	vfo_retune(khz * 100u);
+	vfo_retune(f);
 	RADIO_Apply();
 	changed();
 }
@@ -2073,9 +2098,12 @@ static void key_main(KEY_Code_t k)
 	if (d >= 0) {
 		if (!s_entry_len)
 			s_entry_dot = 0;
+		int m = s_entry_dot ? s_entry_dot : 3;
 		if (s_entry_len < sizeof s_entry)
 			s_entry[s_entry_len++] = (char)('0' + d);
-		if (s_entry_len == (s_mr ? 3 : s_entry_dot ? s_entry_dot + 3 : 6))
+		s_entry_t = gAppsUptimeMs;
+		/* a channel: 3 digits; a frequency: 5 decimals (4 above 999 MHz, to fit the screen), or MENU, or a pause */
+		if (s_entry_len == (s_mr ? 3 : m + (m > 3 ? 4 : 5)))
 			entry_finish();
 		return;
 	}
@@ -3486,6 +3514,8 @@ static void start_side(uint8_t side)
 		int n = saved >= 0 && saved < (int)CHANNEL_COUNT && CHANNEL_Next(saved - 1, +1) == saved
 		        ? saved : CHANNEL_Next(-1, +1);     /* the saved channel if it is still filled, else the first */
 		if (n >= 0) {
+			s_vfo_keep[side] = gVfo;         /* the VFO from the stock log, for VFO/MR later */
+			s_vfo_kept[side] = true;
 			s_mr = true;
 			channel_show(n);
 		}
@@ -4814,6 +4844,8 @@ void APP_Tick(void)
 	}
 	tot_tick();
 	tscan_tick();
+	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
+		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
 	heard_tick();
 	dtmf_tick();
 	cw_tick();
@@ -5273,7 +5305,7 @@ static int list_info(int id, int *at)
 	case M_RXTONE:   *at = TONE_Index(gVfo.rx_tone); return TONE_INDEXES;
 	case M_TXTONE:   *at = TONE_Index(gVfo.tx_tone); return TONE_INDEXES;
 	case M_SHIFT:    *at = gVfo.rx_only ? -1 : vfo_shift() > 0 ? 1 : vfo_shift() < 0 ? 2 : 0; return 3;
-	case M_POWER:    *at = gVfo.power == POWER_LOW; return 2;
+	case M_POWER:    *at = power_index(); return 3;
 	case M_SCANADD: {
 		Channel_t c;
 		*at = s_ch >= 0 && CHANNEL_Load((uint16_t)s_ch, &c) && c.scan;

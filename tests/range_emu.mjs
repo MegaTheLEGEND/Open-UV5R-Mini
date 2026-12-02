@@ -21,7 +21,7 @@ class Emu extends LineLink {
   async up() { return Number(/up_ms (\d+)/.exec(await this.state())[1]); }
   async wait(ms) { const t = await this.up(); while (await this.up() - t < ms) for (let i = 0; i < 30; i++) await this.cmd('ping'); }
   async key(k) { await this.cmd(`key ${k} 70`); await this.wait(200); }
-  async type(t) { for (const c of t) await this.key(c === 'M' ? 'MENU' : c); return this.freq(); }
+  async type(t) { for (const c of t) await this.key(c === 'M' ? 'MENU' : c); if (!t.endsWith('M')) await this.wait(1700); return this.freq(); }   // 3 decimals finish after 1.5 s
   async freq() { return /freq (\S+)/.exec(await this.state())[1]; }
   async off() {                          // dual watch: the state is the side being listened to
     for (const s of (await readConf(this)).sections) for (const x of await readSection(this, s.id)) if (x.name === 'DUAL WATCH') await putSetting(this, x.id, 0);
@@ -40,7 +40,9 @@ let r = new Emu(FILE);
 await r.cmd('ping');
 const want = async (t, f, why) => { const g = await r.type(t); check(g === f, `${t}: ${g} (${why})`); };
 await r.off();
-await want('446006', '446.006', 'six digits, as ever');
+await want('446006', '446.006', 'six digits, and a pause');
+await want('46256250', '462.563', 'five decimals: 10 Hz (shown to 1 kHz here)');
+await want('4625625M', '462.563', 'four decimals and MENU');
 await want('1296*500', '1296.500', 'a point after the MHz, seven digits');
 await want('1296*5M', '1296.500', 'MENU for the rest');
 await want('70*1M', '70.100', 'two digits of MHz');
