@@ -208,6 +208,7 @@ static uint8_t  s_mode[2];
 static uint8_t  s_mode_run;              /* the app running as a mode now (0: none) */
 static uint32_t s_mode_freq, s_mode_try; /* the frequency it runs on; when the last start was tried */
 static bool     s_bg_mode;               /* the background app is a mode: its RAM stays in place (no bg_swap) */
+static const char *s_mode_why;           /* why the side's mode doesn't run, said last on the main screen (0: it runs) */
 
 /* the k-th app with a mode; false after the last */
 static bool mode_row(int k, ModRow_t *r)
@@ -2482,6 +2483,14 @@ static void mode_stop(void)
 	s_mode_run = 0;
 }
 
+/* why the mode doesn't run, once on the main screen (the side still shows the mode's name, so silence needs a reason) */
+static void mode_why(const char *why)
+{
+	if (why && why != s_mode_why && s_screen == SCREEN_MAIN)
+		APP_ModeSay(why, COLOR_WARN);
+	s_mode_why = why;
+}
+
 static void mode_tick(void)
 {
 	uint8_t want = s_mode[s_active];
@@ -2492,11 +2501,21 @@ static void mode_tick(void)
 
 	if (s_mode_run && (!ok || want != s_mode_run || gVfo.freq != s_mode_freq || !s_bg))
 		mode_stop();
+	if (!want)
+		s_mode_why = 0;
+	else if (!s_app && !s_paused && RADIO_State() != RADIO_TX)   /* what keeps it off for longer than a moment */
+		mode_why(SCAN_Active() || s_tscan ? "MODE OFF: SCANNING" : gVfo.wfm || BCAST_On() ? "MODE OFF: FM RADIO" : s_mode_why);
 	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
 		return;
 	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;
-	if (!(a = MODULES_Find(want)) || !(a = MODULES_Ready(a, &why)))
+	if (!(a = MODULES_Find(want))) {
+		mode_why("MODE APP NOT THERE");
 		return;
+	}
+	if (!(a = MODULES_Ready(a, &why))) {
+		mode_why(why);                   /* "UPDATE WAITING", "APP IS DAMAGED", ... */
+		return;
+	}
 	if (s_bg)                            /* one app in the background: the mode */
 		APP_BackgroundEnd();
 	s_bg_again = 0;
@@ -2509,8 +2528,11 @@ static void mode_tick(void)
 	if (s_bg == a) {
 		s_mode_run = want;
 		s_mode_freq = gVfo.freq;
-	} else
+		s_mode_why = 0;
+	} else {
 		s_bg_mode = false;
+		mode_why("MODE DID NOT START");
+	}
 }
 
 /* An app of the external flash is copied where it can run first. 0: it can't, and the screen says why */
@@ -4813,11 +4835,11 @@ void APP_Tick(void)
 	bc_tick();
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
-	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
+	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
 	            || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
-		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len
+		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]   /* a mode keeps its side */
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (RADIO_State() == RADIO_RX_OPEN)
