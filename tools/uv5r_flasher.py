@@ -593,7 +593,9 @@ RESULT_TEXT = {
     0x87: 'Nothing was written; the radio boots the installed app.',
     0x88: 'The loader gave up part-way through writing (0x88; seen after it went quiet at 115200, 2026-11-22).',
     0x8A: 'Nothing was written: the image is for another stock version.',
-    0x8F: 'The file isn\'t for this radio\'s flash layout; the radio refused it. Nothing installed.',
+    0x8F: 'The radio refused it: its flash layout isn\'t the one this file is for. Nothing was installed. Switch it off and on; '
+          'it should start as before (if the screen stays dark, its loader waits for the right file). Most likely it is the other kind: hold 8 while you switch it on and check whether it says '
+          '5RMINI NRF or NRFB. If it says the kind the file is for, its stock firmware is another version.',
     0x90: 'The image runs past the area the radio can install. Nothing was erased.',
 }
 RECOVER = ('The update did not finish. Leave the cable in, switch the radio off and on with NO keys held '
