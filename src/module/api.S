@@ -344,6 +344,10 @@
 	goto FMRX_PcmQueued
 	.balign 4
 	goto FMRX_PcmStop
+	.balign 4
+	goto APP_ModeSay
+	.balign 4
+	goto RADIO_Carrier
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -686,5 +690,9 @@ FMRX_PcmPut:
 FMRX_PcmQueued:
 	.weak FMRX_PcmStop
 FMRX_PcmStop:
+	.weak APP_ModeSay
+APP_ModeSay:
+	.weak RADIO_Carrier
+RADIO_Carrier:
 	r0 = 0
 	rts

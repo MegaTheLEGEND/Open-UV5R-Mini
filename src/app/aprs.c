@@ -16,6 +16,13 @@
  *             typed or set), MENU answers it. Numbered messages to us are acknowledged; ours carry a number, and the
  *             screen says when the other station has it. Kept while the radio is on.
  *
+ *   Mode      MODULATION can be APRS (as the data band of bigger radios): the main screen's side then decodes APRS on its
+ *             own frequency in the background, its sound off. A station heard shows on the main screen's bottom for 8 s
+ *             (call, distance and direction, or what it sent), a message to us with the envelope, and is acknowledged.
+ *             The timed beacon goes out from there too. The list and the messages are here when the app is opened.
+ *
+ * Timed beacons and acknowledgements wait until nobody else is on the channel (RADIO_Carrier).
+ *
  * Keys on the list: UP/DOWN pick, MENU the station's details, 1 beacon, 2 messages, 0 the other receive mode, * settings,
  * EXIT back. */
 #include "app/apps.h"
@@ -59,6 +66,9 @@ static uint8_t    s_drawn = 0xFF;        /* the view drawn last: another one nee
 static char       s_say[22];
 static uint16_t   s_say_ms, s_stat_ms;
 static uint32_t   s_beacon_ms;           /* until the next timed beacon */
+static uint32_t s_last;                  /* gAppsUptimeMs when the timers last ran */
+static bool     s_vmode;                 /* running as the main screen's mode (gAppMode) */
+static uint32_t s_vm_ms;
 /* editing a text row */
 static char       s_ed[8];
 static uint8_t    s_ed_n;
@@ -120,6 +130,11 @@ static bool for_me(const AprsHeard_t *h)  /* kind "MSG ME" */
 static void say(const char *t)
 {
 	unsigned i = 0;
+
+	if (s_vmode) {                        /* as a mode: on the main screen */
+		APP_ModeSay(t, COLOR_WARN);
+		return;
+	}
 	while (t[i] && i < sizeof s_say - 1u) {
 		s_say[i] = t[i];
 		i++;
@@ -424,18 +439,27 @@ static void draw(bool full)
 /* on the air now, through the usual transmit checks; done: what to say then (0: nothing, nor why not) */
 static bool tx_frame(const uint8_t *f, unsigned n, const char *done)
 {
+	Vfo_t was = gVfo;                    /* as a mode: the side's own VFO, but no tone or PTT ID over the packet */
+	bool ok;
+
 	FSKRX_Stop();
-	if (!RADIO_StartTx()) {
+	gVfo.tx_tone = 0;
+	gVfo.ptt_id = 0;
+	ok = RADIO_StartTx();
+	if (ok) {
+		if (!s_vmode)
+			line(118, "SENDING...", COLOR_TX);
+		RADIO_SendAfsk(f, n, PRE_FLAGS);
+		RADIO_EndTx();
+	}
+	gVfo = was;
+	FSKRX_Start(s_mode);
+	if (!ok) {
 		const char *why = RADIO_TxRefusal();
 		if (done)
 			say(why ? why : "TX REFUSED");
-		FSKRX_Start(s_mode);
 		return false;
 	}
-	line(118, "SENDING...", COLOR_TX);
-	RADIO_SendAfsk(f, n, PRE_FLAGS);
-	RADIO_EndTx();
-	FSKRX_Start(s_mode);
 	if (done)
 		say(done);
 	s_redraw = true;
@@ -565,10 +589,35 @@ static void message(const AprsHeard_t *h)
 		read_message(0);
 	if (s_mrow > 2u && s_mrow < 2u + s_in_n)
 		s_mrow++;
-	if (s_view == V_LIST || s_view == V_DETAIL)
-		read_message(0);                 /* shown at once, unless something is being written or set */
-	say("MESSAGE FOR YOU");
+	if (s_vmode) {                       /* the main screen: who, and the envelope; read when the app is opened */
+		char b[22];
+		put(put(b, "MSG FROM "), h->from);
+		APP_ModeSay(b, COLOR_WARN);
+		APP_Notify();
+	} else {
+		if (s_view == V_LIST || s_view == V_DETAIL)
+			read_message(0);             /* shown at once, unless something is being written or set */
+		say("MESSAGE FOR YOU");
+	}
 	RADIO_Beep(1500, 120);
+}
+
+/* As a mode: a station heard (not again within DUP_MS) on the main screen: "W1AW-9 12.3MI NE", or what it is */
+static void pop(const Heard_t *e)
+{
+	static const char *const DIR[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+	char b[24], *o = put(b, e->h.from);
+
+	*o++ = ' ';
+	*o = 0;
+	if (e->h.has_pos && have_pos()) {
+		uint16_t brg;
+		o = dist_text(o, APRS_Distance(s_c.lat, s_c.lon, e->h.lat, e->h.lon, miles(), &brg));
+		o = put(o, miles() ? "MI " : "KM ");
+		put(o, DIR[(unsigned)((brg + 22u) / 45u) % 8u]);
+	} else
+		put(o, e->h.kind);
+	APP_ModeSay(b, COLOR_INFO);
 }
 
 /* ------------------------------------------------------------------ receiving */
@@ -602,6 +651,8 @@ static void heard(const uint8_t *frame, unsigned len)
 		for (unsigned j = i; j; j--)
 			s_heard[j] = s_heard[j - 1];
 		s_heard[0] = e;
+		if (s_vmode && e.count == 1u && !for_me(&h))
+			pop(&e);
 		s_redraw = true;
 		return;
 	}
@@ -614,9 +665,92 @@ static void heard(const uint8_t *frame, unsigned len)
 		s_n++;
 	if (s_view == V_LIST)
 		s_sel = 0;
-	if (!for_me(&h))
+	if (!for_me(&h)) {
 		RADIO_Beep(1000, 60);
+		if (s_vmode)
+			pop(&s_heard[0]);
+	}
 	s_redraw = true;
+}
+
+/* The acknowledgement and the timed beacon, both only when nobody else is on the channel. beacon: it may go now (the app:
+ * only on the list, not while something is typed) */
+static void timers(bool beacon)
+{
+	uint32_t dt = gAppsUptimeMs - s_last;
+
+	s_last = gAppsUptimeMs;
+	if (s_ack_ms) {
+		if (s_ack_ms > dt)
+			s_ack_ms = (uint16_t)(s_ack_ms - dt);
+		else if (RADIO_Carrier())
+			s_ack_ms = 1;                /* again next time */
+		else {
+			s_ack_ms = 0;
+			send_ack();
+		}
+	}
+	if (beacon && s_c.every && s_c.call[0]) {
+		if (s_beacon_ms > dt)
+			s_beacon_ms -= dt;
+		else if (RADIO_Carrier())
+			s_beacon_ms = 0;
+		else
+			send_beacon();
+	}
+}
+
+/* ------------------------------------------------------------------ as a mode of the main screen */
+/* The system enters the app with gAppMode set (the main screen's frequency, already tuned) and leaves it at once; it goes on
+ * here in the background. Ended (tick(false)) when another app opens or the side, its mode or frequency changes; the
+ * radio's own settings back with RADIO_Apply. This app's RAM stays as it is, so the list is here when the app opens. */
+static void vm_regs(void)               /* a data band: the chip's own sound down; again after the radio sets it */
+{
+	uint16_t r = BK4819_ReadRegister(0x48);
+
+	if (r & 0xFu)
+		BK4819_WriteRegister(0x48, (uint16_t)(r & ~0xFu));
+}
+
+static void vm_end(void)
+{
+	if (!s_vmode)
+		return;
+	FSKRX_Stop();
+	RADIO_Apply();
+	s_vmode = false;
+}
+
+static void vm_tick(bool run)
+{
+	const uint8_t *f;
+	unsigned n;
+
+	if (!run) {
+		vm_end();
+		return;
+	}
+	if ((n = FSKRX_Poll(&f)) != 0)
+		heard(f, n);
+	timers(true);
+	if (gAppsUptimeMs - s_vm_ms >= 250u) {
+		s_vm_ms = gAppsUptimeMs;
+		vm_regs();
+	}
+}
+
+static void vm_start(void)
+{
+	uint8_t p[APRS_PACK_LEN];
+
+	APP_AprsConf(p);
+	APRS_Unpack(p, &s_c);
+	if (!s_beacon_ms || s_beacon_ms > every_ms())
+		s_beacon_ms = every_ms();        /* kept while the mode stops and starts again */
+	s_last = s_vm_ms = gAppsUptimeMs;
+	vm_regs();
+	FSKRX_Start(s_mode);
+	s_vmode = true;
 }
 
 /* ------------------------------------------------------------------ editing */
@@ -866,6 +1000,10 @@ static void enter(void)
 {
 	uint8_t p[APRS_PACK_LEN];
 
+	if (gAppMode) {                      /* as the main screen's mode */
+		vm_start();
+		return;
+	}
 	APP_AprsConf(p);
 	APRS_Unpack(p, &s_c);
 	s_vfo_was = gVfo;
@@ -886,6 +1024,7 @@ static void enter(void)
 	s_sel = 0;
 	s_say_ms = 0;
 	s_beacon_ms = every_ms();
+	s_last = gAppsUptimeMs;
 	s_redraw = true;
 	s_drawn = 0xFF;
 }
@@ -894,6 +1033,11 @@ static void leave(void)
 {
 	uint8_t p[APRS_PACK_LEN];
 
+	if (s_vmode) {
+		if (!APP_Background(vm_tick))
+			vm_end();
+		return;
+	}
 	FSKRX_Stop();
 #if DEBUGGING
 	gMonApp = 0;
@@ -1037,14 +1181,7 @@ static AppsResult_t tick(bool full)
 		if (s_view == V_LIST)
 			s_redraw = true;
 	}
-	if (s_ack_ms && (s_ack_ms = s_ack_ms > APP_TICK_MS ? (uint16_t)(s_ack_ms - APP_TICK_MS) : 0) == 0)
-		send_ack();
-	if (s_c.every && s_c.call[0] && s_view == V_LIST) {
-		if (s_beacon_ms > APP_TICK_MS)
-			s_beacon_ms -= APP_TICK_MS;
-		else
-			send_beacon();
-	}
+	timers(s_view == V_LIST);
 	if (full || s_redraw || s_drawn != s_view) {
 		draw(full || (s_drawn >= V_SET) != (s_view >= V_SET) || (s_drawn >= V_MSG) != (s_view >= V_MSG));   /* the title */
 		s_drawn = s_view;

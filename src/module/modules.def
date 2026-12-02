@@ -179,6 +179,8 @@ fn FMRX_PcmStart
 fn FMRX_PcmPut
 fn FMRX_PcmQueued
 fn FMRX_PcmStop
+fn APP_ModeSay
+fn RADIO_Carrier
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -216,7 +218,7 @@ module heard      2 1      0     HEARD      radio  1.0  -
 module spectrum   3 1      192   SPECTRUM   radio  1.2  -
 module meter      4 1      256   METER      radio  1.1  -
 module chbook     5 1      0     CHANNELS   radio  1.0  -
-module aprs       6 6      1664  APRS       radio  1.1  src/radio/aprs.c
+module aprs       6 6      1664  APRS       mode   1.2  src/radio/aprs.c
 module subghz     7 4      160   SUBGHZ     radio  1.0  src/radio/ook.c
 module morseapp   8 2      320   MORSE      radio  1.1  -
 module hamref    24 1      0     HAMREF     radio  1.0  -

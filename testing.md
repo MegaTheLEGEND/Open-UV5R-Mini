@@ -298,6 +298,11 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] The same with RX-P25 on a P25 frequency
 - \[ \] With a mode set: opening an app and leaving it, changing the frequency, sending, switching off and on: the mode comes back by itself, the radio as before
 - \[ \] MODULATION back to FM: the radio sounds as before (squelch, volume, the filters)
+- \[ \] RX-P25 1.3 / NXDN48 1.2 as a mode: a call shows `TG ... FROM ...` (or `GRP ...`) on the main screen's bottom once, not on every frame; an encrypted one says ENCRYPTED in yellow
+- \[ \] MODULATION set to APRS on the APRS frequency: the packet sound is off; a station heard shows on the bottom with distance and direction (your position set) or what it sent
+- \[ \] APRS mode: a message to you shows `MSG FROM ...` with the envelope, is acknowledged on the air, and is unread in the APRS app
+- \[ \] APRS mode with BEACON set: the beacon goes out on time, with no CTCSS tone or PTT ID on it, and waits while someone else is on the channel
+- \[ \] APRS mode: open the APRS app: the stations heard meanwhile are on its list; leave it: the mode comes back
 - \[ \] FSK LOOK (`tests/fsklook_app.c`, driven over the cable): the level on a busy and an empty frequency differ; sync words found on a known 1200 bit/s FSK signal, none on an empty one
 - \[ \] CPU LAB 1.1 (`tests/cpulab_app.c`, made on the page, driven by `python tests/cpulab.py COM4 map out.json`): the sweep runs from 66 to 1160 MHz; what stands out, with the antenna on and off
 - \[ \] P25 FM (`p25fm` in UV-5R-Mini-Apps, needs a system with `FMRX_Tap`): it starts, the sound of the FM receiver is there, the keys still answer, EXIT gives back the radio and the key beeps

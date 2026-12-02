@@ -166,6 +166,9 @@ typedef struct {
 	uint32_t from, sum, total;
 	uint8_t  on, again;
 } AppTimer_t;
+/* From a mode (gAppMode): a line on the main screen's bottom for 8 s, as other radios show an APRS station or who talks; 21
+ * characters, in capitals. The same for every mode: what was heard, short ("TG 1201 FROM 4417", "W1AW-9 12.3MI NE"). */
+void APP_ModeSay(const char *text, uint16_t color);
 void APP_Notify(void);                   /* an app has news: the screen on, the green LED three times fast, and the envelope in the top bar
                                           * until it is opened, if it runs in the background */
 /* From an app's leave(): it goes on in the background. tick(true) each tick, tick(false) when Bluetooth or the scratch RAM is needed by

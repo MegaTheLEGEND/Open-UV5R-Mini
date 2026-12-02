@@ -130,6 +130,21 @@ static void note(const char *text, uint16_t color)
 	s_note_color = color;
 	s_note_ms = 4000u;
 }
+
+/* apps.h: what a mode heard, on the main screen's bottom line for 8 s (as other radios show an APRS station or a talkgroup) */
+void APP_ModeSay(const char *text, uint16_t color)
+{
+	static char t[22];
+	unsigned i = 0;
+
+	while (text && text[i] && i < sizeof t - 1u) {
+		t[i] = text[i] >= 'a' && text[i] <= 'z' ? (char)(text[i] - 32) : text[i];
+		i++;
+	}
+	t[i] = 0;
+	note(t, color);
+	s_note_ms = 8000u;
+}
 static uint16_t s_tail_ms;     /* transmit still on after PTT was let go */
 static bool     s_eot;         /* the down code is being sent after PTT was let go */
 

@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-02T23:30:00Z', text: 'MODULATION can be APRS; modes say who talks' },
   { at: '2026-12-02T10:40:00Z', text: 'MODULATION can be an app: RX-P25 or NXDN48 voice' },
   { at: '2026-12-02T07:55:00Z', text: 'Apps can play sound; apps up to 48 KB (RX-P25 voice)' },
   { at: '2026-12-02T07:30:00Z', text: 'For radios with the receive wire: apps can read it (RX-P25)' },

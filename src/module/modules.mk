@@ -42,7 +42,7 @@ MODULE_SRC += src/app/aprs.c src/radio/aprs.c
 ifneq ($(ENABLE_APP_APRS),0)
 MODULE_LIST += aprs
 endif
-$(BUILD)/mod/aprs.elf: MOD_ARGS := --defsym=APP_DEF=APP_APRS --defsym=APP_AT=0x01E4F000 --defsym=APP_UNITS=6 --defsym=APP_RAM=0x0002B0C0 --defsym=APP_RAM_LEN=1664 --defsym=APP_ID=6 --defsym=APP_FLAGS=0 --defsym=APP_VER=0x0101
+$(BUILD)/mod/aprs.elf: MOD_ARGS := --defsym=APP_DEF=APP_APRS --defsym=APP_AT=0x01E4F000 --defsym=APP_UNITS=6 --defsym=APP_RAM=0x0002B0C0 --defsym=APP_RAM_LEN=1664 --defsym=APP_ID=6 --defsym=APP_FLAGS=64 --defsym=APP_VER=0x0102
 $(BUILD)/mod/aprs.elf: $(BUILD)/src/app/aprs.o $(BUILD)/src/radio/aprs.o
 
 MODULE_SRC += src/app/subghz.c src/radio/ook.c

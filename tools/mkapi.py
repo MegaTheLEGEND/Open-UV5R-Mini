@@ -23,7 +23,7 @@ MODS, MODS_END = 0x01E39000, 0x01E52000
 RUN, RUN_END = 0x01E42000, 0x01E46000          # the run slot (module/shelf.h): between the small ones and the big ones
 UNIT = 0x800
 RAM, RAM_SHARED, RAM_END = 0x0002A900, 0x600, 0x0002BDC0
-FLAGS = {'radio': 0, 'bt': 1, 'hidden': 2}
+FLAGS = {'radio': 0, 'bt': 1, 'hidden': 2, 'mode': 64}   # mode: a radio app that offers a mode for MODULATION (map.h MOD_F_MODE)
 NOTE = 'made by tools/mkapi.py from modules.def: do not edit'
 
 

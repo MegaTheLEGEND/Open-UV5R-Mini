@@ -66,6 +66,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Apps added later kept in the external flash | since 1.0.8; PC- and emulator-tested only |
 | Apps up to 48 KB, and apps that play sound (decoded P25 and NXDN voice) | since 1.0.10; PC- and emulator-tested only |
 | Modes from apps: MODULATION can be RX-P25 or NXDN48, decoded on the main screen | new in 1.0.11; emulator-tested only |
+| MODULATION can be APRS: stations and messages on the main screen, the beacon from there | new after 1.0.11; emulator-tested only |
 | Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
 | Remote control from a PC over the cable or Bluetooth, also as MCP tools | **works on a radio**; not tried with a phone |
 | Clock on the screen, digital voice | to do |

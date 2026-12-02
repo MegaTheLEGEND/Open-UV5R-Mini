@@ -1,5 +1,6 @@
 // Modes of apps (MOD_F_MODE, app.c mode_tick) in the built image in the emulator: NXDN48 put in the external flash, chosen in
 // MODULATION, runs on the main screen; it stops for another app and comes back; FM again stops it; it is kept over a restart.
+// The image's own APRS app the same way.
 //   make ufw ...; node tests/mode_emu.mjs   (needs build/site and UV-5R-Mini-Apps)
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -71,6 +72,18 @@ await r.is('mode NXDN48', 'kept over a restart');
 await r.set('MODULATION', 'FM');
 await r.wait(1500);
 await r.is('mode NXDN48', 'FM again: it stops', false);
+await r.set('MODULATION', 'APRS');           // a mode of the image's own APRS app
+await r.wait(4000);
+await r.is('mode APRS', 'APRS runs as the main screen\'s mode');
+await r.key('LAMP');
+await r.wait(1500);
+await r.is('mode APRS', 'it stops for another app', false);
+await r.home();
+await r.wait(4500);
+await r.is('mode APRS', 'and comes back');
+await r.set('MODULATION', 'FM');
+await r.wait(1500);
+await r.is('mode APRS', 'FM again: APRS stops', false);
 r.end();
 console.log(bad ? bad + ' FAILED' : 'mode_emu: all passed');
 process.exit(bad ? 1 : 0);
