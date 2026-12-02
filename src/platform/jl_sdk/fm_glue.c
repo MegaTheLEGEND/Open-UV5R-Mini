@@ -111,8 +111,13 @@ static void *heap_alloc(const Heap_t *h, size_t n, uint32_t *used, uint32_t *pea
 void *malloc(size_t n)
 {
 	GLUE(1);
-	if (s_bt.base)
-		return heap_alloc(&s_bt, n, &gBtHeapUsed, &gBtHeapPeak, &gBtAllocFails);
+	if (s_bt.base) {
+		/* the Bluetooth heap first; what it can't fit from the FM heap (Sean, 2026-12-03: NXDN48 as a mode needs about
+		 * 14 KB, the Bluetooth heap had 12 left, and the mode "DID NOT START" with Bluetooth on) */
+		void *p = heap_alloc(&s_bt, n, &gBtHeapUsed, &gBtHeapPeak, &gBtAllocFails);
+		if (p || n < 1024u)              /* the library's small blocks never go there: broadcast FM resets that heap */
+			return p;
+	}
 	if (!s_heap_ready)
 		heap_init();
 	return heap_alloc(&s_fm, n, &gFmHeapUsed, &gFmHeapPeak, &gFmAllocFails);

@@ -70,6 +70,16 @@ await r.is('mode NXDN48', 'back on the main screen: the mode again');
 await restart();
 await r.wait(5000);
 await r.is('mode NXDN48', 'kept over a restart');
+// BLUETOOTH ON. On a radio its heap took the mode's malloc and was too small: "MODE DID NOT START" (Sean). This emulator's
+// Bluetooth is a stand-in with no heap of its own, so here it only shows the mode still starts with the setting on.
+await r.set('BLUETOOTH', 'ON');
+await r.wait(3000);
+await r.set('MODULATION', 'FM');
+await r.wait(1500);
+await r.set('MODULATION', 'NXDN48');
+await r.wait(4500);
+await r.is('mode NXDN48', 'with BLUETOOTH ON set, the mode starts');
+await r.set('BLUETOOTH', 'OFF');
 await r.set('MODULATION', 'FM');
 await r.wait(1500);
 await r.is('mode NXDN48', 'FM again: it stops', false);
