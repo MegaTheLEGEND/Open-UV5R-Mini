@@ -519,17 +519,6 @@ static void ram_setup(void)
 		*d++ = *s++;
 }
 
-static void make_address(void)
-{
-	/* a random static address (top two bits 11), the same every start: from the chip's flash ID and a constant */
-	uint32_t a = 0x5556u ^ REG32(0x001E0040u), b = 0x4F50454Eu;
-	for (int i = 0; i < 6; i++) {
-		b = b * 1103515245u + 12345u + a;
-		R.addr[i] = (uint8_t)(b >> 16);
-	}
-	R.addr[0] |= 0xC0u;
-	R.addr[5] ^= 0x2Du;                  /* it was a public address before 1.0.6; phones remember which kind */
-}
 
 /* The pairing secret ER: AES-CBC-MAC of this radio's own BTIF block and calibration bytes under a fixed key. They
  * differ between radios and can't be read over the air; nothing is written. The same every start, so a paired
@@ -559,6 +548,20 @@ static void make_er(void)
 	s_er_ok = true;
 }
 
+/* A random static address (top two bits 11), the same every start and this radio's own: from the pairing secret, so
+ * from its BTIF block and calibration. Before 1.0.15 it came from a register that is the same on every radio, so two
+ * radios had one address and a phone showed the first one's name for the second (Sean, 2026-12-03). */
+static void make_address(void)
+{
+	static const uint8_t A[16] = { 'O', 'P', 'E', 'N', '-', 'U', 'V', '5', 'R', '-', 'A', 'D', 'D', 'R', 0, 1 };
+	uint8_t o[16];
+
+	SMP_Aes(s_er, A, o);
+	for (int i = 0; i < 6; i++)
+		R.addr[i] = o[i];
+	R.addr[0] |= 0xC0u;
+}
+
 static bool start(void)
 {
 	static const uint8_t ALL[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x3F };
@@ -572,9 +575,9 @@ static bool start(void)
 	FMGLUE_BtHeap(true, __btram_heap_start, (uint32_t)(__btram_heap_end - __btram_heap_start));
 	BTGLUE_QueueReset();
 	BTGLUE_TimersReset(SYSTEM_Ms());
-	make_address();
 	if (!s_er_ok)
 		make_er();
+	make_address();                      /* from the secret: after it */
 
 	/* the radio block's clocks and supply, as stock's Bluetooth start-up (sub_01E0173E) and our FM start set them:
 	 * CLK_CON1 bits 14-15 (Bluetooth clock: PLL 48 MHz), 18-19 (radio ADC: PLL 96 MHz), 20-21 clear; VDC13 1.40 V */
