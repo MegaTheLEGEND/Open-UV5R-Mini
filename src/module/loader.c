@@ -31,7 +31,9 @@ bool MODULES_Good(const ModHead_t *h)
 	return h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->api_major == API_MAJOR && h->api_count <= API_COUNT
 	       && (h->units == 1u || (h->units && !(h->units & 1u) && !(at & (MAP_SECTOR - 1u))))
 	       && h->size >= sizeof *h && h->size <= h->units * MAP_UNIT
-	       && at + h->units * MAP_UNIT <= MAP_MODULES_END && h->def > at && h->def < at + h->size
+	       && (at + h->units * MAP_UNIT <= MAP_MODULES_END                 /* or the big run slot's (module/shelf.h) */
+	           || (at == MAP_BIG && (h->flags & MOD_F_RUN) && h->units * MAP_UNIT <= MAP_BIG_LEN))
+	       && h->def > at && h->def < at + h->size
 	       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
 	       && h->bss_end <= MOD_RAM_END && h->data_load >= at && h->data_load + (h->data_end - h->data_start) <= at + h->size;
 }
@@ -268,11 +270,12 @@ void MODULES_Reshelve(void)
 
 const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 {
-	const ModHead_t *h = (const ModHead_t *)(uintptr_t)MAP_RUN;
+	const ModHead_t *h;
 
 	*why = 0;
 	for (uint8_t i = 0; i < s_n; i++)
 		if (s_app[i].def == def && s_app[i].shelf && !s_app[i].head) {
+			h = (const ModHead_t *)(uintptr_t)SHELF_Slot(s_app[i].shelf->size);
 			MODULES_Evict();
 			if ((*why = SHELF_Load(s_app[i].shelf)) != 0)
 				return 0;

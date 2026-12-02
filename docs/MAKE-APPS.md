@@ -67,7 +67,8 @@ Rules that matter:
   few seconds.
 - **Draw only what changed.** Drawing everything in every tick flickers. The examples use a `s_redraw` flag.
 - **Variables are 0 again each time the app opens**, and all apps share the same 1,536 bytes for them.
-- The app can have 16 KB. Up to 2 KB it takes half a flash sector, above that whole 4 KB sectors.
+- The app can have 16 KB, or 48 KB on the external flash of a newer system (the big run slot, [PATCH-UPDATE](PATCH-UPDATE.md)). Up to
+  2 KB it takes half a flash sector, above that whole 4 KB sectors.
 - The font has capitals, digits and signs. Small letters do not show.
 - At most 10 apps of your own are in a radio at a time, if there is room.
 - A system update keeps them; a full cable flash takes them out (as it does every app you added).

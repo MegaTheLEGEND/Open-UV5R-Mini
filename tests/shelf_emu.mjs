@@ -1,5 +1,6 @@
 // Apps of the external flash (src/module/shelf.c) in the built image in the emulator: put there by the page's own lib/updater.js, opened,
-// changed for another one, in the background, deleted, and there again after a restart.
+// changed for another one, in the background, deleted, and there again after a restart; one bigger than the run slot (RX-P25), from
+// the big one.
 //   make ufw ...; node tests/shelf_emu.mjs   (needs build/site and UV-5R-Mini-Apps)
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -37,7 +38,8 @@ class Emu extends LineLink {
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
 const bins = {};
-for (const n of ['calc', 'breakout', 'bitchat']) bins[n] = await buildExtra(n);
+for (const n of ['calc', 'breakout', 'bitchat', 'rxp25']) bins[n] = await buildExtra(n);
+check(bins.rxp25.data.length > 0x4000, 'RX-P25 is bigger than the run slot: ' + bins.rxp25.data.length);
 // as the page does it; the restart is another emulator with the external flash as it is then
 const send = async (r, have, mods, removes = []) => {
   await askRadio(r, false, mods.length + removes.length, 'TEST', []);
@@ -56,12 +58,12 @@ const open = async (r, k, ms, what) => { await r.key(k, ms); await r.wait(1500);
 
 let r = new Emu();
 const first = await radioInfo(r);
-check(first.shelf?.run === 0x1E42000 && first.shelf.len === 0x4000 && first.shelf.free === 255 && !first.ext.length, 'an empty shelf: ' + JSON.stringify(first.shelf));
+check(first.shelf?.run === 0x1E42000 && first.shelf.len === 0x4000 && first.shelf.big === 0x1E54000 && first.shelf.blen === 0xC000 && first.shelf.free === 255 && !first.ext.length, 'an empty shelf: ' + JSON.stringify(first.shelf));
 let now = first;
-const mods = ['calc', 'breakout', 'bitchat'].map(n => { const m = forShelf(bins[n].data, now, bins[n].name, appCode(n)); now = withApp(now, m); return m; });
+const mods = ['calc', 'breakout', 'bitchat', 'rxp25'].map(n => { const m = forShelf(bins[n].data, now, bins[n].name, appCode(n)); now = withApp(now, m); return m; });
 let have;
 [r, have] = await send(r, first, mods);
-check(have.ext.map(m => m.name).sort().join() === 'BITCHAT,BREAKOUT,CALC' && have.mods.length === first.mods.length, 'three apps there: ' + JSON.stringify(have.ext.map(m => [m.id, m.name, m.sectors])));
+check(have.ext.map(m => m.name).sort().join() === 'BITCHAT,BREAKOUT,CALC,RX-P25' && have.mods.length === first.mods.length, 'four apps there: ' + JSON.stringify(have.ext.map(m => [m.id, m.name, m.sectors])));
 check(have.ext.find(m => m.name === 'BREAKOUT')?.id === 9, 'BREAKOUT has its number of before');
 await r.set('LAMP PRESS', 'CALC');
 await r.set('A/B HOLD', 'BITCHAT');
@@ -90,9 +92,19 @@ await r.wait(800);
 check(r.bt.at(-1) === 0, 'ended');
 await open(r, 'LAMP', 70, 'CALC');
 await r.home();
+// the big one: from the big slot, beside one in the run slot
+await r.set('V/M HOLD', 'RX-P25');
+await open(r, 'VM', 900, 'RX-P25');
+await r.home();
+await open(r, 'LAMP', 70, 'CALC');
+await r.home();
+await open(r, 'VM', 900, 'RX-P25');
+await r.home();
+await open(r, 'LAMP', 70, 'CALC');
+await r.home();
 // removed, while it is in the slot
 [r, have] = await send(r, have, [], have.ext.filter(m => m.name === 'CALC'));
-check(have.ext.map(m => m.name).sort().join() === 'BITCHAT,BREAKOUT', 'deleted: ' + have.ext.map(m => m.name));
+check(have.ext.map(m => m.name).sort().join() === 'BITCHAT,BREAKOUT,RX-P25', 'deleted: ' + have.ext.map(m => m.name));
 check(!(await readOptions(r, (await r.rows()).find(x => x.name === 'LAMP PRESS'))).includes('CALC'), 'and not offered for a key');
 r.end();
 console.log(bad ? bad + ' FAILED' : 'shelf_emu: all passed');

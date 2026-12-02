@@ -33,7 +33,7 @@ static uint32_t head_check(const ShelfHead_t *h) { return PATCH_Crc32(0, (const 
 
 static bool head_good(const ShelfHead_t *h)
 {
-	return h->magic == SHELF_MAGIC && h->check == head_check(h) && h->size >= sizeof(ModHead_t) && h->size <= MAP_RUN_LEN
+	return h->magic == SHELF_MAGIC && h->check == head_check(h) && h->size >= sizeof(ModHead_t) && h->size <= MAP_BIG_LEN
 	       && h->sectors == (h->size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR && h->name[0] && !h->name[12];
 }
 
@@ -112,17 +112,21 @@ uint32_t SHELF_Free(void)
 	return n;
 }
 
-bool SHELF_Fits(const uint8_t *image, uint32_t size)
-{
-	const ModHead_t *h = (const ModHead_t *)(const void *)image;
+uint32_t SHELF_Slot(uint32_t size) { return size > MAP_RUN_LEN ? MAP_BIG : MAP_RUN; }
 
-	return size >= sizeof *h && size <= MAP_RUN_LEN && h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->size == size
+static bool fits(const ModHead_t *h, uint32_t size)
+{
+	uint32_t r = SHELF_Slot(size);
+
+	return size >= sizeof *h && size <= MAP_BIG_LEN && h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->size == size
 	       && (h->flags & (MOD_F_RUN | MOD_F_SHARED)) == (MOD_F_RUN | MOD_F_SHARED) && !(h->def & 3u)
-	       && h->def > MAP_RUN && h->def < MAP_RUN + size && MAP_RUN + size - h->def >= MOD_DEF_LEN
+	       && h->def > r && h->def < r + size && r + size - h->def >= MOD_DEF_LEN
 	       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
-	       && h->bss_end <= MOD_RAM + MOD_RAM_SHARED && h->data_load >= MAP_RUN && h->data_load <= MAP_RUN + size
-	       && h->data_end - h->data_start <= MAP_RUN + size - h->data_load;
+	       && h->bss_end <= MOD_RAM + MOD_RAM_SHARED && h->data_load >= r && h->data_load <= r + size
+	       && h->data_end - h->data_start <= r + size - h->data_load;
 }
+
+bool SHELF_Fits(const uint8_t *image, uint32_t size) { return size >= sizeof(ModHead_t) && fits((const ModHead_t *)(const void *)image, size); }
 
 /* The area is blank on the radios looked at; whatever is there on another one isn't ours to erase. */
 static const char *claim(void)
@@ -165,14 +169,30 @@ const char *SHELF_Remove(uint8_t id)
 	return why;
 }
 
-/* the app's name, 1 to 12 characters, into h */
-static bool name_of(const uint8_t *image, uint32_t size, ShelfHead_t *h)
-{
-	const ModHead_t *m = (const ModHead_t *)(const void *)image;
-	uint32_t p = *(const uint32_t *)(const void *)(image + (m->def - MAP_RUN)) - MAP_RUN;
+/* the app's name, 1 to 12 characters, into h; the image in RAM, or (image 0) in the external flash at sector s */
+static uint32_t s_from;
 
-	for (unsigned i = 0; i < 13u && p < size && size - p > i; i++) {
-		char c = (char)image[p + i];
+static void bytes(const uint8_t *image, uint32_t o, uint8_t *b, uint32_t n)
+{
+	if (image)
+		while (n--)
+			*b++ = image[o++];
+	else
+		EXTFLASH_Read(at(s_from) + PAGE + o, b, n);
+}
+
+static bool name_of(const uint8_t *image, const ModHead_t *m, uint32_t size, ShelfHead_t *h)
+{
+	uint32_t r = SHELF_Slot(size), p;
+	uint8_t w[4], t[13];
+
+	bytes(image, m->def - r, w, 4);
+	p = ((uint32_t)w[0] | (uint32_t)w[1] << 8 | (uint32_t)w[2] << 16 | (uint32_t)w[3] << 24) - r;
+	if (p >= size)
+		return false;
+	bytes(image, p, t, size - p < 13u ? size - p : 13u);
+	for (unsigned i = 0; i < 13u && size - p > i; i++) {
+		char c = (char)t[i];
 		if (!c)
 			return i > 0;
 		if (i == 12u || c < ' ' || c > '~')
@@ -182,22 +202,35 @@ static bool name_of(const uint8_t *image, uint32_t size, ShelfHead_t *h)
 	return false;
 }
 
+/* its head, from the module's (image: as name_of) */
+static const char *head_of(const uint8_t *image, const ModHead_t *m, uint32_t size, uint32_t crc, ShelfHead_t *h)
+{
+	uint8_t stays;
+
+	*h = (ShelfHead_t){ .magic = SHELF_MAGIC, .size = size, .crc = crc, .id = m->id, .flags = m->flags,
+	                    .sectors = (uint8_t)((size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR), .ver = m->ver,
+	                    .layout = MAP_LAYOUT, .api_major = m->api_major, .api_count = m->api_count };
+	if (!name_of(image, m, size, h))
+		return "name";
+	bytes(image, m->def - SHELF_Slot(size) + MOD_DEF_PTT_STAYS, &stays, 1);
+	if (stays)
+		h->flags |= MOD_F_CALL;
+	h->check = head_check(h);
+	return 0;
+}
+
 static const char *put(const uint8_t *image, uint32_t size, uint32_t crc)
 {
 	const ModHead_t *m = (const ModHead_t *)(const void *)image;
 	uint32_t n = (size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR, s;
-	ShelfHead_t h = { .magic = SHELF_MAGIC, .size = size, .crc = crc, .id = m->id, .flags = m->flags, .sectors = (uint8_t)n, .ver = m->ver,
-	                  .layout = MAP_LAYOUT, .api_major = m->api_major, .api_count = m->api_count };
+	ShelfHead_t h;
 	const char *why;
 	bool there = false;
 
 	if (EXTFLASH_ReadId() != EXTFLASH_ID)
 		return "no memory";
-	if (!name_of(image, size, &h))
-		return "name";
-	if (image[m->def - MAP_RUN + MOD_DEF_PTT_STAYS])
-		h.flags |= MOD_F_CALL;
-	h.check = head_check(&h);
+	if ((why = head_of(image, m, size, crc, &h)) != 0)
+		return why;
 	if ((why = claim()) != 0)
 		return why;
 	for (unsigned i = 0; i < s_n; i++)
@@ -241,13 +274,111 @@ const char *SHELF_Put(const uint8_t *image, uint32_t size, uint32_t crc)
 	return why;
 }
 
+/* ------------------------------------------------------------------ one bigger than the RAM, a page at a time */
+static uint32_t s_big;                   /* its size while it comes; s_from: its first sector */
+
+const char *SHELF_Begin(uint32_t size)
+{
+	uint32_t n = (size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR;
+	const char *why;
+
+	s_big = 0;
+	if (size < sizeof(ModHead_t) || size > MAP_BIG_LEN)
+		return "no room";
+	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+		return "no memory";
+	if ((why = claim()) != 0)
+		return why;
+	if ((s_from = room(n)) == 0)         /* beside the one it replaces, if any: that goes only once this is whole */
+		return "no room";
+	for (uint32_t i = 0; i < n; i++) {
+		SYSTEM_WatchdogClear();
+		if (EXTFLASH_Erase4K(at(s_from + i)))
+			return "memory erase";
+	}
+	s_big = size;
+	return 0;
+}
+
+const char *SHELF_Page(uint32_t off, const uint8_t *p, uint32_t n)
+{
+	if (!s_big || (off & (PAGE - 1u)) || !n || n > PAGE || off + n > s_big)
+		return "not in order";
+	SYSTEM_WatchdogClear();
+	return EXTFLASH_Program(at(s_from) + PAGE + off, p, n) ? "memory write" : 0;
+}
+
+static const char *end(uint32_t crc, bool (*ok)(const ModHead_t *h))
+{
+	ModHead_t m;
+	ShelfHead_t h;
+	uint32_t size = s_big, c = 0;
+	const char *why;
+	bool there = false;
+
+	for (uint32_t o = 0; o < size; o += PAGE) {   /* as it is there, not as it came */
+		uint32_t n = size - o < PAGE ? size - o : PAGE;
+		EXTFLASH_Read(at(s_from) + PAGE + o, s_page, n);
+		c = PATCH_Crc32(c, s_page, n);
+		SYSTEM_WatchdogClear();
+	}
+	if (c != crc)
+		return "crc";
+	EXTFLASH_Read(at(s_from) + PAGE, (uint8_t *)&m, sizeof m);
+	if (!fits(&m, size) || SHELF_Slot(size) != MAP_BIG || !ok(&m))
+		return "not for this system";
+	if ((why = head_of(0, &m, size, crc, &h)) != 0)
+		return why;
+	for (unsigned i = 0; i < s_n; i++)
+		there = there || s_app[i].id == h.id;
+	if (!there && s_n >= SHELF_MAX)
+		return "too many apps";
+	if (EXTFLASH_Program(at(s_from), (const uint8_t *)&h, sizeof h))
+		return "memory write";
+	if (there && (why = take_out(h.id)) != 0)
+		return why;
+	note(&h, s_from);
+	return 0;
+}
+
+const char *SHELF_End(uint32_t crc, bool (*ok)(const ModHead_t *h))
+{
+	const char *why;
+
+	if (!s_big)
+		return "not in order";
+	MODULES_Evict();
+	why = end(crc, ok);
+	MODULES_Reshelve();
+	s_big = 0;
+	return why;
+}
+
+/* ------------------------------------------------------------------ into a run slot */
 static int rd(uint32_t a, uint8_t *b, uint32_t n) { return FLASH_Read(a, b, n) != FLASH_OK; }
 
-/* One page of the run slot: from the shelf, as stored, checked. */
-static bool copy(const ShelfApp_t *a, uint32_t o)
+/* The stage is the big slot's but while a system patch waits in it, or is under way (the core's copier, patch/patch.c): its
+ * journal has a head and neither DONE nor GIVE UP is marked. */
+static bool stage_free(void)
+{
+	PatchHead_t j;
+	uint8_t d[2];
+
+	if (FLASH_Read(MAP_FL(MAP_JOURNAL), (uint8_t *)&j, sizeof j) != FLASH_OK)
+		return false;
+	if (j.magic != PATCH_MAGIC)
+		return true;
+	if (FLASH_Read(MAP_FL(MAP_JOURNAL) + PATCH_J_DONE, d, 2) != FLASH_OK)
+		return false;
+	_Static_assert(PATCH_J_GIVEUP == PATCH_J_DONE + 1u, "journal");
+	return d[0] != 0xFFu || d[1] != 0xFFu;
+}
+
+/* One page of a run slot (r): from the shelf, as stored, checked. */
+static bool copy(const ShelfApp_t *a, uint32_t o, uint32_t r)
 {
 	uint8_t back[PAGE] __attribute__((aligned(4)));
-	uint32_t n = a->size - o < PAGE ? a->size - o : PAGE, fl = MAP_FL(MAP_RUN) + o;
+	uint32_t n = a->size - o < PAGE ? a->size - o : PAGE, fl = MAP_FL(r) + o;
 
 	EXTFLASH_Read(at(a->sector) + PAGE + o, s_page, n);
 	for (; n < PAGE; n++)
@@ -262,13 +393,15 @@ const char *SHELF_Load(const ShelfApp_t *a)
 	static const PATCH_Port PORT = { .read = rd };
 	static char why[22];
 	const ModHead_t *h;
-	uint32_t crc = 0, len = (a->size + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u);
+	uint32_t crc = 0, len = (a->size + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u), r = SHELF_Slot(a->size);
 
 	if (a->api_major != API_MAJOR || a->api_count > API_COUNT)
 		return "UPDATE THE SYSTEM";
-	if (PATCH_Crc32(0, (const uint8_t *)(uintptr_t)MAP_RUN, a->size) == a->crc)
+	if (r == MAP_BIG && !stage_free())
+		return "UPDATE WAITING";
+	if (PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size) == a->crc)
 		return 0;                        /* it is there */
-	for (int i = 0; (h = MODULES_Head(i)) != 0; i++) {       /* an app of the main flash from before there was a run slot */
+	for (int i = 0; r == MAP_RUN && (h = MODULES_Head(i)) != 0; i++) {   /* an app of the main flash from before there was a run slot */
 		uint32_t f = (uint32_t)(uintptr_t)h;
 		if (f < MAP_RUN + len && MAP_RUN < f + h->units * MAP_UNIT) {
 			const char *n = MODULES_Name(h), *d = "DELETE ";
@@ -294,13 +427,13 @@ const char *SHELF_Load(const ShelfApp_t *a)
 		bool ok = true;
 		for (uint32_t o = 0; ok && o < len; o += MAP_SECTOR) {
 			SYSTEM_WatchdogClear();
-			ok = FLASH_Erase4K(MAP_FL(MAP_RUN) + o) == FLASH_OK;
+			ok = FLASH_Erase4K(MAP_FL(r) + o) == FLASH_OK;
 		}
 		for (uint32_t o = PAGE; ok && o < a->size; o += PAGE)
-			ok = copy(a, o);
-		ok = ok && copy(a, 0);           /* the header last */
-		FLASH_DropCache(MAP_RUN, MAP_RUN_LEN);
-		if (ok && PATCH_Crc32(0, (const uint8_t *)(uintptr_t)MAP_RUN, a->size) == a->crc)
+			ok = copy(a, o, r);
+		ok = ok && copy(a, 0, r);        /* the header last */
+		FLASH_DropCache(r, r == MAP_BIG ? MAP_BIG_LEN : MAP_RUN_LEN);
+		if (ok && PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size) == a->crc)
 			return 0;
 		FLASH_Unprotect();
 	}
@@ -311,6 +444,10 @@ void              SHELF_Init(void) {}
 const ShelfApp_t *SHELF_App(int i) { (void)i; return 0; }
 uint32_t          SHELF_Free(void) { return 0; }
 bool              SHELF_Fits(const uint8_t *image, uint32_t size) { (void)image; (void)size; return false; }
+uint32_t          SHELF_Slot(uint32_t size) { (void)size; return MAP_RUN; }
+const char       *SHELF_Begin(uint32_t size) { (void)size; return "not in this build"; }
+const char       *SHELF_Page(uint32_t off, const uint8_t *p, uint32_t n) { (void)off; (void)p; (void)n; return "not in this build"; }
+const char       *SHELF_End(uint32_t crc, bool (*ok)(const ModHead_t *h)) { (void)crc; (void)ok; return "not in this build"; }
 const char       *SHELF_Put(const uint8_t *image, uint32_t size, uint32_t crc) { (void)image; (void)size; (void)crc; return "not in this build"; }
 const char       *SHELF_Remove(uint8_t id) { (void)id; return "not in this build"; }
 const char       *SHELF_Load(const ShelfApp_t *a) { (void)a; return "NOT IN THIS BUILD"; }

@@ -11,7 +11,7 @@
  *                                    its place here
  *   journal  0x01E52000..0x01E53000  the system patch waiting or under way
  *   spare    0x01E53000..0x01E54000  the copier's spare sector (the sector being replaced, kept against a power cut)
- *   stage    0x01E54000..0x01E77000  the system patch as received
+ *   stage    0x01E54000..0x01E77000  the system patch as received; otherwise its first 48 KB are the big run slot (MAP_BIG)
  *
  * Flash address = XIP address - 0x01E00000 + 0x4000: flash.bin, whose app area is at its 0x3000, sits at flash 0x1000. The
  * 4 KB sectors of both line up. (Layouts 1 and 2 had 0x3000 here, so they wrote one sector too low.) */
@@ -39,6 +39,10 @@
 
 #define MAP_SYSTEM_LEN  (MAP_SYSTEM_END - MAP_SYSTEM)
 #define MAP_STAGE_LEN   (MAP_STAGE_END - MAP_STAGE)
+/* The big run slot: an app of the external flash bigger than MAP_RUN_LEN runs from the start of the stage, which is free but
+ * while a system patch is on its way or waiting (module/shelf.c says when). Which slot an app is for follows from its size. */
+#define MAP_BIG         MAP_STAGE
+#define MAP_BIG_LEN     0xC000u
 #define MAP_FL(xip)     ((xip) - MAP_XIP + MAP_FLASH)
 
 /* Raised when the layout above or the core's hand-over changes: a patch needs the same number on both sides. */

@@ -3,7 +3,7 @@
 INCLUDE src/module/api.ld
 ENTRY(APP_DEF)
 MEMORY {
-  slot (rx)  : ORIGIN = 0x01E39000, LENGTH = 0x19000
+  slot (rx)  : ORIGIN = 0x01E39000, LENGTH = 0x27000   /* the modules, and the big run slot of the external flash's apps (map.h MAP_BIG) */
   ram (rwx)  : ORIGIN = 0x0002A900, LENGTH = 0x14C0
 }
 SECTIONS {

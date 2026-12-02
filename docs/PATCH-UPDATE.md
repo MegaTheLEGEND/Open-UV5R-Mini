@@ -20,7 +20,7 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
 | … its run slot | `0x01E42000`–`0x01E46000` | 16 KB: the app of the external flash that was opened last | the running system |
 | Journal | `0x01E52000` | 4 KB | both |
 | Spare sector | `0x01E53000` | 4 KB | the core |
-| Stage (the patch waits here) | `0x01E54000`–`0x01E77000` | 140 KB | the running system |
+| Stage (the patch waits here) | `0x01E54000`–`0x01E77000` | 140 KB; when no patch waits, its first 48 KB are the big run slot | the running system |
 
 - **The core** (`src/core/`) runs first at power-on: PTT-A + `=` → the cable update mode; then a waiting patch; then
   the system, if its header is good and it is this kind of radio's. Otherwise the update mode. The update mode is in
@@ -60,6 +60,16 @@ needs the slot, and started again when no app is open.
 - In the menu, BUTTON MAP (ids up to 39) and TASK MANAGER (with a `+`) they are like the others; holding EXIT deletes them.
 - An app of the main flash that still sits in the slot, from before there was one, stays and works, and the others say `DELETE NAME`.
   The Apps page moves ours out of there (**Move**).
+
+**Big apps.** An app over 16 KB (up to 48 KB) runs from the **big run slot**: the first 48 KB of the stage (`MAP_BIG`). The page links it
+for that place when it doesn't fit the run slot; the radio tells the slots apart by the size alone. Built-in apps sit right after the
+run slot, so it couldn't simply grow, and the stage is empty except while a system patch is on its way.
+
+- It comes in a page at a time, straight into the external flash (`SHELF_Begin`, `SHELF_Page`, `SHELF_End`): the RAM buffer takes 16 KB.
+  The CRC is checked as it is in the external flash, then its header is written; the old copy goes after that, as above.
+- `sys` (a system patch arriving) first ends whatever runs from the slots, since it erases the stage.
+- It isn't opened while the journal holds a patch that is neither done nor given up (`UPDATE WAITING`): the core's copier reads the stage then.
+- Systems from before say `@shelf` without `big=` and `blen=`; the page then says the app needs a newer system.
 
 ### The interface between system and apps
 

@@ -2,6 +2,8 @@
  *
  * The CPU can't run from there. Opening one copies it into the run slot (map.h MAP_RUN) and runs it from that; it stays there until
  * another one is opened, so the same app again costs nothing. They are all linked for the run slot, so any number of them fits.
+ * One bigger than the run slot is linked for the big one (MAP_BIG, in the stage) instead, and comes in a page at a time
+ * (SHELF_Begin), straight into the external flash: the radio has no RAM for all of it.
  *
  * The area (driver/extflash.h EXTFLASH_APPS_LO) in 4 KB sectors: the first says that it is ours. An app has whole sectors: a page
  * with its ShelfHead_t, written last, then its image as a module (map.h ModHead_t). */
@@ -47,5 +49,12 @@ const char       *SHELF_Remove(uint8_t id);
 const char       *SHELF_Load(const ShelfApp_t *a);   /* into the run slot, if it isn't there. The caller sees that nothing in it is in use */
 /* May this go on the shelf? A module for the run slot with RAM of the shared area. (Not which system it needs.) */
 bool              SHELF_Fits(const uint8_t *image, uint32_t size);
+/* Where it runs: MAP_RUN, or MAP_BIG for one bigger than MAP_RUN_LEN */
+uint32_t          SHELF_Slot(uint32_t size);
+/* One bigger than the RAM takes: SHELF_Begin, then its pages in order (256 bytes, the last may be shorter), then SHELF_End; it
+ * is on the shelf only once that says yes. ok: the caller's own look at its header. */
+const char       *SHELF_Begin(uint32_t size);
+const char       *SHELF_Page(uint32_t off, const uint8_t *p, uint32_t n);
+const char       *SHELF_End(uint32_t crc, bool (*ok)(const ModHead_t *h));
 
 #endif

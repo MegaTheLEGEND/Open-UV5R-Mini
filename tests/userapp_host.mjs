@@ -57,10 +57,10 @@ const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => e
 check(new Set(ents.map(e => e.name)).size === EXTRA.length && !ents.some(e => STD.includes(e.name)), `${EXTRA.length} apps, names differ`);
 for (const e of ents) check(e.cat !== 'Other' && e.title && e.text.length > 20 && e.pic && e.title !== e.name.toUpperCase() + '!', `${e.name}: "${e.title}", ${e.cat}`);
 check(ents.find(e => e.name === 'AES TEXT').cat === 'Digital', 'AES TEXT is with the digital ones');
-let radio = { mods: [], ext: [], all: [], shelf: { run: 0x1E42000, len: 0x4000, free: 255, of: 255, max: 32 } }, sect = 0;
+let radio = { mods: [], ext: [], all: [], shelf: { run: 0x1E42000, len: 0x4000, free: 255, of: 255, max: 32, big: 0x1E54000, blen: 0xC000 } }, sect = 0;
 for (const n of EXTRA) {
   const m = built[n] = { m: await buildCode(ex(n)) }, x = m.m;
-  check(x.ext && x.at === 0x1E42000 && (x.flags & 12) === 12 && (!!(x.flags & 16) === /APP_QUIET/.test(ex(n))), `${n}: ${x.name}, ${x.size} bytes, number ${x.id}`);
+  check(x.ext && x.at === (x.size > 0x4000 ? 0x1E54000 : 0x1E42000) && (x.flags & 12) === 12 && (!!(x.flags & 16) === /APP_QUIET/.test(ex(n))), `${n}: ${x.name}, ${x.size} bytes, number ${x.id}`);
   radio = withApp(radio, forShelf(x.data, radio, x.name, ex(n)));
 }
 for (const n of EXTRA) {

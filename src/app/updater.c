@@ -24,7 +24,7 @@
 #define SILENT_MS  20000u                /* nothing for this long: the transfer is over */
 
 enum { IDLE, ASK, GO, NO };
-enum { T_NONE, T_SYS, T_MOD, T_SHELF };
+enum { T_NONE, T_SYS, T_MOD, T_SHELF, T_XBIG };   /* T_XBIG: for the shelf, bigger than gScratch (SHELF_Begin) */
 
 static uint8_t  s_state, s_kind;         /* the question; what is coming in */
 static bool     s_open, s_changed, s_patch;   /* the screen is up; something to restart for; a patch is ready */
@@ -224,7 +224,9 @@ static void info(void)
 	o = phex(put(o, " len="), MAP_RUN_LEN, 6);
 	o = phex(put(o, " free="), SHELF_Free(), 2);
 	o = phex(put(o, " of="), SHELF_SECTORS, 2);
-	phex(put(o, " max="), SHELF_MAX, 2);
+	o = phex(put(o, " max="), SHELF_MAX, 2);
+	o = phex(put(o, " big="), MAP_BIG, 8);
+	phex(put(o, " blen="), MAP_BIG_LEN, 6);
 	MON_Line(b);
 	for (int i = 0; SHELF_App(i); i++) {
 		const ShelfApp_t *x = SHELF_App(i);
@@ -501,6 +503,19 @@ static const char *mod_write(void)
 	return s_fl;
 }
 
+_Static_assert(MAP_RUN_LEN == SCRATCH_LEN, "xmod: the run slot's apps come whole into gScratch, bigger ones a page at a time");
+
+static bool xbig_ok(const ModHead_t *h)
+{
+	return shelf_id(h->id) && (s_patch || (h->api_major == API_MAJOR && h->api_count <= API_COUNT));
+}
+
+static const char *xbig_write(void)
+{
+	s_changed = true;
+	return SHELF_End(s_crc, xbig_ok);
+}
+
 static const char *shelf_write(void)
 {
 	const ModHead_t *h = (const ModHead_t *)(void *)gScratch;
@@ -575,13 +590,15 @@ static bool take(uint8_t v)
 {
 	if (s_off >= s_len)
 		return false;
-	if (s_kind != T_SYS)
+	if (s_kind != T_SYS && s_kind != T_XBIG)
 		gScratch[s_off++] = v;
 	else {
 		s_page[s_off & 255u] = v;
 		s_off++;
 		if (!(s_off & 255u) || s_off == s_len) {
 			uint32_t at = (s_off - 1u) & ~255u;
+			if (s_kind == T_XBIG)
+				return SHELF_Page(at, s_page, s_off - at) == 0;
 			for (uint32_t i = s_off - at; i < 256u; i++)
 				s_page[i] = 0xFF;
 			if (!page(MAP_FL(MAP_STAGE) + at, s_page))
@@ -779,6 +796,7 @@ bool UPD_Command(const char *s)
 		if (v[2] != sys_sum())
 			return fail("not for this system");
 		s_patch = false;
+		MODULES_Evict();                     /* the stage is the big run slot too: nothing of it may run now */
 		s_head = (PatchHead_t){ .magic = PATCH_MAGIC, .layout = MAP_LAYOUT, .kind = gVariantKind, .steps = v[4],
 		                        .patch_len = v[0], .patch_crc = v[1], .old_sum = v[2], .new_sum = v[3] };
 		if (!erase(MAP_FL(MAP_JOURNAL), MAP_SECTOR) || !erase(MAP_FL(MAP_STAGE), (v[0] + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u)))
@@ -808,12 +826,14 @@ bool UPD_Command(const char *s)
 		s += 4;
 		if (!hex(&s, &v[0]) || !hex(&s, &v[1]))
 			return false;
-		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_RUN_LEN || v[0] > SCRATCH_LEN)
+		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_BIG_LEN || (v[0] > MAP_RUN_LEN) != (v[0] > SCRATCH_LEN))
 			return fail("no room");
+		if (v[0] > SCRATCH_LEN && (why = SHELF_Begin(v[0])) != 0)
+			return fail(why);
 		s_len = v[0];
 		s_crc = v[1];
 		s_off = 0;
-		s_kind = T_SHELF;
+		s_kind = v[0] > SCRATCH_LEN ? T_XBIG : T_SHELF;
 		s_reason = 0;
 		s_msg = "APP";
 		return true;
@@ -831,7 +851,7 @@ bool UPD_Command(const char *s)
 	if (is(s, "end")) {
 		if (s_kind == T_NONE || s_off != s_len)
 			return fail("not all there");
-		why = s_kind == T_SYS ? sys_ready() : s_kind == T_SHELF ? shelf_write() : mod_write();
+		why = s_kind == T_SYS ? sys_ready() : s_kind == T_SHELF ? shelf_write() : s_kind == T_XBIG ? xbig_write() : mod_write();
 		s_kind = T_NONE;
 		s_last_ms = gAppsUptimeMs;
 		s_msg = why ? "FAILED" : "OK";

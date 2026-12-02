@@ -123,6 +123,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] All fifteen of ours installed; TASK MANAGER: both bars, the apps with +, MENU opens one
 - \[ \] Power switched off while an app is being sent, and while one is opened: the radio starts, the app is the old or the new one, or says so
 - \[ \] The page: an app changed in UV-5R-Mini-Apps is offered within ten minutes
+- \[ \] An app over 16 KB (RX-P25 1.1, 38 KB) installs from the page and opens (from the big slot); then CALC, then it again: each the right one
+- \[ \] A system update with a big app installed: afterwards it opens again (it is copied back into the slot)
 
 ## 4. Everyday use
 
@@ -288,6 +290,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] RX-P25 (the wire and a system with `WIRE_Start`): MENU on a P25 control channel in VHF or UHF: NAC, SITE and MSGS count; 2 sweeps and finds it
 - \[ \] RX-P25: 3 follows a call to its voice channel, shows its talkgroup, comes back when it ends; ENC on an encrypted one
 - \[ \] RX-P25: `!app p` streams voice frames to the PC during a call
+- \[ \] RX-P25 1.1: the voice of a clear call on the speaker, no PC; the volume knob sets it; the raw buzz quiet under it; `!app s` gives voice, us, max
+- \[ \] Sound from an app (`FMRX_PcmStart`): stops when the app ends; FM RADIO and the key beeps as before
 - \[ \] FSK LOOK (`tests/fsklook_app.c`, driven over the cable): the level on a busy and an empty frequency differ; sync words found on a known 1200 bit/s FSK signal, none on an empty one
 - \[ \] CPU LAB 1.1 (`tests/cpulab_app.c`, made on the page, driven by `python tests/cpulab.py COM4 map out.json`): the sweep runs from 66 to 1160 MHz; what stands out, with the antenna on and off
 - \[ \] P25 FM (`p25fm` in UV-5R-Mini-Apps, needs a system with `FMRX_Tap`): it starts, the sound of the FM receiver is there, the keys still answer, EXIT gives back the radio and the key beeps

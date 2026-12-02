@@ -120,7 +120,9 @@ export const sectorsOf = size => Math.ceil((size + 256) / 4096);
 export function forShelf(bin, have, name, code) {
   const { id, gone } = shelfId(have.all, name, code), data = bin.slice();
   data[32] = id;
-  const m = { ...checkApp(data, have.shelf.run, id, have.shelf.len / UNIT), ext: true, gone };
+  const big = data.length > have.shelf.len;               // the big run slot's (src/module/shelf.h): the radio goes by the size too
+  if (big && !(data.length <= have.shelf.blen)) throw new Error(have.shelf.big ? `${name} is too big: ${have.shelf.blen / 1024} KB at most` : `${name} needs a newer system for apps over ${have.shelf.len / 1024} KB`);
+  const m = { ...checkApp(data, big ? have.shelf.big : have.shelf.run, id, (big ? have.shelf.blen : have.shelf.len) / UNIT), ext: true, gone };
   const back = have.ext.find(x => x.id === id)?.sectors || 0;
   if (sectorsOf(m.size) > have.shelf.free + back) throw new Error(`no room for ${name} in the external flash: delete an app first`);
   if (!back && have.ext.length >= have.shelf.max) throw new Error(`the external flash has ${have.shelf.max} apps already: delete one first`);
@@ -163,13 +165,21 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   const run = async (at, units, id, flags) => {
     const r = await link(step(at, units, id, ver, flags), objs);
     if (r.code || !r.bin) {
+      s_tooBig = r.log.some(l => l.includes('bigger than its units') || l.includes("will not fit in region 'slot'"));
       for (const l of r.log) log(explain(l));
       throw new Error('the app could not be put together');
     }
     return r.bin;
   };
   if (have?.shelf) {
-    const bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0));
+    const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0);
+    let bin;
+    try { bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, flags); } catch (e) {
+      if (!have.shelf.big || !s_tooBig) throw e;           // bigger than the run slot: the big one, on systems that have it
+      log(`(over ${have.shelf.len / 1024} KB: made for the big slot)`);
+      bin = await run(have.shelf.big, have.shelf.blen / UNIT, ID_MIN, flags);
+      if (bin.length <= have.shelf.len) throw new Error('the app is too big for one slot and too small for the other: add or take out a little');
+    }
     return { ...forShelf(bin, have, name, code), over: [] };
   }
   const { id, old } = pickId(mods, name), slots = siteSlots(files);
@@ -183,6 +193,8 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   return { ...m, over };
 }
 
+let s_tooBig = false;   // the last link failed for the size alone
+
 // the linker's words for what people do most
 function explain(l) {
   const u = /undefined symbol: (.+)/.exec(l), d = /duplicate symbol: (.+)/.exec(l);
@@ -190,7 +202,7 @@ function explain(l) {
   if (u && /^operator new|^operator delete|^__cxa_/.test(u[1])) return `error: ${u[1]}: not here (new, exceptions and the like need more than the radio has).`;
   if (u) return `${u[1]}: apps can't use this one. The ones they can are in src/module/modules.def.${/[(]/.test(u[1]) ? ' C functions and the radio\'s headers need extern "C" { } around them in C++.' : ''}`;
   if (l.includes('more RAM')) return 'error: too many variables: apps have 1536 bytes of RAM together.';
-  if (l.includes('bigger than its units')) return 'error: the app is too big (16 KB at most).';
+  if (l.includes('bigger than its units')) return 'error: the app is too big (16 KB at most; 48 KB on the external flash of newer systems).';
   return l;
 }
 
