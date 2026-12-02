@@ -175,6 +175,10 @@ fn WIRE_Stop
 fn WIRE_On
 fn WIRE_Count
 fn WIRE_Filled
+fn FMRX_PcmStart
+fn FMRX_PcmPut
+fn FMRX_PcmQueued
+fn FMRX_PcmStop
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

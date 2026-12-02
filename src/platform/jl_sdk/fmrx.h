@@ -105,6 +105,15 @@ void     FMRX_BeepOff(void);
 bool     FMRX_Beep(uint16_t hz, uint16_t ms);
 void     FMRX_BeepTick(uint16_t dt_ms);
 bool     FMRX_Beeping(void);
+/* An app's own sound, 8 000 samples a second (decoded digital voice): FMRX_PcmStart opens the DAC as for the beeps and turns the
+ * amp on; FMRX_PcmPut queues samples (returns how many fitted: 512 at most are queued, 64 ms; keep the rest and put it in as FMRX_PcmQueued falls); FMRX_PcmStop ends it. The DAC is
+ * fed from the main loop and, while the wire runs (driver/wire.h), from its interrupt, so the sound goes on while an app works.
+ * Not while the FM radio has the DAC (false). An empty queue plays silence. */
+bool     FMRX_PcmStart(void);
+uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n);
+uint32_t FMRX_PcmQueued(void);
+void     FMRX_PcmStop(void);
+void     FMRX_PcmPump(void);                /* the system's: into the DAC */
 void     FMRX_Close(void);                  /* also takes the tap off */
 /* An app gets the raw samples (n = 512, about 600 000 a second: the demodulated FM signal) in the interrupt, instead of
  * JieLi's demodulator and RDS, and fills out with 32 left/right frames of sound, 37 500 a second. 0: as usual again. */

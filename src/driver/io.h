@@ -12,6 +12,7 @@ enum {
 	AUDIO_BEEP = 1u << 1,
 	AUDIO_TONE = 1u << 2,   /* a tone sent while transmitting, heard locally */
 	AUDIO_FM   = 1u << 3,   /* the FM broadcast radio, through the MCU's DAC */
+	AUDIO_PCM  = 1u << 4,   /* an app's sound (decoded digital voice), through the DAC: FMRX_Pcm* */
 };
 
 void IO_Init(void);

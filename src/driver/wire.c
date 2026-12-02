@@ -17,6 +17,7 @@
 #define PRD     (24000000u / 4u / WIRE_RATE)
 
 static volatile WireTap_t s_tap;
+void (*volatile gWireAfter)(void);
 static volatile bool      s_paused;
 static volatile uint32_t  s_count, s_filled;
 static int16_t            s_blk[WIRE_BLOCK], s_last;
@@ -34,6 +35,8 @@ static void put(int16_t v)
 		s_n = 0;
 		if (t)
 			t(s_blk, WIRE_BLOCK);
+		if (gWireAfter)
+			gWireAfter();
 	}
 }
 

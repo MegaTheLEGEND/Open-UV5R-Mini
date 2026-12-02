@@ -6,6 +6,7 @@
 #include "driver/irq.h"
 #include "driver/system.h"
 #include "driver/uart.h"
+#include "driver/wire.h"
 #include "radio/rds.h"
 
 static void ls(const char *s);
@@ -1277,8 +1278,17 @@ void FMRX_BeepOff(void)
 		FMRX_Close();
 }
 
+/* An app's sound at 8 kHz (fmrx.h), six times over into the 48 kHz DAC, a straight line between two samples */
+#define PCM_LEN 512u                         /* a power of two; 64 ms (the system is short of RAM: the app keeps more) */
+static int16_t           s_pcm[PCM_LEN];
+static volatile uint32_t s_pin, s_pout;
+static volatile bool     s_pcm_on;
+static int16_t           s_pprev;
+
 bool FMRX_Beep(uint16_t hz, uint16_t ms)
 {
+	if (s_pcm_on)
+		return true;                     /* an app's sound plays: no key beeps over it */
 	if (s_open && !s_beep)
 		return false;                    /* the FM radio has the DAC */
 	if (!FMRX_BeepPrepare())
@@ -1296,7 +1306,10 @@ void FMRX_BeepTick(uint16_t dt_ms)
 {
 	if (!s_beep || !s_open)
 		return;
-	beep_fill();
+	if (s_pcm_on)
+		FMRX_PcmPump();
+	else
+		beep_fill();
 	if (s_bms) {
 		s_bms = dt_ms >= s_bms ? 0 : (uint16_t)(s_bms - dt_ms);
 		if (!s_bms)
@@ -1305,6 +1318,65 @@ void FMRX_BeepTick(uint16_t dt_ms)
 }
 
 bool FMRX_Beeping(void) { return s_beep && s_bms; }
+
+
+__attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
+{
+	int16_t b[48];
+
+	if (!s_pcm_on || !s_open || !s_beep)
+		return;
+	while ((DAC_SWN & 0xFFFFu) >= 48u) {
+		for (unsigned k = 0; k < 8u; k++) {          /* 8 samples in, 48 out */
+			int32_t a = s_pprev, z = s_pin != s_pout ? s_pcm[s_pout++ & (PCM_LEN - 1u)] : 0;
+			for (unsigned j = 0; j < 6u; j++)
+				b[k * 6u + j] = (int16_t)(a + (z - a) * (int32_t)(j + 1u) / 6);
+			s_pprev = (int16_t)z;
+		}
+		dac_put(b, 48);
+	}
+}
+
+bool FMRX_PcmStart(void)
+{
+	if (s_open && !s_beep)
+		return false;                        /* the FM radio has the DAC */
+	if (!FMRX_BeepPrepare())
+		return false;
+	s_pin = s_pout = 0;
+	s_pprev = 0;
+	s_bleft = 0;
+	s_pcm_on = true;
+	gWireAfter = FMRX_PcmPump;           /* fed from the wire's interrupt too, while that runs */
+	IO_Amp(AUDIO_PCM, true);
+	FMRX_PcmPump();
+	return true;
+}
+
+uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n)
+{
+	uint32_t k = 0;
+
+	if (!s_pcm_on)
+		return 0;
+	while (k < n && s_pin - s_pout < PCM_LEN) {
+		s_pcm[s_pin & (PCM_LEN - 1u)] = x[k++];
+		s_pin++;
+	}
+	return k;
+}
+
+uint32_t FMRX_PcmQueued(void) { return s_pin - s_pout; }
+
+void FMRX_PcmStop(void)
+{
+	if (!s_pcm_on)
+		return;
+	s_pcm_on = false;
+	gWireAfter = 0;
+	s_pin = s_pout = 0;
+	IO_Amp(AUDIO_PCM, false);
+}
 
 /* DAC test: a 1 kHz tone, 48 samples a cycle, at the volume set, written as the DAC takes it */
 void FMRX_ToneFill(void)

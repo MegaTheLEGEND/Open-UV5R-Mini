@@ -336,6 +336,14 @@
 	goto WIRE_Count
 	.balign 4
 	goto WIRE_Filled
+	.balign 4
+	goto FMRX_PcmStart
+	.balign 4
+	goto FMRX_PcmPut
+	.balign 4
+	goto FMRX_PcmQueued
+	.balign 4
+	goto FMRX_PcmStop
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -670,5 +678,13 @@ WIRE_On:
 WIRE_Count:
 	.weak WIRE_Filled
 WIRE_Filled:
+	.weak FMRX_PcmStart
+FMRX_PcmStart:
+	.weak FMRX_PcmPut
+FMRX_PcmPut:
+	.weak FMRX_PcmQueued
+FMRX_PcmQueued:
+	.weak FMRX_PcmStop
+FMRX_PcmStop:
 	r0 = 0
 	rts

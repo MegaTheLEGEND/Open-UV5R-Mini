@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 168;
+API_COUNT = 172;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -169,6 +169,10 @@ WIRE_Stop = 0x01E06310;
 WIRE_On = 0x01E06314;
 WIRE_Count = 0x01E06318;
 WIRE_Filled = 0x01E0631C;
+FMRX_PcmStart = 0x01E06320;
+FMRX_PcmPut = 0x01E06324;
+FMRX_PcmQueued = 0x01E06328;
+FMRX_PcmStop = 0x01E0632C;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;

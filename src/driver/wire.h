@@ -23,6 +23,7 @@ void     WIRE_Stop(void);
 bool     WIRE_On(void);
 uint32_t WIRE_Count(void);               /* samples since WIRE_Start (missed ones counted, filled in) */
 uint32_t WIRE_Filled(void);              /* of those, the ones filled in for ADC_Sum */
+extern void (*volatile gWireAfter)(void);   /* the system's: called in the interrupt after each block (the DAC's feed, fmrx.c) */
 
 /* driver/adc.c's */
 bool     WIRE_Pause(void);               /* true: it ran (give it to WIRE_Resume) */
