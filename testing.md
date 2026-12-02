@@ -292,6 +292,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] RX-P25: `!app p` streams voice frames to the PC during a call
 - \[ \] RX-P25 1.1: the voice of a clear call on the speaker, no PC; the volume knob sets it; the raw buzz quiet under it; `!app s` gives voice, us, max
 - \[ \] Sound from an app (`FMRX_PcmStart`): stops when the app ends; FM RADIO and the key beeps as before
+- \[ \] NXDN48 1.0: MENU on an NXDN control channel shows its site; 1 scans the memory channels; 3 follows a call
+- \[ \] NXDN48: the voice of a clear call on the speaker, no PC; `!app s` gives voice, us, max (each frame under 20 000 us)
 - \[ \] FSK LOOK (`tests/fsklook_app.c`, driven over the cable): the level on a busy and an empty frequency differ; sync words found on a known 1200 bit/s FSK signal, none on an empty one
 - \[ \] CPU LAB 1.1 (`tests/cpulab_app.c`, made on the page, driven by `python tests/cpulab.py COM4 map out.json`): the sweep runs from 66 to 1160 MHz; what stands out, with the antenna on and off
 - \[ \] P25 FM (`p25fm` in UV-5R-Mini-Apps, needs a system with `FMRX_Tap`): it starts, the sound of the FM receiver is there, the keys still answer, EXIT gives back the radio and the key beeps
