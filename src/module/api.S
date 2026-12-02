@@ -326,6 +326,16 @@
 	goto FMRX_BeepPrepare
 	.balign 4
 	goto FMRX_Tap
+	.balign 4
+	goto WIRE_Start
+	.balign 4
+	goto WIRE_Stop
+	.balign 4
+	goto WIRE_On
+	.balign 4
+	goto WIRE_Count
+	.balign 4
+	goto WIRE_Filled
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -650,5 +660,15 @@ FMRX_SetVolume:
 FMRX_BeepPrepare:
 	.weak FMRX_Tap
 FMRX_Tap:
+	.weak WIRE_Start
+WIRE_Start:
+	.weak WIRE_Stop
+WIRE_Stop:
+	.weak WIRE_On
+WIRE_On:
+	.weak WIRE_Count
+WIRE_Count:
+	.weak WIRE_Filled
+WIRE_Filled:
 	r0 = 0
 	rts

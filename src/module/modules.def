@@ -170,6 +170,11 @@ fn FMRX_Rssi
 fn FMRX_SetVolume
 fn FMRX_BeepPrepare
 fn FMRX_Tap
+fn WIRE_Start
+fn WIRE_Stop
+fn WIRE_On
+fn WIRE_Count
+fn WIRE_Filled
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

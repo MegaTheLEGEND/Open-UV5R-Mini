@@ -2,6 +2,7 @@
 #include "driver/adc.h"
 #include "bsp/ac695n.h"
 #include "driver/gpio.h"
+#include "driver/wire.h"
 
 #define ADC_CON REG32(0x001E3100u)
 #define ADC_RES REG32(0x001E3104u)
@@ -32,7 +33,7 @@ static int wait_ready(void)
 	return 0;
 }
 
-uint32_t ADC_Sum(uint8_t channel, uint8_t n)
+static uint32_t sum_of(uint8_t channel, uint8_t n)
 {
 	uint32_t sum = 0;
 
@@ -49,6 +50,15 @@ uint32_t ADC_Sum(uint8_t channel, uint8_t n)
 		sum += ADC_RES & 0x3FFu;
 		ADC_CON |= 0x40u;
 	}
+	return sum;
+}
+
+uint32_t ADC_Sum(uint8_t channel, uint8_t n)   /* the wire's sampling waits meanwhile (driver/wire.h) */
+{
+	bool w = WIRE_Pause();
+	uint32_t sum = sum_of(channel, n);
+
+	WIRE_Resume(w);
 	return sum;
 }
 

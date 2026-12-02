@@ -15,6 +15,7 @@ extern "C" {
 #include "app/keys.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
+#include "driver/wire.h"
 #include "radio/radio.h"
 #include "store/channels.h"
 #include "ui/helper.h"
