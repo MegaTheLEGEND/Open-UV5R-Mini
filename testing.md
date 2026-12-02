@@ -267,8 +267,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] LEVEL: readings 1 to 4 kept, the difference in dB makes sense with two antennas
 - \[ \] SAT: a real pass heard from rise to set; the Doppler shown goes from + to -
 - \[ \] MDC ID: a radio that sends MDC1200 is shown with its number (HEARD goes up without GOOD: bit order or tone is wrong, say so)
-- \[ \] TRUNK: on a P25 control channel (851-869 MHz, outdoors, near the site): does SYNC go up while it searches? at which TRY?
-- \[x\] TRUNK opens and searches; no 800 MHz signal gets to the chip: every channel reads -132 dBm, the noise at 451 MHz -101 (2026-12-01). Its decoder read a live control channel from an SDR recording
+- \[x\] TRUNK (the old P25 app, now RX-P25) opened and searched; no 800 MHz signal gets to the chip: every channel reads -132 dBm, the noise at 451 MHz -101 (2026-12-01). Its decoder read a live control channel from an SDR recording
 - \[x\] RX PATH (`tests/rxpath_app.c`, made on the page): which path, tuning and gain shows the most DB on a channel that is always there (one NRF radio: tuned to a third, about +2.5 dB on one control channel and +1.2 dB on another, gone 25 kHz away; far from the 14 dB TRUNK needs)
 - \[ \] RX PATH again with real 20 ms waits (those in the run above were about 3 ms: `SYSTEM_DelayUs` is several times too short at 120 MHz): the same result
 - \[x\] RX REG 1.1 (`tests/rxreg_app.c`, made on the page): tuned straight to a channel that is always there above 800 MHz (one NRF radio: +2.6 to +3.8 dB on one control channel with the UHF front end, +3.6 to +4.8 with the narrow filter, less 5 kHz off, 0 with the VHF one; no other setting beats BASE by more than 0.1 dB; EXIT gives back normal receive)
@@ -285,12 +284,14 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[x\] P25 LIVE 1.1 (`tests/p25live_app.c`, `python tests/p25live.py`): with the receive-audio wire to PC6, blocks at 24 000 a second reach the PC: quiet is flat, receiver noise is strong and reaches below 300 Hz (one NRF radio)
 - \[ \] P25 LIVE `live`: a strong P25 signal decodes on the radio from the wire (tried only on a weak 800 MHz one: nothing, and 14 % of the samples missed)
 - \[ \] The PC6 guard: after the system update the radio starts and works as before; with the wire, the speaker sounds the same
+- \[ \] The wire sampler (`WIRE_Start`, Timer 1): RX-P25 decodes for minutes with MISSED near 0; the keys, the screen and the battery reading go on; EXIT, then the radio as before
+- \[ \] RX-P25 (the wire and a system with `WIRE_Start`): MENU on a P25 control channel in VHF or UHF: NAC, SITE and MSGS count; 2 sweeps and finds it
+- \[ \] RX-P25: 3 follows a call to its voice channel, shows its talkgroup, comes back when it ends; ENC on an encrypted one
+- \[ \] RX-P25: `!app p` streams voice frames to the PC during a call
 - \[ \] FSK LOOK (`tests/fsklook_app.c`, driven over the cable): the level on a busy and an empty frequency differ; sync words found on a known 1200 bit/s FSK signal, none on an empty one
 - \[ \] CPU LAB 1.1 (`tests/cpulab_app.c`, made on the page, driven by `python tests/cpulab.py COM4 map out.json`): the sweep runs from 66 to 1160 MHz; what stands out, with the antenna on and off
 - \[ \] P25 FM (`p25fm` in UV-5R-Mini-Apps, needs a system with `FMRX_Tap`): it starts, the sound of the FM receiver is there, the keys still answer, EXIT gives back the radio and the key beeps
 - \[ \] P25 FM on a P25 signal in the FM band (a test transmitter): FRAMES counts; on a control channel above 108 MHz: whether FRAMES ever counts
-- \[ \] TRUNK: LOCKED, the system's number and the calls are right (against a scanner or RadioReference); how many OK and BAD
-- \[ \] TRUNK: A/B follows a call and comes back when it ends; EXIT: the radio receives as before
 - \[ \] TONECALL: 1750 Hz opens a repeater that wants it (into a dummy load first); refused outside the TX lock
 - \[ \] CALC, METRONOME, MINES: played with; the metronome is steady
 - \[ \] Apps page: a 1.0.3 radio is offered 1.0.4; "Update everything" puts it in and the radio starts; then BITCHAT installs (or says what to delete)
