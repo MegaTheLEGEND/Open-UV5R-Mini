@@ -278,7 +278,14 @@ def main():
     if a.no_market or not node:
         print('no market/%s: the Apps page has nothing to install' % ('' if a.no_market else ' (no node)'))
     else:
-        subprocess.run([node, os.path.join(ROOT, 'web', 'tools', 'mkmarket.mjs'), out], check=True)
+        # tried three times: node's own JIT sometimes dies on GitHub's runners ("Check failed: jit_page", SIGTRAP)
+        for tries in range(3):
+            r = subprocess.run([node, os.path.join(ROOT, 'web', 'tools', 'mkmarket.mjs'), out])
+            if r.returncode == 0:
+                break
+            print('mkmarket.mjs ended with %d%s' % (r.returncode, ', again' if tries < 2 else ''))
+        else:
+            sys.exit('mkmarket.mjs failed three times')
     open(os.path.join(out, '.nojekyll'), 'w').close()
     print('site in %s (build %s, %d compiler headers, llvm.wasm.gz %.1f MB)' % (
         out, meta['build'], len(hdrs), os.path.getsize(os.path.join(tc, 'llvm.wasm.gz')) / 1e6))
