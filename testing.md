@@ -248,6 +248,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] App cache: BITCHAT in the background, then open 8 other apps one after another: BITCHAT still gets messages
 - \[ \] App cache: an app installed before 1.0.19 still opens (or asks for an update); update it from the Apps page: it opens
 - \[ \] App cache: a system patch while apps are cached in the big slot: they still open after it
+- \[ \] AUDIO LINK by cable with the DMR app decoding: the voice plays without gaps (before 1.0.20 about a quarter of it came through)
+- \[ \] DMR app with BLUETOOTH OFF: a call plays on the speaker and the radio doesn't restart; the same with NXDN and P25
 - \[ \] AUDIO LINK by cable: Listen plays too; the remote's screen still follows while it sends
 
 ## 7. Off by default, or another radio

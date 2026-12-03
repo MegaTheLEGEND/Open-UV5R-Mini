@@ -28,7 +28,7 @@ NOTE = 'made by tools/mkapi.py from modules.def: do not edit'
 
 
 def parse(text):
-    d = {'major': 0, 'fn': [], 'var': [], 'module': []}
+    d = {'major': 0, 'fn': [], 'to': {}, 'var': [], 'module': []}
     for ln in text.splitlines():
         w = ln.split('#')[0].split()
         if not w:
@@ -36,7 +36,9 @@ def parse(text):
         if w[0] == 'major':
             d['major'] = int(w[1])
         elif w[0] == 'fn':
-            d['fn'].append(w[1])
+            n, _, to = w[1].partition('=')   # fn NAME=TARGET: the modules' NAME is the system's TARGET
+            d['fn'].append(n)
+            d['to'][n] = to or n
         elif w[0] == 'var':
             d['var'].append((w[1], int(w[2])))
         elif w[0] == 'gap':
@@ -91,11 +93,11 @@ def files(d):
     out = {}
     s = ['/* %s */' % NOTE, '\t.section .api,"ax"']
     for n in d['fn']:
-        s += ['\t.balign 4', '\tgoto %s' % n]
+        s += ['\t.balign 4', '\tgoto %s' % d['to'][n]]
     s += ['/* a function this build leaves out: a module calling it gets 0 back */', '\t.section .text.api_none,"ax"']
     for n in d['fn']:
         if n not in ('memcpy', 'memset'):
-            s += ['\t.weak %s' % n, '%s:' % n]
+            s += ['\t.weak %s' % d['to'][n], '%s:' % d['to'][n]]
     s += ['\tr0 = 0', '\trts', '']
     out['api.S'] = '\n'.join(s)
     s = ['/* %s: the system as the modules see it */' % NOTE, 'API_MAJOR = %d;' % d['major'], 'API_COUNT = %d;' % count]

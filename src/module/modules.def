@@ -150,7 +150,7 @@ fn ll_hci_create_conn
 fn ll_hci_create_conn_cancel
 fn ll_hci_disconnect
 fn le_hci_send_acl_packet
-fn malloc
+fn malloc=APP_Malloc
 fn APP_Notify
 fn APP_Background
 fn BT_Raw

@@ -287,7 +287,7 @@
 	.balign 4
 	goto le_hci_send_acl_packet
 	.balign 4
-	goto malloc
+	goto APP_Malloc
 	.balign 4
 	goto APP_Notify
 	.balign 4
@@ -650,8 +650,8 @@ ll_hci_create_conn_cancel:
 ll_hci_disconnect:
 	.weak le_hci_send_acl_packet
 le_hci_send_acl_packet:
-	.weak malloc
-malloc:
+	.weak APP_Malloc
+APP_Malloc:
 	.weak APP_Notify
 APP_Notify:
 	.weak APP_Background

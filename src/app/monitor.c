@@ -24,6 +24,11 @@ static uint8_t  s_audio;                 /* the sound (app/audiolink.h) asked fo
 static uint8_t  s_seq;
 static char     s_out[132];              /* its line on the way out */
 static uint8_t  s_out_n, s_out_i;
+/* the sound by cable: up to 4 lines in one go (the UART takes one chunk a tick; one line a tick was a quarter of the sound
+ * with a DMR app decoding, Sean 2026-12-03) */
+#define PACK_LINES 4u
+static char     s_pack[PACK_LINES * (AUDIO_LINE + 2u) + 1u] __attribute__((section(".ram2.monpack")));
+static uint16_t s_pack_n;
 
 /* where a streamed line goes: the sound's way (the page's, or Bluetooth when the AUDIO LINK app turned it on), else the picture's */
 static uint8_t way(void) { return AUDIO_On() ? (s_audio ? s_audio : 2u) : s_stream; }
@@ -280,6 +285,7 @@ static bool run(const char *s)
 		if (*s == '0') {
 			AUDIO_Stop();
 			s_audio = 0;
+			s_pack_n = 0;
 		} else if (*s == '1') {
 			AUDIO_Start();
 			s_audio = s_on_bt ? 2u : 1u;
@@ -413,6 +419,19 @@ void MON_Pump(void)
 
 	if (!(pic || AUDIO_On()) || UPD_Busy() || REMSET_Busy())
 		return;
+	if (way() == 1u && AUDIO_On() && s_out_i >= s_out_n) {
+		if (!s_pack_n)
+			for (unsigned j = 0; j < PACK_LINES && AUDIO_Line(s_pack + s_pack_n); j++) {
+				s_pack_n = (uint16_t)(s_pack_n + AUDIO_LINE);
+				s_pack[s_pack_n++] = '\r';
+				s_pack[s_pack_n++] = '\n';
+			}
+		if (s_pack_n) {                      /* all of it or, while the UART is busy, none: it waits for the next tick */
+			if (UART_SendStart((const uint8_t *)s_pack, s_pack_n))
+				s_pack_n = 0;
+			return;
+		}
+	}
 	for (unsigned chunks = 0; chunks < 6u; chunks++) {
 		int k;
 		uint8_t w = way();

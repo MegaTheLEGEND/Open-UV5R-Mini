@@ -2537,13 +2537,18 @@ static void bg_swap(void)
 	}
 }
 
+extern uint8_t gAppHeapMark;            /* platform/jl_sdk/fm_glue.c: whose an app's malloc is */
+void FMGLUE_AppBlocks(uint32_t from, uint32_t to);
+
 static void bg_run(bool run)
 {
 	if (!s_bg || (!run && !s_bg_runs))
 		return;
 	s_bg_runs = run;
 	bg_swap();
+	gAppHeapMark = 3u;
 	s_bg_tick(run);
+	gAppHeapMark = 2u;
 	bg_swap();
 }
 
@@ -2553,6 +2558,7 @@ void APP_BackgroundEnd(void)
 	if (s_bg)
 		s_bg_again = MODULES_Id(s_bg);
 	s_bg = 0;
+	FMGLUE_AppBlocks(3, 0);              /* what it took and didn't give back */
 }
 
 const AppDef_t *APP_BackgroundDef(void) { return s_bg; }
@@ -2593,6 +2599,7 @@ static void app_leave(const AppDef_t *a)
 		if (s_bg == a)
 			bg_swap();
 	}
+	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
 	s_paused = false;
 }
 

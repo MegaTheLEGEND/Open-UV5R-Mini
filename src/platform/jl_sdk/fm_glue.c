@@ -63,9 +63,30 @@ static void heap_init(void)
 /* everything allocated is given back at once (FMRX_Close: the libraries keep pointers we can't track) */
 uint32_t gFmAdcCalls, gFmAdcTimeouts, gFmDelays, gFmDelayFrom;
 
-void FMGLUE_HeapReset(void)              /* at every FM start */
+/* At every FM start (the DAC for key beeps and an app's sound too). The libraries' blocks go; an app's (APP_Malloc, used 2)
+ * stay where they are: without Bluetooth an app's buffers are in this heap, and the DAC opening as DMR's voice started
+ * gave them to the DAC driver (Sean, 2026-12-03: "dmr app always crashes without bluetooth"). */
+void FMGLUE_HeapReset(void)
 {
-	heap_init();
+	if (!s_heap_ready)
+		heap_init();
+	else {
+		Blk_t *last = 0;
+		gFmHeapUsed = 0;
+		for (uint8_t *p = s_fm.base; p < s_fm.base + s_fm.size; ) {
+			Blk_t *b = (Blk_t *)p;
+			if (b->used == 1u)
+				b->used = 0;
+			p += sizeof(Blk_t) + b->size;
+			if (b->used) {
+				gFmHeapUsed += b->size + sizeof(Blk_t);
+				last = 0;
+			} else if (last)                 /* one free block of all the free ones in a row */
+				last->size += sizeof(Blk_t) + b->size;
+			else
+				last = b;
+		}
+	}
 	gFmAdcCalls = gFmAdcTimeouts = gFmDelays = 0;
 }
 
@@ -80,7 +101,7 @@ void FMGLUE_BtHeap(bool on, void *base, uint32_t size)
 		s_bt.base = 0;
 }
 
-static void *heap_alloc(const Heap_t *h, size_t n, uint32_t *used, uint32_t *peak, uint32_t *fails)
+static void *heap_alloc(const Heap_t *h, size_t n, uint32_t *used, uint32_t *peak, uint32_t *fails, uint32_t mark)
 {
 	uint8_t *p = h->base;
 
@@ -96,7 +117,7 @@ static void *heap_alloc(const Heap_t *h, size_t n, uint32_t *used, uint32_t *pea
 				r->used = 0;
 				b->size = (uint32_t)n;
 			}
-			b->used = 1;
+			b->used = mark;
 			*used += b->size + sizeof(Blk_t);
 			if (*used > *peak)
 				*peak = *used;
@@ -114,13 +135,65 @@ void *malloc(size_t n)
 	if (s_bt.base) {
 		/* the Bluetooth heap first; what it can't fit from the FM heap (Sean, 2026-12-03: NXDN48 as a mode needs about
 		 * 14 KB, the Bluetooth heap had 12 left, and the mode "DID NOT START" with Bluetooth on) */
-		void *p = heap_alloc(&s_bt, n, &gBtHeapUsed, &gBtHeapPeak, &gBtAllocFails);
+		void *p = heap_alloc(&s_bt, n, &gBtHeapUsed, &gBtHeapPeak, &gBtAllocFails, 1u);
 		if (p || n < 1024u)              /* the library's small blocks never go there: broadcast FM resets that heap */
 			return p;
 	}
 	if (!s_heap_ready)
 		heap_init();
-	return heap_alloc(&s_fm, n, &gFmHeapUsed, &gFmHeapPeak, &gFmAllocFails);
+	return heap_alloc(&s_fm, n, &gFmHeapUsed, &gFmHeapPeak, &gFmAllocFails, 1u);
+}
+
+/* An app's malloc (module/modules.def: its malloc is this one): as malloc, but kept over FMGLUE_HeapReset, and marked
+ * as the open app's (2) or the one in the background's (3, app.c while its tick runs): app.c gives them back when that app
+ * ends (FMGLUE_AppBlocks). Until 1.0.20 the FM reset was what gave back what an app left behind. */
+static bool heap_free(const Heap_t *h, void *q, uint32_t *used);
+uint8_t gAppHeapMark = 2u;
+
+void *APP_Malloc(size_t n)
+{
+	if (s_bt.base) {
+		void *p = heap_alloc(&s_bt, n, &gBtHeapUsed, &gBtHeapPeak, &gBtAllocFails, gAppHeapMark);
+		if (p)
+			return p;
+	}
+	if (!s_heap_ready)
+		heap_init();
+	return heap_alloc(&s_fm, n, &gFmHeapUsed, &gFmHeapPeak, &gFmAllocFails, gAppHeapMark);
+}
+
+static void blocks(const Heap_t *h, uint32_t from, uint32_t to, uint32_t *used)
+{
+	if (!h->base || (h == &s_fm && !s_heap_ready))
+		return;
+	for (uint8_t *p = h->base; p < h->base + h->size; p += sizeof(Blk_t) + ((Blk_t *)p)->size) {
+		Blk_t *b = (Blk_t *)p;
+		if (b->used == from) {
+			if (to)
+				b->used = to;
+			else
+				heap_free(h, p + sizeof(Blk_t), used);   /* joins the free block after it */
+		}
+	}
+	if (!to) {                               /* and the free ones before it: room in one piece again */
+		Blk_t *last = 0;
+		for (uint8_t *p = h->base; p < h->base + h->size; ) {
+			Blk_t *b = (Blk_t *)p;
+			p += sizeof(Blk_t) + b->size;
+			if (b->used)
+				last = 0;
+			else if (last)
+				last->size += sizeof(Blk_t) + b->size;
+			else
+				last = b;
+		}
+	}
+}
+
+void FMGLUE_AppBlocks(uint32_t from, uint32_t to)
+{
+	blocks(&s_bt, from, to, &gBtHeapUsed);
+	blocks(&s_fm, from, to, &gFmHeapUsed);
 }
 
 static bool heap_free(const Heap_t *h, void *q, uint32_t *used)
@@ -157,6 +230,7 @@ void *zalloc(size_t n)
 
 void *calloc(size_t a, size_t b) { return zalloc(a * b); }
 
+#ifndef FMGLUE_HEAP_ONLY                 /* tests/heap_host.c takes only the heap */
 /* ------------------------------------------------------------------------------------------- interrupts */
 static uint32_t s_irq_was;
 static volatile int s_irq_depth;
@@ -382,3 +456,4 @@ int audio_sample_sync_set_device(void *s, uint8_t d) { (void)s; (void)d; return 
 int audio_sample_sync_stop(void *s) { (void)s; return 0; }
 int audio_sample_sync_update_count(void *s, int n) { (void)s; (void)n; return 0; }
 int audio_sample_sync_us_time_distance(void *s, uint32_t t) { (void)s; (void)t; return 0; }
+#endif

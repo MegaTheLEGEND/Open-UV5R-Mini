@@ -79,7 +79,12 @@ void uart_test_rearm(void);
 #define TX_WAIT     2000000u             /* loops; 64 bytes at 1200 baud is ~0.5 s */
 
 static uint8_t  s_rx[RXBUF_LEN] __attribute__((aligned(4)));
+#ifdef CORE_BUILD
 static uint8_t  s_tx[0x40] __attribute__((aligned(4)));
+#else /* the system's: room for 4 lines of AUDIO LINK at once (app/monitor.c), so the sound keeps up when the main loop is
+       * slow (a DMR app decoding) */
+static uint8_t  s_tx[0x180] __attribute__((aligned(4)));
+#endif
 static uint8_t  s_fifo[FIFO_LEN];
 static uint32_t s_head, s_tail;          /* FIFO write and read counts */
 static uint32_t s_tx_n;                          /* bytes in s_tx: the last chunk sent, for the echo check */
