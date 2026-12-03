@@ -21,7 +21,10 @@
 #endif
 #include "app/monitor.h"
 #include "app/remset.h"
-#if MON_ENABLE && APP_APRS_ENABLE
+/* The APRS app's settings on the Remote page: in the system, shown when the app is installed (it is in the apps repo since
+ * 1.0.18; Sean, 2026-12-03: "we absolutely need app settings in the remote") */
+#define APRS_SETTINGS 1
+#if MON_ENABLE && APRS_SETTINGS
 #include "radio/aprsconf.h"
 #endif
 #include "driver/uart.h"
@@ -5265,7 +5268,7 @@ static const Extra_t EXTRA[] = {
 	{ X_FM,    0, 0, "FM RADIO STATION" },
 	{ X_FMVOL, 0, 0, "FM RADIO VOLUME" },
 #endif
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 	{ X_CALL,  0, MOD_APRS, "APRS CALL SIGN" },
 	{ X_SSID,  0, MOD_APRS, "APRS SSID" },
 	{ X_ICON,  0, MOD_APRS, "APRS ICON" },
@@ -5389,7 +5392,7 @@ static bool get_int(const char *s, int *v)
 	return !*s;
 }
 
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 static AprsConf_t aprs_conf(void)
 {
 	AprsConf_t c;
@@ -5428,7 +5431,7 @@ static int list_info(int id, int *at)
 		return 2;
 	}
 	case X_FMVOL:    *at = s_fm_vol <= 15u ? s_fm_vol : -1; return 16;
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 	case X_SSID:     *at = aprs_conf().ssid; return 16;
 	case X_ICON:     *at = aprs_conf().icon; return (int)APRS_ICONS;
 	case X_EVERY:    *at = aprs_conf().every; return 4;
@@ -5454,7 +5457,7 @@ const char *SETLIST_Option(int id, int k, char b[24])
 	case M_RXTONE: case M_TXTONE: return TONE_Format(b, TONE_Step(0, k));
 	case M_SHIFT:    return L_SHIFT[k];
 	case M_POWER:    return L_POWER[k];
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 	case X_ICON:     return APRSCONF_ICONS[k].name;
 	case X_EVERY:    return L_EVERY[k];
 #endif
@@ -5512,7 +5515,7 @@ bool SETLIST_Get(int id, SetRow_t *o)
 		if (s_fm_10k)
 			copy_text(put_dec(o->buf, (int32_t)s_fm_10k * 1000), " MHZ", 5);
 		break;
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 	case X_CALL:
 		o->kind = SETK_TEXT;
 		o->a = 6;
@@ -5564,7 +5567,7 @@ static const char *put_list(int id, int k)
 		return "built without saving";
 #endif
 	case X_FMVOL:  APP_SetFm(APP_FmKhz(), (uint8_t)k); return 0;
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 	case X_SSID: case X_ICON: case X_EVERY: {
 		AprsConf_t c = aprs_conf();
 		uint8_t p[APRS_PACK_LEN];
@@ -5623,7 +5626,7 @@ static const char *put_other(int id, const char *v)
 			return "64 to 108 MHz";
 		APP_SetFm((uint32_t)d / 100u, s_fm_vol);
 		return 0;
-#if APP_APRS_ENABLE
+#if APRS_SETTINGS
 	case X_CALL: case X_LAT: case X_LON: {
 		AprsConf_t c = aprs_conf();
 		uint8_t p[APRS_PACK_LEN];

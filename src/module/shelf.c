@@ -119,9 +119,17 @@ uint32_t SHELF_Free(void)
 
 uint32_t SHELF_Slot(uint32_t size) { return size > MAP_RUN_LEN ? MAP_BIG : MAP_RUN; }
 
+/* where a module was linked for: the big slot when its AppDef_t is there */
+static uint32_t slot_of(const ModHead_t *m, uint32_t size)
+{
+	return m->def >= MAP_BIG && m->def < MAP_BIG + MAP_BIG_LEN ? MAP_BIG : SHELF_Slot(size);
+}
+
+uint32_t SHELF_SlotOf(const ShelfApp_t *a) { return a->flags & MOD_F_BIG ? MAP_BIG : SHELF_Slot(a->size); }
+
 static bool fits(const ModHead_t *h, uint32_t size)
 {
-	uint32_t r = SHELF_Slot(size);
+	uint32_t r = slot_of(h, size);
 
 	return size >= sizeof *h && size <= MAP_BIG_LEN && h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->size == size
 	       && (h->flags & (MOD_F_RUN | MOD_F_SHARED)) == (MOD_F_RUN | MOD_F_SHARED) && !(h->def & 3u)
@@ -188,7 +196,7 @@ static void bytes(const uint8_t *image, uint32_t o, uint8_t *b, uint32_t n)
 
 static bool name_of(const uint8_t *image, const ModHead_t *m, uint32_t size, ShelfHead_t *h)
 {
-	uint32_t r = SHELF_Slot(size), p;
+	uint32_t r = slot_of(m, size), p;
 	uint8_t w[4], t[13];
 
 	bytes(image, m->def - r, w, 4);
@@ -217,9 +225,11 @@ static const char *head_of(const uint8_t *image, const ModHead_t *m, uint32_t si
 	                    .layout = MAP_LAYOUT, .api_major = m->api_major, .api_count = m->api_count };
 	if (!name_of(image, m, size, h))
 		return "name";
-	bytes(image, m->def - SHELF_Slot(size) + MOD_DEF_PTT_STAYS, &stays, 1);
+	bytes(image, m->def - slot_of(m, size) + MOD_DEF_PTT_STAYS, &stays, 1);
 	if (stays)
 		h->flags |= MOD_F_CALL;
+	if (slot_of(m, size) == MAP_BIG)
+		h->flags |= MOD_F_BIG;
 	h->check = head_check(h);
 	return 0;
 }
@@ -330,7 +340,7 @@ static const char *end(uint32_t crc, bool (*ok)(const ModHead_t *h))
 	if (c != crc)
 		return "crc";
 	EXTFLASH_Read(at(s_from) + PAGE, (uint8_t *)&m, sizeof m);
-	if (!fits(&m, size) || SHELF_Slot(size) != MAP_BIG || !ok(&m))
+	if (!fits(&m, size) || slot_of(&m, size) != MAP_BIG || !ok(&m))
 		return "not for this system";
 	if ((why = head_of(0, &m, size, crc, &h)) != 0)
 		return why;
@@ -398,7 +408,7 @@ const char *SHELF_Load(const ShelfApp_t *a)
 	static const PATCH_Port PORT = { .read = rd };
 	static char why[22];
 	const ModHead_t *h;
-	uint32_t crc = 0, len = (a->size + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u), r = SHELF_Slot(a->size);
+	uint32_t crc = 0, len = (a->size + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u), r = SHELF_SlotOf(a);
 
 	if (a->api_major != API_MAJOR || a->api_count > API_COUNT)
 		return "UPDATE THE SYSTEM";
@@ -450,6 +460,7 @@ const ShelfApp_t *SHELF_App(int i) { (void)i; return 0; }
 uint32_t          SHELF_Free(void) { return 0; }
 bool              SHELF_Fits(const uint8_t *image, uint32_t size) { (void)image; (void)size; return false; }
 uint32_t          SHELF_Slot(uint32_t size) { (void)size; return MAP_RUN; }
+uint32_t          SHELF_SlotOf(const ShelfApp_t *a) { (void)a; return MAP_RUN; }
 const char       *SHELF_Begin(uint32_t size) { (void)size; return "not in this build"; }
 const char       *SHELF_Page(uint32_t off, const uint8_t *p, uint32_t n) { (void)off; (void)p; (void)n; return "not in this build"; }
 const char       *SHELF_End(uint32_t crc, bool (*ok)(const ModHead_t *h)) { (void)crc; (void)ok; return "not in this build"; }

@@ -145,7 +145,9 @@ export const sectorsOf = size => Math.ceil((size + 256) / 4096);
 export function forShelf(bin, have, name, code) {
   const { id, gone } = shelfId(have.all, name, code), data = bin.slice();
   data[32] = id;
-  const big = data.length > have.shelf.len;               // the big run slot's (src/module/shelf.h): the radio goes by the size too
+  // the big run slot's (src/module/shelf.h): by its size, or where it was linked (MOD_F_BIG, 1.0.18)
+  const at = data[8] | data[9] << 8 | data[10] << 16 | data[11] * 0x1000000;
+  const big = data.length > have.shelf.len || (!!have.shelf.big && at >= have.shelf.big);
   if (big && !(data.length <= have.shelf.blen)) throw new Error(have.shelf.big ? `${name} is too big: ${have.shelf.blen / 1024} KB at most` : `${name} needs a newer system for apps over ${have.shelf.len / 1024} KB`);
   const m = { ...checkApp(data, big ? have.shelf.big : have.shelf.run, id, (big ? have.shelf.blen : have.shelf.len) / UNIT), ext: true, gone };
   const back = have.ext.find(x => x.id === id)?.sectors || 0;
@@ -199,7 +201,12 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   if (have?.shelf) {
     const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0) | (modeOf(code) ? F_MODE : 0) | (btOf(code) ? F_BT : 0);
     let bin;
-    try { bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, flags); } catch (e) {
+    // one that goes on in the background: the big slot, so that an app opened meanwhile (in the small one) leaves it alone
+    const bg = have.shelf.big && /\bAPP_Background\s*\(/.test(code) && /\bMOD_F_BIG\b/.test(files['src/module/map.h'] || '');
+    if (bg) {
+      log('(it goes on in the background: made for the big slot)');
+      bin = await run(have.shelf.big, have.shelf.blen / UNIT, ID_MIN, flags);
+    } else try { bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, flags); } catch (e) {
       if (!have.shelf.big || !s_tooBig) throw e;           // bigger than the run slot: the big one, on systems that have it
       log(`(over ${have.shelf.len / 1024} KB: made for the big slot)`);
       bin = await run(have.shelf.big, have.shelf.blen / UNIT, ID_MIN, flags);

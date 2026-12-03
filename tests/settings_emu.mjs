@@ -5,9 +5,11 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { LineLink, Picture } from '../web/lib/remote.js';
 import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot } from '../web/lib/settings.js';
+import { buildExtra, extImage } from './userbuild.mjs';
 
 const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve',
-  ...(process.argv.includes('--no-aprs') ? ['--drop', '1E4F000'] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+  // APRS is an app of the apps repo since 1.0.18: installed on the external flash here, or not with --no-aprs
+  ...(process.argv.includes('--no-aprs') ? [] : ['--ext', extImage([await buildExtra('aprs')], 'build/tmp/set_ext.bin')])], { stdio: ['pipe', 'pipe', 'inherit'] });
 let outside = 0, bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 
@@ -42,7 +44,7 @@ if (process.argv.includes('--no-aprs')) {
   p.kill();
   process.exit(bad ? 1 : 0);
 }
-check(!all().some(r => r.name.startsWith('APRS')), 'no APRS rows: APRS is an app of the apps repo since 1.0.18 and has its settings in its own menu');
+check(!!row('APRS CALL SIGN'), 'the APRS app is in: its settings are listed');
 let lists = 0;
 for (const r of all()) if (r.kind === 'list') {
   const o = await readOptions(link, r);
@@ -79,11 +81,17 @@ await put('SCAN FROM', 480, /^refused/);
 await put('A/B', 1, 'B');
 await put('A/B', 0, 'A');
 await put('BACKLIGHT', 9, /^refused: not one/);
+await put('APRS LATITUDE', '10', /^refused: set the call/);
+await put('APRS CALL SIGN', 'n0call', 'N0CALL');
+await put('APRS CALL SIGN', 'N0-CALL', /^refused/);
+await put('APRS LATITUDE', '-12.5', '-12.5');
+await put('APRS LONGITUDE', '100.25', '100.25');
+await put('APRS SSID', 7, '7');
 await put('FM RADIO STATION', '101.1', '101.1 MHZ');
 await put('FM RADIO VOLUME', 3, '3');
 try { await link.cmd('set put 250 1'); check(false, 'an unknown id is refused'); } catch (e) { check(/not in this radio/.test(e.message), 'an unknown id is refused'); }
 for (const s of conf.sections) s.rows = await readSection(link, s.id);
-check(row('FREQUENCY').value === '146.94 MHZ' && row('RX TONE').value === 'D754I' && row('= PRESS').value === 'WEATHER',
+check(row('FREQUENCY').value === '146.94 MHZ' && row('RX TONE').value === 'D754I' && row('= PRESS').value === 'WEATHER' && row('APRS SSID').value === '7',
   'read again: the changes are there');
 
 // the screen: the radio sends it by itself

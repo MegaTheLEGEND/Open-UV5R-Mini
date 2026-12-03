@@ -155,7 +155,7 @@ def shelf_test(new_radio, mods):
     check(shelf()[1] == want and opened(30) == 'OPENED SLOT 0', 'after a restart: both there, and the last one still in the slot')
     check([m['id'] for m in U.info(r)['mods']] == [m['id'] for m in sorted(mods, key=lambda m: m['id'])], 'the slot is not a module of the main flash')
     # refused
-    no(lambda: put(shelf_app(api, aid=27)), 'not for', 'shelf: an id of the system')
+    no(lambda: put(shelf_app(api, aid=18)), 'not for', 'shelf: an id of the system')
     no(lambda: put(shelf_app(api + 1)), 'not for', 'shelf: needs a newer system')
     no(lambda: put(shelf_app(api, at=0x01E39000)), 'not for', 'shelf: linked for another place')
     no(lambda: put(shelf_app(api, flags=4)), 'not for', 'shelf: not made for the slot')

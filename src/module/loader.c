@@ -275,8 +275,12 @@ const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 	*why = 0;
 	for (uint8_t i = 0; i < s_n; i++)
 		if (s_app[i].def == def && s_app[i].shelf && !s_app[i].head) {
-			h = (const ModHead_t *)(uintptr_t)SHELF_Slot(s_app[i].shelf->size);
-			MODULES_Evict();
+			h = (const ModHead_t *)(uintptr_t)SHELF_SlotOf(s_app[i].shelf);
+			/* only what is in the slot it needs: an app in the other one (BITCHAT in the big slot, going on in the
+			 * background) stays (Sean, 2026-12-03: since the apps moved out of the system, opening SNAKE ended it) */
+			for (uint8_t k = 0; k < s_n; k++)
+				if (s_app[k].shelf && s_app[k].head && SHELF_SlotOf(s_app[k].shelf) == (uint32_t)(uintptr_t)h)
+					leave_slot(k);
 			if ((*why = SHELF_Load(s_app[i].shelf)) != 0)
 				return 0;
 			if (!MODULES_Good(h) || !(h->flags & MOD_F_RUN)) {

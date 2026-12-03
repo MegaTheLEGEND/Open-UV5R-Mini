@@ -39,12 +39,12 @@ export function extImage(mods, file = 'build/tmp/ext.bin', base = null) {
   f.fill(0, 0x100000, 0x100010);
   f.write('UV5R-MINI APPS1', 0x100000);
   for (const m of mods) {
-    const d = Buffer.from(m.data), at = 0x100000 + s * 0x1000, h = Buffer.alloc(44), def = d.readUInt32LE(8) - 0x1E42000;
+    const d = Buffer.from(m.data), at = 0x100000 + s * 0x1000, h = Buffer.alloc(44), big = d.readUInt32LE(8) >= 0x1E54000, def = d.readUInt32LE(8) - (big ? 0x1E54000 : 0x1E42000);
     if (m.id >= 30) d[32] = id++;
     h.write('XAP1', 0);
     h.writeUInt32LE(d.length, 4);
     h.writeUInt32LE(crc32(d), 8);
-    h[12] = d[32]; h[13] = d[33] | (d[def + 21] ? 32 : 0); h[14] = sectorsOf(d.length);
+    h[12] = d[32]; h[13] = d[33] | (d[def + 21] ? 32 : 0) | (big ? 128 : 0); h[14] = sectorsOf(d.length);
     h.writeUInt16LE(m.ver, 16);
     h.writeUInt16LE(3, 18);
     h.writeUInt16LE(d.readUInt16LE(4), 20);

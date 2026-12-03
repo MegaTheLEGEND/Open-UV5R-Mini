@@ -52,6 +52,7 @@ const char       *SHELF_Load(const ShelfApp_t *a);   /* into the run slot, if it
 bool              SHELF_Fits(const uint8_t *image, uint32_t size);
 /* Where it runs: MAP_RUN, or MAP_BIG for one bigger than MAP_RUN_LEN */
 uint32_t          SHELF_Slot(uint32_t size);
+uint32_t          SHELF_SlotOf(const ShelfApp_t *a);   /* the one it runs in (MOD_F_BIG) */
 /* One bigger than the RAM takes: SHELF_Begin, then its pages in order (256 bytes, the last may be shorter), then SHELF_End; it
  * is on the shelf only once that says yes. ok: the caller's own look at its header. */
 const char       *SHELF_Begin(uint32_t size);

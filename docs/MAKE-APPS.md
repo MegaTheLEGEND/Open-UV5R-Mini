@@ -274,7 +274,7 @@ examples with the site's compiler (`--emu`: and puts one into the built image in
 
 ## In the background
 
-`APP_Background(tick)`, called from `leave()`, keeps an app going after EXIT (a system after 1.0.5; `#define APP_NEEDS "APP_Background"`). The system calls `tick(true)` each
+An app that calls `APP_Background` is made for the big run slot (system 1.0.18), so another app opened meanwhile doesn't end it. `APP_Background(tick)`, called from `leave()`, keeps an app going after EXIT (a system after 1.0.5; `#define APP_NEEDS "APP_Background"`). The system calls `tick(true)` each
 tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true)` again afterwards. At most 256 bytes of the app's RAM are kept, and the
 system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds

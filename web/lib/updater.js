@@ -15,6 +15,8 @@ async function cmd(link, line, ms = 5000) {
   for (let n = 0; ; n++) try { return await link.cmd('up ' + line, ms); } catch (e) {
     // the line itself was damaged on the way ("err ? ...", nothing said why): again
     if (n < 3 && !link.closed && !e.lines?.length && e.message.startsWith('err ?')) { await new Promise(r => setTimeout(r, 200)); continue; }
+    // Bluetooth: the link stopped (nothing came back at all): a new one, and the line again; the radio keeps what it has for 20 s
+    if (n < 2 && link.revive && !link.closed && !e.lines?.length && /no reply/.test(e.message)) { await link.revive(); continue; }
     throw new Refused(e.lines?.length && e.lines[e.lines.length - 1].startsWith('up ') ? e.lines[e.lines.length - 1].slice(3) : e.message);
   }
 }

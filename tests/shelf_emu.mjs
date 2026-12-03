@@ -80,12 +80,12 @@ check(r.bt.join() === '1', 'it has Bluetooth: ' + r.bt);
 await r.home();
 await r.wait(1500);
 check(r.bt.join() === '1', 'and in the background');
-await open(r, 'VM', 900, 'BREAKOUT');               // takes the slot
-check(r.bt.join() === '1,0', 'another one in the slot: BITCHAT is out: ' + r.bt);
+await open(r, 'VM', 900, 'BREAKOUT');               // the small slot: BITCHAT, in the big one since 1.0.18, goes on
+check(r.bt.join() === '1', 'another app open: BITCHAT goes on: ' + r.bt);
 await r.key('4');
 await r.home();
 await r.wait(3000);
-check(r.bt.join() === '1,0,1', 'then back by itself: ' + r.bt);
+check(r.bt.join() === '1', 'and after it: ' + r.bt);
 await open(r, 'AB', 900, 'BITCHAT');
 await r.key('9');
 await r.home();
