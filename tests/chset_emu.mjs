@@ -1,4 +1,4 @@
-// Squelch and step follow the channel, not the side (app.c channel_keep), in the built image in the emulator: two channels
+// Squelch, step and power follow the channel, not the side (app.c channel_keep), in the built image in the emulator: two channels
 // saved with SAVE CH, the squelch changed on the first in channel mode; the second keeps its own, the first its new one, the
 // VFO its own.
 //   make ufw ...; node tests/chset_emu.mjs
@@ -64,6 +64,20 @@ await r.key('DOWN');
 check(/freq ([\d.]+)/.exec(await r.state())[1] === first && (await r.sql()) === '6', 'back: the first channel kept its new squelch: ' + await r.sql());
 await r.key('VM');
 check((await r.state()).includes(' VFO ') && (await r.sql()) === '3', 'the VFO has its own: ' + await r.sql());
+// POWER OFF (receive only) on the second channel is that channel's too (Sean, 2026-12-03)
+await r.key('VM');
+await r.key('UP');
+const pw = async () => (await r.row('TX POWER')).value;
+await putSetting(r, (await r.row('TX POWER')).id, 2);
+check((await pw()) === 'OFF', 'POWER OFF set: ' + await pw());
+await r.key('DOWN');
+check((await pw()) !== 'OFF', 'the first channel still transmits: ' + await pw());
+await r.key('UP');
+check((await pw()) === 'OFF', 'back on the second: still OFF: ' + await pw());
+await putSetting(r, (await r.row('TX POWER')).id, 1);
+await r.key('DOWN');
+await r.key('UP');
+check((await pw()) === 'LOW', 'LOW kept too: ' + await pw());
 r.end();
 console.log(bad ? bad + ' FAILED' : 'chset_emu: all passed');
 process.exit(bad ? 1 : 0);

@@ -1400,13 +1400,20 @@ static int channel_write(int n)
 /* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
  * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
  * following the vfo and not the channel". */
-static void channel_keep(void)
+static void channel_keep_as(bool power)
 {
 #if SETTINGS_ENABLE_SAVE
 	Channel_t c;
 
 	if (!s_mr || s_ch < 0 || !CHANNEL_Load((uint16_t)s_ch, &c))
 		return;
+	if (power) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
+		c.low_power = gVfo.power == POWER_LOW;
+		if (gVfo.rx_only)
+			c.tx = 0;
+		else if (!c.tx)
+			c.tx = gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq;
+	}
 	c.has_ext = true;
 	c.mode = (uint8_t)s_mode[s_active];
 	c.mode_idx = (uint8_t)(s_mode[s_active] >> 8);
@@ -1414,8 +1421,12 @@ static void channel_keep(void)
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
 	(void)CHANNEL_Save((uint16_t)s_ch, &c);
+#else
+	(void)power;
 #endif
 }
+
+static void channel_keep(void) { channel_keep_as(false); }
 
 /* a name typed: the channel's or the radio's. 0: kept */
 static const char *put_name(int id, const char *v)
@@ -1590,6 +1601,7 @@ static void menu_change(int i, int dir)
 			if (k < 2)
 				gVfo.power = k ? POWER_LOW : POWER_HIGH;
 		}
+		channel_keep_as(true);           /* the channel's own (Sean, 2026-12-03: OFF was gone after leaving it) */
 		break;
 #if SETTINGS_ENABLE_SAVE
 	case M_CHSAVE:

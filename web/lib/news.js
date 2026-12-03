@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-03T06:42:00Z', text: 'TX POWER and OFF stay with the channel' },
   { at: '2026-12-03T12:00:00Z', text: 'Scan stops on signals; no noise burst after a call' },
   { at: '2026-12-03T12:00:00Z', text: 'Squelch on each side; TX crossed out if receive only' },
   { at: '2026-12-03T01:03:00Z', text: 'Squelch, step and modulation follow the channel' },
