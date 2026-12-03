@@ -3,10 +3,11 @@
 #define MODULE_MODULES_H
 
 #define API_MAJOR 1u
-#define API_COUNT 183u
+#define API_COUNT 208u
 enum {
 	MOD_WEATHER = 1,
 	MOD_HEARD = 2,
+	MOD_FMRADIO = 0,
 	MOD_SYSINFO = 18,
 	MOD_TASKS = 40,
 };

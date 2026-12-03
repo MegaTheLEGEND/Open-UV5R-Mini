@@ -66,9 +66,6 @@ static void ram_init(const ModHead_t *h)
 void MODULES_Init(void)
 {
 	s_n = 0;
-#if APP_FM_ENABLE
-	add(&APP_FM, 0, 0, 0);
-#endif
 	for (uint32_t a = MAP_MODULES; a < MAP_MODULES_END; a += MAP_UNIT) {
 		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
 		if (!MODULES_Good(h))
@@ -201,7 +198,7 @@ const AppDef_t *MODULES_At(bool bt, int i)
 const AppDef_t *MODULES_Find(uint8_t id)
 {
 	for (uint8_t i = 0; i < s_n; i++)
-		if (s_app[i].id == id && (id || !s_app[i].head))
+		if (s_app[i].id == id)     /* 0: FM BROADCAST (an app module since 1.0.22; the apps of the external flash are 30 and up) */
 			return s_app[i].def;
 	return 0;
 }

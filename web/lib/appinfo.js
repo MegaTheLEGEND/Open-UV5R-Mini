@@ -5,8 +5,9 @@
 // An app of a newer version that is missing here still shows, with its switch's help text. id: src/module/modules.def.
 
 export const APPS = [
-  { id: 0, sw: 'ENABLE_APP_FM', name: 'FM RADIO', title: 'FM radio', cat: 'Listen', img: 'app_fm_rds', builtin: true,
-    text: 'Broadcast radio from 64 to 108 MHz with presets and RDS. It is part of the system, so it can be left out of a build but not added or removed later.' },
+  { id: 0, sw: 'ENABLE_APP_FM', name: 'FM BROADCAST', title: 'FM broadcast', cat: 'Listen', img: 'app_fm_rds',
+    text: 'Broadcast radio from 64 to 108 MHz with presets and RDS. It needs a system built with FM, which the usual builds are.',
+    news: { '2.0': 'Now an app of its own, renamed from FM RADIO' } },
   { id: 1, sw: 'ENABLE_APP_WEATHER', name: 'WEATHER', title: 'Weather', cat: 'Listen', img: 'app_weather',
     text: 'The NOAA and Canadian weather channels. It finds the strongest one when you open it.',
     news: { '1.1': 'Picks the strongest channel reliably: reads each one three times.' } },

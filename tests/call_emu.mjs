@@ -90,19 +90,19 @@ await rx(0);
 await home();
 check((await state()).includes('screen MAIN'), 'main screen');
 // FM RADIO: the BK4819 listens all the time
-await open('FM RADIO');
+await open('FM BROADCAST');
 await wait(3000);
-check(!call && (await state()).includes('app FM_RADIO'), 'FM RADIO, no signal: stays, no call: ' + await state());
+check(!call && (await state()).includes('app FM_BROADCAST'), 'FM RADIO, no signal: stays, no call: ' + await state());
 {
   const t = await up();
   await rx(1);
   check(await until(() => call, 2000), 'FM RADIO, a call: ' + call);
   console.log('      after ' + (await up() - t) + ' ms');
 }
-check((await state()).includes('app FM_RADIO'), 'FM RADIO waits');
+check((await state()).includes('app FM_BROADCAST'), 'FM RADIO waits');
 await rx(0);
 await wait(9000);
-check(!call && (await state()).includes('app FM_RADIO'), 'FM RADIO goes on');
+check(!call && (await state()).includes('app FM_BROADCAST'), 'FM RADIO goes on');
 await home();
 p.stdin.write('QUIT\n');
 p.kill();

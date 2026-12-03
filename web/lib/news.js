@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-03T23:37:00Z', text: 'FM RADIO is now the app FM BROADCAST' },
   { at: '2026-12-03T22:46:00Z', text: 'DTMF from the keypad; smoother audio; last channel kept' },
   { at: '2026-12-03T10:14:00Z', text: 'DMR and NXDN work with Bluetooth off; smoother Listen' },
   { at: '2026-12-03T09:23:00Z', text: 'Installed apps open at once; fewer flash writes' },

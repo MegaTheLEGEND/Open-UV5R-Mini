@@ -366,6 +366,56 @@
 	goto TASKS_Mem
 	.balign 4
 	goto TASKS_Go
+	.balign 4
+	goto APP_FmKhz
+	.balign 4
+	goto APP_FmVolume
+	.balign 4
+	goto APP_SetFm
+	.balign 4
+	goto BCAST_ClockCheck
+	.balign 4
+	goto FMDIAG_Last
+	.balign 4
+	goto FMDIAG_Live
+	.balign 4
+	goto FMDIAG_Open
+	.balign 4
+	goto FMRX_Stereo
+	.balign 4
+	goto FMRX_ToneFill
+	.balign 4
+	goto FMRX_TooFast
+	.balign 4
+	goto RDS_CallSign
+	.balign 4
+	goto RDS_Info
+	.balign 4
+	goto RDS_Poll
+	.balign 4
+	goto RDS_PtyName
+	.balign 4
+	goto SYSTEM_SetTicksPerSec
+	.balign 4
+	goto UI_FmDraw
+	.balign 4
+	goto UI_RdsDraw
+	.balign 4
+	goto FMTX_Close
+	.balign 4
+	goto FMTX_Key
+	.balign 4
+	goto FMTX_Open
+	.balign 4
+	goto FMTX_RateHz
+	.balign 4
+	goto FMTX_Second
+	.balign 4
+	goto FMTX_SetAudio
+	.balign 4
+	goto FMTX_SetPower
+	.balign 4
+	goto FMTX_Tune
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -730,5 +780,55 @@ SHELF_Free:
 TASKS_Mem:
 	.weak TASKS_Go
 TASKS_Go:
+	.weak APP_FmKhz
+APP_FmKhz:
+	.weak APP_FmVolume
+APP_FmVolume:
+	.weak APP_SetFm
+APP_SetFm:
+	.weak BCAST_ClockCheck
+BCAST_ClockCheck:
+	.weak FMDIAG_Last
+FMDIAG_Last:
+	.weak FMDIAG_Live
+FMDIAG_Live:
+	.weak FMDIAG_Open
+FMDIAG_Open:
+	.weak FMRX_Stereo
+FMRX_Stereo:
+	.weak FMRX_ToneFill
+FMRX_ToneFill:
+	.weak FMRX_TooFast
+FMRX_TooFast:
+	.weak RDS_CallSign
+RDS_CallSign:
+	.weak RDS_Info
+RDS_Info:
+	.weak RDS_Poll
+RDS_Poll:
+	.weak RDS_PtyName
+RDS_PtyName:
+	.weak SYSTEM_SetTicksPerSec
+SYSTEM_SetTicksPerSec:
+	.weak UI_FmDraw
+UI_FmDraw:
+	.weak UI_RdsDraw
+UI_RdsDraw:
+	.weak FMTX_Close
+FMTX_Close:
+	.weak FMTX_Key
+FMTX_Key:
+	.weak FMTX_Open
+FMTX_Open:
+	.weak FMTX_RateHz
+FMTX_RateHz:
+	.weak FMTX_Second
+FMTX_Second:
+	.weak FMTX_SetAudio
+FMTX_SetAudio:
+	.weak FMTX_SetPower
+FMTX_SetPower:
+	.weak FMTX_Tune
+FMTX_Tune:
 	r0 = 0
 	rts

@@ -22,6 +22,7 @@
 #if APP_FM_ENABLE
 #include "app/app.h"
 #include "app/bcast.h"
+#include "app/fmdiag.h"
 #include "app/keys.h"
 #include "platform/jl_sdk/fmrx.h"
 #if APP_FMTX_ENABLE
@@ -55,7 +56,6 @@ static uint8_t  s_typed;
 static bool     s_seek;
 static uint32_t s_seek_from;
 static uint16_t s_ms, s_msg_ms;
-static uint32_t s_last_irqs, s_last_out;
 static bool     s_ok, s_started;
 static uint32_t s_mode;
 static uint8_t  s_rt_len, s_rt_off;      /* RDS radio text: its length, where the scrolling window starts */
@@ -329,216 +329,18 @@ static void typed_tune(void)
 	tune(khz);
 }
 
-static void diag(void)
-{
-	FmrxStats_t st;
-	char *p;
-	uint32_t irqs, outs;
+static void diag(void) { FMDIAG_Live(s_f.diag); }
 
-	if (!DEBUG_ON)                       /* the live counters are for bring-up */
-		return;
-
-	FMRX_Stats(&st);
-	irqs = st.irqs - s_last_irqs;
-	outs = st.dac_out - s_last_out;
-	s_last_irqs = st.irqs;
-	s_last_out = st.dac_out;
-
-	p = s_f.diag[0];                     /* "S9 CK0200/01C2 T0/40": ADC time-outs / calls */
-	*p++ = 'S';
-	*p++ = (char)('0' + st.step % 10u);
-	*p++ = ' '; *p++ = 'C'; *p++ = 'K';
-	p = put_hex(p, st.sys_div, 4);
-	*p++ = '/';
-	p = put_hex(p, st.clk_con0, 4);
-	*p++ = ' '; *p++ = 'T';
-	p = APPS_PutInt(p, (int)(st.adc_timeouts > 99u ? 99u : st.adc_timeouts));
-	*p++ = '/';
-	APPS_PutInt(p, (int)(st.adc_calls > 999u ? 999u : st.adc_calls));
-
-	(void)irqs;
-	p = s_f.diag[1];                     /* "IRQ/S 1302 FREE 45%": real rate, CPU left for the rest */
-	copy(p, "IRQ/S ", 7);
-	p = APPS_PutInt(p + 6, (int)st.irq_hz);
-	copy(p, " FREE ", 7);
-	p = APPS_PutInt(p + 6, (int)st.main_pct);
-	*p++ = '%';
-	*p = 0;
-
-	p = s_f.diag[2];                     /* "OUT/S 48000 DR 0 A0" */
-	copy(p, "OUT/S ", 7);
-	p = APPS_PutInt(p + 6, (int)outs);
-	*p++ = ' '; *p++ = 'D'; *p++ = 'R'; *p++ = ' ';
-	p = APPS_PutInt(p, (int)(st.dac_drop > 99999u ? 99999u : st.dac_drop));
-	*p++ = ' '; *p++ = 'A';
-	APPS_PutInt(p, (int)(st.asserts > 99u ? 99u : st.asserts));
-
-	{                                    /* RDS on the first line: "R7B33 P S 453/0" = PI, pilot locked, block sync,
-	                                      * good / bad blocks */
-		const RdsInfo_t *r = RDS_Info();
-		p = s_f.diag[0];
-		*p++ = 'R';
-		p = put_hex(p, r->pi, 4);
-		*p++ = ' '; *p++ = r->pilot ? 'P' : '-'; *p++ = ' '; *p++ = r->sync ? 'S' : '-'; *p++ = ' ';
-		p = APPS_PutInt(p, (int)(r->blocks_ok > 99999u ? 99999u : r->blocks_ok));
-		*p++ = '/';
-		APPS_PutInt(p, (int)(r->blocks_bad > 9999u ? 9999u : r->blocks_bad));
-	}
-}
-
-/* the breadcrumbs of the last start, before this one: "LAST 57 G4 M3", "IRQS 0 EXC 0", "PC 01E0ABCD 01E0AB00" */
-static void last_try(void)
-{
-	char *p;
-
-	if (gFmCrumb.magic != FMRX_CRUMB_MAGIC) {
-		if (DEBUG_ON)
-			copy(s_f.diag[0], "NO EARLIER TRY", sizeof s_f.diag[0]);
-		return;
-	}
-	if (!DEBUG_ON && !gFmCrumb.exc)      /* normal use: shown only after a crash */
-		return;
-	p = s_f.diag[0];
-	copy(p, gFmCrumb.step ? "LAST " : "LAST OK ", 9);
-	while (*p)
-		p++;
-	p = APPS_PutInt(p, (int)gFmCrumb.step);
-	*p++ = ' '; *p++ = 'G';
-	p = APPS_PutInt(p, (int)gFmCrumb.glue);
-	*p++ = ' '; *p++ = 'M';
-	APPS_PutInt(p, (int)gFmCrumb.mode);
-
-	p = s_f.diag[1];
-	copy(p, "IRQS ", 6);
-	p = APPS_PutInt(p + 5, (int)(gFmCrumb.irqs > 999999u ? 999999u : gFmCrumb.irqs));
-	*p++ = ' '; *p++ = 'E'; *p++ = 'X'; *p++ = 'C'; *p++ = ' ';
-	APPS_PutInt(p, (int)gFmCrumb.exc);
-
-	p = s_f.diag[2];
-	*p++ = 'P'; *p++ = 'C'; *p++ = ' ';
-	p = put_hex(p, gFmCrumb.exc_pc, 8);
-	*p++ = ' ';
-	put_hex(p, gFmCrumb.exc_rets, 8);
-}
-
-/* slow-motion start: "STEP 71 G1043" on the bottom line, then a short wait (fmrx.h gFmTrace) */
-static void trace(uint32_t step, uint32_t glue)
-{
-	char b[22], *p = b;
-	const char *q = "STEP ";
-
-	while (*q)
-		*p++ = *q++;
-	p = APPS_PutInt(p, (int)step);
-	*p++ = ' '; *p++ = 'G';
-	APPS_PutInt(p, (int)glue);
-	UI_PrintPadded(b, 2, 116, COLOR_WARN, COLOR_BG, 21);
-	SYSTEM_DelayMs(400);
-}
-
-/* heartbeat, no wait: "A26 T0 D1968 R0ABCDE" = ADC calls, ADC time-outs, delay calls, and the low 6 hex digits of
- * where the last delay call came from (fmrx.h gFmBeat) */
-static void beat(void)
-{
-	char b[24], *p = b;
-
-	*p++ = 'A';
-	p = APPS_PutInt(p, (int)(gFmAdcCalls > 999u ? 999u : gFmAdcCalls));
-	*p++ = ' '; *p++ = 'T';
-	p = APPS_PutInt(p, (int)(gFmAdcTimeouts > 99u ? 99u : gFmAdcTimeouts));
-	*p++ = ' '; *p++ = 'D';
-	p = APPS_PutInt(p, (int)(gFmDelays > 99999u ? 99999u : gFmDelays));
-	*p++ = ' '; *p++ = 'R';
-	put_hex(p, gFmDelayFrom, 6);
-	UI_PrintPadded(b, 2, 116, COLOR_WARN, COLOR_BG, 21);
-
-	p = b;                               /* "ISR 64 CK0200/01C2": FM interrupts so far, clock registers */
-	*p++ = 'I'; *p++ = 'S'; *p++ = 'R'; *p++ = ' ';
-	p = APPS_PutInt(p, (int)(gFmCrumb.irqs > 999999u ? 999999u : gFmCrumb.irqs));
-	*p++ = ' ';                          /* "120M 00F4C000": CPU MHz, CLK_CON1 as the bootloader left it */
-	p = APPS_PutInt(p, (int)FMRX_SysMHz());
-	*p++ = 'M'; *p++ = ' ';
-	put_hex(p, gFmClkCon1Was, 8);
-	UI_PrintPadded(b, 2, 106, COLOR_WARN, COLOR_BG, 21);
-}
-
-/* an exception during the start: "EXC 1 PC 01E0ABCD" and "RETS 01E0ABCD" above the heartbeat (fmrx.h gFmExc) */
-static void exc_show(uint32_t vec, uint32_t pc, uint32_t rets)
-{
-	char b[24], *p = b;
-
-	copy(p, "EXC ", 5);
-	p += 4;
-	p = APPS_PutInt(p, (int)vec);
-	copy(p, " PC ", 5);
-	put_hex(p + 4, pc, 8);
-	UI_PrintPadded(b, 2, 96, COLOR_WARN, COLOR_BG, 21);
-	copy(b, "RETS ", 6);
-	put_hex(b + 5, rets, 8);
-	UI_PrintPadded(b, 2, 106, COLOR_WARN, COLOR_BG, 21);
-}
-
-/* the main code stalled during the start: "MAIN 01E0DE7A" and "ISR 1729 D1951", drawn from the FM interrupt (the
- * main code is not drawing then) */
-static void stall_show(uint32_t main_pc, uint32_t irqs, uint32_t delays)
-{
-	char b[24], *p = b;
-
-	copy(p, "MAIN ", 6);
-	put_hex(p + 5, main_pc, 8);
-	UI_PrintPadded(b, 2, 96, COLOR_WARN, COLOR_BG, 21);
-	copy(b, "ISR ", 5);
-	p = APPS_PutInt(b + 4, (int)(irqs > 999999u ? 999999u : irqs));
-	*p++ = ' '; *p++ = 'D';
-	APPS_PutInt(p, (int)(delays > 99999u ? 99999u : delays));
-	UI_PrintPadded(b, 2, 106, COLOR_WARN, COLOR_BG, 21);
-	p = b;                               /* clock registers: CLK_CON1, CLK_CON2 */
-	copy(p, "C1 ", 4);
-	p = put_hex(p + 3, *(volatile uint32_t *)0x001E0010u, 8);
-	copy(p, " C2 ", 5);
-	put_hex(p + 4, *(volatile uint32_t *)0x001E0014u, 5);
-	UI_PrintPadded(b, 2, 66, COLOR_WARN, COLOR_BG, 21);
-	p = b;                               /* PLL_CON, PLL_CON1 */
-	copy(p, "PL ", 4);
-	p = put_hex(p + 3, *(volatile uint32_t *)0x001E0040u, 8);
-	*p++ = ' ';
-	put_hex(p, *(volatile uint32_t *)0x001E0044u, 8);
-	UI_PrintPadded(b, 2, 76, COLOR_WARN, COLOR_BG, 21);
-	p = b;                               /* loop ticks at the boot clock / at the FM clock, and CLK_CON1 at boot */
-	*p++ = 'L';
-	p = APPS_PutInt(p, (int)gFmLoop48);
-	*p++ = '/';
-	p = APPS_PutInt(p, (int)gFmLoopFast);
-	*p++ = ' ';
-	put_hex(p, gFmClkCon1Was, 8);
-	UI_PrintPadded(b, 2, 86, COLOR_WARN, COLOR_BG, 21);
-	p = b;                               /* "P853 G700 H40": us between interrupts, demodulator gap, our handler */
-	*p++ = 'P';
-	p = APPS_PutInt(p, (int)(gFmP_us > 99999u ? 99999u : gFmP_us));
-	*p++ = ' '; *p++ = 'G';
-	p = APPS_PutInt(p, (int)(gFmG_us > 99999u ? 99999u : gFmG_us));
-	*p++ = ' '; *p++ = 'H';
-	APPS_PutInt(p, (int)(gFmH_us > 99999u ? 99999u : gFmH_us));
-	UI_PrintPadded(b, 2, 116, COLOR_WARN, COLOR_BG, 21);
-}
+static void last_try(void) { FMDIAG_Last(s_f.diag); }
 
 static void start(uint32_t mode)
 {
 	s_mode = mode;
 	s_started = true;
-	gFmTrace = DEBUG_ON ? trace : 0;     /* the slow-motion step trace and heartbeat: debugging only */
-	gFmBeat = DEBUG_ON ? beat : 0;
-	gFmExc = exc_show;
-	gFmStall = stall_show;
-	trace(1, 0);
 	copy(s_f.bottom, "STARTING...", sizeof s_f.bottom);
 	draw(false);
 	FMRX_SetVolume(s_vol);
-	s_ok = FMRX_Open(s_khz, mode);
-	gFmTrace = 0;
-	gFmBeat = 0;
-	gFmExc = 0;
-	gFmStall = 0;
+	s_ok = FMDIAG_Open(s_khz, mode);
 	diag();
 	if (!s_ok)
 		say(FMRX_TooFast() ? "FM CLOCK WRONG: OFF" : "FM DID NOT START", true);
@@ -672,7 +474,6 @@ static void enter(void)
 	s_seek = false;
 	s_ms = 0;
 	s_msg_ms = 0;
-	s_last_irqs = s_last_out = 0;
 	s_f = (UiFm_t){ 0 };
 	s_f.vol = s_vol;
 	s_ok = s_started = false;
@@ -875,5 +676,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_FM = { "FM RADIO", enter, key, tick, leave, false, false, "UP/DN   TUNE\n0-9     FREQUENCY\n=       SEEK ON/OFF\n" APP_FMTX_HELP "* F+DN  VOLUME -\nF+UP    VOLUME +\nA/B     RDS PAGE\nEXIT    LEAVE", 0 };
+const AppDef_t APP_FM = { "FM BROADCAST", enter, key, tick, leave, false, false, "UP/DN   TUNE\n0-9     FREQUENCY\n=       SEEK ON/OFF\n" APP_FMTX_HELP "* F+DN  VOLUME -\nF+UP    VOLUME +\nA/B     RDS PAGE\nEXIT    LEAVE", 0 };
 #endif

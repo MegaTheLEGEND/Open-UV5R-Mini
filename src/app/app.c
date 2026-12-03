@@ -2153,7 +2153,10 @@ static bool key_fn(KEY_Code_t k, bool held)
 		return true;
 	case KEY_0:
 #if APP_FM_ENABLE
-		app_open(&APP_FM);
+		if (MODULES_Find(MOD_FMRADIO))        /* FM BROADCAST: an app module since 1.0.22 */
+			app_open(MODULES_Find(MOD_FMRADIO));
+		else
+			RADIO_Beep(400, 120);
 #else
 		RADIO_Beep(400, 120);
 #endif
@@ -3400,7 +3403,7 @@ static const char *const HELP_MAIN[] = {
 	"3 VFO/MR   4 FCOPY",
 	"5 SPECTRUM 6 POWER",
 	"7 F7:VOX   8 DUAL W",
-	"9 MONITOR  0 FM RADIO",
+	"9 MONITOR  0 FM BCAST",
 	"* SCAN     F * TONES",
 	"F UP/DN    SQUELCH",
 	"TAP: # F   * W/N",
@@ -3976,8 +3979,8 @@ void APP_Init(void)
 		go(SCREEN_MENU);
 	}
 #if APP_FM_ENABLE && FM_DEV_AUTOSTART
-	else
-		app_open(&APP_FM);
+	else if (MODULES_Find(MOD_FMRADIO))
+		app_open(MODULES_Find(MOD_FMRADIO));
 #endif
 }
 
@@ -4608,7 +4611,7 @@ static bool sleep_rx_free(void)
 		return true;
 	return !(hears() && !IS_METER) && !IS_BTCHIRP && !RADIO_ProbeListening()
 #if APP_FM_ENABLE
-	       && s_app != &APP_FM
+	       && s_app != MODULES_Find(MOD_FMRADIO)
 #endif
 	       ;
 }
@@ -4678,7 +4681,7 @@ static bool incoming(void)
 		return false;
 	}
 #if APP_FM_ENABLE
-	if (s_app == &APP_FM)
+	if (s_app && s_app == MODULES_Find(MOD_FMRADIO))
 		return fm_watch();
 #endif
 	if ((ms = (uint16_t)(ms + APP_TICK_MS)) < (dw ? 500u : 1000u))

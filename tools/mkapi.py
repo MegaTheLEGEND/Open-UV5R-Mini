@@ -87,6 +87,8 @@ def parse(text):
         raise SystemExit('modules.def: too many variables')
     return d
 
+ENUM = {'FM': 'FMRADIO'}   # the module ids' names (MOD_x): FM would be the modulation's MOD_FM (radio.h)
+
 
 def files(d):
     count = len(d['fn'])
@@ -128,7 +130,7 @@ def files(d):
     out['image.ld'] = '\n'.join(s) + '\n'
     s = ['/* %s */' % NOTE, '#ifndef MODULE_MODULES_H', '#define MODULE_MODULES_H', '',
          '#define API_MAJOR %du' % d['major'], '#define API_COUNT %du' % count, 'enum {']
-    s += ['\tMOD_%s = %d,' % (m['def'], m['id']) for m in d['module']]
+    s += ['	MOD_%s = %d,' % (ENUM.get(m['def'], m['def']), m['id']) for m in d['module']]
     s += ['};', "#define MOD_RAM        0x%08Xu   /* the modules' RAM: the shared area, then each one's own */" % RAM,
           '#define MOD_RAM_SHARED 0x%Xu' % RAM_SHARED, '#define MOD_RAM_END    0x%08Xu' % RAM_END, '', '#endif']
     out['modules.h'] = '\n'.join(s) + '\n'

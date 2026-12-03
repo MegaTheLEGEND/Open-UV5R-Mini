@@ -16,4 +16,5 @@
 . = __data_start + 0x180; KEEP(*(.data.gRadioName .bss.gRadioName .sdata.gRadioName .sbss.gRadioName))
 . = __data_start + 0x190; KEEP(*(.data.gAppMode .bss.gAppMode .sdata.gAppMode .sbss.gAppMode))
 . = __data_start + 0x194; KEEP(*(.data.gAppModeIdx .bss.gAppModeIdx .sdata.gAppModeIdx .sbss.gAppModeIdx))
+. = __data_start + 0x198; KEEP(*(.data.gSystemIdle .bss.gSystemIdle .sdata.gSystemIdle .sbss.gSystemIdle))
 . = __data_start + 0x200;

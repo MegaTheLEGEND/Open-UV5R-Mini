@@ -62,7 +62,7 @@ await put('BACKLIGHT', 1, '5S');
 await put('BEEP', 0, 'OFF');
 await put('SLEEP', 2, '5 MIN');
 const keys = await readOptions(link, row('= PRESS'));
-check(keys[0] === 'NONE' && keys.includes('FM RADIO') && keys.includes('HEARD') && !keys.includes('SYSTEM INFO'), 'BUTTON MAP has the apps: ' + keys.join(', '));
+check(keys[0] === 'NONE' && keys.includes('FM BROADCAST') && keys.includes('HEARD') && !keys.includes('SYSTEM INFO'), 'BUTTON MAP has the apps: ' + keys.join(', '));
 await put('= PRESS', keys.indexOf('WEATHER'), 'WEATHER');
 await put('LOCK PTT', 1, 'ON');
 await put('SQUELCH', 7, '7');
