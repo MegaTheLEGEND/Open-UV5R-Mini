@@ -4,7 +4,7 @@
 static bool s_on, s_hold;
 static int s_dir;
 static ScanResume_t s_mode;
-static uint16_t s_tick;
+static uint16_t s_tick, s_dwell;
 static uint32_t s_ms, s_quiet_ms;
 
 void SCAN_Start(int dir, ScanResume_t mode, uint16_t tick_ms)
@@ -15,6 +15,7 @@ void SCAN_Start(int dir, ScanResume_t mode, uint16_t tick_ms)
 	s_mode = mode <= SCAN_RESUME_SEARCH ? mode : SCAN_RESUME_CARRIER;
 	s_tick = tick_ms ? tick_ms : 10u;
 	s_ms = s_quiet_ms = 0;
+	s_dwell = SCAN_DWELL_MS;
 }
 
 void SCAN_SetTick(uint16_t tick_ms) { s_tick = tick_ms ? tick_ms : 1u; }
@@ -22,8 +23,8 @@ void SCAN_Stop(void) { s_on = s_hold = false; }
 bool SCAN_Active(void) { return s_on; }
 bool SCAN_Holding(void) { return s_on && s_hold; }
 int  SCAN_Dir(void) { return s_dir; }
-void SCAN_Skip(void) { s_hold = false; s_ms = 0; }
-void SCAN_Found(void) { s_ms = 0; }
+void SCAN_Skip(void) { s_hold = false; s_ms = 0; s_dwell = SCAN_DWELL_MS; }
+void SCAN_Found(void) { s_ms = 0; s_dwell = SCAN_CHECK_MS; }
 
 ScanAction_t SCAN_Tick(bool open)
 {
@@ -40,8 +41,9 @@ ScanAction_t SCAN_Tick(bool open)
 			s_ms = s_quiet_ms = 0;
 			return SCAN_NONE;
 		}
-		if (s_ms >= SCAN_DWELL_MS) {
+		if (s_ms >= s_dwell) {
 			s_ms = 0;
+			s_dwell = SCAN_DWELL_MS;
 			return SCAN_HOP;
 		}
 		return SCAN_NONE;
@@ -53,6 +55,7 @@ ScanAction_t SCAN_Tick(bool open)
 	    || (s_mode == SCAN_RESUME_TIME && s_quiet_ms >= SCAN_CARRIER_MS)) {
 		s_hold = false;
 		s_ms = 0;
+		s_dwell = SCAN_DWELL_MS;
 		return SCAN_HOP;
 	}
 	return SCAN_NONE;

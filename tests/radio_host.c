@@ -306,6 +306,29 @@ int main(void)
 		rssi = 0x6B - 4;
 		ticks(20);
 		CHECK(RADIO_State() == RADIO_RX, "closes below the calibrated close level");
+
+		/* the squelch tail: the audio goes at once, the squelch 150 ms later */
+		rssi = 180;
+		ticks(10);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a strong signal is heard");
+		rssi = 20;
+		ticks(2);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_MUTE, "signal gone: muted within 20 ms");
+		rssi = 180;
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "back before the squelch closed: heard again");
+		rssi = 20;
+		ticks(15);
+		CHECK(RADIO_State() == RADIO_RX && af == BK4819_AF_MUTE, "then the squelch closes");
+		rssi = 180;
+		ticks(10);
+		rssi = (uint16_t)(reg78 & 0xFFu);    /* far weaker, the chip's squelch still open */
+		ticks(2);
+		CHECK(af == BK4819_AF_MUTE, "a sudden drop under the open level mutes");
+		ticks(60);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a signal that only got weaker is heard again");
+		rssi = 20;
+		ticks(20);
 	}
 
 	/* scan timing: hop every dwell, the three resume modes */
@@ -315,6 +338,13 @@ int main(void)
 		for (i = 0; i < 60; i++)
 			hops += SCAN_Tick(false) == SCAN_HOP;
 		CHECK(hops == 10, "hops in 600 ms: %d", hops);
+		SCAN_Found();                        /* a level hit: long enough for the squelch to open */
+		for (i = 0, hops = 0; i < 29; i++)
+			hops += SCAN_Tick(false) == SCAN_HOP;
+		CHECK(!hops && SCAN_Tick(false) == SCAN_HOP, "a hit gets 300 ms");
+		for (i = 0, hops = 0; i < 6; i++)
+			hops += SCAN_Tick(false) == SCAN_HOP;
+		CHECK(hops == 1, "then 60 ms again");
 		CHECK(SCAN_Tick(true) == SCAN_NONE && SCAN_Holding(), "stops on a signal");
 		for (i = 0, hops = 0; i < 1000; i++)
 			hops += SCAN_Tick(true) == SCAN_HOP;

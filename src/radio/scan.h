@@ -18,6 +18,7 @@ typedef enum { SCAN_RESUME_TIME = 0, SCAN_RESUME_CARRIER = 1, SCAN_RESUME_SEARCH
 typedef enum { SCAN_IDLE = 0, SCAN_NONE, SCAN_HOP } ScanAction_t;
 
 #define SCAN_DWELL_MS     60u
+#define SCAN_CHECK_MS     300u   /* on a level hit: the chip's squelch and our debounce need more than a dwell to open */
 #define SCAN_TIME_HOLD_MS 5000u
 #define SCAN_CARRIER_MS   2000u
 
@@ -28,7 +29,7 @@ bool         SCAN_Active(void);
 bool         SCAN_Holding(void);          /* stopped on a signal */
 int          SCAN_Dir(void);
 void         SCAN_Skip(void);             /* not holding any more: the caller hops */
-void         SCAN_Found(void);            /* a fast scan's level hit: a whole dwell on it from now */
+void         SCAN_Found(void);            /* a fast scan's level hit: SCAN_CHECK_MS on it from now */
 /* Every tick, with the squelch state after the last hop: SCAN_HOP = move to the next frequency or channel now;
  * SCAN_IDLE = not scanning (also right after a SEARCH stop). */
 ScanAction_t SCAN_Tick(bool open);

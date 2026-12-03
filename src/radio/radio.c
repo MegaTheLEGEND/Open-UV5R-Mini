@@ -25,6 +25,10 @@ static uint16_t s_beep_ms;
 static uint8_t s_tone_count, s_tone_miss;     /* debounce of the receive tone */
 static bool s_tone_heard;
 static void squelch_levels(void);
+/* the end of a transmission (squelch tail): the audio cut ahead of the squelch closing, see tail_cut() */
+static bool     s_cut;
+static uint16_t s_sig_avg;                    /* the RSSI of what is being heard, 8ths */
+static uint8_t  s_gone;                       /* 10 ms steps it has looked gone */
 
 /* ------------------------------------------------------------------------------------------- bands
  * The stock app sorts a frequency into five bands (sub_01E3F682 / sub_01E3F6AA) and switches the front end by band
@@ -120,7 +124,7 @@ static void audio(bool open)
 {
 	if (s_mute_ms || s_parked)
 		open = false;
-	BK4819_SetAF(open ? (gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) : BK4819_AF_MUTE);
+	BK4819_SetAF(open && !s_cut ? (gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) : BK4819_AF_MUTE);
 	IO_Amp(AUDIO_RX, open);
 	IO_LedRx(open);
 }
@@ -232,6 +236,7 @@ void RADIO_Apply(void)
 	squelch_levels();
 	s_state = RADIO_RX;
 	s_open_count = s_close_count = 0;
+	s_cut = false;
 	audio(gVfo.squelch == 0 || s_monitor);
 	if (gVfo.squelch == 0 || s_monitor)
 		s_state = RADIO_RX_OPEN;
@@ -245,6 +250,7 @@ void RADIO_Monitor(bool on)
 	s_monitor = on;
 	if (s_state == RADIO_TX || s_parked)
 		return;
+	s_cut = false;
 	if (on) {
 		s_state = RADIO_RX_OPEN;
 		if (!s_beep_ms)
@@ -645,6 +651,36 @@ static void beep_end(void)
 	}
 }
 
+/* The squelch tail (Sean, 2026-12-02: a loud rush for half a second when the other station stops). The chip's squelch
+ * closes late, and we wait 150 ms more before believing it, so the speaker played the noise all that time. While the
+ * squelch is open, the audio alone is muted as soon as the signal looks gone for 20 ms: the chip's squelch closed, or
+ * (FM) the RSSI 8 dB under what was being heard and under the squelch's open level. The state stays open until the
+ * 150 ms are over, so scan and dual watch see no difference, and a signal that comes back is heard again. A signal
+ * that only got that much weaker is heard again after 600 ms. */
+static void tail_cut(bool sq)
+{
+	uint8_t o, c;
+	bool drop, cut;
+
+	sq_levels(&o, &c);
+	drop = s_demod == D_FM && s_rssi < o && s_rssi + 16u <= s_sig_avg / 8u;
+	if (sq && !drop) {
+		s_gone = 0;
+		s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
+	} else if (s_gone < 255u)
+		s_gone++;
+	if (sq && drop && s_gone >= 60u) {
+		s_sig_avg = (uint16_t)(s_rssi * 8u);
+		s_gone = 0;
+	}
+	cut = s_gone >= 2u;
+	if (cut != s_cut) {
+		s_cut = cut;
+		if (!s_beep_ms)
+			audio(true);
+	}
+}
+
 void RADIO_Tick(void)
 {
 	bool sq;
@@ -670,6 +706,7 @@ void RADIO_Tick(void)
 	if (gVfo.squelch == 0 || s_monitor) {
 		if (s_state != RADIO_RX_OPEN) {
 			s_state = RADIO_RX_OPEN;
+			s_cut = false;
 			audio(true);
 		}
 		return;
@@ -692,14 +729,19 @@ void RADIO_Tick(void)
 		if (s_open_count >= 3 && s_tone_heard) {
 			s_state = RADIO_RX_OPEN;
 			s_close_count = 0;
+			s_cut = false;
+			s_gone = 0;
+			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			if (!s_beep_ms)
 				audio(true);
 		}
 	} else {
+		tail_cut(sq);
 		s_close_count = !sq ? s_close_count + 1 : 0;
 		if (s_close_count >= 15 || !s_tone_heard) {         /* 150 ms of quiet, or the tone gone */
 			s_state = RADIO_RX;
 			s_open_count = 0;
+			s_cut = false;
 			if (!s_beep_ms)
 				audio(false);
 		}
