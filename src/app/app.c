@@ -2537,8 +2537,9 @@ static void bg_swap(void)
 	}
 }
 
-extern uint8_t gAppHeapMark;            /* platform/jl_sdk/fm_glue.c: whose an app's malloc is */
-void FMGLUE_AppBlocks(uint32_t from, uint32_t to);
+/* platform/jl_sdk/fm_glue.c: whose an app's malloc is; builds without FM have no app heap, so these do nothing */
+__attribute__((weak)) uint8_t gAppHeapMark;
+__attribute__((weak)) void FMGLUE_AppBlocks(uint32_t from, uint32_t to) { (void)from; (void)to; }
 
 static void bg_run(bool run)
 {
