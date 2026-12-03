@@ -71,7 +71,8 @@ typedef struct {
 #define MOD_F_QUIET    16u              /* its keys leave dual watch alone (games) */
 #define MOD_F_CALL     32u              /* the shelf's: its AppDef_t has ptt_stays */
 #define MOD_F_MODE     64u              /* offers a mode for MODULATION: runs in the background on the main screen's
-                                         * frequency (app.c mode_tick; #define APP_MODE 1 in the app) */
+                                         * frequency (app.c mode_tick; #define APP_MODE 1 in the app), or several modes
+                                         * (#define APP_MODES "NXDN48,NXDN96": their names in the header's modes) */
 typedef struct {
 	uint32_t magic;
 	uint16_t api_major, api_count;      /* built with: needs this major, at least this many entries */
@@ -81,7 +82,8 @@ typedef struct {
 	uint8_t  id, flags, units, zero;        /* units: 1, or an even number from a 4 KB boundary */
 	uint32_t layout;
 	uint16_t ver, zero2;                /* its version, 0x0102 = 1.2; 0 = from before there were any */
-	uint32_t reserved[5];
+	char     modes[20];                 /* MOD_F_MODE: the names of its modes, each ended by a 0, up to 4, 19 bytes in all
+	                                     * (the web builder puts them here); none (all 0): one mode, by the app's name */
 } ModHead_t;                            /* 64 bytes */
 
 #endif

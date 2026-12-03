@@ -19,6 +19,11 @@ static const char MARK[16] = "UV5R-MINI APPS1";
 
 static uint32_t at(uint32_t sector) { return EXTFLASH_APPS_LO + sector * MAP_SECTOR; }
 
+void SHELF_ReadHead(const ShelfApp_t *a, uint32_t off, void *to, uint32_t n)
+{
+	EXTFLASH_Read(at(a->sector) + PAGE + off, to, n);
+}
+
 static bool same(const void *a, const void *b, uint32_t n)
 {
 	const uint8_t *p = a, *q = b;

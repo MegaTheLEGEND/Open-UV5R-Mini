@@ -39,7 +39,19 @@ export const warnOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_WARN[ \t]+"([^"\n]{
 const idOf = code => { const id = +(/^[ \t]*#[ \t]*define[ \t]+APP_ID[ \t]+(\d+)/m.exec(code)?.[1] || 0); return MOVED.includes(id) ? id : 0; };
 const quiet = code => /^[ \t]*#[ \t]*define[ \t]+APP_QUIET[ \t]+1/m.test(code);
 // #define APP_MODE 1: it offers a mode for MODULATION (src/app/apps.h gAppMode)
-export const modeOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_MODE[ \t]+1/m.test(code);
+// #define APP_MODES "NXDN48,NXDN96": several modes (system 1.0.16), named in MODULATION: up to 4, 1 to 12 characters each,
+// 18 bytes in all with a 0 after each. They go into the module header's modes (src/module/map.h ModHead_t).
+export const modesOf = code => {
+  const m = /^[ \t]*#[ \t]*define[ \t]+APP_MODES[ \t]+"([^"]*)"/m.exec(code);
+  if (!m) return null;
+  const n = m[1].split(',').map(x => x.trim());
+  if (n.length > 4 || n.some(x => !/^[A-Z0-9 +\-./]{1,12}$/.test(x)) || n.reduce((a, x) => a + x.length + 1, 0) > 18)
+    throw new Error('APP_MODES: up to 4 names in capitals, 1 to 12 characters each, 18 characters in all with one more for each');
+  return n;
+};
+export const modeOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_MODE[ \t]+1/m.test(code) || !!modesOf(code);
+const MOD_MODES = 44;                                   // ModHead_t modes: 20 bytes
+const putModes = (bin, names) => { let o = MOD_MODES; for (const x of names) { for (const c of x) bin[o++] = c.charCodeAt(0); bin[o++] = 0; } return bin; };
 // #define APP_TITLE "..." and the like, or ''
 export const word = (code, what, most = 60) => new RegExp(`^[ \\t]*#[ \\t]*define[ \\t]+APP_${what}[ \\t]+"([^"\\n]{1,${most}})"`, 'm').exec(code)?.[1] || '';
 
@@ -157,7 +169,7 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   if (!hasNeeds(files, code)) throw Object.assign(new Error(`${name} needs a newer system than this radio's`), { needs: code });
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
   if (!have?.shelf && mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
-  const { jobs, step } = planUser(files, code), objs = {};
+  const { jobs, step } = planUser(files, code), objs = {}, modes = modesOf(code);
   for (const job of jobs) {
     const c = await compile(job);
     for (const l of c.log) log(l);
@@ -171,7 +183,7 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
       for (const l of r.log) log(explain(l));
       throw new Error('the app could not be put together');
     }
-    return r.bin;
+    return modes ? putModes(r.bin, modes) : r.bin;
   };
   if (have?.shelf) {
     const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0) | (modeOf(code) ? F_MODE : 0);

@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""RX-P25 (UV-5R-Mini-Apps/rxp25, or UV5R_APPS) on the PC: its P25 receiver (c4fm.c, fed at 24 000 a second as from the receive-audio
+"""P25 (UV-5R-Mini-Apps/p25, or UV5R_APPS) on the PC: its P25 receiver (c4fm.c, fed at 24 000 a second as from the receive-audio
 wire) and its control channel reader (tsbk.c). A control channel is made from the published description (the site, the network,
 the bands, grants and updates, a maker's own), sent as C4FM at the wire's rate with noise and the wire's DC level, with some samples
 left out as the app misses them, and the system, the site and the calls with their frequencies must come out.
-    python tests/rxp25_host.py"""
+    python tests/p25_host.py"""
 import ctypes, os, random, subprocess, sys
 import numpy as np
 from scipy import signal
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APPS = os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps')
-A = os.path.join(APPS, 'rxp25')
+A = os.path.join(APPS, 'p25')
 OUT = os.path.join(ROOT, 'build', 'host')
 os.makedirs(OUT, exist_ok=True)
-dll = os.path.join(OUT, 'rxp25.dll' if os.name == 'nt' else 'rxp25.so')
-stub = os.path.join(OUT, 'rxp25_stub.c')
+dll = os.path.join(OUT, 'p25.dll' if os.name == 'nt' else 'p25.so')
+stub = os.path.join(OUT, 'p25_stub.c')
 open(stub, 'w').write('''#include "c4fm.h"
 #include "tsbk.h"
 uint32_t gNow = 1000;
@@ -172,5 +172,5 @@ for snr, drop, inv, least, amp in ((40, 0, False, 90, 120), (20, 0, False, 88, 1
         snr, amp, ', %d %% of samples filled in' % round(drop * 100) if drop else '', ', upside down' if inv else '', S.tsbk_ok))
 run(np.random.default_rng(3).standard_normal(24000 * 20).astype(np.float32).__mul__(1500).astype(np.int16))
 check(G.msgs == 0 and G.grants == 0, 'nothing out of 20 s of noise (%d syncs)' % S.syncs)
-print('rxp25_host: ' + ('all passed' if not bad else '%d failed' % bad))
+print('p25_host: ' + ('all passed' if not bad else '%d failed' % bad))
 sys.exit(bool(bad))

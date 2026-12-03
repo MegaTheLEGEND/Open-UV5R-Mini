@@ -1,5 +1,6 @@
-// Modes of apps (MOD_F_MODE, app.c mode_tick) in the built image in the emulator: NXDN48 put in the external flash, chosen in
-// MODULATION, runs on the main screen; it stops for another app and comes back; FM again stops it; it is kept over a restart.
+// Modes of apps (MOD_F_MODE, app.c mode_tick) in the built image in the emulator: NXDN put in the external flash, its NXDN48
+// chosen in MODULATION, runs on the main screen; it stops for another app and comes back; FM again stops it; it is kept over a
+// restart. Its second mode (APP_MODES), NXDN96, is offered and runs too, and is kept on a channel.
 // The image's own APRS app the same way.
 //   make ufw ...; node tests/mode_emu.mjs   (needs build/site and UV-5R-Mini-Apps)
 import { spawn } from 'node:child_process';
@@ -37,10 +38,10 @@ class Emu extends LineLink {
 }
 
 const bins = {};
-for (const n of ['nxdn48', 'calc']) bins[n] = await buildExtra(n);
+for (const n of ['nxdn', 'calc']) bins[n] = await buildExtra(n);
 let r = new Emu();
 let have = await radioInfo(r), now = have;
-const mods = ['nxdn48', 'calc'].map(n => { const m = forShelf(bins[n].data, now, bins[n].name, appCode(n)); now = withApp(now, m); return m; });
+const mods = ['nxdn', 'calc'].map(n => { const m = forShelf(bins[n].data, now, bins[n].name, appCode(n)); now = withApp(now, m); return m; });
 await askRadio(r, false, mods.length, 'TEST', []);
 check(await waitMenu(r) === 'go', 'MENU on the radio');
 {
@@ -51,7 +52,7 @@ check(await waitMenu(r) === 'go', 'MENU on the radio');
 }
 const restart = async () => { r.say('EXT build/tmp/mode_ext.bin'); await r.cmd('ping'); r.end(); r = new Emu('build/tmp/mode_ext.bin'); have = await radioInfo(r); };
 await restart();
-check(have.ext.map(m => m.name).sort().join() === 'CALC,NXDN48', 'both apps there: ' + have.ext.map(m => m.name));
+check(have.ext.map(m => m.name).sort().join() === 'CALC,NXDN', 'both apps there: ' + have.ext.map(m => m.name));
 for (const x of await r.rows()) if (x.name === 'DUAL WATCH') await putSetting(r, x.id, 0);
 await r.set('LAMP PRESS', 'CALC');
 for (const c of '446006') await r.key(c);   // a UHF frequency (446.00625 MHz, receive only here)
@@ -80,9 +81,16 @@ await r.set('MODULATION', 'NXDN48');
 await r.wait(4500);
 await r.is('mode NXDN48', 'with BLUETOOTH ON set, the mode starts');
 await r.set('BLUETOOTH', 'OFF');
+await r.set('MODULATION', 'NXDN96');           // the app's second mode (APP_MODES)
+await r.wait(4500);
+await r.is('mode NXDN96', 'the app\'s second mode runs');
+await r.is('mode NXDN48', 'and not the first', false);
+await restart();
+await r.wait(5000);
+await r.is('mode NXDN96', 'the second mode kept over a restart');
 await r.set('MODULATION', 'FM');
 await r.wait(1500);
-await r.is('mode NXDN48', 'FM again: it stops', false);
+await r.is('mode NXDN', 'FM again: it stops', false);
 await r.set('MODULATION', 'APRS');           // a mode of the image's own APRS app
 await r.wait(4000);
 await r.is('mode APRS', 'APRS runs as the main screen\'s mode');
@@ -99,6 +107,24 @@ await r.set('DUAL WATCH', 'OFF');
 await r.set('MODULATION', 'FM');
 await r.wait(1500);
 await r.is('mode APRS', 'FM again: APRS stops', false);
+// NXDN opened as an app: MENU listens until MENU again (it was 10 s with the radio held). This emulator shows no app's text, so
+// here only that it keeps going: the radio answers and the app stays open through it, and EXIT leaves.
+await r.set('LAMP PRESS', 'NXDN');
+await r.key('LAMP');
+await r.wait(1500);
+await r.is('app NXDN', 'NXDN opens as an app');
+await r.key('MENU');
+await r.wait(12000);
+await r.is('app NXDN', 'MENU: listening, 12 s on the radio still answers');
+await r.key('UP');
+await r.wait(1500);
+await r.is('freq 145.520 ', 'UP tunes a step meanwhile', false);
+await r.key('MENU');
+await r.wait(1000);
+await r.key('EXIT');
+await r.wait(1500);
+await r.is('screen MAIN', 'MENU stops, EXIT leaves');
+await r.home();
 r.end();
 console.log(bad ? bad + ' FAILED' : 'mode_emu: all passed');
 process.exit(bad ? 1 : 0);

@@ -421,7 +421,7 @@ Ours: `FLASH_DropCache` in `src/driver/flash.c`. Not tried on a radio yet.
   the FM radio (on the DAC) gets quieter with it too (Sean, 2026-12-01). So an app's decoded voice can't be parted from the
   raw signal by the knob, only by the BK4819's own level, `REG_48` (gain bits 4–9, its DAC gain bits 0–3; `0xB3BF` at start).
   BUZZ TEST (`tests/buzz_app.c`) steps it down: at `0xB3B0` (DAC gain 0, Sean's choice by ear) the raw buzz is quiet and the
-  receive-audio wire still swings 28 counts, which the P25 decoder takes in simulation (`tests/rxp25_host.py`, swing 7 and up).
+  receive-audio wire still swings 28 counts, which the P25 decoder takes in simulation (`tests/p25_host.py`, swing 7 and up).
 - **MCU audio input (mic/line-in ADC): only in the Bluetooth call path.** Radio receive audio is never fed into
   the MCU and back out of the DAC (with a K-plug in the jack the speaker and the built-in mic are both off): no line-in pass-through is started (the `adc_linein` and `mic_stream` tasks
   sit in the task table at `0x01E6432C`/`0x01E6435C`, but no code names them). The one place that opens an audio

@@ -65,7 +65,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | **used on a radio** |
 | Apps added later kept in the external flash | since 1.0.8; PC- and emulator-tested only |
 | Apps up to 48 KB, and apps that play sound (decoded P25 and NXDN voice) | since 1.0.10; PC- and emulator-tested only |
-| Modes from apps: MODULATION can be RX-P25 or NXDN48, decoded on the main screen | since 1.0.11; emulator-tested only |
+| Modes from apps: MODULATION can be P25, NXDN48 or NXDN96, decoded on the main screen | since 1.0.11; emulator-tested only |
 | MODULATION can be APRS: stations and messages on the main screen, the beacon from there | new in 1.0.12; emulator-tested only |
 | Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
 | Remote control from a PC over the cable or Bluetooth, also as MCP tools | **works on a radio**; not tried with a phone |
@@ -80,7 +80,7 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
 | APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, MORSE, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, TIMER, HAM REF, TEXT ([docs/TEXT.md](docs/TEXT.md)) |
-| Apps to add | BITCHAT, BREAKOUT, CW BEACON, ANTENNA, DODGE, REFLEX, GLASS, LEVEL, SAT, MDC ID, TONECALL, RX-P25 and NXDN48 (voice on the speaker; they need a wire inside the radio, [RX-WIRE](docs/RX-WIRE.md)), CALC, METRONOME, MINES, AES TEXT (research only, for a dummy load): put into the external flash from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps), source in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps) |
+| Apps to add | BITCHAT, BREAKOUT, CW BEACON, ANTENNA, DODGE, REFLEX, GLASS, LEVEL, SAT, MDC ID, TONECALL, P25 and NXDN (voice on the speaker; they need a wire inside the radio, [RX-WIRE](docs/RX-WIRE.md)), CALC, METRONOME, MINES, AES TEXT (research only, for a dummy load): put into the external flash from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps), source in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps) |
 | BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB (experimental, off by default, [docs/FINDHUB.md](docs/FINDHUB.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 

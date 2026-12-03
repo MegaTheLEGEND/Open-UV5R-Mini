@@ -1,4 +1,4 @@
-"""nxdn_host.py: NXDN48 (UV-5R-Mini-Apps/nxdn48, or UV5R_APPS): its receiver (nxdn.c) on the PC with frames made here.
+"""nxdn_host.py: NXDN (UV-5R-Mini-Apps/nxdn, or UV5R_APPS): its receiver (nxdnrx.c) on the PC with frames made here.
 Voice-call superframes (4 frames, SACCH parts 1/4..4/4, RAN, source, destination), then FSK at 2400 symbols a second, shaped,
 at 24 000 a second, with noise and the wire's DC level."""
 import ctypes, os, subprocess, sys
@@ -6,7 +6,7 @@ import numpy as np
 from scipy import signal
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APPS = os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps')
-D = os.path.join(APPS, 'nxdn48')
+D = os.path.join(APPS, 'nxdn')
 OUT = os.path.join(ROOT, 'build', 'host')
 os.makedirs(OUT, exist_ok=True)
 dll = os.path.join(OUT, 'nxdn.dll')
@@ -15,7 +15,7 @@ open(stub, 'w').write('#include "nxdn.h"\n#include <string.h>\nuint8_t gV[4096][
                       'void NXDN_Voice(const uint8_t b[9]) { if (nV < 4096) memcpy(gV[nV], b, 9); nV++; }\n'
                       'uint8_t gC[19]; uint32_t nC;\nvoid NXDN_Cac(const uint8_t m[19]) { memcpy(gC, m, 19); nC++; }\n')
 env = dict(os.environ, PATH=os.environ['PATH'] + os.pathsep + r'C:\msys64\mingw64\bin')
-subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-shared', '-I', D, '-o', dll, stub, os.path.join(D, 'nxdn.c')], check=True, env=env)
+subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-shared', '-I', D, '-o', dll, stub, os.path.join(D, 'nxdnrx.c')], check=True, env=env)
 os.add_dll_directory('C:/msys64/mingw64/bin')
 L = ctypes.CDLL(dll)
 

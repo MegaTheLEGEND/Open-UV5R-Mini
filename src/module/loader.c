@@ -308,6 +308,21 @@ bool MODULES_Row(int i, ModRow_t *r)
 	return false;
 }
 
+void MODULES_ModeNames(uint8_t id, char out[20])
+{
+	out[0] = 0;
+	for (uint8_t k = 0; k < s_n; k++)
+		if (s_app[k].id == id && (s_app[k].shelf || s_app[k].head)) {
+			if (s_app[k].shelf)
+				SHELF_ReadHead(s_app[k].shelf, (uint32_t)__builtin_offsetof(ModHead_t, modes), out, 20u);
+			else
+				for (unsigned i = 0; i < 20u; i++)
+					out[i] = s_app[k].head->modes[i];
+			break;
+		}
+	out[18] = out[19] = 0;
+}
+
 bool MODULES_RowOf(const AppDef_t *def, ModRow_t *r)
 {
 	for (int i = 0; MODULES_Row(i, r); i++)

@@ -43,6 +43,7 @@ typedef struct {
 void              SHELF_Init(void);      /* at power-on: what is there */
 const ShelfApp_t *SHELF_App(int i);      /* 0 after the last */
 uint32_t          SHELF_Free(void);      /* sectors */
+void              SHELF_ReadHead(const ShelfApp_t *a, uint32_t off, void *to, uint32_t n);   /* bytes of its ModHead_t */
 /* These return 0, or why not */
 const char       *SHELF_Put(const uint8_t *image, uint32_t size, uint32_t crc);   /* one that SHELF_Fits */
 const char       *SHELF_Remove(uint8_t id);

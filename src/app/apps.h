@@ -189,6 +189,7 @@ extern uint32_t gAppsTune;
  * then readies the mode and its leave() calls APP_Background; tick(false) ends the mode. Its RAM stays in place meanwhile (the
  * main screen has no app), so interrupts may use it, and it ends before any app opens. */
 extern uint32_t gAppMode;
+extern uint32_t gAppModeIdx;             /* ... and which of its modes (0 the first; #define APP_MODES "A,B" names them) */
 extern int      gAppsChannel;
 
 #if APP_SPECTRUM_ENABLE

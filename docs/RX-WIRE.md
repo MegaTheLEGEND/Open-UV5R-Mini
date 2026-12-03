@@ -1,7 +1,7 @@
 # The receive-audio wire
 
 One wire inside the radio lets the processor hear what the receiver hears. Apps in the **Hardware mod** section use it to
-decode digital signals the radio can't decode alone (RX-P25: P25 Phase 1). Done on one NRF radio by its owner, 2026-12.
+decode digital signals the radio can't decode alone (P25: P25 Phase 1; NXDN). Done on one NRF radio by its owner, 2026-12.
 
 **Your risk.** You open the radio and solder next to two chips. Done wrong, it can stop the radio receiving or working at all.
 
@@ -39,7 +39,7 @@ Pin numbers on the processor follow the AC6951C LQFP48 pinout.
 
 ## Checking it
 
-Open **RX-P25**, press **MENU**: it listens on the side's frequency. With the cable plugged in, `!app s` from
+Open **P25**, press **MENU**: it listens on the side's frequency. With the cable plugged in, `!app s` from
 `tools/radiomon.py` shows the counters. Without the wire, nothing is ever found. With it, the receiver's noise reaches the
 processor: the P25 LIVE test app (`tests/p25live_app.c`, `c 24000`) shows readings that swing around 470 of 1023.
 

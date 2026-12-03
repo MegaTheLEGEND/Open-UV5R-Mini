@@ -202,52 +202,88 @@ typedef struct {
 static Side_t   s_side[2];
 static uint8_t  s_active;                /* 0 = A, 1 = B */
 
-/* Modes of apps (MOD_F_MODE, apps.h gAppMode): each side's, by the app's id (0: the chip's own, gVfo.mod), kept in a
- * record of the external flash (channels.h STORE_LO + 8 * 32: 'M', A, B, the sum). The side's VFO is FM meanwhile. */
+/* Modes of apps (MOD_F_MODE, apps.h gAppMode): each side's, by the app's id and which of its modes (an app may offer up
+ * to four, map.h ModHead_t modes): id | index << 8, 0: the chip's own, gVfo.mod. Kept in a record of the external flash
+ * (channels.h STORE_LO + 8 * 32: 'M', A's id, B's id, the sum, A's index, B's index). The side's VFO is FM meanwhile. */
 #define MODE_REC (STORE_LO + 8u * 32u)
-static uint8_t  s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
-static uint8_t  s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
-static uint8_t  s_dw_said;               /* the mode "DW PAUSED" was said for */
-static uint8_t  s_mode_run;              /* the app running as a mode now (0: none) */
+static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
+static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
+static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
+static uint16_t s_mode_run;              /* the mode running now (0: none) */
 static uint32_t s_mode_freq, s_mode_try; /* the frequency it runs on; when the last start was tried */
 static bool     s_bg_mode;               /* the background app is a mode: its RAM stays in place (no bg_swap) */
 static const char *s_mode_why;           /* why the side's mode doesn't run, said last on the main screen (0: it runs) */
 
-/* the k-th app with a mode; false after the last */
-static bool mode_row(int k, ModRow_t *r)
+/* a mode app's modes: how many (1 to 4), each name copied to names[i] (13 bytes each) if names */
+static int mode_names(const ModRow_t *r, char (*names)[13])
 {
-	for (int i = 0; MODULES_Row(i, r); i++)
-		if ((r->flags & MOD_F_MODE) && k-- == 0)
-			return true;
-	return false;
+	char b[20];
+	int n = 0;
+
+	MODULES_ModeNames(r->id, b);
+	for (const char *q = b; *q && n < 4; n++) {
+		int i = 0;
+		for (; *q; q++)
+			if (names && i < 12)
+				names[n][i++] = *q;
+		if (names)
+			names[n][i] = 0;
+		q++;
+	}
+	if (!n && names) {                   /* none given: one, by the app's name */
+		int i = 0;
+		for (; r->name[i] && i < 12; i++)
+			names[0][i] = r->name[i];
+		names[0][i] = 0;
+	}
+	return n ? n : 1;
+}
+
+/* the k-th mode of all (id | index << 8), its name in name if name; 0 after the last */
+static uint16_t mode_at(int k, char name[13])
+{
+	ModRow_t r;
+	char nm[4][13];
+
+	for (int i = 0; MODULES_Row(i, &r); i++)
+		if (r.flags & MOD_F_MODE) {
+			int n = mode_names(&r, nm);
+			if (k < n) {
+				if (name)
+					for (int j = 0; j < 13; j++)
+						name[j] = nm[k][j];
+				return (uint16_t)(r.id | k << 8);
+			}
+			k -= n;
+		}
+	return 0;
 }
 
 static int mode_count(void)
 {
-	ModRow_t r;
 	int n = 0;
 
-	while (mode_row(n, &r))
+	while (mode_at(n, 0))
 		n++;
 	return n;
 }
 
-static int mode_index(uint8_t id)        /* its place in the list; -1: not in this radio (now) */
+static int mode_index(uint16_t m)        /* its place in the list; -1: not in this radio (now) */
 {
-	ModRow_t r;
+	uint16_t x;
 
-	for (int k = 0; id && mode_row(k, &r); k++)
-		if (r.id == id)
+	for (int k = 0; m && (x = mode_at(k, 0)) != 0; k++)
+		if (x == m)
 			return k;
 	return -1;
 }
 
-static const char *mode_name(uint8_t id) /* 0: none */
+static const char *mode_name(uint16_t m) /* 0: none; the name stays until the next call */
 {
-	ModRow_t r;
-	int k = mode_index(id);
+	static char name[13];
+	int k = mode_index(m);
 
-	return k >= 0 && mode_row(k, &r) ? r.name : 0;
+	return k >= 0 && mode_at(k, name) ? name : 0;
 }
 
 static void mode_load(void)
@@ -255,19 +291,23 @@ static void mode_load(void)
 	uint8_t r[4];
 
 	EXTFLASH_Read(MODE_REC, r, sizeof r);
+	uint8_t x[2];
+
+	EXTFLASH_Read(MODE_REC + 4u, x, sizeof x);                      /* which of the app's modes; 0 before 1.0.16 */
 	if (r[0] == 'M' && (uint8_t)(r[0] + r[1] + r[2]) == r[3]) {
-		s_mode[0] = s_vfo_mode[0] = r[1];
-		s_mode[1] = s_vfo_mode[1] = r[2];
+		s_mode[0] = s_vfo_mode[0] = (uint16_t)(r[1] | (r[1] && x[0] < 4u ? x[0] : 0u) << 8);
+		s_mode[1] = s_vfo_mode[1] = (uint16_t)(r[2] | (r[2] && x[1] < 4u ? x[1] : 0u) << 8);
 	}
 }
 
 static void mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
-	uint8_t r[CHANNEL_SIZE] = { 'M', s_vfo_mode[0], s_vfo_mode[1], (uint8_t)('M' + s_vfo_mode[0] + s_vfo_mode[1]) }, was[4];
+	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[6];
 
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
-	if (gAppsFlashOk && (was[0] != r[0] || was[1] != r[1] || was[2] != r[2] || was[3] != r[3]))
+	if (gAppsFlashOk && (was[0] != r[0] || was[1] != r[1] || was[2] != r[2] || was[3] != r[3] || was[4] != r[4] || was[5] != r[5]))
 		(void)STORE_Put(MODE_REC, r);
 #endif
 }
@@ -1348,7 +1388,8 @@ static int channel_write(int n)
 	c.scan = had ? old.scan : true;
 	c.ptt_id = gVfo.ptt_id;
 	c.has_ext = true;                    /* the channel's own modulation, mode, step and squelch */
-	c.mode = s_mode[s_active];
+	c.mode = (uint8_t)s_mode[s_active];
+	c.mode_idx = (uint8_t)(s_mode[s_active] >> 8);
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
@@ -1479,14 +1520,14 @@ static void menu_change(int i, int dir)
 	}
 	case M_MOD: {                        /* AUTO, FM, AM, USB, then the modes of apps */
 		int n = 4 + mode_count(), k = mode_index(s_mode[s_active]);
-		ModRow_t r;
+		uint16_t m;
 		k = ((k >= 0 ? 4 + k : (int)gVfo.mod) + n + dir) % n;
 		if (k < 4) {
 			gVfo.mod = (Modulation_t)k;
 			s_mode[s_active] = 0;
-		} else if (mode_row(k - 4, &r)) {
+		} else if ((m = mode_at(k - 4, 0)) != 0) {
 			gVfo.mod = MOD_FM;
-			s_mode[s_active] = r.id;
+			s_mode[s_active] = m;
 		}
 		if (!s_mr) {
 			s_vfo_mode[s_active] = s_mode[s_active];
@@ -1701,7 +1742,7 @@ static bool channel_set(int n)
 	gVfo.narrow = ch.narrow;
 	gVfo.wfm = false;
 	gVfo.mod = ch.has_ext ? (Modulation_t)ch.mod : MOD_AUTO;   /* the memory's, not the side's (Sean) */
-	s_mode[s_active] = ch.mode;
+	s_mode[s_active] = (uint16_t)(ch.mode | (ch.mode ? ch.mode_idx : 0u) << 8);
 	if (ch.has_ext && ch.step < RADIO_StepCount)
 		gVfo.step = ch.step;
 	if (ch.has_ext && ch.squelch <= 9u)
@@ -2539,7 +2580,7 @@ static void mode_why(const char *why)
 
 static void mode_tick(void)
 {
-	uint8_t want = s_mode[s_active];
+	uint16_t want = s_mode[s_active];
 	bool ok = want && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && !SCAN_Active() && !s_tscan
 	          && !s_dw_runs && !s_peek;
 	const AppDef_t *a;
@@ -2564,7 +2605,7 @@ static void mode_tick(void)
 	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
 		return;
 	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;
-	if (!(a = MODULES_Find(want))) {
+	if (!(a = MODULES_Find((uint8_t)want))) {
 		mode_why("MODE APP NOT THERE");
 		return;
 	}
@@ -2576,6 +2617,7 @@ static void mode_tick(void)
 		APP_BackgroundEnd();
 	s_bg_again = 0;
 	gAppMode = gVfo.freq;
+	gAppModeIdx = want >> 8;
 	s_bg_mode = true;
 	MODULES_Open(a);
 	a->enter();
@@ -5364,10 +5406,8 @@ const char *SETLIST_Option(int id, int k, char b[24])
 	case M_TSCANSAVE: return L_TSAVE[k];
 	case M_STEP:     return fmt_step(b, (uint16_t)(RADIO_Steps[k] / (gVfo.mod == MOD_USB ? 25u : 1u)));
 	case M_BW:       return L_BW[k];
-	case M_MOD: {
-		ModRow_t r;
-		return k < 4 ? L_MOD[k] : mode_row(k - 4, &r) ? r.name : "";
-	}
+	case M_MOD:
+		return k < 4 ? L_MOD[k] : mode_at(k - 4, b) ? b : "";
 	case M_RXTONE: case M_TXTONE: return TONE_Format(b, TONE_Step(0, k));
 	case M_SHIFT:    return L_SHIFT[k];
 	case M_POWER:    return L_POWER[k];

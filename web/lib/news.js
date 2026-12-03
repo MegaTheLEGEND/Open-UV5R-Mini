@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-03T00:53:00Z', text: 'MODULATION: one app can offer several modes' },
   { at: '2026-12-03T10:00:00Z', text: 'Each radio its own Bluetooth address; modes with BT on' },
   { at: '2026-12-03T08:00:00Z', text: 'Each channel keeps its own mode, step, squelch' },
   { at: '2026-12-03T06:00:00Z', text: 'POWER OFF per channel; typed frequencies to 10 Hz' },

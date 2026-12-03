@@ -5,6 +5,7 @@ bool     gAppsFlashOk;
 uint32_t gAppsUptimeMs;
 uint32_t gAppsTune;
 uint32_t gAppMode;
+uint32_t gAppModeIdx;
 int      gAppsChannel = -1;
 
 char *APPS_PutInt(char *b, int v)

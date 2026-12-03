@@ -184,8 +184,8 @@ lists and protocols only).
 | LEVEL | lowest, average and highest level; four readings kept to compare antennas | PortaPack Mayhem (Level) |
 | SAT | FM satellites with the Doppler followed through a pass that starts when you press MENU; receive only | losehu's UV-K5 firmware |
 | MDC ID | unit numbers of MDC1200 radios, with the BK4819's modem; receive only | RT-880 and UV-K5 firmwares |
-| RX-P25 | P25 Phase 1 through the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): finds control channels, follows each call to its voice channel, shows the talkgroup and who talks, plays the voice on the speaker (mbelib, ISC); receive only; in **Hardware mod** | scanners |
-| NXDN48 | NXDN48 and NXDN96 through the receive-audio wire: finds control channels (memory channels or a 450-470 MHz sweep), follows calls, plays the voice on the speaker (AMBE+2 by mbelib, ISC); receive only; in **Hardware mod** | scanners, DSD |
+| P25 | P25 Phase 1 through the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): finds control channels, follows each call to its voice channel, shows the talkgroup and who talks, plays the voice on the speaker (mbelib, ISC); receive only; in **Hardware mod** | scanners |
+| NXDN | NXDN48 and NXDN96 through the receive-audio wire: finds control channels (memory channels or a 450-470 MHz sweep), follows calls, plays the voice on the speaker (AMBE+2 by mbelib, ISC); receive only; in **Hardware mod** | scanners, DSD |
 | TONECALL | a tone burst of 1000, 1450, 1750 or 2100 Hz for repeaters; the TX lock counts | RT-890 and 1o11 UV-K5 firmwares |
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
@@ -197,14 +197,14 @@ lists and protocols only).
 BITCHAT and BREAKOUT were used on a radio; the others were not. `python tests/extra_host.py` checks MDC ID's decoder and SAT's sums; `node tests/userapp_host.mjs --emu`
 opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones, radios and the air for BITCHAT; `node tests/text_emu.mjs` uses AES TEXT in the emulator.
 
-### How RX-P25 reads P25
+### How P25 reads P25
 
 | What | How |
 | --- | --- |
 | The signal | the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): the radio chip's demodulated audio, read 24 000 times a second by the system (`WIRE_Start`, Timer 1's interrupt), so all four levels are there |
 | The decoder | `c4fm.c`, the same as P25 FM's: the sync by correlation, the NID, the control channel's messages through their trellis code, voice frames, link control and encryption sync |
 | The control channel | `tsbk.c`: the site says its bands (IDEN_UP), so each grant's channel number becomes a frequency without a list to type |
-| In a simulation (`python tests/rxp25_host.py`) | 90 of 90 messages from 14 dB signal to noise up, upside down too, the network, site and four calls on the right frequencies; nothing from 20 s of noise |
+| In a simulation (`python tests/p25_host.py`) | 90 of 90 messages from 14 dB signal to noise up, upside down too, the network, site and four calls on the right frequencies; nothing from 20 s of noise |
 | Voice | the frames go to a PC over the cable (`!app p`); the radio doesn't make the sound (ROADMAP 3.12). Encrypted calls are marked and not decoded |
 
 Sites and talkgroup names go into `systems.h` in a copy of your own.
@@ -281,7 +281,13 @@ the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify(
 ### A mode for MODULATION
 
 An app with `#define APP_MODE 1` is offered in MODULATION after AUTO, FM, AM and USB, under its name. When a side is set to it, the
-main screen shows the name instead of FM, and the system runs the app on that side's frequency:
+main screen shows the name instead of FM, and the system runs the app on that side's frequency.
+
+One app can offer several modes: `#define APP_MODES "NXDN48,NXDN96"` (a system from 1.0.16, `#define APP_NEEDS "gAppModeIdx"`).
+Each name is its own row in MODULATION. Up to 4 names in capitals, 12 characters at most each, 18 in all counting one more for
+each. When the app starts as a mode, `gAppModeIdx` says which one was picked (0 for the first). The builder puts the names into
+the module's header (`src/module/map.h`, `ModHead_t` modes), so the system can list them without loading the app. A channel keeps
+the mode it was saved with, the VFO too.
 
 1. `enter()` is called with `gAppMode` set to the frequency (10 Hz units; 0 when the app is opened the usual way). The radio is already
    tuned and stays the system's: get ready (`WIRE_Start` and the like) and return.
@@ -300,5 +306,5 @@ screen's bottom for 8 s, as other radios show who talks or an APRS station. Say 
 
 The same shape in every mode app: `vm_start()` from `enter()`, `vm_tick(run)` given to `APP_Background` in `leave()`, `vm_end()`
 for `tick(false)`, `vm_regs()` every 250 ms for the chip registers the mode needs (the system may set them back), `vm_who()` for
-the line. APRS (in this repository, `src/app/aprs.c`), RX-P25 and NXDN48 do this.
+the line. APRS (in this repository, `src/app/aprs.c`), P25 and NXDN do this.
 

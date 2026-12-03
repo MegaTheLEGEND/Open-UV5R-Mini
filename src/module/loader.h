@@ -34,6 +34,8 @@ const ModHead_t *MODULES_Head(int i);           /* the i-th module, 0 after the 
 /* Apps of the shelf (module/shelf.h). The functions above give one's stand-in, and the real AppDef_t while it is in the run slot. */
 bool             MODULES_Row(int i, ModRow_t *r);       /* the i-th app that isn't part of the system, wherever it is; false after the last */
 bool             MODULES_RowOf(const AppDef_t *def, ModRow_t *r);
+/* A mode app's modes (map.h ModHead_t modes): their names, each ended by a 0, "" after the last; out[0] 0: it gives none */
+void             MODULES_ModeNames(uint8_t id, char out[20]);
 /* What can be run: def itself, or the app copied into the run slot, which takes up to a second. 0: it can't, *why says so */
 const AppDef_t  *MODULES_Ready(const AppDef_t *def, const char **why);
 void             MODULES_Evict(void);           /* the run slot is about to be written */
