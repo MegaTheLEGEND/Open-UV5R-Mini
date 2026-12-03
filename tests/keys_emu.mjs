@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { LineLink } from '../web/lib/remote.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
+import { buildExtra, extImage } from './userbuild.mjs';
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
@@ -134,5 +135,29 @@ check(rows[0].value !== 'SPECTRUM' && rows[0].value !== 'NO SUCH APP' && rows[3]
 for (let i = 0; i < 3; i++) { await at(r, 'screen MENU', 'EXIT ' + i); await r.key('EXIT'); }
 await at(r, 'screen MAIN', 'three EXITs: the main screen');
 r.end();
+
+// an app numbered over 39 on a key (1.0.18): the settings have 6 bits for it, the whole byte is in MODE_REC
+{
+  const b = await buildExtra('calc');
+  b.data[32] = 70;
+  const HI = 'build/tmp/keys_hi.bin';
+  r = new Emu(extImage([{ ...b, id: 0 }], HI));
+  await r.cmd('ping');
+  await r.home();
+  await r.set('LAMP PRESS', 'CALC');
+  await r.key('LAMP');
+  await at(r, 'app CALC', 'CALC (number 70) on the flashlight key');
+  await r.home();
+  await r.save(HI);
+  r.end();
+  r = new Emu(HI);
+  await r.cmd('ping');
+  rows = await r.rows();
+  check(rows[3].value === 'CALC', 'kept over power-off: ' + values(rows));
+  await r.home();
+  await r.key('LAMP');
+  await at(r, 'app CALC', 'and it opens it');
+  r.end();
+}
 console.log(bad ? bad + ' FAILED' : 'keys_emu: all passed');
 process.exit(bad ? 1 : 0);

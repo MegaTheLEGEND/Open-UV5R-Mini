@@ -9,7 +9,7 @@
 #include "module/map.h"
 #include "module/modules.h"
 
-#define MODULES_MAX 83                  /* 51 of the main flash, 32 of the external one */
+#define MODULES_MAX (51 + 64)          /* 51 of the main flash, 64 of the external one (module/shelf.h SHELF_MAX) */
 
 typedef struct {
 	const AppDef_t *def;                    /* an app of the shelf: only its name is there, until MODULES_Ready */

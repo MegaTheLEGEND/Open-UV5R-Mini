@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-03T08:43:00Z', text: '64 installed apps; any app on BUTTON MAP' },
   { at: '2026-12-03T08:08:00Z', text: 'Bluetooth updates carry on after a dropped link' },
   { at: '2026-12-03T06:56:00Z', text: 'Most apps now install from the Apps page' },
   { at: '2026-12-03T06:42:00Z', text: 'TX POWER and OFF stay with the channel' },

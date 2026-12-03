@@ -12,7 +12,12 @@
 #define PAGE 256u
 _Static_assert(sizeof(void *) != 4 || (sizeof(AppDef_t) == MOD_DEF_LEN && __builtin_offsetof(AppDef_t, ptt_stays) == MOD_DEF_PTT_STAYS),
                "AppDef_t changed");
-static ShelfApp_t s_app[SHELF_MAX] __attribute__((section(".ram2.shelf")));
+/* The list, in two parts: the first 32 where there was room for them in RAM2, the rest in the main RAM (1.0.18: 64 apps;
+ * neither has room for all of them) */
+#define SHELF_LO 32
+static ShelfApp_t s_lo[SHELF_LO] __attribute__((section(".ram2.shelf")));
+static ShelfApp_t s_hi[SHELF_MAX - SHELF_LO];
+static ShelfApp_t *app(uint32_t i) { return i < SHELF_LO ? &s_lo[i] : &s_hi[i - SHELF_LO]; }
 static uint8_t    s_n;
 static uint8_t    s_page[PAGE] __attribute__((aligned(4), section(".ram2.shelf")));
 static const char MARK[16] = "UV5R-MINI APPS1";
@@ -52,7 +57,7 @@ static bool ours(void)
 
 static void note(const ShelfHead_t *h, uint32_t sector)
 {
-	ShelfApp_t *a = &s_app[s_n++];
+	ShelfApp_t *a = &(*app(s_n++));
 
 	for (unsigned i = 0; i < sizeof a->text; i++)
 		a->text[i] = h->name[i];
@@ -81,14 +86,14 @@ void SHELF_Init(void)
 		if (!head_good(h) || s + h->sectors > SHELF_SECTORS + 1u)
 			continue;
 		for (unsigned i = 0; i < s_n; i++)   /* the power went while it was being replaced */
-			twice = twice || s_app[i].id == h->id;
+			twice = twice || (*app(i)).id == h->id;
 		if (!twice)
 			note(h, s);
 		s += h->sectors - 1u;
 	}
 }
 
-const ShelfApp_t *SHELF_App(int i) { return i >= 0 && i < s_n ? &s_app[i] : 0; }
+const ShelfApp_t *SHELF_App(int i) { return i >= 0 && i < s_n ? &(*app(i)) : 0; }
 
 /* the first place of so many free sectors; 0: none */
 static uint32_t room(uint32_t n)
@@ -97,8 +102,8 @@ static uint32_t room(uint32_t n)
 
 	for (uint32_t s = 1; s <= SHELF_SECTORS; s++) {
 		for (unsigned i = 0; i < s_n; i++)
-			if (s >= s_app[i].sector && s < (uint32_t)s_app[i].sector + s_app[i].sectors) {
-				s = s_app[i].sector + s_app[i].sectors - 1u;
+			if (s >= (*app(i)).sector && s < (uint32_t)(*app(i)).sector + (*app(i)).sectors) {
+				s = (*app(i)).sector + (*app(i)).sectors - 1u;
 				from = s + 1u;
 				break;
 			}
@@ -113,7 +118,7 @@ uint32_t SHELF_Free(void)
 	uint32_t n = SHELF_SECTORS;
 
 	for (unsigned i = 0; i < s_n; i++)
-		n -= s_app[i].sectors;
+		n -= (*app(i)).sectors;
 	return n;
 }
 
@@ -160,12 +165,12 @@ static const char *claim(void)
 static const char *take_out(uint8_t id)
 {
 	for (unsigned i = 0; i < s_n; i++)
-		if (s_app[i].id == id) {
-			if (EXTFLASH_Erase4K(at(s_app[i].sector)))
+		if ((*app(i)).id == id) {
+			if (EXTFLASH_Erase4K(at((*app(i)).sector)))
 				return "memory erase";
 			for (s_n--; i < s_n; i++) {
-				s_app[i] = s_app[i + 1u];
-				s_app[i].name = s_app[i].text;
+				(*app(i)) = (*app(i + 1u));
+				(*app(i)).name = (*app(i)).text;
 			}
 			return 0;
 		}
@@ -249,7 +254,7 @@ static const char *put(const uint8_t *image, uint32_t size, uint32_t crc)
 	if ((why = claim()) != 0)
 		return why;
 	for (unsigned i = 0; i < s_n; i++)
-		there = there || s_app[i].id == h.id;
+		there = there || (*app(i)).id == h.id;
 	if (!there && s_n >= SHELF_MAX)
 		return "too many apps";
 	s = s_n < SHELF_MAX ? room(n) : 0;
@@ -345,7 +350,7 @@ static const char *end(uint32_t crc, bool (*ok)(const ModHead_t *h))
 	if ((why = head_of(0, &m, size, crc, &h)) != 0)
 		return why;
 	for (unsigned i = 0; i < s_n; i++)
-		there = there || s_app[i].id == h.id;
+		there = there || (*app(i)).id == h.id;
 	if (!there && s_n >= SHELF_MAX)
 		return "too many apps";
 	if (EXTFLASH_Program(at(s_from), (const uint8_t *)&h, sizeof h))

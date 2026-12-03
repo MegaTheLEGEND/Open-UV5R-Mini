@@ -198,14 +198,14 @@ def shelf_test(new_radio, mods):
     k = 0
     try:
         for k in range(64):
-            put(shelf_app(api, 'F%d' % k, 100 + k, RUN_LEN))
+            put(shelf_app(api, 'F%d' % k, 100 + k, 2048))                      # small: 64 of them fit the flash (1.0.18)
     except U.Refused as e:
-        check('too many' in str(e) and k == 31, 'shelf: 32 apps at most (%d, %s)' % (k, e))
-    check(len(shelf()[1]) == 32, 'all listed')
+        check('too many' in str(e) and k == 63, 'shelf: 64 apps at most (%d, %s)' % (k, e))
+    check(len(shelf()[1]) == 64, 'all listed')
     r.raw('POWER')
-    check(len(shelf()[1]) == 32, 'and after a restart')
-    put(shelf_app(api, 'F3', 103, RUN_LEN, ver=0x200))
-    check(shelf()[1]['F3'][1] == 0x200 and len(shelf()[1]) == 32, 'one of 32 replaced')
+    check(len(shelf()[1]) == 64, 'and after a restart')
+    put(shelf_app(api, 'F3', 103, 2048, ver=0x200))
+    check(shelf()[1]['F3'][1] == 0x200 and len(shelf()[1]) == 64, 'one of 64 replaced')
     r.quit()
     # a damaged copy, one in a main-flash app's way, memory that isn't ours, none
     r = new_radio()

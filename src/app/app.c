@@ -207,7 +207,9 @@ static uint8_t  s_active;                /* 0 = A, 1 = B */
 
 /* Modes of apps (MOD_F_MODE, apps.h gAppMode): each side's, by the app's id and which of its modes (an app may offer up
  * to four, map.h ModHead_t modes): id | index << 8, 0: the chip's own, gVfo.mod. Kept in a record of the external flash
- * (channels.h STORE_LO + 8 * 32: 'M', A's id, B's id, the sum, A's index, B's index). The side's VFO is FM meanwhile. */
+ * (channels.h STORE_LO + 8 * 32: 'M', A's id, B's id, the sum, A's index, B's index). The side's VFO is FM meanwhile.
+ * Bytes 6-12 of it: BUTTON MAP's seven keys as a whole byte each (the action + 1, 0 = the default), and 'K' at 13 once they
+ * are there (1.0.18): the settings' own bytes have 6 bits for each, which ended app ids at 39. */
 #define MODE_REC (STORE_LO + 8u * 32u)
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
@@ -289,6 +291,9 @@ static const char *mode_name(uint16_t m) /* 0: none; the name stays until the ne
 	return k >= 0 && mode_at(k, name) ? name : 0;
 }
 
+static void key_codes(uint8_t c[]);
+static void keys_load(const uint8_t c[]);
+
 static void mode_load(void)
 {
 	uint8_t r[4];
@@ -301,19 +306,13 @@ static void mode_load(void)
 		s_mode[0] = s_vfo_mode[0] = (uint16_t)(r[1] | (r[1] && x[0] < 4u ? x[0] : 0u) << 8);
 		s_mode[1] = s_vfo_mode[1] = (uint16_t)(r[2] | (r[2] && x[1] < 4u ? x[1] : 0u) << 8);
 	}
+	{
+		uint8_t c[7];
+		key_codes(c);
+		keys_load(c);
+	}
 }
 
-static void mode_save(void)
-{
-#if SETTINGS_ENABLE_SAVE
-	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
-	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[6];
-
-	EXTFLASH_Read(MODE_REC, was, sizeof was);
-	if (gAppsFlashOk && (was[0] != r[0] || was[1] != r[1] || was[2] != r[2] || was[3] != r[3] || was[4] != r[4] || was[5] != r[5]))
-		(void)STORE_Put(MODE_REC, r);
-#endif
-}
 static bool     s_peek;                  /* dual watch: tuned to the other side for a moment */
 static bool     s_peek_held;             /* ... and it opened */
 static bool     s_dw_runs;               /* dual watch is on and really watching both sides now */
@@ -1116,7 +1115,44 @@ static const char *menu_name(int i)
 }
 
 /* BUTTON MAP's choices: KA_IDS, then the apps in the radio as the menu lists them (those with numbers it has room for) */
-#define KA_APP_MAX 39u
+#define KA_APP_MAX 127u                 /* 39 until 1.0.18 (6 bits); the whole byte is in MODE_REC now */
+
+static void mode_save(void)
+{
+#if SETTINGS_ENABLE_SAVE
+	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[14];
+	bool same = true;
+
+	for (unsigned i = 0; i < K_COUNT; i++)
+		r[6u + i] = (uint8_t)(s_key_act[i] + 1u);
+	r[6u + K_COUNT] = 'K';
+	EXTFLASH_Read(MODE_REC, was, sizeof was);
+	for (unsigned i = 0; i < sizeof was; i++)
+		same = same && was[i] == r[i];
+	if (gAppsFlashOk && !same)
+		(void)STORE_Put(MODE_REC, r);
+#endif
+}
+
+/* a key's action in the settings' 6 bits: + 1, or 0 (the default) when it doesn't fit; the whole byte is in MODE_REC */
+static unsigned key6(uint8_t a) { return a + 1u <= 63u ? a + 1u : 0u; }
+
+/* BUTTON MAP's keys from the record, over the 6 bits of the settings (an app over id 39). c: the 6-bit codes the settings
+ * have; a key whose code isn't what the record would have written was changed since by an older system: that one wins. */
+static void keys_load(const uint8_t c[])
+{
+	uint8_t k[K_COUNT + 1u];
+
+	if (!gAppsFlashOk)
+		return;
+	EXTFLASH_Read(MODE_REC + 6u, k, sizeof k);
+	if (k[K_COUNT] != 'K')
+		return;
+	for (unsigned i = 0; i < K_COUNT; i++)
+		if (k[i] && k[i] != 0xFFu && k[i] - 1u <= KA_APP0 + KA_APP_MAX && key6((uint8_t)(k[i] - 1u)) == c[i])
+			s_key_act[i] = (uint8_t)(k[i] - 1u);
+}
 static int ka_apps(void)
 {
 	const AppDef_t *a;
@@ -3436,6 +3472,21 @@ static bool ext_ok(void)
 	return gStock.ext[EXT_MAGIC] == EXT_MAGIC_VALUE;
 }
 
+/* BUTTON MAP's keys as the settings keep them: 6 bits each, the action + 1, 0 = the default (all 0 before we saved) */
+static void key_codes(uint8_t c[])
+{
+	const uint8_t *e = gStock.ext;
+	bool ok = ext_ok();
+
+	c[K_EQ] = ok ? e[EXT_EQ] & 63u : 0u;
+	c[K_EQ2] = ok ? e[EXT_EQ + 1] & 63u : 0u;
+	c[K_EQHOLD] = ok ? e[EXT_EQ + 2] & 63u : 0u;
+	c[K_LAMP] = ok ? e[EXT_DEBUG] >> 2 : 0u;
+	c[K_AB] = ok ? e[EXT_MOD_A] >> 2 : 0u;
+	c[K_VM] = ok ? e[EXT_MOD_A + 1] >> 2 : 0u;
+	c[K_MENU] = ok ? (uint8_t)(e[EXT_EQ] >> 6 | (e[EXT_EQ + 1] >> 6) << 2 | (e[EXT_EQ + 2] >> 6) << 4) : 0u;
+}
+
 static void start_side(uint8_t side);
 
 /* The FM radio's station and volume, kept with the settings (Sean, 2026-11-27): saved once they have stayed the
@@ -3570,16 +3621,15 @@ static void start_from_stock(void)
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
 	if (ext_ok()) {
-		const uint8_t *e = gStock.ext;
-		const uint8_t c[K_COUNT] = { e[EXT_EQ] & 63u, e[EXT_EQ + 1] & 63u, e[EXT_EQ + 2] & 63u, e[EXT_DEBUG] >> 2,
-		                             e[EXT_MOD_A] >> 2, e[EXT_MOD_A + 1] >> 2,
-		                             (uint8_t)(e[EXT_EQ] >> 6 | (e[EXT_EQ + 1] >> 6) << 2 | (e[EXT_EQ + 2] >> 6) << 4) };
+		uint8_t c[K_COUNT];
+		key_codes(c);
 		for (int i = 0; i < K_COUNT; i++)
 			if (c[i]) {
 				uint8_t a = (uint8_t)(c[i] - 1u);      /* four apps had numbers of their own */
 				s_key_act[i] = a == 10u ? KA_APP0 + MOD_SPECTRUM : a == 11u ? KA_APP0 + MOD_METER
 				             : a == 14u ? KA_APP0 + MOD_FCOPY : a == 17u ? KA_APP0 + MOD_WEATHER : a;
 			}
+		keys_load(c);
 	}
 	s_side[0].vfo = s_side[1].vfo = gVfo;
 	s_side[0].ch = s_side[1].ch = -1;
@@ -3722,6 +3772,7 @@ static bool     s_save_due;
 static void save_now(void)
 {
 	s_save_due = false;
+	mode_save();                         /* BUTTON MAP's whole bytes (and the modes) in MODE_REC */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
@@ -3733,19 +3784,19 @@ static void save_now(void)
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
 	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
-	gStock.ext[EXT_DEBUG] = (uint8_t)((DEBUGGING ? gDebug + 1u : gStock.ext[EXT_DEBUG] & 3u) | (s_key_act[K_LAMP] + 1u) << 2);
+	gStock.ext[EXT_DEBUG] = (uint8_t)((DEBUGGING ? gDebug + 1u : gStock.ext[EXT_DEBUG] & 3u) | key6(s_key_act[K_LAMP]) << 2);
 	for (int i = 0; i < 10; i++)
 		gStock.ext[EXT_APRS + i] = s_aprs[i];
 	s_fm_wait = 0;
 	gStock.raw[SET_POWER_SAVE] = s_bsave != 0;    /* stock's Save Mode as on/off, as CHIRP shows it */
 	for (int i = 0; i < 3; i++)
-		gStock.ext[EXT_EQ + i] = (uint8_t)((s_key_act[i] + 1u) | ((s_key_act[K_MENU] + 1u) >> (2 * i) & 3u) << 6);
+		gStock.ext[EXT_EQ + i] = (uint8_t)(key6(s_key_act[i]) | (key6(s_key_act[K_MENU]) >> (2 * i) & 3u) << 6);
 	for (int i = 0; i < 2; i++) {
 		uint16_t ch = s_side[i].ch < 0 ? 0xFFFFu : (uint16_t)s_side[i].ch;
 		gStock.ext[EXT_CH_A + 2 * i] = (uint8_t)ch;
 		gStock.ext[EXT_CH_A + 2 * i + 1] = (uint8_t)(ch >> 8);
 		gStock.ext[EXT_MOD_A + i] = (uint8_t)((unsigned)(s_side[i].mr && s_vfo_kept[i] ? s_vfo_keep[i] : s_side[i].vfo).mod
-		                                      | (s_key_act[K_AB + i] + 1u) << 2);
+		                                      | key6(s_key_act[K_AB + i]) << 2);
 	}
 	gStock.raw[SET_SQUELCH] = gVfo.squelch;  /* the active side's, for stock and CHIRP; each side's in its VFO record */
 	gStock.raw[SET_ACTIVE_SIDE] = s_active;

@@ -17,7 +17,7 @@
 
 #define MOD_DEF_LEN       32u           /* AppDef_t in an image: its length, where ptt_stays is */
 #define MOD_DEF_PTT_STAYS 21u
-#define SHELF_MAX     32
+#define SHELF_MAX     64            /* 32 until 1.0.18 */
 #define SHELF_SECTORS 255u              /* for apps */
 #define SHELF_MAGIC   0x31504158u       /* "XAP1" */
 
