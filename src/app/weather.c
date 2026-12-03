@@ -62,21 +62,23 @@ static void tune(int ch)
 	s_level = RADIO_ProbeLevel();
 }
 
+/* Each channel read three times, 40 ms to settle the first time (the front end and the AGC change), summed: one
+ * read 20 ms after a hop often picked a channel of noise (1.0.20). */
 static void strongest(void)
 {
-	uint16_t best = 0;
+	uint16_t sum[NCH] = { 0 };
 	int ch = 0;
 
 	RADIO_ProbeListen(0);
-	for (int i = 0; i < NCH; i++) {
-		uint16_t r;
-		SYSTEM_WatchdogClear();
-		r = RADIO_ProbeRssi(FREQ[i], 20000);
-		if (r > best) {
-			best = r;
-			ch = i;
+	(void)RADIO_ProbeRssi(FREQ[0], 20000);           /* the VHF front end on before the first counts */
+	for (int round = 0; round < 3; round++)
+		for (int i = 0; i < NCH; i++) {
+			SYSTEM_WatchdogClear();
+			sum[i] = (uint16_t)(sum[i] + RADIO_ProbeRssi(FREQ[i], round ? 15000 : 40000));
 		}
-	}
+	for (int i = 1; i < NCH; i++)
+		if (sum[i] > sum[ch])
+			ch = i;
 	tune(ch);
 }
 

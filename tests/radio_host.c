@@ -312,8 +312,8 @@ int main(void)
 		ticks(10);
 		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a strong signal is heard");
 		rssi = 20;
-		ticks(2);
-		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_MUTE, "signal gone: muted within 20 ms");
+		ticks(3);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_MUTE, "signal gone: muted within 30 ms");
 		rssi = 180;
 		ticks(1);
 		CHECK(af == BK4819_AF_FM, "back before the squelch closed: heard again");
@@ -323,7 +323,7 @@ int main(void)
 		rssi = 180;
 		ticks(10);
 		rssi = (uint16_t)(reg78 & 0xFFu);    /* far weaker, the chip's squelch still open */
-		ticks(2);
+		ticks(3);
 		CHECK(af == BK4819_AF_MUTE, "a sudden drop under the open level mutes");
 		ticks(60);
 		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a signal that only got weaker is heard again");

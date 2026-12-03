@@ -174,6 +174,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 ## 5. Apps
 
 - \[ \] WEATHER: finds the strongest channel; keys 1–7, up and down
+- \[ \] WEATHER 1.1: opens on the strongest channel every time (each read three times)
+- \[ \] A fading station is no longer cut into pieces; the noise burst after a call is still gone (1.0.21 tail cut)
 - \[ \] HEARD: lists calls; MENU goes to one; 0 clears
 - \[ \] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
 - \[ \] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice
