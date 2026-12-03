@@ -1,4 +1,4 @@
-/* Open-UV5R-Mini: the FM receiver's readouts for the FM BROADCAST app (an app module since 1.0.22, src/app/fmradio.c):
+/* Open-UV5R-Mini: the FM receiver's readouts for the FM RADIO app (an app module since 1.0.22, src/app/fmradio.c):
  * they use the receiver's own counters and its breadcrumbs of the last start (platform/jl_sdk/fmrx.h), which stay in
  * the system. The live counters and the slow-motion start are for bring-up (DEBUG_ON); the last start's breadcrumbs
  * show in normal use only after a crash. */

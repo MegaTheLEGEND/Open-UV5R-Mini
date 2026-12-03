@@ -39,7 +39,7 @@ export function shelf(version, have, sameBuild = false) {
     const info = appById(m.id) || { id: m.id, title: m.name, cat: 'Other', text: '', img: null };
     out.push({ ...info, id: m.ext ? 'x:' + m.id : m.id, name: m.name, title: m.ext ? m.name : info.title, app: { id: m.id, size: m.size }, mod: m, state: 'unknown' });
   }
-  // FM RADIO was part of the system until 1.0.21: those versions show it as such; from 1.0.22 it is the app FM BROADCAST (id 0)
+  // FM RADIO was part of the system until 1.0.21: those versions show it as such; from 1.0.22 it is an app module (id 0)
   if (version && !version.apps.some(a => a.id === 0)) out.push({ ...appById(0), app: { id: 0, size: 0 }, mod: null, state: 'builtin' });
   return out;
 }

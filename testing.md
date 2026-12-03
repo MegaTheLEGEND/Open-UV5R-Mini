@@ -39,7 +39,7 @@ By cable:
 - \[ \] Delete one app from the page (Sean: it failed on the build before this): the radio says DELETE THIS APP? and MENU DELETE, and it is gone after the restart
 - \[ \] Delete several from the page: DELETE THESE APPS? with their names
 - \[ \] Menu: hold EXIT on an app: DELETE?; EXIT keeps it; MENU deletes it, the radio carries on, the app sharing its flash sector still opens
-- \[ \] Menu: hold EXIT on FM BROADCAST: it asks before deleting it (an app since 1.0.22); a short EXIT on an app still goes back
+- \[ \] Menu: hold EXIT on FM RADIO: it asks before deleting it (an app since 1.0.22); a short EXIT on an app still goes back
 - \[ \] Menu: the version under OPEN
 - \[ \] After deleting on the radio: install the app again from the page
 - \[x\] First flash the build with layout 3: cause of the deletes coming back found (writes went 4 KB too low). The apps damaged before are back after it
@@ -179,7 +179,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
-- \[ \] FM BROADCAST (FM RADIO before 1.0.22, now an app): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before
+- \[ \] FM RADIO (an app since 1.0.22): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before
 - \[ \] HEARD: lists calls; MENU goes to one; 0 clears
 - \[ \] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
 - \[ \] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice

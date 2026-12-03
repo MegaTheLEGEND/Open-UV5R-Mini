@@ -40,7 +40,7 @@ if (!c.system || c.changed.length !== 1 || c.absent.length) throw new Error('com
 const all = modulesOf(new Uint8Array(img)), ver = { apps: all };
 const st = l => Object.fromEntries(l.map(x => [x.name, x.state]));
 const bare = st(shelf(ver, null)), full = st(shelf(ver, have));
-if (Object.keys(bare).length !== all.length || bare['SYSTEM INFO'] !== 'available' || bare['FM BROADCAST'] !== 'available') throw new Error('shelf without a radio');
+if (Object.keys(bare).length !== all.length || bare['SYSTEM INFO'] !== 'available' || bare['FM RADIO'] !== 'available') throw new Error('shelf without a radio');
 // another build of the same version is no update; a higher number is; without numbers the bytes count, unless the system is as new
 if (have.mods.some(m => !(m.ver >= 0x100))) throw new Error('the radio lists the versions');
 if (full['SYSTEM INFO'] !== 'builtin') throw new Error('same version, other bytes');

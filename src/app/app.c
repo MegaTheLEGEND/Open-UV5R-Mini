@@ -2153,7 +2153,7 @@ static bool key_fn(KEY_Code_t k, bool held)
 		return true;
 	case KEY_0:
 #if APP_FM_ENABLE
-		if (MODULES_Find(MOD_FMRADIO))        /* FM BROADCAST: an app module since 1.0.22 */
+		if (MODULES_Find(MOD_FMRADIO))        /* FM RADIO: an app module since 1.0.22 */
 			app_open(MODULES_Find(MOD_FMRADIO));
 		else
 			RADIO_Beep(400, 120);
@@ -3403,7 +3403,7 @@ static const char *const HELP_MAIN[] = {
 	"3 VFO/MR   4 FCOPY",
 	"5 SPECTRUM 6 POWER",
 	"7 F7:VOX   8 DUAL W",
-	"9 MONITOR  0 FM BCAST",
+	"9 MONITOR  0 FM RADIO",
 	"* SCAN     F * TONES",
 	"F UP/DN    SQUELCH",
 	"TAP: # F   * W/N",

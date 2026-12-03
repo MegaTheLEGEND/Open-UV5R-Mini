@@ -1,4 +1,4 @@
-/* Open-UV5R-Mini: the FM receiver's readouts for the FM BROADCAST app (app/fmdiag.c) */
+/* Open-UV5R-Mini: the FM receiver's readouts for the FM RADIO app (app/fmdiag.c) */
 #ifndef APP_FMDIAG_H
 #define APP_FMDIAG_H
 
