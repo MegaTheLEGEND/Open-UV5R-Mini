@@ -176,6 +176,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] WEATHER: finds the strongest channel; keys 1–7, up and down
 - \[ \] WEATHER 1.1: opens on the strongest channel every time (each read three times)
 - \[ \] A fading station is no longer cut into pieces; the noise burst after a call is still gone (1.0.21 tail cut)
+- \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
+- \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
+- \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
 - \[ \] HEARD: lists calls; MENU goes to one; 0 clears
 - \[ \] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
 - \[ \] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice

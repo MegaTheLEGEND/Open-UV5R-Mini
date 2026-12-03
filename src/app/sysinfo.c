@@ -45,6 +45,25 @@ static void fill(void)
 	*p = 0;
 }
 
+/* the release's number when built from a tag (v1.0.21, v1.0.21-web), else the commit (v1.0.20-3-g1ed9e7e,
+ * 1ed9e7e-web): as the system's own screens show it (app/version.c FW_SHOW) */
+static const char *version(void)
+{
+	static char v[12];
+	const char *b = VERSION_Build();
+	unsigned n = 0;
+
+	for (const char *p = b; *p; p++)
+		if (p[0] == '-' && p[1] == 'g')
+			b = p + 2;
+	b += *b == 'v';
+	while (b[n] && b[n] != '-' && n < sizeof v - 1) {
+		v[n] = b[n];
+		n++;
+	}
+	return v;
+}
+
 static void enter(void)
 {
 	int used = 0;
@@ -79,7 +98,7 @@ static void enter(void)
 	s_p.label[3] = "CHANNELS"; s_p.value[3] = s_chans;
 	s_p.label[4] = "TX LOCK";  s_p.value[4] = s_lock;
 	s_p.label[5] = "UPTIME";   s_p.value[5] = s_up;
-	s_p.label[6] = "VERSION";  s_p.value[6] = FW_VERSION;
+	s_p.label[6] = "VERSION";  s_p.value[6] = version();
 	s_p.label[7] = "BUILD";    s_p.value[7] = VERSION_Build();
 	/* the radio kind is on the ABOUT screen this opens from; here how this run started (driver/crash.h) */
 	s_p.label[8] = "START";    s_p.value[8] = CRASH_Safe() ? "SAFE START" : CRASH_Restarted() ? "AFTER RESTART" : "NORMAL";

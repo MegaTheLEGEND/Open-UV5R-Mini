@@ -11,5 +11,6 @@
 #define FW_TARGET  (gVariant.target)     /* the only kind of radio this build is for (AGENTS.md rule 4) */
 
 const char *VERSION_Build(void);
+const char *VERSION_Show(void);        /* the tag's number, or the commit: what the screens show */
 
 #endif

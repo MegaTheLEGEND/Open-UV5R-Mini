@@ -241,7 +241,7 @@ gap 1 96    # was BTBEACON (id 14): an app of the apps repo now
 gap 1 384    # was BTSERIAL (id 15): an app of the apps repo now
 gap 1 96    # was BTCHIRP (id 16): an app of the apps repo now
 gap 1 0    # was BTINFO (id 17): an app of the apps repo now
-module sysinfo   18 1      0     SYSINFO    hidden 1.1  -
+module sysinfo   18 1      0     SYSINFO    hidden 1.2  -
 gap 1 0    # was WATERFALL (id 19): an app of the apps repo now
 gap 1 0    # was FREQLIST (id 20): an app of the apps repo now
 gap 1 0    # was MARINE (id 21): an app of the apps repo now

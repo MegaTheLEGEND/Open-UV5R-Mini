@@ -59,7 +59,7 @@ export const APPS = [
     news: { '1.1': 'EXIT goes back, other keys do nothing' } },
   { id: 18, sw: 'ENABLE_APP_SYSINFO', name: 'SYSTEM INFO', title: 'System info', cat: 'Tools', img: 'app_sysinfo',
     text: 'Battery, calibration, flash, channels and uptime. Opens from ABOUT with 1.',
-    news: { '1.1': 'EXIT goes back, other keys do nothing' } },
+    news: { '1.1': 'EXIT goes back, other keys do nothing', '1.2': 'The version is the release, or the commit it was built from' } },
   { id: 40, name: 'TASK MANAGER', title: 'Task manager', cat: 'Tools', img: null, builtin: true,
     text: 'Memory, storage, what is running and the apps. In the SYSTEM menu.' },
   { moved: true, id: 19, sw: 'ENABLE_APP_WATERFALL', name: 'WATERFALL', title: 'Waterfall', cat: 'Tools', img: 'app_waterfall',

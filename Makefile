@@ -66,9 +66,13 @@ all: $(TARGET).bin
 # The build id in MENU -> ABOUT: the git commit, "-dirty" with uncommitted changes. version.o is always rebuilt.
 FW_BUILD := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo dev)
 $(BUILD)/src/app/version.o: CFLAGS += -DFW_BUILD='"$(FW_BUILD)"'
+# what the screens show (app/version.c): v1.0.21 or v1.0.21-web as 1.0.21; a commit (v1.0.20-3-g1ed9e7e, 1ed9e7e-web) as 1ed9e7e
+FW_PARTS = $(subst -, ,$(FW_BUILD))
+FW_SHOW = $(patsubst v%,%,$(if $(filter g%,$(FW_PARTS)),$(patsubst g%,%,$(lastword $(filter g%,$(FW_PARTS)))),$(firstword $(FW_PARTS))))
+$(BUILD)/src/app/version.o: CFLAGS += -DFW_SHOW='"$(FW_SHOW)"'
 
 # The system's files where size matters more than speed: a whole system has to fit the patch stage (tools/mkpatch.py)
-SMALL := $(addprefix $(BUILD)/src/,app/app.o app/updater.o app/monitor.o app/remset.o app/program.o app/keytest.o \
+SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/monitor.o app/remset.o app/program.o app/keytest.o \
   app/taskman.o store/name.o store/channels.o app/btpair.o ui/screen_main.o ui/screen_menu.o ui/status.o ui/textentry.o bt/gatt.o bt/smp.o \
   module/loader.o module/shelf.o app/apps.o app/bcast.o app/flat.o app/fmradio.o app/monpic.o app/textcore.o store/settings.o ui/screen_apps.o \n  bt/le_adv.o driver/crash.o driver/aes.o radio/aprs.o radio/ax25.o radio/dtmfseq.o radio/dualwatch.o radio/scan.o radio/txlock.o \n  radio/txt.o radio/txtaes.o platform/jl_sdk/bt_glue.o platform/jl_sdk/fm_glue.o)
 $(SMALL): CFLAGS += -Oz

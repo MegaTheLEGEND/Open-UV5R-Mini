@@ -1399,7 +1399,7 @@ static const char *menu_value(int i, char *b)
 			return b;
 		}
 		return UI_FormatFreq(b, gVfo.freq);
-	case M_ABOUT:   return FW_VERSION;
+	case M_ABOUT:   return VERSION_Show();
 	case M_REGION:  return TXLOCK_RegionName(TXLOCK_Region());
 	case M_TXLOCK:  return TXLOCK_ModeName(TXLOCK_Mode(), TXLOCK_Region());
 	case M_PCINST:  return gUpdAuto >= 2u ? "APPS+SYS" : gUpdAuto ? "APPS" : "ASK";
@@ -1540,14 +1540,18 @@ static void menu_change(int i, int dir)
 		else
 			gUpdAuto = (uint8_t)((gUpdAuto + (dir < 0 ? 2u : 1u)) % 3u);
 		return;
-	case M_MEM:
+	case M_MEM: {
+		static int16_t ch_last[2] = { -1, -1 };   /* the channel each side was on before VFO mode (1.0.20: always 1) */
 		if (!s_mr) {
 			s_vfo_keep[s_active] = gVfo;
 			s_vfo_kept[s_active] = true;
-		}
+		} else
+			ch_last[s_active] = (int16_t)s_ch;
 		s_mr = s_xf_ok && !s_mr;
-		if (s_mr)
-			channel_show(CHANNEL_Next(s_ch < 0 ? -1 : s_ch - 1, +1));
+		if (s_mr) {
+			int c = s_ch >= 0 ? s_ch : ch_last[s_active];
+			channel_show(CHANNEL_Next(c < 0 ? -1 : c - 1, +1));
+		}
 		else if (s_vfo_kept[s_active]) {     /* where the VFO was, not the channel's frequency */
 			uint8_t volume = gVfo.volume;
 			gVfo = s_vfo_keep[s_active];
@@ -1560,6 +1564,7 @@ static void menu_change(int i, int dir)
 			gVfo.rx_only = false;
 		}
 		break;
+	}
 	case M_AB:
 		side_switch();
 		return;
@@ -1693,7 +1698,7 @@ static void draw_menu(void)
 			copy_text(put_num(b, (unsigned)sec_len(m.sel)), " ITEMS", 7);
 			m.value = b;
 		} else
-			m.value = FW_VERSION;
+			m.value = VERSION_Show();
 	} else {
 		const Section_t *sec = &SECTIONS[s_menu_sec];
 		int first = sec_first_num(s_menu_sec);
@@ -1718,7 +1723,7 @@ static void draw_menu(void)
 				*put_num(p, r.ver & 255u) = 0;
 				m.note = ver;
 			} else if (!mod)
-				m.note = "V" FW_VERSION;
+				m.note = VERSION_Show();
 		}
 		if (s_menu_del) {
 			m.value = "DELETE?";
@@ -2283,7 +2288,7 @@ static void draw_about(void)
 	UI_TitleBar("ABOUT", 0);
 	UI_PrintString(FW_NAME, 22, 20, COLOR_ACCENT, COLOR_BG, 1);
 	UI_PrintString("VERSION", 4, 38, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString(FW_VERSION, 58, 38, COLOR_TEXT, COLOR_BG, 1);
+	UI_PrintString(VERSION_Show(), 58, 38, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString("BUILD", 4, 52, COLOR_DIM, COLOR_BG, 1);
 	UI_PrintString(VERSION_Build(), 58, 52, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString("RADIO", 4, 66, COLOR_DIM, COLOR_BG, 1);
@@ -2538,9 +2543,13 @@ static void bg_swap(void)
 }
 
 /* platform/jl_sdk/fm_glue.c: whose an app's malloc is; builds without FM have no app heap, so these do nothing */
-__attribute__((weak)) uint8_t gAppHeapMark;
-__attribute__((weak)) void FMGLUE_AppBlocks(uint32_t from, uint32_t to) { (void)from; (void)to; }
-
+#if !APP_FM_ENABLE
+uint8_t gAppHeapMark;
+void FMGLUE_AppBlocks(uint32_t from, uint32_t to) { (void)from; (void)to; }
+#else
+extern uint8_t gAppHeapMark;
+void FMGLUE_AppBlocks(uint32_t from, uint32_t to);
+#endif
 static void bg_run(bool run)
 {
 	if (!s_bg || (!run && !s_bg_runs))
@@ -5118,6 +5127,9 @@ void APP_Tick(void)
 	if (RADIO_State() == RADIO_TX && DTMFSEQ_Busy())
 		k = KEY_INVALID;                   /* keys wait while a PTT-ID is sent */
 	else if (RADIO_State() == RADIO_TX) {
+		/* the tone starts when the key goes down: digits on the main screen have a held job, so their key event
+		 * only comes when they are let go (1.0.20: no DTMF from the keypad at all) */
+		static KEY_Code_t tone_key = KEY_INVALID;
 		int d = KEY_Digit(s_key_held);
 
 		if (s_key_held == KEY_STAR)
@@ -5127,11 +5139,16 @@ void APP_Tick(void)
 		else if (s_key_held == KEY_EQUALS)
 			d = 19;                        /* = held: the 1750 Hz repeater tone burst (K5 feature 1.14) */
 		if (d >= 0) {
-			if (k != KEY_INVALID)
+			if (s_key_held != tone_key)
 				RADIO_TxTone((uint8_t)d, gStock.raw[SET_DTMF_MON] & 1u);
 			k = KEY_INVALID;
-		} else if (RADIO_TxToneOn())
-			RADIO_TxToneOff();
+		} else {
+			if (RADIO_TxToneOn())
+				RADIO_TxToneOff();
+			if (KEY_Digit(k) >= 0 || k == KEY_STAR || k == KEY_HASH || k == KEY_EQUALS)
+				k = KEY_INVALID;           /* its let-go event: the tone was its job */
+		}
+		tone_key = d >= 0 ? s_key_held : KEY_INVALID;
 	}
 	if (k != KEY_INVALID || ptt)
 		flat_key();
@@ -5679,7 +5696,7 @@ static const char *put_other(int id, const char *v)
 			return "whole MHz";
 		scan_range_set(id == M_SCANLO, (uint32_t)n);
 		scan_range(&lo, &hi);
-		return (id == M_SCANLO ? lo : hi) == (uint32_t)n * 100000u ? 0 : "outside the receiver, or past the other end";
+		return (id == M_SCANLO ? lo : hi) == (uint32_t)n * 100000u ? 0 : "out of range";
 	}
 	case M_NAME: case M_CHNAME:
 #if SETTINGS_ENABLE_SAVE
@@ -5739,9 +5756,9 @@ const char *SETLIST_Put(int id, const char *v)
 	if (SCAN_Active() || s_tscan)
 		return "the radio is scanning";
 	if (s_entry_len || (s_screen == SCREEN_MENU && s_menu_edit))
-		return "a value is being typed on the radio";
+		return "typing on the radio";
 	if (s_screen == SCREEN_APP && (id < M_SET0 || id >= M_APP0 || id == M_REGION || id == M_TXLOCK))
-		return "close the app on the radio first";   /* it has the VFO, or keeps its own copy */
+		return "an app is open";   /* it has the VFO, or keeps its own copy */
 	sleep_wake();
 	dw_end();
 	sweep_end();

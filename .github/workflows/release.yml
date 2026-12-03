@@ -47,6 +47,7 @@ jobs:
         run: |
           TAG=${{ github.event.inputs.tag || github.ref_name }}
           echo "TAG=$TAG" >> $GITHUB_ENV
+          V=$(sed -n 's/.*FW_VERSION "\(.*\)".*/\1/p' src/app/version.h); [ "v$V" = "$TAG" ] || { echo "FW_VERSION $V does not match $TAG: raise it in src/app/version.h"; exit 1; }
           mkdir -p dist
           build() {   # name, then make arguments
             name=$1; shift
