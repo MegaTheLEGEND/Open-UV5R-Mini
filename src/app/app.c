@@ -2615,7 +2615,7 @@ static bool bt_app(const AppDef_t *a)
 {
 	const ModHead_t *h = MODULES_HeadOf(a);
 
-	return a && (h ? (h->flags & MOD_F_BT) != 0 : a != &APP_TASKS);
+	return a && (h ? (h->flags & MOD_F_BT) != 0 : true);
 }
 
 static void find_free(const AppDef_t *but)
@@ -2930,7 +2930,8 @@ static void menu_enter(void)
 		go(SCREEN_ABOUT);
 		return;
 	case M_TASKS:
-		app_open(&APP_TASKS);
+		if (MODULES_Find(MOD_TASKS))
+			app_open(MODULES_Find(MOD_TASKS));
 		return;
 	case M_BTNMAP:
 		menu_open(SEC_MAP, M_EQ_PRESS);

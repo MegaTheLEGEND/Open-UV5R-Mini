@@ -22,6 +22,7 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - \[ \] STORAGE: core, system and apps
 - \[ \] RUNNING: CPU moves when you open SPECTRUM or FM RADIO
 - \[ \] APPS: the list is right; MENU opens one
+- \[ \] After 1.0.19 (TASK MANAGER is a module of the main flash now): it still opens from SYSTEM, the four pages as above, STACK is not 0
 
 ## 3. Updates in parts (charge the battery first)
 

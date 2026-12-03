@@ -2,3 +2,4 @@
 weather 1.0 BA5BF266
 heard 1.0 00660CB7
 sysinfo 1.1 D03DB211
+taskman 1.0 8BE74251

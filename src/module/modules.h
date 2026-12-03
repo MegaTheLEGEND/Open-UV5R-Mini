@@ -3,11 +3,12 @@
 #define MODULE_MODULES_H
 
 #define API_MAJOR 1u
-#define API_COUNT 177u
+#define API_COUNT 183u
 enum {
 	MOD_WEATHER = 1,
 	MOD_HEARD = 2,
 	MOD_SYSINFO = 18,
+	MOD_TASKS = 40,
 };
 #define MOD_RAM        0x0002A900u   /* the modules' RAM: the shared area, then each one's own */
 #define MOD_RAM_SHARED 0x600u

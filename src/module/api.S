@@ -354,6 +354,18 @@
 	goto AUDIO_Stop
 	.balign 4
 	goto AUDIO_On
+	.balign 4
+	goto MODULES_Head
+	.balign 4
+	goto MODULES_Row
+	.balign 4
+	goto SCAN_Active
+	.balign 4
+	goto SHELF_Free
+	.balign 4
+	goto TASKS_Mem
+	.balign 4
+	goto TASKS_Go
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -706,5 +718,17 @@ AUDIO_Start:
 AUDIO_Stop:
 	.weak AUDIO_On
 AUDIO_On:
+	.weak MODULES_Head
+MODULES_Head:
+	.weak MODULES_Row
+MODULES_Row:
+	.weak SCAN_Active
+SCAN_Active:
+	.weak SHELF_Free
+SHELF_Free:
+	.weak TASKS_Mem
+TASKS_Mem:
+	.weak TASKS_Go
+TASKS_Go:
 	r0 = 0
 	rts

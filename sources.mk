@@ -16,7 +16,7 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/radio/radio
        src/app/weather.c src/app/heard.c src/app/morseapp.c \
        src/app/fcopy.c \
        src/bt/le_adv.c src/app/btscan.c src/app/btinfo.c src/app/btbeacon.c src/app/btserial.c src/app/btchirp.c src/app/btpair.c \
-       src/app/scratch.c src/app/audiolink.c src/module/loader.c src/module/shelf.c src/patch/patch.c src/app/updater.c src/app/taskman.c
+       src/app/scratch.c src/app/audiolink.c src/module/loader.c src/module/shelf.c src/patch/patch.c src/app/updater.c src/app/taskman.c src/app/tasksys.c
 FW_ASM := src/start.S src/update/handover.S
 
 ifeq ($(ENABLE_KEYTEST),0)

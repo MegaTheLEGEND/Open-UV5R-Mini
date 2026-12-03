@@ -184,6 +184,12 @@ fn RADIO_Carrier
 fn AUDIO_Start
 fn AUDIO_Stop
 fn AUDIO_On
+fn MODULES_Head
+fn MODULES_Row
+fn SCAN_Active
+fn SHELF_Free
+fn TASKS_Mem
+fn TASKS_Go
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
@@ -242,4 +248,4 @@ gap 1 0    # was MARINE (id 21): an app of the apps repo now
 gap 1 0      # was ANTENNA: free
 gap 1 64    # was TIMER (id 23): an app of the apps repo now
 gap 4 0    # was TEXT (id 28): an app of the apps repo now
-gap 2 0    # was FINDHUB (id 27): an app of the apps repo now
+module taskman  40 2      0     TASKS      hidden 1.0  -    # in FINDHUB's place (id 27, an app of the apps repo now); was part of the system until 1.0.19

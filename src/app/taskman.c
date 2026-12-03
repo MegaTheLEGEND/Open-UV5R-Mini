@@ -3,7 +3,8 @@
  *             and Bluetooth's RAM
  *   STORAGE   the app slot's parts in flash: core, system, apps; the external flash
  *   RUNNING   CPU load and what is going on
- *   APPS      the app modules and their size; MENU opens one */
+ *   APPS      the app modules and their size; MENU opens one
+ * A module of the main flash since 1.0.19 (app/tasksys.c has the system's part). */
 #include "app/taskman.h"
 #include "app/app.h"
 #include "app/bcast.h"
@@ -19,45 +20,8 @@
 #include "ui/status.h"
 #include "ui/theme.h"
 
-uint8_t gCpuLoad;
-
-#define STACK_TOP 0xD910u                /* start.S */
-#define STACK_LOW 0xC000u                /* Bluetooth's RAM is below (firmware.ld) */
-#define PAINT     0x5AC35AC3u
-
 static uint8_t  s_page, s_sel;
 static uint16_t s_ms;
-
-#ifdef SPLIT_IMAGE
-extern char __data_start[], __bss_end[], __ram2_end[], __btram_bss_end[], __btram_heap_start[], __btram_heap_end[];
-#define SPAN(a, b) ((uint32_t)((uintptr_t)(b) - (uintptr_t)(a)))
-#define USED_RAM   SPAN(__data_start, __bss_end)
-#define USED_RAM2  SPAN(0x22000u, __ram2_end)
-#define USED_BT    SPAN(0x3000u, __btram_bss_end)
-
-void TASKS_PaintStack(void)
-{
-	uint32_t here;
-
-	for (volatile uint32_t *p = (volatile uint32_t *)STACK_LOW; (uintptr_t)p < (uintptr_t)&here - 256u; p++)
-		*p = PAINT;
-}
-
-static uint32_t stack_used(void)
-{
-	const uint32_t *p = (const uint32_t *)STACK_LOW;
-
-	while ((uintptr_t)p < STACK_TOP && *p == PAINT)
-		p++;
-	return STACK_TOP - (uint32_t)(uintptr_t)p;
-}
-#else
-#define USED_RAM  0u
-#define USED_RAM2 0u
-#define USED_BT   0u
-void TASKS_PaintStack(void) {}
-static uint32_t stack_used(void) { return 0; }
-#endif
 
 static char *put(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
 
@@ -139,7 +103,10 @@ static void running(void)
 	char b[24], *o;
 	int r = 0;
 
-	o = APPS_PutInt(put(b, "CPU       "), gCpuLoad);
+	uint32_t v[TASKS_MEM_N];
+
+	TASKS_Mem(v);
+	o = APPS_PutInt(put(b, "CPU       "), (int)v[5]);
 	put(o, "%");
 	line(r++, b, COLOR_TEXT);
 	o = put(b, "TICK      ");
@@ -147,13 +114,12 @@ static void running(void)
 	put(o, " MS");
 	line(r++, b, COLOR_TEXT);
 	line(r++, RADIO_State() == RADIO_TX ? "RADIO     TRANSMIT" : RADIO_State() == RADIO_RX_OPEN ? "RADIO     RECEIVING" : "RADIO     LISTENING", COLOR_TEXT);
-	line(r++, gStock.raw[SET_DUAL_WATCH] ? "DUAL WATCH ON" : "DUAL WATCH OFF", gStock.raw[SET_DUAL_WATCH] ? COLOR_INFO : COLOR_DIM);
+	line(r++, v[6] & 1u ? "DUAL WATCH ON" : "DUAL WATCH OFF", v[6] & 1u ? COLOR_INFO : COLOR_DIM);
 	line(r++, SCAN_Active() ? "SCAN      ON" : "SCAN      OFF", SCAN_Active() ? COLOR_INFO : COLOR_DIM);
-#if APP_FM_ENABLE
-	line(r++, BCAST_On() ? "FM RADIO  ON" : "FM RADIO  OFF", BCAST_On() ? COLOR_INFO : COLOR_DIM);
-#endif
+	if (v[6] & 8u)
+		line(r++, v[6] & 4u ? "FM RADIO  ON" : "FM RADIO  OFF", v[6] & 4u ? COLOR_INFO : COLOR_DIM);
 	line(r++, BT_IsConnected() ? "BLUETOOTH CONNECTED" : BT_IsAvailable() ? "BLUETOOTH READY" : "BLUETOOTH OFF", BT_IsConnected() ? COLOR_INFO : COLOR_DIM);
-	line(r++, gStock.raw[0x3A] == 1u ? "VOX       ON" : "VOX       OFF", gStock.raw[0x3A] == 1u ? COLOR_INFO : COLOR_DIM);
+	line(r++, v[6] & 2u ? "VOX       ON" : "VOX       OFF", v[6] & 2u ? COLOR_INFO : COLOR_DIM);
 }
 
 static char *ver(char *o, const ModRow_t *h)   /* "1.0"; nothing for an app from before there were versions */
@@ -200,11 +166,13 @@ static void draw(bool full)
 		UI_PrintString(s_page == 3 ? "= PAGE   MENU OPEN" : "= PAGE   EXIT BACK", 2, 118, COLOR_DIM, COLOR_BG, 1);
 	}
 	if (s_page == 0) {
-		bar(0, "VARIABLES", USED_RAM, 0xE000u);
-		bar(1, "BUFFERS", USED_RAM2, 0x8900u);
+		uint32_t v[TASKS_MEM_N];
+		TASKS_Mem(v);
+		bar(0, "VARIABLES", v[0], 0xE000u);
+		bar(1, "BUFFERS", v[1], 0x8900u);
 		bar(2, "APPS", mods_ram(), MOD_RAM_END - MOD_RAM);
-		bar(3, "STACK", stack_used(), STACK_TOP - STACK_LOW);
-		bar(4, "BLUETOOTH", USED_BT, 0x9000u);
+		bar(3, "STACK", v[3], v[4]);
+		bar(4, "BLUETOOTH", v[2], 0x9000u);
 	} else if (s_page == 1) {
 		const SysHead_t *sys = (const SysHead_t *)(uintptr_t)MAP_SYSTEM;
 		bar(0, "SYSTEM", sys->magic == SYS_MAGIC ? sys->end - MAP_SYSTEM : 0u, MAP_SYSTEM_LEN);
@@ -230,8 +198,6 @@ static void enter(void)
 
 static void leave(void) {}
 
-static const AppDef_t *s_go;
-const AppDef_t *TASKS_Chosen(void) { const AppDef_t *a = s_go; s_go = 0; return a; }
 
 static AppsResult_t key(KEY_Code_t k)
 {
@@ -243,7 +209,7 @@ static AppsResult_t key(KEY_Code_t k)
 		s_page = (uint8_t)((s_page + 1u) % 4u);
 		draw(true);
 	} else if (s_page == 3 && k == KEY_ACT_MENU && MODULES_Row(s_sel, &m)) {
-		s_go = m.def;
+		TASKS_Go(m.def);
 		return APPS_EXIT;
 	} else if (k == KEY_ACT_UP || k == KEY_ACT_DOWN) {
 		if (s_page == 3) {

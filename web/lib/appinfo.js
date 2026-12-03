@@ -59,6 +59,8 @@ export const APPS = [
   { id: 18, sw: 'ENABLE_APP_SYSINFO', name: 'SYSTEM INFO', title: 'System info', cat: 'Tools', img: 'app_sysinfo',
     text: 'Battery, calibration, flash, channels and uptime. Opens from ABOUT with 1.',
     news: { '1.1': 'EXIT goes back, other keys do nothing' } },
+  { id: 40, name: 'TASK MANAGER', title: 'Task manager', cat: 'Tools', img: null, builtin: true,
+    text: 'Memory, storage, what is running and the apps. In the SYSTEM menu.' },
   { moved: true, id: 19, sw: 'ENABLE_APP_WATERFALL', name: 'WATERFALL', title: 'Waterfall', cat: 'Tools', img: 'app_waterfall',
     text: 'The band over time as colours, so you can see what was sent a moment ago. Put the marker on it and tune there.',
     news: { '1.1': 'Keeps its rows when a call comes in', '1.2': 'Up to 1300 MHz' } },

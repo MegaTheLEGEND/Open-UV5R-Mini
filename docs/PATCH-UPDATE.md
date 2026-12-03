@@ -86,6 +86,8 @@ the big slot while no patch needs it. An app can run from any of them.
 - Apps built before 1.0.19 have no list and run only where they were linked. Installing one again from the Apps page makes it movable.
 - `@shelf` says `cache=1`.
 
+**A whole system must fit the stage.** A system patch that can't build on the radio's old system carries all of it, deflated. In 1.0.19 that grew past the 140 KB stage, so TASK MANAGER became a module of the main flash (`app/taskman.c`, id 40; its system part is `app/tasksys.c`) and more files are built with `-Oz` (the Makefile's `SMALL`). `tests/updater_host.py` checks it.
+
 ### The interface between system and apps
 
 `src/module/modules.def` lists the functions and variables an app may use, and each app's units and RAM;

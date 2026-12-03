@@ -1,6 +1,6 @@
 /* made by tools/mkapi.py from modules.def: do not edit: the system as the modules see it */
 API_MAJOR = 1;
-API_COUNT = 177;
+API_COUNT = 183;
 memcpy = 0x01E06080;
 memset = 0x01E06084;
 APPS_FormatMhz = 0x01E06088;
@@ -178,6 +178,12 @@ RADIO_Carrier = 0x01E06334;
 AUDIO_Start = 0x01E06338;
 AUDIO_Stop = 0x01E0633C;
 AUDIO_On = 0x01E06340;
+MODULES_Head = 0x01E06344;
+MODULES_Row = 0x01E06348;
+SCAN_Active = 0x01E0634C;
+SHELF_Free = 0x01E06350;
+TASKS_Mem = 0x01E06354;
+TASKS_Go = 0x01E06358;
 gAppTickMs = 0x00014000;
 gAppsUptimeMs = 0x00014004;
 gAppsTune = 0x00014008;
