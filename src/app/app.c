@@ -2555,6 +2555,8 @@ void APP_BackgroundEnd(void)
 	s_bg = 0;
 }
 
+const AppDef_t *APP_BackgroundDef(void) { return s_bg; }
+
 void APP_Evicted(const AppDef_t *a)
 {
 	if (s_bg == a)

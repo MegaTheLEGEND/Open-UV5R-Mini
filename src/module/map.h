@@ -83,7 +83,8 @@ typedef struct {
 	uint32_t data_load, data_start, data_end, bss_end;
 	uint8_t  id, flags, units, zero;        /* units: 1, or an even number from a 4 KB boundary */
 	uint32_t layout;
-	uint16_t ver, zero2;                /* its version, 0x0102 = 1.2; 0 = from before there were any */
+	uint16_t ver, relocs;               /* its version, 0x0102 = 1.2; 0 = from before there were any. relocs: the shelf's
+	                                     * list of its addresses, the last words of size (module/shelf.h, 1.0.19; 0 before) */
 	char     modes[20];                 /* MOD_F_MODE: the names of its modes, each ended by a 0, up to 4, 19 bytes in all
 	                                     * (the web builder puts them here); none (all 0): one mode, by the app's name */
 } ModHead_t;                            /* 64 bytes */

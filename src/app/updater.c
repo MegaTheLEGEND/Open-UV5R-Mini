@@ -226,7 +226,8 @@ static void info(void)
 	o = phex(put(o, " of="), SHELF_SECTORS, 2);
 	o = phex(put(o, " max="), SHELF_MAX, 2);
 	o = phex(put(o, " big="), MAP_BIG, 8);
-	phex(put(o, " blen="), MAP_BIG_LEN, 6);
+	o = phex(put(o, " blen="), MAP_BIG_LEN, 6);
+	put(o, " cache=1");                 /* 1.0.19: apps run from anywhere in a cache (module/loader.c) */
 	MON_Line(b);
 	for (int i = 0; SHELF_App(i); i++) {
 		const ShelfApp_t *x = SHELF_App(i);

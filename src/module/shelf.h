@@ -47,7 +47,21 @@ void              SHELF_ReadHead(const ShelfApp_t *a, uint32_t off, void *to, ui
 /* These return 0, or why not */
 const char       *SHELF_Put(const uint8_t *image, uint32_t size, uint32_t crc);   /* one that SHELF_Fits */
 const char       *SHELF_Remove(uint8_t id);
-const char       *SHELF_Load(const ShelfApp_t *a);   /* into the run slot, if it isn't there. The caller sees that nothing in it is in use */
+/* Anywhere (1.0.19): an app is linked for its run slot (SHELF_SlotOf), and its image ends with a list of the places that hold an
+ * address (ModHead_t relocs): SHELF_Load puts it at any 4 KB boundary r of the main flash's modules or the big slot and changes
+ * them for r on the way. After it a stamp (which app, the CRC of the copy, a count) says what is there: copies are kept and
+ * found again at power-on, so an app is written to the main flash only when it isn't there already (module/loader.c). */
+#define SHELF_R_ABS32  8u               /* the ELF relocation types (pi32v2-isa docs/ELF.md) */
+#define SHELF_R_MOV32  5u
+#define SHELF_R_CALL   2u
+#define SHELF_R_XCALL  4u
+#define SHELF_STAMP    0x31505453u      /* "STP1" */
+typedef struct { uint32_t magic, crc, here, gen; } ShelfStamp_t;   /* crc: the shelf's image; here: the copy's */
+const char       *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen);   /* the caller sees that nothing there is in use */
+uint32_t          SHELF_Relocs(const ShelfApp_t *a);   /* 0: it runs only where it was linked */
+uint32_t          SHELF_Foot(uint32_t size, uint32_t relocs);   /* the bytes a copy takes, with its stamp if it has one */
+bool              SHELF_StageFree(void);
+bool              SHELF_Stamped(const ShelfApp_t *a, uint32_t r, uint32_t *gen);   /* a good copy of it at r */
 /* May this go on the shelf? A module for the run slot with RAM of the shared area. (Not which system it needs.) */
 bool              SHELF_Fits(const uint8_t *image, uint32_t size);
 /* Where it runs: MAP_RUN, or MAP_BIG for one bigger than MAP_RUN_LEN */

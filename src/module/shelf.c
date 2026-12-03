@@ -394,13 +394,86 @@ static bool stage_free(void)
 	return d[0] != 0xFFu || d[1] != 0xFFu;
 }
 
-/* One page of a run slot (r): from the shelf, as stored, checked. */
+/* ---- its addresses, for where it lands (module/shelf.h "Anywhere"). The image's list: after its code and data, h->relocs
+ * words, each the offset of a place (low 24 bits) and its kind (high 8): SHELF_R_* */
+static struct { const ShelfApp_t *a; uint32_t base, at, list, n, i; int32_t delta; } s_rel;
+
+static uint32_t rel(uint32_t i)          /* the list's i-th */
+{
+	uint32_t w;
+
+	EXTFLASH_Read(at(s_rel.a->sector) + PAGE + s_rel.list + 4u * i, (uint8_t *)&w, 4);
+	return w;
+}
+
+/* the place's 6 bytes (fewer at the image's end), changed for where it lands; false: not one we know */
+static bool fix(uint32_t w, uint8_t v[6])
+{
+	uint32_t o = w & 0xFFFFFFu, k = w >> 24, n = s_rel.a->size - o < 6u ? s_rel.a->size - o : 6u, x;
+	int32_t d = s_rel.delta;
+
+	EXTFLASH_Read(at(s_rel.a->sector) + PAGE + o, v, n);
+#define H(i) ((uint32_t)v[2 * (i)] | (uint32_t)v[2 * (i) + 1] << 8)
+#define SETH(i, y) (v[2 * (i)] = (uint8_t)(y), v[2 * (i) + 1] = (uint8_t)((y) >> 8))
+	switch (k) {
+	case SHELF_R_ABS32:                  /* a word with an address of its own */
+		x = (H(0) | H(1) << 16) + (uint32_t)d;
+		SETH(0, x);
+		SETH(1, x >> 16);
+		return true;
+	case SHELF_R_MOV32:                  /* r = address: low half in w1, high in w2 */
+		x = (H(1) | H(2) << 16) + (uint32_t)d;
+		SETH(1, x);
+		SETH(2, x >> 16);
+		return true;
+	case SHELF_R_CALL:                   /* call.l / goto.l out of it: 22 bits of half-words, in w0's low 6 and w1 */
+		x = ((H(0) & 0x3Fu) << 16 | H(1)) - (uint32_t)(d / 2);
+		SETH(0, (H(0) & ~0x3Fu) | (x >> 16 & 0x3Fu));
+		SETH(1, x);
+		return true;
+	case SHELF_R_XCALL:                  /* call.xl / gotoss.xl out of it: 31 bits, w1's 15..1 low, w2 high */
+		x = ((H(1) >> 1) | H(2) << 15) - (uint32_t)(d / 2);
+		SETH(1, (H(1) & 1u) | (x & 0x7FFFu) << 1);
+		SETH(2, x >> 15);
+		return true;
+	}
+#undef H
+#undef SETH
+	return false;
+}
+
+/* the places in this page of the image (o, n bytes in s_page) */
+static bool patch(uint32_t o, uint32_t n)
+{
+	uint8_t v[6];
+
+	if (o < s_rel.at)                    /* the header's page comes last: from the start again */
+		s_rel.i = 0;
+	s_rel.at = o;
+	while (s_rel.i < s_rel.n && (rel(s_rel.i) & 0xFFFFFFu) + 6u <= o)
+		s_rel.i++;
+	for (uint32_t i = s_rel.i; i < s_rel.n; i++) {
+		uint32_t w = rel(i), p = w & 0xFFFFFFu;
+		if (p >= o + n)
+			break;
+		if (!fix(w, v))
+			return false;
+		for (uint32_t k = 0; k < 6u; k++)
+			if (p + k >= o && p + k < o + n)
+				s_page[p + k - o] = v[k];
+	}
+	return true;
+}
+
+/* One page of a run slot (r): from the shelf, its addresses changed for r, checked. */
 static bool copy(const ShelfApp_t *a, uint32_t o, uint32_t r)
 {
 	uint8_t back[PAGE] __attribute__((aligned(4)));
 	uint32_t n = a->size - o < PAGE ? a->size - o : PAGE, fl = MAP_FL(r) + o;
 
 	EXTFLASH_Read(at(a->sector) + PAGE + o, s_page, n);
+	if (s_rel.delta && !patch(o, n))
+		return false;
 	for (; n < PAGE; n++)
 		s_page[n] = 0xFF;
 	PATCH_Crypt(fl, s_page, PAGE);
@@ -408,32 +481,44 @@ static bool copy(const ShelfApp_t *a, uint32_t o, uint32_t r)
 	return FLASH_Program(fl, s_page, PAGE) == FLASH_OK && FLASH_Read(fl, back, PAGE) == FLASH_OK && same(back, s_page, PAGE);
 }
 
-const char *SHELF_Load(const ShelfApp_t *a)
+uint32_t SHELF_Relocs(const ShelfApp_t *a)
+{
+	ModHead_t h;
+
+	SHELF_ReadHead(a, 0, &h, sizeof h);
+	return h.relocs * 4u <= h.size ? h.relocs : 0u;
+}
+
+/* the stamp: the 32 bytes after the copy's last page (copy pads each page, and the cipher goes by 32 bytes) */
+#define STAMP_AT(size) (((size) + PAGE - 1u) & ~(PAGE - 1u))
+uint32_t SHELF_Foot(uint32_t size, uint32_t relocs) { return relocs ? STAMP_AT(size) + 32u : size; }   /* one without: no stamp */
+
+bool SHELF_StageFree(void) { return stage_free(); }
+
+bool SHELF_Stamped(const ShelfApp_t *a, uint32_t r, uint32_t *gen)
+{
+	const ShelfStamp_t *t = (const ShelfStamp_t *)(uintptr_t)(r + STAMP_AT(a->size));
+
+	if (!SHELF_Relocs(a)) {              /* made for one place: there, as it is */
+		*gen = 0;
+		return r == SHELF_SlotOf(a) && PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size) == a->crc;
+	}
+	if (t->magic != SHELF_STAMP || t->crc != a->crc || PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size) != t->here)
+		return false;
+	*gen = t->gen;
+	return true;
+}
+
+const char *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen)
 {
 	static const PATCH_Port PORT = { .read = rd };
-	static char why[22];
-	const ModHead_t *h;
-	uint32_t crc = 0, len = (a->size + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u), r = SHELF_SlotOf(a);
+	ShelfStamp_t t = { SHELF_STAMP, a->crc, 0, gen };
+	uint32_t crc = 0, foot = SHELF_Foot(a->size, SHELF_Relocs(a)), len = (foot + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u), s = STAMP_AT(a->size);
 
 	if (a->api_major != API_MAJOR || a->api_count > API_COUNT)
 		return "UPDATE THE SYSTEM";
-	if (r == MAP_BIG && !stage_free())
+	if (r >= MAP_BIG && !stage_free())
 		return "UPDATE WAITING";
-	if (PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size) == a->crc)
-		return 0;                        /* it is there */
-	for (int i = 0; r == MAP_RUN && (h = MODULES_Head(i)) != 0; i++) {   /* an app of the main flash from before there was a run slot */
-		uint32_t f = (uint32_t)(uintptr_t)h;
-		if (f < MAP_RUN + len && MAP_RUN < f + h->units * MAP_UNIT) {
-			const char *n = MODULES_Name(h), *d = "DELETE ";
-			char *o = why;
-			while (*d)
-				*o++ = *d++;
-			while (*n && o < why + sizeof why - 1u)
-				*o++ = *n++;
-			*o = 0;
-			return why;
-		}
-	}
 	for (uint32_t o = 0; o < a->size; o += PAGE) {
 		uint32_t n = a->size - o < PAGE ? a->size - o : PAGE;
 		EXTFLASH_Read(at(a->sector) + PAGE + o, s_page, n);
@@ -443,8 +528,16 @@ const char *SHELF_Load(const ShelfApp_t *a)
 		return "APP IS DAMAGED";
 	if (PATCH_MapWrong(&PORT))
 		return "FLASH MAP";
-	for (unsigned t = 0; t < 3u; t++) {
+	s_rel.a = a;
+	s_rel.base = SHELF_SlotOf(a);
+	s_rel.delta = (int32_t)(r - s_rel.base);
+	s_rel.n = SHELF_Relocs(a);
+	s_rel.list = a->size - 4u * s_rel.n;
+	if (s_rel.delta && !s_rel.n)
+		return "APP TOO OLD";            /* made for one place only (before 1.0.19): rebuild it */
+	for (unsigned k = 0; k < 3u; k++) {
 		bool ok = true;
+		s_rel.i = s_rel.at = 0;
 		for (uint32_t o = 0; ok && o < len; o += MAP_SECTOR) {
 			SYSTEM_WatchdogClear();
 			ok = FLASH_Erase4K(MAP_FL(r) + o) == FLASH_OK;
@@ -452,8 +545,18 @@ const char *SHELF_Load(const ShelfApp_t *a)
 		for (uint32_t o = PAGE; ok && o < a->size; o += PAGE)
 			ok = copy(a, o, r);
 		ok = ok && copy(a, 0, r);        /* the header last */
-		FLASH_DropCache(r, r == MAP_BIG ? MAP_BIG_LEN : MAP_RUN_LEN);
-		if (ok && PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size) == a->crc)
+		FLASH_DropCache(r, len);
+		if (ok && s_rel.n) {             /* then the stamp: which app, how it should read */
+			uint8_t back[32];
+			t.here = PATCH_Crc32(0, (const uint8_t *)(uintptr_t)r, a->size);
+			for (unsigned i = 0; i < 32u; i++)
+				s_page[i] = i < sizeof t ? ((const uint8_t *)&t)[i] : 0xFFu;
+			PATCH_Crypt(MAP_FL(r) + s, s_page, 32);
+			ok = FLASH_Program(MAP_FL(r) + s, s_page, 32) == FLASH_OK && FLASH_Read(MAP_FL(r) + s, back, 32) == FLASH_OK
+			     && same(back, s_page, 32);
+			FLASH_DropCache(r, len);
+		}
+		if (ok && SHELF_Stamped(a, r, &gen))
 			return 0;
 		FLASH_Unprotect();
 	}
@@ -471,5 +574,9 @@ const char       *SHELF_Page(uint32_t off, const uint8_t *p, uint32_t n) { (void
 const char       *SHELF_End(uint32_t crc, bool (*ok)(const ModHead_t *h)) { (void)crc; (void)ok; return "not in this build"; }
 const char       *SHELF_Put(const uint8_t *image, uint32_t size, uint32_t crc) { (void)image; (void)size; (void)crc; return "not in this build"; }
 const char       *SHELF_Remove(uint8_t id) { (void)id; return "not in this build"; }
-const char       *SHELF_Load(const ShelfApp_t *a) { (void)a; return "NOT IN THIS BUILD"; }
+const char       *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen) { (void)a; (void)r; (void)gen; return "NOT IN THIS BUILD"; }
+uint32_t          SHELF_Relocs(const ShelfApp_t *a) { (void)a; return 0; }
+uint32_t          SHELF_Foot(uint32_t size, uint32_t relocs) { (void)relocs; return size; }
+bool              SHELF_StageFree(void) { return false; }
+bool              SHELF_Stamped(const ShelfApp_t *a, uint32_t r, uint32_t *gen) { (void)a; (void)r; (void)gen; return false; }
 #endif

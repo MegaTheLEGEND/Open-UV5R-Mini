@@ -84,6 +84,7 @@ int EXTFLASH_Program(uint32_t a, const uint8_t *b, uint32_t n)
 }
 void APP_BackgroundEnd(void) { }
 void APP_Evicted(const AppDef_t *a) { (void)a; printf("EVICTED\n"); }
+const AppDef_t *APP_BackgroundDef(void) { return 0; }
 static bool on_bt;
 bool MON_OnBt(void) { return on_bt; }
 void MON_Line(const char *s) { printf("%s\n", s); }

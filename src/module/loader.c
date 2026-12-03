@@ -4,7 +4,7 @@
 #include "module/shelf.h"
 
 /* shelf: an app of the external flash. def is then its stand-in, and the real one while it is in the run slot */
-static struct { const AppDef_t *def; const ModHead_t *head; const ShelfApp_t *shelf; uint8_t id, flags; } s_app[MODULES_MAX];
+static struct { const AppDef_t *def; const ModHead_t *head; const ShelfApp_t *shelf; uint8_t id, flags, use; } s_app[MODULES_MAX];
 static uint8_t s_n;
 
 static void add(const AppDef_t *def, const ModHead_t *head, uint8_t id, uint8_t flags)
@@ -20,7 +20,14 @@ static void add(const AppDef_t *def, const ModHead_t *head, uint8_t id, uint8_t 
 	s_app[i].shelf = 0;
 	s_app[i].id = id;
 	s_app[i].flags = flags;
+	s_app[i].use = 0;
 	s_n++;
+}
+
+/* the flash a module takes: a copy of an app of the shelf by its size and stamp (module/shelf.h), the others by their units */
+static uint32_t foot(const ModHead_t *h)
+{
+	return h->flags & MOD_F_RUN ? (SHELF_Foot(h->size, h->relocs) + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u) : h->units * MAP_UNIT;
 }
 
 #ifdef SPLIT_IMAGE
@@ -28,6 +35,13 @@ bool MODULES_Good(const ModHead_t *h)
 {
 	uint32_t at = (uint32_t)(uintptr_t)h;
 
+	if ((h->flags & MOD_F_RUN) && h->magic == MOD_MAGIC && h->size <= MAP_BIG_LEN)   /* a copy: anywhere in the cache */
+		return h->layout == MAP_LAYOUT && h->api_major == API_MAJOR && h->api_count <= API_COUNT && !(at & (MAP_SECTOR - 1u))
+		       && h->size >= sizeof *h && ((at >= MAP_MODULES && at + foot(h) <= MAP_MODULES_END)
+		                                   || (at >= MAP_BIG && at + foot(h) <= MAP_BIG + MAP_BIG_LEN))
+		       && h->def > at && h->def < at + h->size
+		       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
+		       && h->bss_end <= MOD_RAM_END && h->data_load >= at && h->data_load + (h->data_end - h->data_start) <= at + h->size;
 	return h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->api_major == API_MAJOR && h->api_count <= API_COUNT
 	       && (h->units == 1u || (h->units && !(h->units & 1u) && !(at & (MAP_SECTOR - 1u))))
 	       && h->size >= sizeof *h && h->size <= h->units * MAP_UNIT
@@ -59,8 +73,8 @@ void MODULES_Init(void)
 		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
 		if (!MODULES_Good(h))
 			continue;
-		if (h->flags & MOD_F_RUN) {          /* what was in the run slot */
-			a += (h->units - 1u) * MAP_UNIT;
+		if (h->flags & MOD_F_RUN) {          /* a copy of an app of the shelf: MODULES_Reshelve finds it */
+			a += foot(h) - MAP_UNIT;
 			continue;
 		}
 		add((const AppDef_t *)(uintptr_t)h->def, h, h->id, h->flags);
@@ -249,6 +263,46 @@ void MODULES_Evict(void)
 			leave_slot(i);
 }
 
+/* ---- the cache (1.0.19, module/shelf.h "Anywhere"): the main flash's modules area, but for the apps that live there, and the big
+ * slot while no system patch needs it, in 4 KB sectors. An app of the shelf is copied in when opened and stays; the copies are
+ * found again at power-on. A new one goes to the first free place from after the last one written (the writes go round the
+ * cache: no sector wears first), else where it pushes out the fewest, longest unused. An app going on in the background stays.
+ * Sean, 2026-12-03: "minimize flash wear as much as possible". */
+#define C_MOD  ((MAP_MODULES_END - MAP_MODULES) / MAP_SECTOR)
+#define C_ALL  (C_MOD + MAP_BIG_LEN / MAP_SECTOR)
+static uint8_t  s_next;                  /* where the next copy goes from */
+static uint32_t s_gen;                   /* the next copy's count */
+static uint8_t  s_use;
+
+static uint32_t c_addr(uint32_t c) { return c < C_MOD ? MAP_MODULES + c * MAP_SECTOR : MAP_BIG + (c - C_MOD) * MAP_SECTOR; }
+static uint32_t c_end(uint32_t c) { return c < C_MOD ? C_MOD : C_ALL; }
+
+static void match(void)                  /* the copies there are, for the apps of the shelf */
+{
+	uint32_t best = 0;
+
+	for (uint32_t c = 0; c < C_ALL; c++) {
+		const ModHead_t *h = (const ModHead_t *)(uintptr_t)c_addr(c);
+		uint32_t gen;
+		if (c >= C_MOD && !SHELF_StageFree())
+			break;
+		if (!(h->flags & MOD_F_RUN) || !MODULES_Good(h))
+			continue;
+		for (uint8_t i = 0; i < s_n; i++)
+			if (s_app[i].shelf && !s_app[i].head && s_app[i].id == h->id && SHELF_Stamped(s_app[i].shelf, c_addr(c), &gen)) {
+				s_app[i].head = h;
+				s_app[i].def = (const AppDef_t *)(uintptr_t)h->def;
+				if (gen >= s_gen) {
+					s_gen = gen + 1u;
+					best = c + foot(h) / MAP_SECTOR;
+				}
+				break;
+			}
+		c += foot(h) / MAP_SECTOR - 1u;
+	}
+	s_next = (uint8_t)(best % C_ALL);
+}
+
 void MODULES_Reshelve(void)
 {
 	uint8_t n = 0;
@@ -266,23 +320,91 @@ void MODULES_Reshelve(void)
 			if (s_app[i].def == (const AppDef_t *)(const void *)x)
 				s_app[i].shelf = x;
 	}
+	match();
+}
+
+/* what sector c holds: 0xFF free, 0xFE kept (an app of the main flash, one in the background), else the index of a copy */
+static uint8_t owner(uint32_t c, const AppDef_t *bg)
+{
+	uint32_t a = c_addr(c);
+
+	if (c >= C_MOD && !SHELF_StageFree())
+		return 0xFEu;
+	for (uint8_t k = 0; k < s_n; k++) {
+		const ModHead_t *h = s_app[k].head;
+		uint32_t f = (uint32_t)(uintptr_t)h;
+		if (h && f < a + MAP_SECTOR && a < f + foot(h))
+			return !s_app[k].shelf || s_app[k].def == bg ? 0xFEu : k;
+	}
+	return 0xFFu;
+}
+
+/* where an app of n sectors goes: the sector, or -1. only: where it was linked (an app made before 1.0.19) */
+static int place(uint32_t n, int only, const AppDef_t *bg)
+{
+	int best = -1;
+	uint32_t cost = ~0u;
+
+	for (uint32_t t = 0; t < C_ALL; t++) {
+		uint32_t c = (s_next + t) % C_ALL, k, cc = 0, old = 0;
+		if ((only >= 0 && c != (uint32_t)only) || c + n > c_end(c))
+			continue;
+		for (k = 0; k < n; k++) {
+			uint8_t o = owner(c + k, bg);
+			if (o == 0xFEu)
+				break;
+			if (o != 0xFFu) {            /* pushed out: fewest first, then the longest unused */
+				cc += 0x100u;
+				old = (uint8_t)(s_use - s_app[o].use) > old ? (uint8_t)(s_use - s_app[o].use) : old;
+			}
+		}
+		if (k < n)
+			continue;
+		cc = cc ? cc + 0xFFu - old : 0u;
+		if (cc < cost) {
+			cost = cc;
+			best = (int)c;
+			if (!cc)
+				break;
+		}
+	}
+	return best;
 }
 
 const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 {
-	const ModHead_t *h;
-
 	*why = 0;
 	for (uint8_t i = 0; i < s_n; i++)
-		if (s_app[i].def == def && s_app[i].shelf && !s_app[i].head) {
-			h = (const ModHead_t *)(uintptr_t)SHELF_SlotOf(s_app[i].shelf);
-			/* only what is in the slot it needs: an app in the other one (BITCHAT in the big slot, going on in the
-			 * background) stays (Sean, 2026-12-03: since the apps moved out of the system, opening SNAKE ended it) */
-			for (uint8_t k = 0; k < s_n; k++)
-				if (s_app[k].shelf && s_app[k].head && SHELF_SlotOf(s_app[k].shelf) == (uint32_t)(uintptr_t)h)
-					leave_slot(k);
-			if ((*why = SHELF_Load(s_app[i].shelf)) != 0)
+		if (s_app[i].def == def && s_app[i].shelf) {
+			const ShelfApp_t *a = s_app[i].shelf;
+			const AppDef_t *bg = APP_BackgroundDef();
+			uint32_t gen, n = (SHELF_Foot(a->size, SHELF_Relocs(a)) + MAP_SECTOR - 1u) / MAP_SECTOR;
+			int c, only = -1;
+			s_app[i].use = ++s_use;
+			if (s_app[i].head) {             /* a copy: still good? (a system patch in the stage, a write over it) */
+				uint32_t f = (uint32_t)(uintptr_t)s_app[i].head;
+				if ((f < MAP_BIG || SHELF_StageFree()) && SHELF_Stamped(a, f, &gen))
+					return def;
+				leave_slot(i);
+			}
+			if (!SHELF_Relocs(a)) {          /* made for its run slot only */
+				uint32_t r = SHELF_SlotOf(a);
+				only = (int)(r < MAP_BIG ? (r - MAP_MODULES) / MAP_SECTOR : C_MOD + (r - MAP_BIG) / MAP_SECTOR);
+			}
+			if ((c = place(n, only, bg)) < 0) {
+				*why = only >= 0 ? "APP TOO OLD" : "NO ROOM TO RUN";
 				return 0;
+			}
+			for (uint32_t k = 0; k < n; k++) {
+				uint8_t o = owner((uint32_t)c + k, bg);
+				if (o < s_n)
+					leave_slot(o);
+			}
+			if ((*why = SHELF_Load(a, c_addr((uint32_t)c), s_gen)) != 0)
+				return 0;
+			s_gen++;
+			s_next = (uint8_t)(((uint32_t)c + n) % C_ALL);
+			const ModHead_t *h = (const ModHead_t *)(uintptr_t)c_addr((uint32_t)c);
 			if (!MODULES_Good(h) || !(h->flags & MOD_F_RUN)) {
 				*why = "APP IS DAMAGED";
 				return 0;

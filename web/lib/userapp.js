@@ -84,8 +84,9 @@ export function planUser(files, code = '') {
       APP_ID: id, APP_FLAGS: flags, APP_VER: ver };
     const args = ld.args.filter(a => !a.startsWith('--defsym=') && a !== one.obj);
     const o = args.indexOf('-o');
-    args.splice(o, 2, ...Object.entries(set).map(([k, v]) => `--defsym=${k}=${v}`), ...jobs.map(j => j.obj), BUILTINS, '-o', 'build/user/app.elf');
-    return { after: [{ tool: 'ld.lld', args }, { tool: 'llvm-objcopy', args: ['-O', 'binary', 'build/user/app.elf', 'build/user/app.bin'] }], output: 'build/user/app.bin' };
+    args.splice(o, 2, ...Object.entries(set).map(([k, v]) => `--defsym=${k}=${v}`), ...jobs.map(j => j.obj), BUILTINS, '--emit-relocs', '-o', 'build/user/app.elf');
+    return { after: [{ tool: 'ld.lld', args }, { tool: 'llvm-objcopy', args: ['-O', 'binary', 'build/user/app.elf', 'build/user/app.bin'] }], output: 'build/user/app.bin',
+      elf: 'build/user/app.elf' };
   };
   return { jobs, step };
 }
@@ -189,6 +190,7 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
     if (!c.code && c.obj) objs[job.obj] = c.obj;
   }
   if (Object.keys(objs).length < jobs.length) throw new Error('the compiler found mistakes');
+  const anywhere = have?.shelf && /\bSHELF_R_ABS32\b/.test(files['src/module/shelf.h'] || '');   // 1.0.19: it can go anywhere
   const run = async (at, units, id, flags) => {
     const r = await link(step(at, units, id, ver, flags), objs);
     if (r.code || !r.bin) {
@@ -196,7 +198,12 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
       for (const l of r.log) log(explain(l));
       throw new Error('the app could not be put together');
     }
-    return modes ? putModes(r.bin, modes) : r.bin;
+    let bin = modes ? putModes(r.bin, modes) : r.bin;
+    if (anywhere && r.elf) {
+      bin = withRelocs(bin, r.elf, at);
+      if (bin.length > units * UNIT) { s_tooBig = true; throw new Error('the app could not be put together'); }
+    }
+    return bin;
   };
   if (have?.shelf) {
     const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0) | (modeOf(code) ? F_MODE : 0) | (btOf(code) ? F_BT : 0);
@@ -226,6 +233,47 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
 }
 
 let s_tooBig = false;   // the last link failed for the size alone
+
+// An app that can go anywhere (src/module/shelf.h "Anywhere", 1.0.19): its image gets the list of the places that hold an
+// address, from the linker's relocations (--emit-relocs). Only those that change when it moves: an address of its own in a word
+// or a load (they move with it), a call out of it (it stays). The list's words: offset | type << 24; their number in the
+// header's relocs (offset 42), and size (12) takes them in. elf: the app's, linked at base.
+export function withRelocs(bin, elf, base) {
+  const dv = new DataView(elf.buffer, elf.byteOffset, elf.byteLength), u16 = o => dv.getUint16(o, true), u32 = o => dv.getUint32(o, true);
+  const size = bin[12] | bin[13] << 8 | bin[14] << 16 | bin[15] << 24, b = bin.slice(0, size);
+  const r16 = o => b[o] | b[o + 1] << 8, w32 = o => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+  const dataLoad = w32(16), dataStart = w32(20), dataEnd = w32(24), inApp = a => a >= base && a < base + size;
+  const offOf = a => inApp(a) && a < dataLoad ? a - base : a >= dataStart && a < dataEnd ? dataLoad - base + a - dataStart : -1;
+  const shoff = u32(32), shsz = u16(46), shn = u16(48), out = new Map([[8, 8], [16, 8]]);   // the header's def and data_load
+  for (let i = 0; i < shn; i++) {
+    const sh = shoff + i * shsz;
+    if (u32(sh + 4) !== 4) continue;                    // SHT_RELA
+    const at = u32(sh + 16), n = u32(sh + 20) / 12;
+    for (let k = 0; k < n; k++) {
+      const p = u32(at + k * 12), type = u32(at + k * 12 + 4) & 255, o = offOf(p);
+      if (o < 0) continue;                              // not in the image (debug sections and the like)
+      const sx = (v, bits) => v << (32 - bits) >> (32 - bits);
+      let moves;
+      if (type === 8) moves = inApp(w32(o));
+      else if (type === 5) moves = inApp((r16(o + 2) | r16(o + 4) << 16) >>> 0);
+      else if (type === 2 || type === 1) moves = !inApp(p + 4 + 2 * (type === 2 ? sx((r16(o) & 63) << 16 | r16(o + 2), 22) : sx(r16(o + 2), 16)));
+      else if (type === 4) moves = !inApp(p + 6 + 2 * sx(r16(o + 2) >> 1 | r16(o + 4) << 15, 31));
+      else if (type === 3) moves = !inApp(p + 6 + 2 * sx(r16(o + 4), 16));
+      else moves = (type === 6 || type === 7) ? false : null;
+      if (moves === null) throw new Error(`the app has an address of a kind (${type}) that can't be moved`);
+      if (moves && (type === 1 || type === 3)) throw new Error('the app has a short jump out of it, which can\'t be moved');
+      if (moves) out.set(o, type);
+    }
+  }
+  const list = [...out].sort((x, y) => x[0] - y[0]);
+  const res = new Uint8Array(size + list.length * 4);
+  res.set(b);
+  list.forEach(([o, t], i) => { const w = (o | t << 24) >>> 0; for (let j = 0; j < 4; j++) res[size + i * 4 + j] = w >>> (8 * j) & 255; });
+  const all = res.length;
+  for (let j = 0; j < 4; j++) res[12 + j] = all >>> (8 * j) & 255;
+  res[42] = list.length & 255; res[43] = list.length >> 8;
+  return res;
+}
 
 // the linker's words for what people do most
 function explain(l) {

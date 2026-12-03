@@ -67,5 +67,5 @@ export function link(module, fs0, plan, objs) {
     if (r.code) return { code: r.code, log };
   }
   const out = plan.output.startsWith('/') ? plan.output : '/' + plan.output;
-  return { code: 0, log, bin: fs.read(out)?.slice() };
+  return { code: 0, log, bin: fs.read(out)?.slice(), ...(plan.elf ? { elf: fs.read('/' + plan.elf)?.slice() } : {}) };
 }

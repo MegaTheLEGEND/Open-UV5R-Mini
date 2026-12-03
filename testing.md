@@ -243,6 +243,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] AUDIO LINK (wire needed for analog): Remote page by Bluetooth, Listen: an open squelch on the main screen plays on the phone; closed is silent
 - \[ \] AUDIO LINK: MODULATION RX-P25 or NXDN48: only the decoded voice plays on the phone, no hiss between calls
 - \[ \] AUDIO LINK: the app's MENU turns it on and off; EXIT keeps it sending; open SPECTRUM or another app: no clicks, the app still works
+- \[ \] App cache: open 6 installed apps in turn, then again: the second time each opens at once (no copy); power off and on: still at once
+- \[ \] App cache: BITCHAT in the background, then open 8 other apps one after another: BITCHAT still gets messages
+- \[ \] App cache: an app installed before 1.0.19 still opens (or asks for an update); update it from the Apps page: it opens
+- \[ \] App cache: a system patch while apps are cached in the big slot: they still open after it
 - \[ \] AUDIO LINK by cable: Listen plays too; the remote's screen still follows while it sends
 
 ## 7. Off by default, or another radio

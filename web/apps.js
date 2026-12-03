@@ -194,7 +194,7 @@ function render() {
       if (!gone) x.ours ? ext += taken(x.app) : after += roomOf(x.app.size) / 1024;
     }
     $('a-fill').style.width = Math.min(100, 100 * after / room) + '%';
-    $('a-space').textContent = `Main flash: ${have.mods.length} apps, ${after} of ${room} KB.`;
+    $('a-space').textContent = `Main flash: ${have.mods.length} apps, ${after} of ${room} KB.` + (have.shelf?.cache ? ' The rest holds copies of installed apps, so they open at once.' : '');
     $('a-ext').hidden = !have.shelf;
     if (have.shelf) {
       $('a-xfill').style.width = Math.min(100, 100 * ext / have.shelf.of) + '%';

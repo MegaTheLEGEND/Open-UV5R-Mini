@@ -17,7 +17,7 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
 | Core | `0x01E00100`–`0x01E06000` | 24 KB (13 KB used) | the full cable update only |
 | System | `0x01E06000`–`0x01E39000` | 204 KB (185 KB used) | the core, from a patch |
 | App modules | `0x01E39000`–`0x01E52000` | 100 KB in 50 units of 2 KB, 16 KB of it the run slot; 38 of the other 42 units used (FIND HUB with them) | the running system |
-| … its run slot | `0x01E42000`–`0x01E46000` | 16 KB: the app of the external flash that was opened last | the running system |
+| … its run slot | `0x01E42000`–`0x01E46000` | 16 KB: the app of the external flash that was opened last; since 1.0.19 all of the free modules area is a cache of them (below) | the running system |
 | Journal | `0x01E52000` | 4 KB | both |
 | Spare sector | `0x01E53000` | 4 KB | the core |
 | Stage (the patch waits here) | `0x01E54000`–`0x01E77000` | 140 KB; when no patch waits, its first 48 KB are the big run slot | the running system |
@@ -70,6 +70,21 @@ run slot, so it couldn't simply grow, and the stage is empty except while a syst
 - `sys` (a system patch arriving) first ends whatever runs from the slots, since it erases the stage.
 - It isn't opened while the journal holds a patch that is neither done nor given up (`UPDATE WAITING`): the core's copier reads the stage then.
 - Systems from before say `@shelf` without `big=` and `blen=`; the page then says the app needs a newer system.
+
+**Anywhere (1.0.19).** The run slots became a cache: every 4 KB sector of the modules area that no app of the main flash uses, and
+the big slot while no patch needs it. An app can run from any of them.
+
+- The page links an app for its run slot as before, but keeps the linker's relocations (`--emit-relocs`). It appends the places
+  whose address changes when the app moves: an address of the app itself (in a word, or loaded by `li.u32`), and a call out to
+  the system. Each is one word: the offset, with the ELF type in the top byte. Their number is in the header's `relocs` (`web/lib/userapp.js` `withRelocs`).
+- The radio changes those places as it copies the app in (`module/shelf.c`), and then writes a stamp after it: which app, the CRC of
+  the copy, and a count. At power-on the loader finds the copies again, so an app is written to the main flash only when no good
+  copy of it is there.
+- A new copy goes to the first free place after the last one written. The writes go round the whole cache, so no sector wears
+  out first. When there is no free place, it goes where it pushes out the fewest apps, and the ones unused longest. An app going on
+  in the background is never pushed out.
+- Apps built before 1.0.19 have no list and run only where they were linked. Installing one again from the Apps page makes it movable.
+- `@shelf` says `cache=1`.
 
 ### The interface between system and apps
 
