@@ -374,7 +374,7 @@ def main():
 
     # a changed app, put in place; lost and damaged lines on the way
     new = bytearray(image)
-    snake = next(x for x in mods if x['name'] == 'SNAKE')
+    snake = next(x for x in mods if x['name'] == 'SYSTEM INFO')   # its sector to itself (HEARD shares WEATHER's)
     o = snake['at'] - P.BASE
     new[o + 80] ^= 0x55
     n = [0]
@@ -416,7 +416,7 @@ def main():
 
     # a flash that says yes to an erase and does nothing: twice, then always
     for what, n, ok in (('twice', 2, True), ('always', 1000, False)):
-        for app in (snake, next(x for x in mods if x['size'] > P.SECTOR)):
+        for app in [snake] + [x for x in mods if x['size'] > P.SECTOR][:1]:   # no app over a sector is left in the system since 1.0.18
             r = new_radio()
             r.answer = 'MENU'
             U.ask(r, False, [app], 'REMOVE', out=quiet)
@@ -436,17 +436,18 @@ def main():
 
     # an app in the second half of a sector, and a big one
     small = next(x for x in mods if x['size'] <= UN and x['at'] % P.SECTOR == UN)
-    big = next(x for x in mods if x['size'] > P.SECTOR)
-    r = new_radio()
-    r.answer = 'MENU'
-    U.ask(r, False, [small, big], 'TWO', out=quiet)
-    U.cmd(r, 'rm %X' % small['at'])
-    U.cmd(r, 'rm %X' % big['at'])
-    U.put_module(r, small)
-    U.put_module(r, big)
-    f = r.quit()
-    fo = big['at'] - 0x01E00000 + 0x4000
-    check(f[:fo] == before[:fo] and plain(f, big['at'], big['size']) == big['data'], 'removed and put back: the same as before')
+    big = next((x for x in mods if x['size'] > P.SECTOR), None)   # none since 1.0.18: SYSTEM INFO, WEATHER and HEARD are small
+    if big:
+        r = new_radio()
+        r.answer = 'MENU'
+        U.ask(r, False, [small, big], 'TWO', out=quiet)
+        U.cmd(r, 'rm %X' % small['at'])
+        U.cmd(r, 'rm %X' % big['at'])
+        U.put_module(r, small)
+        U.put_module(r, big)
+        f = r.quit()
+        fo = big['at'] - 0x01E00000 + 0x4000
+        check(f[:fo] == before[:fo] and plain(f, big['at'], big['size']) == big['data'], 'removed and put back: the same as before')
 
     # apps that are elsewhere in a new version
     a1, a2 = [x for x in mods if x['size'] <= UN][:2]

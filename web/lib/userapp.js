@@ -8,8 +8,9 @@ import { splitFiles, mainOf, isCode, isCpp, cxxArgs } from './appfiles.js';
 export const HEADER = 'src/app/userapp.h';
 export const ID_MIN = 30, ID_MAX = 39;              // the ids of apps that aren't in a build: the site's are below (BUTTON MAP ends at 39)
 const ID_MORE = [64, 95];                           // and these, when the radio has a shelf
-const MOVED = [9, 10, 22, 25, 26];                  // apps that were in a build once and kept their ids
-const F_SHARED = 4, F_RUN = 8, F_QUIET = 16, F_MODE = 64;   // src/module/map.h
+const MOVED = [9, 10, 22, 25, 26,                     // apps that were in a build once and kept their ids
+  3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 24, 27, 28];   // and those moved for 1.0.18 (Sean, 2026-12-03)
+const F_BT = 1, F_SHARED = 4, F_RUN = 8, F_QUIET = 16, F_MODE = 64;   // src/module/map.h
 export const MAX_SIZE = 0x4000;                     // what a radio takes in one go (SCRATCH_LEN)
 const RAM = 0x2A900, RAM_LEN = 1536;                // the RAM apps share, cleared when one opens
 
@@ -24,10 +25,18 @@ export function versionOf(code) {
   return +m[1] << 8 | +m[2];
 }
 // USER_APP("NAME", ...): its name, or ''
-export const nameOf = code => /\bUSER_APP(?:_RX)?\s*\(\s*"([^"\n]{0,24})"/.exec(code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))?.[1] || '';
+export const nameOf = code => /\bUSER_APP(?:_RX|_FULL)?\s*\(\s*"([^"\n]{0,24})"/.exec(code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))?.[1] || '';
 
 // #define APP_NEEDS "NAME": a system function an older system may not have. false: these sources don't have it
+// #define APP_SYSTEM "1.0.18" (manifest.json "system"): the oldest system it builds for
+const verNum = v => (v || '0').split('.').reduce((n, x) => n * 256 + (+x || 0), 0);
+export const systemOk = (files, code) => {
+  const want = /^[ \t]*#[ \t]*define[ \t]+APP_SYSTEM[ \t]+"([\d.]+)"/m.exec(code)?.[1];
+  const have = /FW_VERSION\s+"([\d.]+)"/.exec(files['src/app/version.h'] || '')?.[1];
+  return !want || (!!have && verNum(have) >= verNum(want));
+};
 export function hasNeeds(files, code) {
+  if (!systemOk(files, code)) return false;
   const m = /^[ 	]*#[ 	]*define[ 	]+APP_NEEDS[ 	]+"(\w+)"/m.exec(code), t = (files['src/module/api.S'] || '') + ' ' + (files['src/module/api.ld'] || '');   // functions, variables
   return !m || t.split(/[^A-Za-z0-9_]/).includes(m[1]);
 }
@@ -38,6 +47,8 @@ export const warnOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_WARN[ \t]+"([^"\n]{
 // #define APP_ID 9: ours that were in a build once; 0: none
 const idOf = code => { const id = +(/^[ \t]*#[ \t]*define[ \t]+APP_ID[ \t]+(\d+)/m.exec(code)?.[1] || 0); return MOVED.includes(id) ? id : 0; };
 const quiet = code => /^[ \t]*#[ \t]*define[ \t]+APP_QUIET[ \t]+1/m.test(code);
+// #define APP_BT 1: a Bluetooth app (under BLUETOOTH in the menu, and the system lends it the link; system 1.0.18)
+const btOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_BT[ \t]+1/m.test(code);
 // #define APP_MODE 1: it offers a mode for MODULATION (src/app/apps.h gAppMode)
 // #define APP_MODES "NXDN48,NXDN96": several modes (system 1.0.16), named in MODULATION: up to 4, 1 to 12 characters each,
 // 18 bytes in all with a 0 after each. They go into the module header's modes (src/module/map.h ModHead_t).
@@ -186,7 +197,7 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
     return modes ? putModes(r.bin, modes) : r.bin;
   };
   if (have?.shelf) {
-    const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0) | (modeOf(code) ? F_MODE : 0);
+    const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0) | (modeOf(code) ? F_MODE : 0) | (btOf(code) ? F_BT : 0);
     let bin;
     try { bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, flags); } catch (e) {
       if (!have.shelf.big || !s_tooBig) throw e;           // bigger than the run slot: the big one, on systems that have it

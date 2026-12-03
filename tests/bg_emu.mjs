@@ -34,7 +34,7 @@ class Emu extends LineLink {
   say(l) { this.p.stdin.write(l + '\n'); }
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
-let r = new Emu(extImage([await buildExtra('bitchat')]));
+let r = new Emu(extImage([await buildExtra('bitchat'), await buildExtra('snake'), await buildExtra('btserial'), await buildExtra('subghz'), await buildExtra('text')]));
 await r.cmd('ping');
 for (const x of await r.rows()) if (x.name === 'DUAL WATCH') await putSetting(r, x.id, 0);
 for (const c of '145520') await r.key(c);

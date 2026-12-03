@@ -465,7 +465,7 @@ static void look(void)
 /* The numbers of apps that the system has nothing of its own with: people's and ours, and some that were part of it once */
 static bool shelf_id(uint32_t id)
 {
-	return id >= 30u || id == 9u || id == 10u || id == 22u || id == 25u || id == 26u;
+	return id >= 3u && id != 18u;     /* 1 WEATHER, 2 HEARD and 18 SYSTEM INFO are its own; the rest moved out by 1.0.18 (9, 10, 22, 25, 26 before) */
 }
 
 static const char *mod_write(void)

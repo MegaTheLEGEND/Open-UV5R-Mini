@@ -42,7 +42,7 @@ if (process.argv.includes('--no-aprs')) {
   p.kill();
   process.exit(bad ? 1 : 0);
 }
-check(!!row('APRS CALL SIGN'), 'the APRS app is in: its settings are listed');
+check(!all().some(r => r.name.startsWith('APRS')), 'no APRS rows: APRS is an app of the apps repo since 1.0.18 and has its settings in its own menu');
 let lists = 0;
 for (const r of all()) if (r.kind === 'list') {
   const o = await readOptions(link, r);
@@ -60,7 +60,7 @@ await put('BACKLIGHT', 1, '5S');
 await put('BEEP', 0, 'OFF');
 await put('SLEEP', 2, '5 MIN');
 const keys = await readOptions(link, row('= PRESS'));
-check(keys[0] === 'NONE' && keys.includes('FM RADIO') && keys.includes('BLE SCAN') && !keys.includes('SYSTEM INFO'), 'BUTTON MAP has the apps: ' + keys.join(', '));
+check(keys[0] === 'NONE' && keys.includes('FM RADIO') && keys.includes('HEARD') && !keys.includes('SYSTEM INFO'), 'BUTTON MAP has the apps: ' + keys.join(', '));
 await put('= PRESS', keys.indexOf('WEATHER'), 'WEATHER');
 await put('LOCK PTT', 1, 'ON');
 await put('SQUELCH', 7, '7');
@@ -79,17 +79,11 @@ await put('SCAN FROM', 480, /^refused/);
 await put('A/B', 1, 'B');
 await put('A/B', 0, 'A');
 await put('BACKLIGHT', 9, /^refused: not one/);
-await put('APRS LATITUDE', '10', /^refused: set the call/);
-await put('APRS CALL SIGN', 'n0call', 'N0CALL');
-await put('APRS CALL SIGN', 'N0-CALL', /^refused/);
-await put('APRS LATITUDE', '-12.5', '-12.5');
-await put('APRS LONGITUDE', '100.25', '100.25');
-await put('APRS SSID', 7, '7');
 await put('FM RADIO STATION', '101.1', '101.1 MHZ');
 await put('FM RADIO VOLUME', 3, '3');
 try { await link.cmd('set put 250 1'); check(false, 'an unknown id is refused'); } catch (e) { check(/not in this radio/.test(e.message), 'an unknown id is refused'); }
 for (const s of conf.sections) s.rows = await readSection(link, s.id);
-check(row('FREQUENCY').value === '146.94 MHZ' && row('RX TONE').value === 'D754I' && row('= PRESS').value === 'WEATHER' && row('APRS SSID').value === '7',
+check(row('FREQUENCY').value === '146.94 MHZ' && row('RX TONE').value === 'D754I' && row('= PRESS').value === 'WEATHER',
   'read again: the changes are there');
 
 // the screen: the radio sends it by itself

@@ -216,27 +216,27 @@ var gAppModeIdx 4
 # 0x01E42000 to 0x01E46000 is the run slot (map.h): nothing goes there.
 module weather    1 1      0     WEATHER    radio  1.0  -
 module heard      2 1      0     HEARD      radio  1.0  -
-module spectrum   3 1      192   SPECTRUM   radio  1.2  -
-module meter      4 1      256   METER      radio  1.1  -
-module chbook     5 1      0     CHANNELS   radio  1.0  -
-module aprs       6 6      1664  APRS       mode   1.2  src/radio/aprs.c
-module subghz     7 4      160   SUBGHZ     radio  1.0  src/radio/ook.c
-module morseapp   8 2      320   MORSE      radio  1.1  -
-module hamref    24 1      0     HAMREF     radio  1.0  -
+gap 1 192    # was SPECTRUM (id 3): an app of the apps repo now
+gap 1 256    # was METER (id 4): an app of the apps repo now
+gap 1 0    # was CHANNELS (id 5): an app of the apps repo now
+gap 6 1664    # was APRS (id 6): an app of the apps repo now
+gap 4 160    # was SUBGHZ (id 7): an app of the apps repo now
+gap 2 320    # was MORSE (id 8): an app of the apps repo now
+gap 1 0    # was HAMREF (id 24): an app of the apps repo now
 gap 0 64     # was BREAKOUT's RAM; HAM REF has its place (it had one that is in the run slot now)
 gap 1 256    # was CW BEACON: free
-module fcopy     11 2      224   FCOPY      radio  1.0  -
-module snake     12 1      0     SNAKE      radio  1.1  -
-module btscan    13 4      0     BTSCAN     bt     1.0  src/bt/le_adv.c
-module btbeacon  14 1      96    BTBEACON   bt     1.1  src/bt/le_adv.c
-module btserial  15 1      384   BTSERIAL   bt     1.1  -
-module btchirp   16 1      96    BTCHIRP    bt     1.2  -
-module btinfo    17 1      0     BTINFO     bt     1.1  -
+gap 2 224    # was FCOPY (id 11): an app of the apps repo now
+gap 1 0    # was SNAKE (id 12): an app of the apps repo now
+gap 4 0    # was BTSCAN (id 13): an app of the apps repo now
+gap 1 96    # was BTBEACON (id 14): an app of the apps repo now
+gap 1 384    # was BTSERIAL (id 15): an app of the apps repo now
+gap 1 96    # was BTCHIRP (id 16): an app of the apps repo now
+gap 1 0    # was BTINFO (id 17): an app of the apps repo now
 module sysinfo   18 1      0     SYSINFO    hidden 1.1  -
-module waterfall 19 1      0     WATERFALL  radio  1.2  -
-module freqlist  20 1      0     FREQLIST   radio  1.0  -
-module marine    21 1      0     MARINE     radio  1.0  -
+gap 1 0    # was WATERFALL (id 19): an app of the apps repo now
+gap 1 0    # was FREQLIST (id 20): an app of the apps repo now
+gap 1 0    # was MARINE (id 21): an app of the apps repo now
 gap 1 0      # was ANTENNA: free
-module timer     23 1      64    TIMER      radio  1.1  -
-module text      28 4      0     TEXT       radio  1.2  src/app/textcore.c src/radio/txt.c
-module findhub   27 2      0     FINDHUB    bt     1.0  -
+gap 1 64    # was TIMER (id 23): an app of the apps repo now
+gap 4 0    # was TEXT (id 28): an app of the apps repo now
+gap 2 0    # was FINDHUB (id 27): an app of the apps repo now

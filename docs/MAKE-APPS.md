@@ -59,6 +59,8 @@ USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
 | `APP_MOD` | Optional, a sentence (up to 400 characters): the change to the radio the app needs (a wire, a part). Such an app is in the section **Hardware mod**, and its card says so first, in red. |
 | `APP_MOD_TRIED` | With `APP_MOD`: who tried it with the change on a radio, and when. Without it the card adds "Not yet tried with the change on a radio". In `manifest.json`: `mod`, `modTried`. |
 | `APP_MODE` | Optional, `1`: the app offers a mode for MODULATION on the main screen (system 1.0.11; `#define APP_NEEDS "gAppMode"`). See below. |
+| `APP_BT` | Optional, `1`: a Bluetooth app. It is listed under BLUETOOTH, and the system lends it the Bluetooth link (system 1.0.18). |
+| `APP_SYSTEM` | Optional, `"1.0.18"` for example (manifest.json `"system"`): the oldest system the app builds for. The site leaves it out of older systems' lists. |
 | `APP_NEEDS` | Optional, `"BT_AclSend"` for example: a system function older systems don't have. The page then says to update the radio first. |
 
 Rules that matter:

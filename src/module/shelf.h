@@ -58,4 +58,12 @@ const char       *SHELF_Begin(uint32_t size);
 const char       *SHELF_Page(uint32_t off, const uint8_t *p, uint32_t n);
 const char       *SHELF_End(uint32_t crc, bool (*ok)(const ModHead_t *h));
 
+/* Apps that were built into the system until 1.0.17 and are apps of the apps repo now: the ids they keep (modules.def gaps), for
+ * the places the system still knows one (the key actions, the call over a game). */
+enum {
+	MOD_SPECTRUM = 3, MOD_METER = 4, MOD_CHANNELS = 5, MOD_APRS = 6, MOD_SUBGHZ = 7, MOD_MORSE = 8, MOD_FCOPY = 11, MOD_SNAKE = 12,
+	MOD_BTSCAN = 13, MOD_BTBEACON = 14, MOD_BTSERIAL = 15, MOD_BTCHIRP = 16, MOD_BTINFO = 17, MOD_WATERFALL = 19, MOD_FREQLIST = 20,
+	MOD_MARINE = 21, MOD_TIMER = 23, MOD_HAMREF = 24, MOD_FINDHUB = 27, MOD_TEXT = 28,
+};
+
 #endif

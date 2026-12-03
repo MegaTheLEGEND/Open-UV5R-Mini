@@ -55,26 +55,26 @@ await r.key('MENU', 900);
 await at(r, 'screen MENU', 'MENU held with nothing set: the menu');
 await r.home();
 await r.set('LAMP PRESS', 'WEATHER');
-await r.set('A/B HOLD', 'TIMER');
+await r.set('A/B HOLD', 'HEARD');
 await r.set('V/M HOLD', 'KEY LOCK');
-await r.set('MENU HOLD', 'BLE SCAN');
-await r.set('= HOLD', 'SNAKE');
+await r.set('MENU HOLD', 'WEATHER');
+await r.set('= HOLD', 'HEARD');
 await r.key('LAMP');
 await at(r, 'app WEATHER', 'the flashlight key opens it');
 await r.key('LAMP');
 await at(r, 'app WEATHER', 'in an app it is the flashlight');
 await r.home();
 await r.key('AB', 900);
-await at(r, 'app TIMER', 'A/B held');
+await at(r, 'app HEARD', 'A/B held');
 await r.home();
 await r.key('MENU', 900);
-await at(r, 'app BLE_SCAN', 'MENU held');
+await at(r, 'app WEATHER', 'MENU held');
 await r.home();
 await r.key('MENU');
 await at(r, 'screen MENU', 'MENU tapped');
 await r.home();
 await r.key('EQ', 900);
-await at(r, 'app SNAKE', '= held');
+await at(r, 'app HEARD', '= held');
 await r.home();
 const s0 = await r.state();
 await r.key('AB');
@@ -87,13 +87,13 @@ r.end();
 r = new Emu(FILE);
 await r.cmd('ping');
 rows = await r.rows();
-check(values(rows) === 'NONE, NONE, SNAKE, WEATHER, TIMER, KEY LOCK, BLE SCAN', 'kept over power-off: ' + values(rows));
+check(values(rows) === 'NONE, NONE, HEARD, WEATHER, HEARD, KEY LOCK, WEATHER', 'kept over power-off: ' + values(rows));
 await r.key('VM', 900);                  // KEY LOCK
 await r.key('LAMP');
 await at(r, 'screen MAIN', 'V/M held locked the keys: the flashlight key opens nothing');
 r.end();
 
-// what an older build saved: = keys with numbers of their own (10 SPECTRUM, 17 WEATHER, 1 MONITOR), a debug byte, B on AM
+// what an older build saved: = keys with numbers of their own (10 SPECTRUM, 17 WEATHER, 1 MONITOR), a debug byte, B on AM (SPECTRUM is not installed here since 1.0.18: NO SUCH APP)
 const ext = readFileSync(FILE);
 const crc = b => { let c = 0; for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1) & 0xFFFF; } return c; };
 let slot = 0;
@@ -109,7 +109,7 @@ writeFileSync(FILE, ext);
 r = new Emu(FILE);
 await r.cmd('ping');
 rows = await r.rows();
-check(values(rows) === 'SPECTRUM, WEATHER, MONITOR, LAMP, NONE, NONE, NONE', 'an older build\'s settings: ' + values(rows));
+check(values(rows) === 'NO SUCH APP, WEATHER, MONITOR, LAMP, NONE, NONE, NONE', 'an older build\'s settings: ' + values(rows));
 
 // the page: MENU, SYSTEM, BUTTON MAP; EXIT goes back to its row
 await r.key('MENU');
@@ -122,7 +122,7 @@ await r.key('MENU');                     // LAMP PRESS: LAMP, one on
 await r.key('UP');
 await r.key('MENU');
 rows = await r.rows();
-check(values(rows) === 'SPECTRUM, WEATHER, MONITOR, DUAL WATCH, NONE, NONE, NONE' || rows[3].value === 'POWER', 'changed on the radio: ' + values(rows));
+check(values(rows) === 'NO SUCH APP, WEATHER, MONITOR, DUAL WATCH, NONE, NONE, NONE' || rows[3].value === 'POWER', 'changed on the radio: ' + values(rows));
 await r.key('EXIT');
 await at(r, 'screen MENU', 'EXIT: SYSTEM');
 await r.key('MENU');                     // on BUTTON MAP's row: in again, at its first row

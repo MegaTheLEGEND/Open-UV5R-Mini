@@ -40,18 +40,18 @@ if (!c.system || c.changed.length !== 1 || c.absent.length) throw new Error('com
 const all = modulesOf(new Uint8Array(img)), ver = { apps: all };
 const st = l => Object.fromEntries(l.map(x => [x.name, x.state]));
 const bare = st(shelf(ver, null)), full = st(shelf(ver, have));
-if (Object.keys(bare).length !== all.length + 1 || bare.SNAKE !== 'available' || bare['FM RADIO'] !== 'builtin') throw new Error('shelf without a radio');
+if (Object.keys(bare).length !== all.length + 1 || bare['SYSTEM INFO'] !== 'available' || bare['FM RADIO'] !== 'builtin') throw new Error('shelf without a radio');
 // another build of the same version is no update; a higher number is; without numbers the bytes count, unless the system is as new
 if (have.mods.some(m => !(m.ver >= 0x100))) throw new Error('the radio lists the versions');
-if (full.SNAKE !== 'installed') throw new Error('same version, other bytes');
-const up = all.map(m => m.name === 'SNAKE' ? { ...m, ver: m.ver + 1 } : m);
-if (st(shelf({ apps: up }, have)).SNAKE !== 'update') throw new Error('a newer version');
+if (full['SYSTEM INFO'] !== 'builtin') throw new Error('same version, other bytes');
+const up = all.map(m => m.name === 'SYSTEM INFO' ? { ...m, ver: m.ver + 1 } : m);
+if (st(shelf({ apps: up }, have))['SYSTEM INFO'] !== 'update') throw new Error('a newer version');
 const only = mods => ({ ...have, mods, all: [...mods, ...have.ext] }), bareMods = only(have.mods.map(m => ({ ...m, ver: 0 })));
-if (st(shelf(ver, bareMods)).SNAKE !== 'update' || st(shelf(ver, bareMods, true)).SNAKE !== 'installed') throw new Error('apps from before versions');
-if (full.APRS !== 'installed') throw new Error('shelf with a radio ' + JSON.stringify(full));
-const part = st(shelf({ apps: all.filter(m => m.name !== 'APRS') }, only(have.mods.filter(m => m.name !== 'SNAKE'))));
-if (part.SNAKE !== 'available' || part.APRS !== 'unknown') throw new Error('shelf, other apps');
-if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, ver: m.ver + 1 })) }, have)).SNAKE !== 'old') throw new Error('shelf, newer apps');
+if (st(shelf(ver, bareMods))['SYSTEM INFO'] !== 'update' || st(shelf(ver, bareMods, true))['SYSTEM INFO'] !== 'builtin') throw new Error('apps from before versions');
+if (full.WEATHER !== 'builtin') throw new Error('shelf with a radio ' + JSON.stringify(full));
+const part = st(shelf({ apps: all.filter(m => m.name !== 'WEATHER') }, only(have.mods.filter(m => m.name !== 'SYSTEM INFO'))));
+if (part['SYSTEM INFO'] !== 'available' || part.WEATHER !== 'unknown') throw new Error('shelf, other apps');
+if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, ver: m.ver + 1 })) }, have))['SYSTEM INFO'] !== 'old') throw new Error('shelf, newer apps');
 let refused = '';
 try { await install(link, have, c, { system: false, mods: c.changed }); } catch (e) { refused = e.message; }
 if (!refused.includes('ask first')) throw new Error('went without MENU: ' + refused);

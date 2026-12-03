@@ -4,8 +4,12 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { LineLink } from '../web/lib/remote.js';
+import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
+import { buildExtra, extImage } from './userbuild.mjs';
 
-const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+// TIMER and SPECTRUM are apps of the apps repo since 1.0.18: on the external flash here
+const EXT = extImage([await buildExtra('timer'), await buildExtra('spectrum')], 'build/tmp/call_ext.bin');
+const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--ext', EXT], { stdio: ['pipe', 'pipe', 'inherit'] });
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 let bars = [], call = '', text = '', timer = 0, strength = 0, gone = 0;
@@ -34,23 +38,20 @@ const until = async (f, ms) => { const t = await up(); while (!f() && await up()
 const key = async (k, ms = 70) => { await link.cmd(`key ${k} ${ms}`); await idle(50); };
 const rx = async on => { p.stdin.write(`RX ${on}\n`); await idle(5); };
 const home = async () => { for (let i = 0; i < 4 && !(await state()).includes('screen MAIN'); i++) await key('EXIT'); };
-const open = async (name, tries) => {        // the menu remembers where it was: [sections down, rows down]
-  let s;
-  for (const [sec, row] of tries) {
-    await home();
-    await key('MENU');
-    for (let i = 0; i < sec; i++) await key('DOWN');
-    await key('MENU');
-    for (let i = 0; i < Math.abs(row); i++) await key(row > 0 ? 'DOWN' : 'UP');
-    await key('MENU');
-    s = await state();
-    if (s.includes('app ' + name)) break;
+const open = async name => {                 // by the flashlight key (BUTTON MAP), as the apps' places in the menu vary
+  const conf = await readConf(link);
+  for (const sec of conf.sections) {
+    const r = (await readSection(link, sec.id)).find(x => x.name === 'LAMP PRESS');
+    if (r) { await putSetting(link, r.id, (await readOptions(link, r)).indexOf(name)); break; }
   }
-  check(s.includes('app ' + name), 'open ' + name + ': ' + s);
+  await home();
+  await key('LAMP');
+  const s = await state();
+  check(s.includes('app ' + name.replace(/ /g, '_')), 'open ' + name + ': ' + s);
 };
 
 await link.cmd('ping');
-await open('TIMER', [[3, -3]]);
+await open('TIMER');
 // the stopwatch goes on with the app closed, taking turns with the battery
 await key('MENU');
 await home();
@@ -60,7 +61,7 @@ await wait(9000);
 check(bars.some(b => /^\|\d:\d\d\|(?!0$|0\|)/.test(b)), 'the time in the battery\'s place: ' + bars.slice(-3).join('  '));
 check(bars.some(b => /^\|[^|]*\|0\|/.test(b)), 'the battery between');
 // a call over it
-await open('TIMER', [[0, 0], [0, -3], [3, -3]]);
+await open('TIMER');
 await key('MENU');
 await rx(1);
 check(await until(() => call, 2000), 'a call: ' + call);
@@ -74,7 +75,7 @@ check(!!call, 'still there 3 s after');
 check(await until(() => !call, 4000), 'gone 5 s after');
 await home();
 // one that has the receiver: waits, then goes on
-await open('SPECTRUM', [[0, 3], [0, 5], [3, 3]]);
+await open('SPECTRUM');
 await rx(1);
 check(await until(() => call, 9000), 'SPECTRUM, a call: ' + call);
 check((await state()).includes('app SPECTRUM'), 'SPECTRUM stays');
@@ -89,10 +90,7 @@ await rx(0);
 await home();
 check((await state()).includes('screen MAIN'), 'main screen');
 // FM RADIO: the BK4819 listens all the time
-await key('MENU');
-for (const d of '35M') await key(d === 'M' ? 'MENU' : d);   // its number in the menu
-await wait(500);
-check((await state()).includes('app FM_RADIO'), 'open FM RADIO: ' + await state());
+await open('FM RADIO');
 await wait(3000);
 check(!call && (await state()).includes('app FM_RADIO'), 'FM RADIO, no signal: stays, no call: ' + await state());
 {

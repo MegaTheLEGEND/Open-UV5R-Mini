@@ -1,8 +1,9 @@
-/* FREQ COPY (src/app/fcopy.c, the real file) with a made-up BK4819: finds a frequency and a tone, saves them, and
+/* FREQ COPY (fcopy/fcopy.c of UV-5R-Mini-Apps, the real file) with a made-up BK4819: finds a frequency and a tone, saves them, and
  * EXIT always leaves. Run by tests/fcopy_host.py. */
 #include <stdio.h>
 #include <string.h>
 #include "app/apps.h"
+extern const AppDef_t APP_USER;
 #include "app/app.h"
 #include "app/keys.h"
 #include "driver/bk4819.h"
@@ -80,14 +81,14 @@ char *APPS_PutInt(char *b, int v) { return b + sprintf(b, "%d", v); }
 static void run(unsigned ms)
 {
 	for (unsigned t = 0; t < ms; t += APP_TICK_MS)
-		now_ms += APP_TICK_MS, APP_FCOPY.tick(t == 0);
+		now_ms += APP_TICK_MS, APP_USER.tick(t == 0);
 }
 static void ck(const char *what, bool ok) { printf("%-50s %s\n", what, ok ? "ok" : "FAIL"); bad += !ok; }
-static AppsResult_t k(KEY_Code_t c) { return APP_FCOPY.key(c); }
+static AppsResult_t k(KEY_Code_t c) { return APP_USER.key(c); }
 
 int main(void)
 {
-	APP_FCOPY.enter();
+	APP_USER.enter();
 	run(500);
 	ck("EXIT leaves while looking", k(KEY_ACT_EXIT) == APPS_EXIT);
 	k(KEY_ACT_MENU);
@@ -135,7 +136,7 @@ int main(void)
 	k(KEY_ACT_MENU);
 	k(KEY_ACT_MENU);
 	ck("88.5 Hz with a DCS word that is no code", saved_t == 885u);
-	APP_FCOPY.leave();
+	APP_USER.leave();
 	ck("the receiver is given back", left == 1);
 	printf(bad ? "FAIL\n" : "fcopy_host: all passed\n");
 	return bad != 0;

@@ -3,10 +3,13 @@
 //   node tests/sleep_emu.mjs
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { readConf, readSection, putSetting } from '../web/lib/settings.js';
 import { LineLink } from '../web/lib/remote.js';
+import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
+import { buildExtra, extImage } from './userbuild.mjs';
 
-const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+// TIMER and SPECTRUM are apps of the apps repo since 1.0.18: on the external flash here
+const EXT = extImage([await buildExtra('timer'), await buildExtra('spectrum')], 'build/tmp/call_ext.bin');
+const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--ext', EXT], { stdio: ['pipe', 'pipe', 'inherit'] });
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 let bars = [], call = '', text = '', timer = 0, strength = 0, gone = 0;
@@ -35,19 +38,16 @@ const until = async (f, ms) => { const t = await up(); while (!f() && await up()
 const key = async (k, ms = 70) => { await link.cmd(`key ${k} ${ms}`); await idle(50); };
 const rx = async on => { p.stdin.write(`RX ${on}\n`); await idle(5); };
 const home = async () => { for (let i = 0; i < 4 && !(await state()).includes('screen MAIN'); i++) await key('EXIT'); };
-const open = async (name, tries) => {        // the menu remembers where it was: [sections down, rows down]
-  let s;
-  for (const [sec, row] of tries) {
-    await home();
-    await key('MENU');
-    for (let i = 0; i < sec; i++) await key('DOWN');
-    await key('MENU');
-    for (let i = 0; i < Math.abs(row); i++) await key(row > 0 ? 'DOWN' : 'UP');
-    await key('MENU');
-    s = await state();
-    if (s.includes('app ' + name)) break;
+const open = async name => {                 // by the flashlight key (BUTTON MAP), as the apps' places in the menu vary
+  const conf = await readConf(link);
+  for (const sec of conf.sections) {
+    const r = (await readSection(link, sec.id)).find(x => x.name === 'LAMP PRESS');
+    if (r) { await putSetting(link, r.id, (await readOptions(link, r)).indexOf(name)); break; }
   }
-  check(s.includes('app ' + name), 'open ' + name + ': ' + s);
+  await home();
+  await key('LAMP');
+  const s = await state();
+  check(s.includes('app ' + name.replace(/ /g, '_')), 'open ' + name + ': ' + s);
 };
 
 const bk30 = async () => { const r = await link.cmd('bk 30'); return /(?:=|\s)\s*(?:0x)?0000\b/i.test(r.join(' ')) ? 0 : 1; };
@@ -95,8 +95,8 @@ for (const on of [1, 0]) {
   }
 }
 await set['CHG SLEEP'](1, 'ON');
-for (const [name, tries] of [['TIMER', [[3, -3]]], ['SPECTRUM', [[0, 3], [0, 5], [3, 3]]]]) {
-  await open(name, tries);
+for (const name of ['TIMER', 'SPECTRUM']) {
+  await open(name);
   check(await onShare(20) > 0.9, name + ': awake, the receiver is on');
   await wait(66000);
   const s = await onShare(60);

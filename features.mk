@@ -38,66 +38,36 @@ ENABLE_TX_UNLOCK    ?= 1
 # after it move up one number.
 ENABLE_KEYTEST      ?= 0
 
-# Apps (MENU -> APPS; src/app/apps.h), one switch each. Off: the app's file is left out and its menu row goes (the
-# rows after it move up one number). With all off, the APPS section itself goes.
-# Spectrum: the band around the VFO frequency from the receiver's signal strength (src/app/spectrum.c).
-ENABLE_APP_SPECTRUM ?= 1
-# Signal meter for fox hunting: level, S-units, peak, history, tick sound (src/app/meter.c).
-ENABLE_APP_METER    ?= 1
-# Channel book: the channel list with names, pick one (src/app/chbook.c).
-ENABLE_APP_CHANNELS ?= 1
+# The apps that are part of the system: SYSTEM INFO, WEATHER, HEARD and the FM radio. Every other app is in
+# github.com/MegaTheLEGEND/UV-5R-Mini-Apps and is installed from the Apps page (Sean, 2026-12-03); these switches stay 0.
+override ENABLE_APP_SPECTRUM := 0
+override ENABLE_APP_METER := 0
+override ENABLE_APP_CHANNELS := 0
+override ENABLE_APP_APRS := 0
+override ENABLE_APP_SUBGHZ := 0
+override ENABLE_APP_MORSE := 0
+override ENABLE_APP_HAMREF := 0
+override ENABLE_APP_FCOPY := 0
+override ENABLE_APP_SNAKE := 0
+override ENABLE_APP_BTSCAN := 0
+override ENABLE_APP_BTBEACON := 0
+override ENABLE_APP_BTSERIAL := 0
+override ENABLE_APP_BTCHIRP := 0
+override ENABLE_APP_BTINFO := 0
+override ENABLE_APP_WATERFALL := 0
+override ENABLE_APP_FREQLIST := 0
+override ENABLE_APP_MARINE := 0
+override ENABLE_APP_TIMER := 0
+override ENABLE_APP_TEXT := 0
+override ENABLE_APP_FINDHUB := 0
+# The built-in apps, one switch each. Off: the app's file is left out.
 # System info: battery, calibration, flash, channels, TX lock, uptime, build (src/app/sysinfo.c). In MENU -> ABOUT (key 1),
 # not the APPS list.
 ENABLE_APP_SYSINFO  ?= 1
-# APRS: position beacon (AFSK from the BK4819's tone generator) and receive through the BK4819's FSK modem
-# (experimental), a list of heard stations (src/app/aprs.c, src/radio/ax25.c, aprs.c, fskrx.c).
-ENABLE_APP_APRS     ?= 1
-# SUB-GHZ: receive only; records 315/433 MHz remote controls (OOK) from the signal strength and finds
-# PT2262/EV1527 codes; debug builds hand them to the PC as Flipper .sub files (src/app/subghz.c, src/radio/ook.c).
-ENABLE_APP_SUBGHZ   ?= 1
-# BLE SCAN: Bluetooth Low Energy devices nearby, strongest first, with details (src/app/btscan.c, src/bt/le_adv.c).
-# Receive only. Needs a Bluetooth backend that scans (src/bt/bt.h); the open build has none yet, so it says so.
-ENABLE_APP_BTSCAN   ?= 1
-# BT INFO: what the Bluetooth backend can do, the radio's address, the stock BTIF bytes, read only (src/app/btinfo.c).
-ENABLE_APP_BTINFO   ?= 1
-# BT BEACON: the radio's own BLE beacon (its name, an iBeacon, or an Eddystone URL), non-connectable, only while
-# the app is open (src/app/btbeacon.c). Needs a backend that advertises; the open build has none yet.
-ENABLE_APP_BTBEACON ?= 1
-# FIND HUB: the radio as a tracker in Google's Find Hub network, with a key from the PC; sent for 5 s every minute while it
-# is on, whatever the radio shows (src/app/findhub.c, docs/FINDHUB.md). Needs the BLE backend. Experimental, off: not
-# tried on a radio, not shown in Google's own app, and the PC tool it needs has to be run every 4 days.
-ENABLE_APP_FINDHUB  ?= 0
-# TEXT: text messages in the BK4819's FSK packets, to and from the UV-5R Mini mod by jakegarrett13-afk ("5RM", answered) and
-# the messenger of piotr022's UV_K5_playground (src/app/text.c, textcore.c, src/radio/txt.c, docs/TEXT.md).
-ENABLE_APP_TEXT     ?= 1
-# BT SERIAL: a small terminal on the Bluetooth serial link (src/app/btserial.c). Needs ENABLE_BT_LE.
-ENABLE_APP_BTSERIAL ?= 1
-# BT CHIRP: CHIRP programming over the BLE serial link (src/app/btchirp.c, the cable's protocol from
-# src/app/program.c); on the PC tools/ble_serial.py bridges it to a TCP port CHIRP opens. Needs ENABLE_CHIRP and the
-# BLE backend (ENABLE_BT_LE); without them the app says so.
-ENABLE_APP_BTCHIRP  ?= 1
-# FREQ COPY: find a nearby radio's frequency and tone with the BK4819's frequency counter, then save them to the
-# VFO, as the UV-5R's frequency copy (src/app/fcopy.c). Receive only.
-ENABLE_APP_FCOPY    ?= 1
-# MORSE app: Morse heard on the selected side as text (carrier or tone keyed), the typed text sent
-# on the air or played here, practice groups (src/app/morseapp.c, src/radio/morse.c).
-ENABLE_APP_MORSE    ?= 1
 # WEATHER: the NOAA / Canadian weather radio channels, receive only (src/app/weather.c).
 ENABLE_APP_WEATHER  ?= 1
 # HEARD: the last receptions, with how long and how long ago (src/app/heard.c).
 ENABLE_APP_HEARD    ?= 1
-# A snake game (src/app/snake.c).
-ENABLE_APP_SNAKE    ?= 1
-# WATERFALL: the band over time as colours, around the VFO (src/app/waterfall.c).
-ENABLE_APP_WATERFALL ?= 1
-# FREQ LIST: well-known frequencies, MENU tunes the VFO there (src/app/freqlist.c).
-ENABLE_APP_FREQLIST ?= 1
-# MARINE: the VHF marine channels, receive only (src/app/marine.c).
-ENABLE_APP_MARINE   ?= 1
-# TIMER: stopwatch and countdown (src/app/timer.c).
-ENABLE_APP_TIMER    ?= 1
-# HAM REF: phonetic alphabet, Q codes, RST and Morse to look up (src/app/hamref.c).
-ENABLE_APP_HAMREF   ?= 1
 # FM broadcast radio, 64-108 MHz through the speaker (src/app/fmradio.c, src/platform/jl_sdk/fmrx.c). Needs JieLi's
 # FM and DAC libraries from their public SDK in build/sdk/ (sh tools/sdk/fm_libs.sh <sdk clone>); without them it is
 # left out with a warning. The image then holds JieLi's closed (Apache-2.0) library code: docs/THIRD-PARTY.md.
@@ -163,7 +133,7 @@ FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_FINDHUB_ENABLE=$(ENABLE_APP_FINDHUB) -DAPP_TEXT_ENABLE=$(ENABLE_APP_TEXT) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
                  -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
                  -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DCW_DECODE=$(ENABLE_CW_DECODE) -DFAST_SCAN=$(ENABLE_FAST_SCAN) -DREMOTE_ENABLE=$(ENABLE_REMOTE)
-# CHIRP over the BLE serial link: the BT CHIRP app with the BLE backend and CHIRP programming
-ifeq ($(ENABLE_BT_LE)$(ENABLE_APP_BTCHIRP)$(ENABLE_CHIRP),111)
+# CHIRP over the BLE serial link (the BT CHIRP app of the apps repo): the BLE backend and CHIRP programming
+ifeq ($(ENABLE_BT_LE)$(ENABLE_CHIRP),11)
 FEATURE_FLAGS += -DPROGRAM_BT=1
 endif

@@ -2578,7 +2578,11 @@ static bool bt_app(const AppDef_t *a)
 
 static void find_free(const AppDef_t *but)
 {
+#ifdef MOD_FINDHUB                       /* FIND HUB is an app of the apps repo since 2026-12-03 */
 	const AppDef_t *f = BT_LE_ENABLE ? MODULES_Find(MOD_FINDHUB) : 0;
+#else
+	const AppDef_t *f = 0;
+#endif
 
 	if (f && f != but)
 		f->leave();
@@ -4718,7 +4722,11 @@ static void call_tick(bool ptt)
 
 static void find_tick(void)
 {
+#ifdef MOD_FINDHUB                       /* FIND HUB is an app of the apps repo since 2026-12-03 */
 	const AppDef_t *f = BT_LE_ENABLE ? MODULES_Find(MOD_FINDHUB) : 0;
+#else
+	const AppDef_t *f = 0;
+#endif
 
 	if (!f || s_app == f || s_app == &APP_UPDATE || UPD_Busy())   /* it may be written just now (app_open ended it) */
 		return;

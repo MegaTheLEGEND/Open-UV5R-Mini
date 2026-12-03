@@ -32,7 +32,7 @@ export function shelf(version, have, sameBuild = false) {
     const equal = !!mod && mod.crc === a.crc && mod.at === a.at;
     const moves = !!have?.shelf && !!mod && inSlot(mod) && mod.at !== a.at;   // it is where the external flash's apps run now
     const same = !moves && (equal || (!!mod && (mod.ver && a.ver ? mod.ver >= a.ver : sameBuild)));
-    out.push({ ...info, name: a.name, app: a, mod, moves, other: same && !equal && fits, state: same ? 'installed' : !fits ? 'old' : mod ? 'update' : 'available' });
+    out.push({ ...info, name: a.name, app: a, mod, moves, other: same && !equal && fits, state: same ? (info.moved ? 'installed' : 'builtin') : !fits ? 'old' : mod ? 'update' : 'available' });
   }
   for (const m of have?.all || []) {
     if (out.some(x => x.mod === m)) continue;

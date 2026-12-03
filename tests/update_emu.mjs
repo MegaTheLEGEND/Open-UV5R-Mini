@@ -28,14 +28,14 @@ const cmd0 = link.cmd.bind(link);
 link.cmd = c => cmd0(c, 300000);
 
 const image = new Uint8Array(readFileSync('build/fw/firmware.bin'));
-const want = ['HEARD', 'SPECTRUM', 'BT BEACON', 'APRS'];
+const want = ['HEARD', 'SYSTEM INFO'];   // the system's own apps (SPECTRUM, APRS and the others are apps of the apps repo since 1.0.18)
 const mods = modulesOf(image).filter(m => want.includes(m.name)).map(m => {
   const data = m.data.slice();
   data[data.length - 1] ^= 0x55;
   return { ...m, data, crc: crc32(data) };
 });
 const have = await radioInfo(link);
-check(have.mods.length >= 20 && have.mods.every(m => m.ver), `${have.mods.length} apps, each with a version`);
+check(have.mods.length >= 3 && have.mods.every(m => m.ver), `${have.mods.length} apps, each with a version`);
 const seen = await link.cmd('up look');
 check(seen[0]?.startsWith('flash id=') && seen.filter(l => l.startsWith('try ')).length === 2 && !seen.some(l => /^(diff|unit)/.test(l)), 'look: the flash and the memory window agree: ' + seen.join('; '));
 // the menu on the radio: the version under OPEN, EXIT held asks, only the radio's own MENU deletes, no restart
@@ -83,15 +83,15 @@ link.cmd = line;
 const now = await radioInfo(link);
 for (const m of mods) check(now.mods.find(x => x.at === m.at)?.crc === m.crc, `${m.name} is the new one in the flash`);
 for (const x of left) if (!want.includes(x.name) && now.mods.find(y => y.at === x.at)?.crc !== x.crc) check(false, x.name + ' changed');
-// delete one small app and the big one, as the page does
-await askRadio(link, false, 2, 'DELETE APPS', ['SNAKE', 'APRS']);
+// delete one, as the radio still can (the page no longer offers it for the system's own)
+await askRadio(link, false, 1, 'DELETE APPS', ['HEARD']);
 check(await waitMenu(link) === 'go', 'MENU for deleting');
 link.cmd = async c => { if (c === 'up done') return []; return line(c); };
-const gone = now.mods.filter(m => ['SNAKE', 'APRS'].includes(m.name));
+const gone = now.mods.filter(m => m.name === 'HEARD');
 await install(link, now, null, { system: false, mods: [], removes: gone, log: t => console.log('  ' + t) });
 link.cmd = line;
 const end = await radioInfo(link);
-check(gone.length === 2 && end.mods.length === now.mods.length - 2 && !end.mods.some(m => gone.some(g => g.at === m.at)), 'deleted, small and big: gone from the list');
+check(gone.length === 1 && end.mods.length === now.mods.length - 1 && !end.mods.some(m => gone.some(g => g.at === m.at)), 'deleted: gone from the list');
 check(end.mods.every(m => now.mods.find(x => x.at === m.at)?.crc === m.crc), 'every other app is as it was');
 p.stdin.write('QUIT\n');
 p.kill();

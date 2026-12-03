@@ -44,6 +44,12 @@ extern const AppDef_t APP_USER;
 	static bool own_rx(void) { return true; } \
 	const AppDef_t APP_USER = { name, enter, key, tick, leave, false, false, help, own_rx }
 
+/* Every field of AppDef_t (app/apps.h): PTT on the app's centre (ptt_tunes) or on the side with the app staying open
+ * (ptt_stays), and busy (0, or a function). The apps that were built into the system before 1.0.18 use it. */
+#define USER_APP_FULL(name, enter, key, tick, leave, ptt_tunes, ptt_stays, help, busy) \
+	_Static_assert(sizeof(name) >= 2 && sizeof(name) <= 13, "the app's name: 1 to 12 characters"); \
+	const AppDef_t APP_USER = { name, enter, key, tick, leave, ptt_tunes, ptt_stays, help, busy }
+
 /* A text's end is where the next one goes: o = Put(b, "X "); o = PutInt(o, 5); */
 static inline char *Put(char *to, const char *text)
 {
