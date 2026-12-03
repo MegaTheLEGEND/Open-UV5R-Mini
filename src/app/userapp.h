@@ -11,6 +11,7 @@ extern "C" {
 #endif
 #include "app/app.h"
 #include "app/apps.h"
+#include "app/audiolink.h"
 #include "app/battery.h"
 #include "app/keys.h"
 #include "driver/st7735s.h"

@@ -348,6 +348,12 @@
 	goto APP_ModeSay
 	.balign 4
 	goto RADIO_Carrier
+	.balign 4
+	goto AUDIO_Start
+	.balign 4
+	goto AUDIO_Stop
+	.balign 4
+	goto AUDIO_On
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -694,5 +700,11 @@ FMRX_PcmStop:
 APP_ModeSay:
 	.weak RADIO_Carrier
 RADIO_Carrier:
+	.weak AUDIO_Start
+AUDIO_Start:
+	.weak AUDIO_Stop
+AUDIO_Stop:
+	.weak AUDIO_On
+AUDIO_On:
 	r0 = 0
 	rts

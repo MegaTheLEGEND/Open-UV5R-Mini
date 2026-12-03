@@ -20,6 +20,7 @@
 #include "app/keytest.h"
 #endif
 #include "app/monitor.h"
+#include "app/audiolink.h"
 #include "app/remset.h"
 /* The APRS app's settings on the Remote page: in the system, shown when the app is installed (it is in the apps repo since
  * 1.0.18; Sean, 2026-12-03: "we absolutely need app settings in the remote") */
@@ -2693,6 +2694,7 @@ static void mode_tick(void)
 	if (s_bg)                            /* one app in the background: the mode */
 		APP_BackgroundEnd();
 	s_bg_again = 0;
+	AUDIO_Release();                     /* the wire is the mode's */
 	gAppMode = gVfo.freq;
 	gAppModeIdx = want >> 8;
 	s_bg_mode = true;
@@ -2733,6 +2735,7 @@ static void app_open(const AppDef_t *a)
 	ModRow_t r;
 
 	mode_stop();                         /* its RAM is the apps' */
+	AUDIO_Release();                     /* the wire is the app's, if it wants it */
 	if (!a) {                            /* not in this radio */
 		note("APP NOT INSTALLED", COLOR_WARN);
 		RADIO_Beep(400, 120);
@@ -4998,6 +5001,7 @@ void APP_Tick(void)
 			RADIO_Tick();
 		}
 	}
+	AUDIO_Tick(!s_app && !gAppMode);     /* the wire's sound to the phone on the main screen (app/audiolink.h) */
 	gAppsUptimeMs += APP_TICK_MS;
 	CRASH_Tick(gAppsUptimeMs);
 #if APP_FM_ENABLE

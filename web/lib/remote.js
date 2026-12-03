@@ -9,7 +9,7 @@ const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // the radio notifies
 const enc = new TextEncoder(), dec = new TextDecoder();
 
 export class LineLink {
-  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.onReply = () => {}; this.onPic = null; this.busy = Promise.resolve(); }
+  constructor() { this.buf = ''; this.waiting = null; this.closed = false; this.onEvent = () => {}; this.onLine = () => {}; this.onReply = () => {}; this.onPic = null; this.onAudio = null; this.busy = Promise.resolve(); }
   gotText(t) {
     this.buf += t;
     let i;
@@ -18,6 +18,7 @@ export class LineLink {
       if (!line) continue;
       this.onLine(line);
       if (line[0] === '~') { this.onPic?.(line.slice(1)); continue; }   // the picture's changes, unasked (!pic s)
+      if (line[0] === '%') { this.onAudio?.(line.slice(1)); continue; }   // what the radio hears (AUDIO LINK, lib/audio.js)
       if (line[0] === '#') { this.onEvent(line.slice(1)); continue; }
       if (line[0] !== '@') continue;
       if (!this.waiting) { this.onReply(line.slice(1)); continue; }

@@ -240,6 +240,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] BT SCAN, BT BEACON, BT INFO after the move to modules
 - \[ \] Pairing with a phone
 - \[ \] Rescue mode: ABOUT, `*`: the PC sees the USB device
+- \[ \] AUDIO LINK (wire needed for analog): Remote page by Bluetooth, Listen: an open squelch on the main screen plays on the phone; closed is silent
+- \[ \] AUDIO LINK: MODULATION RX-P25 or NXDN48: only the decoded voice plays on the phone, no hiss between calls
+- \[ \] AUDIO LINK: the app's MENU turns it on and off; EXIT keeps it sending; open SPECTRUM or another app: no clicks, the app still works
+- \[ \] AUDIO LINK by cable: Listen plays too; the remote's screen still follows while it sends
 
 ## 7. Off by default, or another radio
 

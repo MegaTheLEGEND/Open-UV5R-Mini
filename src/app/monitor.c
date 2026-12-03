@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the remote-control monitor on the cable. See app/monitor.h. */
 #include "app/monitor.h"
+#include "app/audiolink.h"
 #if MON_ENABLE
 #include "app/version.h"
 #include "app/updater.h"
@@ -19,9 +20,13 @@ static bool    s_events = true;
 static uint32_t s_pic_ms;                /* when !pic last came */
 uint8_t        gMonBt;
 static uint8_t  s_stream;                /* the picture goes out by itself (!pic s): 1 cable, 2 Bluetooth */
+static uint8_t  s_audio;                 /* the sound (app/audiolink.h) asked for by !audio 1: 1 cable, 2 Bluetooth */
 static uint8_t  s_seq;
 static char     s_out[132];              /* its line on the way out */
 static uint8_t  s_out_n, s_out_i;
+
+/* where a streamed line goes: the sound's way (the page's, or Bluetooth when the AUDIO LINK app turned it on), else the picture's */
+static uint8_t way(void) { return AUDIO_On() ? (s_audio ? s_audio : 2u) : s_stream; }
 
 /* the LCD text shadow: 21 columns of 6 px, 32 rows of 4 px */
 #define SH_COLS 21u
@@ -57,7 +62,7 @@ void MON_Line(const char *s)
 	unsigned n = 0;
 	while (s[n])
 		n++;
-	if (s_out_i < s_out_n && s_stream == (s_on_bt ? 2u : 1u)) {   /* not into the middle of the picture's line */
+	if (s_out_i < s_out_n && way() == (s_on_bt ? 2u : 1u)) {   /* not into the middle of the picture's or the sound's line */
 		const uint8_t *p = (const uint8_t *)s_out + s_out_i;
 		uint8_t k = (uint8_t)(s_out_n - s_out_i);
 		s_out_i = s_out_n;
@@ -270,6 +275,18 @@ static bool run(const char *s)
 			MON_Line("@more");
 		return true;
 	}
+	if (is(s, "audio")) {                /* what the radio hears, to here (app/audiolink.h): !audio 1, !audio 0 */
+		s = after(s);
+		if (*s == '0') {
+			AUDIO_Stop();
+			s_audio = 0;
+		} else if (*s == '1') {
+			AUDIO_Start();
+			s_audio = s_on_bt ? 2u : 1u;
+		}
+		MON_Line(AUDIO_On() ? "@audio 1" : "@audio 0");
+		return true;
+	}
 	if (is(s, "events")) {
 		s = after(s);
 		s_events = *s != '0';
@@ -392,14 +409,26 @@ void MON_Feed(const uint8_t *in, int got)
 
 void MON_Pump(void)
 {
-	if (!s_stream || !gPicOn || UPD_Busy() || REMSET_Busy())
+	bool pic = s_stream && gPicOn;
+
+	if (!(pic || AUDIO_On()) || UPD_Busy() || REMSET_Busy())
 		return;
 	for (unsigned chunks = 0; chunks < 6u; chunks++) {
 		int k;
+		uint8_t w = way();
 
+		if (s_out_i >= s_out_n && AUDIO_Line(s_out)) {   /* the sound first: it can't wait */
+			unsigned n = AUDIO_LINE;
+			s_out[n++] = '\r';
+			s_out[n++] = '\n';
+			s_out_n = (uint8_t)n;
+			s_out_i = 0;
+		}
 		if (s_out_i >= s_out_n) {
 			unsigned tiles = 256, n;
 
+			if (!pic)
+				return;
 			s_out[0] = '~';
 			s_out[1] = "0123456789ABCDEF"[s_seq & 15u];
 			if (PIC_NewColors())
@@ -414,11 +443,14 @@ void MON_Pump(void)
 			s_out_n = (uint8_t)n;
 			s_out_i = 0;
 		}
-		k = s_stream == 2u ? BT_SendStart((const uint8_t *)s_out + s_out_i, (uint16_t)(s_out_n - s_out_i))
-		                   : (int)UART_SendStart((const uint8_t *)s_out + s_out_i, (uint32_t)(s_out_n - s_out_i));
+		k = w == 2u ? BT_SendStart((const uint8_t *)s_out + s_out_i, (uint16_t)(s_out_n - s_out_i))
+		            : (int)UART_SendStart((const uint8_t *)s_out + s_out_i, (uint32_t)(s_out_n - s_out_i));
 		if (k < 0) {                         /* the phone is gone */
-			s_stream = 0;
-			PIC_Stop();
+			s_out_i = s_out_n;               /* the sound stays on (the app keeps it): it waits for a phone */
+			if (s_stream) {
+				s_stream = 0;
+				PIC_Stop();
+			}
 		}
 		if (k <= 0)
 			return;

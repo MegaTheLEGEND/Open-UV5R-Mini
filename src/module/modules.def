@@ -181,6 +181,9 @@ fn FMRX_PcmQueued
 fn FMRX_PcmStop
 fn APP_ModeSay
 fn RADIO_Carrier
+fn AUDIO_Start
+fn AUDIO_Stop
+fn AUDIO_On
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: FM broadcast receiver. See platform/jl_sdk/fmrx.h. */
+#include "app/audiolink.h"
 #include "platform/jl_sdk/fmrx.h"
 #include "app/apps.h"
 #include "bsp/ac695n.h"
@@ -1359,6 +1360,7 @@ uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n)
 
 	if (!s_pcm_on)
 		return 0;
+	AUDIO_Pcm8k(x, n);                   /* the voice to the phone too, while AUDIO LINK is on (app/audiolink.h) */
 	while (k < n && s_pin - s_pout < PCM_LEN) {
 		s_pcm[s_pin & (PCM_LEN - 1u)] = x[k++];
 		s_pin++;

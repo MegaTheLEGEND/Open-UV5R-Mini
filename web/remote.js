@@ -1,5 +1,6 @@
 // remote.html: the link to the radio, the Apps tab (apps.js) and the remote control. lib/remote.js does the protocol.
 import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
+import { Player } from './lib/audio.js';
 import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
 import * as make from './make.js';
@@ -109,6 +110,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     msg('Connected (' + link.name + '): ' + (pong[0] || 'radio'), 'good');
     log('> ping  ' + pong.join(' '));
     $('b-off').disabled = false;
+    $('b-listen').disabled = false;
     document.body.classList.add('linked');
     document.documentElement.classList.add('linked-app');
     pic = null; noPic = noStream = stream = false; stateAt = 0;
@@ -186,10 +188,32 @@ async function disconnect(gone) {
   if (l) await l.close();
   keepAwake();
   $('b-off').disabled = true;
+  listenOff();
+  $('b-listen').disabled = true;
   document.body.classList.remove('linked');
   document.documentElement.classList.remove('linked-app');
   msg('Disconnected.');
 }
+// Listen: the radio sends what it hears (app/audiolink.h), the page plays it
+let player = null;
+function listenOff() {
+  player?.stop(); player = null;
+  if (link) link.onAudio = null;
+  $('b-listen').textContent = 'Listen';
+}
+$('b-listen').addEventListener('click', async () => {
+  if (!link) return;
+  if (player) { listenOff(); link.cmd('audio 0').catch(() => {}); return; }
+  player = new Player();
+  player.start();
+  const p = player;
+  link.onAudio = l => p.feed(l);
+  $('b-listen').textContent = 'Stop listening';
+  try {
+    const r = await link.cmd('audio 1');
+    if (!/1/.test(r.join(' '))) throw new Error('no AUDIO LINK in this build');
+  } catch (e) { listenOff(); msg('Listen: ' + e.message, 'bad'); }
+});
 $('b-cable').addEventListener('click', () => connect('cable'));
 $('b-ble').addEventListener('click', () => connect('ble'));
 for (const id of ['b-off', 'b-off2']) $(id).addEventListener('click', () => { set('last', ''); disconnect(); });   // asked for: not again by itself
