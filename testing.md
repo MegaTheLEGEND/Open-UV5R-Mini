@@ -315,6 +315,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] NXDN48 1.3: a 10 s call gives far more voice frames than 1.2 did (Sean saw 28 of about 500); `!app s` after it: lich and sacch mostly good, few bad. Between calls the speaker stays quiet (fewer false frames from noise)
 - \[ \] System 1.0.16 with NXDN 1.4 (was NXDN48): MODULATION lists NXDN48 and NXDN96; each runs as the mode and its name shows on the main screen; a channel saved with NXDN96 comes back as NXDN96, and so does the VFO after a restart
 - \[ \] NXDN 1.4 as an app: MENU listens until MENU again, the counts change while it listens; UP / DOWN tune (the frequency on the top line), listening goes on there
+- \[ \] Squelch follows the channel: on a channel, change SQUELCH (menu or the SQL keys); another channel keeps its own; back on the first, it has the new one; VFO/MR back to the VFO brings the VFO's own. The same for STEP and MODULATION
 - \[ \] P25 1.4 (was RX-P25): UP / DOWN tune while it listens (MENU) or stands still
 - \[ \] After installing NXDN and P25: delete the old NXDN48 and RX-P25 apps; MODULATION then lists only the new names
 - \[ \] MODULATION set to APRS on the APRS frequency: the packet sound is off; a station heard shows on the bottom with distance and direction (your position set) or what it sent

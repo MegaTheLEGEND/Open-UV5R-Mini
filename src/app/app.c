@@ -1396,6 +1396,26 @@ static int channel_write(int n)
 	return CHANNEL_Save((uint16_t)n, &c);
 }
 
+/* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
+ * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
+ * following the vfo and not the channel". */
+static void channel_keep(void)
+{
+#if SETTINGS_ENABLE_SAVE
+	Channel_t c;
+
+	if (!s_mr || s_ch < 0 || !CHANNEL_Load((uint16_t)s_ch, &c))
+		return;
+	c.has_ext = true;
+	c.mode = (uint8_t)s_mode[s_active];
+	c.mode_idx = (uint8_t)(s_mode[s_active] >> 8);
+	c.mod = (uint8_t)gVfo.mod;
+	c.step = gVfo.step;
+	c.squelch = gVfo.squelch;
+	(void)CHANNEL_Save((uint16_t)s_ch, &c);
+#endif
+}
+
 /* a name typed: the channel's or the radio's. 0: kept */
 static const char *put_name(int id, const char *v)
 {
@@ -1506,9 +1526,9 @@ static void menu_change(int i, int dir)
 	case M_SCANMODE:
 		gStock.raw[SET_SCAN_MODE] = (uint8_t)((scanmode_index() + 3 + dir) % 3);
 		break;
-	case M_SQL:   gVfo.squelch = (uint8_t)((gVfo.squelch + 10 + dir) % 10); break;
+	case M_SQL:   gVfo.squelch = (uint8_t)((gVfo.squelch + 10 + dir) % 10); channel_keep(); break;
 	case M_VOL:   gVfo.volume = (uint8_t)((gVfo.volume + 16 + dir) % 16); break;
-	case M_STEP:  gVfo.step = (uint8_t)((gVfo.step + RADIO_StepCount + dir) % RADIO_StepCount); break;
+	case M_STEP:  gVfo.step = (uint8_t)((gVfo.step + RADIO_StepCount + dir) % RADIO_StepCount); channel_keep(); break;
 	case M_BW: {
 		int n = bw_count();
 		int i = bw_index();
@@ -1532,7 +1552,8 @@ static void menu_change(int i, int dir)
 		if (!s_mr) {
 			s_vfo_mode[s_active] = s_mode[s_active];
 			mode_save();
-		}
+		} else
+			channel_keep();
 		break;
 	}
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(gVfo.rx_tone, dir); break;
@@ -3955,6 +3976,7 @@ static void key_action(uint8_t a)
 		if (a == KA_SQL_UP ? gVfo.squelch < 9 : gVfo.squelch > 0)
 			gVfo.squelch = (uint8_t)(a == KA_SQL_UP ? gVfo.squelch + 1u : gVfo.squelch - 1u);
 		RADIO_Apply();
+		channel_keep();
 		t[8] = (char)('0' + gVfo.squelch);
 		t[9] = 0;
 		note(t, COLOR_INFO);
@@ -5505,8 +5527,8 @@ static const char *put_list(int id, int k)
 	switch (id) {
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
 	case M_TXTONE: gVfo.tx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
-	case M_STEP:   gVfo.step = (uint8_t)k; RADIO_Apply(); return 0;
-	case M_SQL:    gVfo.squelch = (uint8_t)k; RADIO_Apply(); return 0;
+	case M_STEP:   gVfo.step = (uint8_t)k; RADIO_Apply(); channel_keep(); return 0;
+	case M_SQL:    gVfo.squelch = (uint8_t)k; RADIO_Apply(); channel_keep(); return 0;
 	case M_VOL:    gVfo.volume = (uint8_t)k; RADIO_Apply(); return 0;
 	case M_SCANADD:
 #if SETTINGS_ENABLE_SAVE

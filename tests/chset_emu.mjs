@@ -1,0 +1,69 @@
+// Squelch and step follow the channel, not the side (app.c channel_keep), in the built image in the emulator: two channels
+// saved with SAVE CH, the squelch changed on the first in channel mode; the second keeps its own, the first its new one, the
+// VFO its own.
+//   make ufw ...; node tests/chset_emu.mjs
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { LineLink } from '../web/lib/remote.js';
+import { readConf, readSection, putSetting } from '../web/lib/settings.js';
+
+let bad = 0;
+const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); return ok; };
+class Emu extends LineLink {
+  constructor() {
+    super();
+    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--calib'], { stdio: ['pipe', 'pipe', 'inherit'] });
+    createInterface({ input: this.p.stdout }).on('line', l => {
+      if (/OUTSIDE/.test(l)) check(false, l);
+      else if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
+    });
+  }
+  async write(b) { this.p.stdin.write(new TextDecoder().decode(b).replace(/\r\n/, '\n') + '\n\n'); }
+  cmd(c) { return super.cmd(c, 300000); }
+  async state() { return (await this.cmd('state'))[0]; }
+  async up() { return Number(/up_ms (\d+)/.exec(await this.state())[1]); }
+  async wait(ms) { const t = await this.up(); while (await this.up() - t < ms) for (let i = 0; i < 20; i++) await this.cmd('ping'); }
+  async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 150); }
+  async row(n) { for (const s of (await readConf(this)).sections) { const r = (await readSection(this, s.id)).find(x => x.name === n); if (r) return r; } return null; }
+  async sql() { return (await this.row('SQUELCH')).value; }
+  async setSql(v) { await putSetting(this, (await this.row('SQUELCH')).id, v); }
+  end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
+}
+
+const r = new Emu();
+await r.state();
+await r.wait(3000);
+for (let i = 0; i < 4 && !(await r.state()).includes('screen MAIN'); i++) await r.key('EXIT');
+await putSetting(r, (await r.row('DUAL WATCH')).id, 0);   // else the state shows the side being listened to
+const save = async () => {                  // MENU, CHANNEL, SAVE CH (13th), the first free one, saved
+  await r.key('MENU');
+  await r.key('MENU');
+  for (let i = 0; i < 12; i++) await r.key('DOWN');
+  await r.key('MENU');
+  await r.key('MENU');
+  for (let i = 0; i < 4 && !(await r.state()).includes('screen MAIN'); i++) await r.key('EXIT');
+};
+const tune = async f => { for (const c of f) await r.key(c); await r.wait(1700); };
+await tune('146000');
+await r.setSql(2);
+await save();
+await tune('147000');
+await save();
+await r.setSql(3);                          // the VFO's own
+await r.key('VM');
+let s = await r.state();
+check(/ MR \d/.test(s), 'channel mode: ' + s);
+const first = /freq ([\d.]+)/.exec(s)[1];
+check((await r.sql()) === '2', 'the channel has the squelch it was saved with: ' + await r.sql());
+await r.setSql(6);                          // changed on this channel
+await r.key('UP');
+s = await r.state();
+check(/freq ([\d.]+)/.exec(s)[1] !== first, 'the other channel: ' + s);
+check((await r.sql()) === '2', 'it keeps its own squelch, not the one just set: ' + await r.sql());
+await r.key('DOWN');
+check(/freq ([\d.]+)/.exec(await r.state())[1] === first && (await r.sql()) === '6', 'back: the first channel kept its new squelch: ' + await r.sql());
+await r.key('VM');
+check((await r.state()).includes(' VFO ') && (await r.sql()) === '3', 'the VFO has its own: ' + await r.sql());
+r.end();
+console.log(bad ? bad + ' FAILED' : 'chset_emu: all passed');
+process.exit(bad ? 1 : 0);
