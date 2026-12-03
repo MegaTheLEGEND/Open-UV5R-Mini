@@ -14,6 +14,8 @@ extern const Icon_t ICON_BW_NARROW;   /* 7x9: "N" tag */
 extern const Icon_t ICON_BW_WIDE;   /* 7x9: "W" tag */
 extern const Icon_t ICON_MOD_AM;   /* 13x9: "AM" tag */
 extern const Icon_t ICON_MOD_FM;   /* 13x9: "FM" tag */
+extern const Icon_t ICON_NOTX_CROSS;   /* 13x11: the red cross over notx_text: no transmit here */
+extern const Icon_t ICON_NOTX_TEXT;   /* 13x11: the "TX" of a receive-only channel, in pixels; notx_cross goes over it in red */
 extern const Icon_t ICON_SHIFT_MINUS;   /* 7x9: "-" tag */
 extern const Icon_t ICON_SHIFT_PLUS;   /* 7x9: "+" tag */
 extern const Icon_t ICON_SIDE_A;   /* 9x9: side A badge */

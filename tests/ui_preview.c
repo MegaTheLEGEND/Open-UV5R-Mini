@@ -132,7 +132,7 @@ int main(int argc, char **argv)
 	v.side[0].high_power = true;
 	v.side[1].narrow = true;
 	v.side[0].meter = 1;
-	v.squelch = 3; v.battery = 3;
+	v.side[0].squelch = 3; v.side[1].squelch = 5; v.battery = 3;
 	v.bottom[0] = 0;
 	v.bottom_color = COLOR_DIM;
 	UI_MainDraw(&v, true);
@@ -151,7 +151,7 @@ int main(int argc, char **argv)
 		strcpy(n.side[1].big, "RPT 70CM");
 		n.side[1].shift = 1;
 		n.side[1].high_power = true;
-		n.squelch = 3; n.battery = 4;
+		n.side[0].squelch = 3; n.side[1].squelch = 9; n.battery = 4;
 		n.bottom_color = COLOR_DIM;
 		UI_MainDraw(&n, true);
 		snprintf(path, sizeof path, "%s/main_names.ppm", dir);
@@ -163,8 +163,19 @@ int main(int argc, char **argv)
 		strcpy(n.side[1].big, "FAMILY CH 1");
 		n.side[1].narrow = true;
 		n.dual_watch = true;
+		n.side[0].rx_only = true;            /* the crossed-out "TX" icon on the big line */
+		n.side[1].tone_kind = UI_TONE_CTCSS;
+		n.side[1].shift = -1;
+		strcpy(n.side[1].tone, "254.1/D023N");   /* a long pair: the squelch is only its digit */
+		n.side[1].squelch = 4;
 		UI_MainDraw(&n, true);
 		snprintf(path, sizeof path, "%s/main_names_rx.ppm", dir);
+		dump(path);
+		/* receive only on a frequency: all 9 large characters still fit beside the icon */
+		side(&n.side[0], 44600625u, "VFO", UI_TONE_NONE, "");
+		n.side[0].rx_only = true;
+		UI_MainDraw(&n, false);
+		snprintf(path, sizeof path, "%s/main_rxonly.ppm", dir);
 		dump(path);
 	}
 	for (v.fkey = UI_F_NEWS; v.fkey <= UI_F_BT_WAITS; v.fkey++) {   /* the place on the left of the bar */
@@ -619,7 +630,7 @@ int main(int argc, char **argv)
 			side(&m.side[1], 44600625u, "CH-003 PMR3", UI_TONE_CTCSS, "88.5");
 			m.side[0].state = UI_STATE_RX;
 			m.side[0].meter = 5;
-			m.squelch = 3; m.battery = 3;
+			m.side[0].squelch = 3; m.side[1].squelch = 3; m.battery = 3;
 			strcpy(m.bottom, "CW CQ DE W1AW K");
 			m.bottom_color = COLOR_ACCENT;
 			UI_MainDraw(&m, true);

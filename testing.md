@@ -134,6 +134,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] The DW tag goes away while dual watch is paused and comes back
 - \[x\] Dual watch while an app is open
 - \[ \] Fast scan: faster, stops on a signal, doesn't skip weak ones
+- \[ \] Scan with a signal on one channel and on one VFO frequency (squelch 3): it stops there and stays, with and without a receive tone (before 2026-12-02 it ran past)
+- \[ \] Another station stops sending: no rush of noise at the end (strong and weak signal, simplex and through a repeater); weak or moving signals are not chopped up
+- \[ \] A receive-only channel: a TX crossed out in red on the big line, left of its name or frequency; PTT still says RX ONLY CHANNEL
+- \[ \] Squelch tag at the right of each side's tags (SQ3), none in the top bar; with two different tones it is only the digit; the DW tag sits by the F
 - \[ \] Scan: skip a channel while scanning
 - \[ \] Scan from / scan to in the menu
 - \[ \] Reverse (listen on the repeater's input)

@@ -1,7 +1,7 @@
 /* Open-UV5R-Mini: the main screen. Both sides, A and B, are shown at once, each in its own panel.
  *
- *   y 0-10    status bar: F, squelch, dual watch, scan, lamp, warning, battery (ui/status.h)
- *   y 13-60   side A: badge, channel label, receive/transmit icon and S-meter; the frequency; mode tags
+ *   y 0-10    status bar: F, dual watch, scan, lamp, warning, battery (ui/status.h)
+ *   y 13-60   side A: badge, channel label, receive/transmit icon and S-meter; the frequency; mode tags, squelch at the right
  *   y 64-111  side B: the same
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
@@ -30,6 +30,8 @@ typedef struct {
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
 	bool     narrow, high_power;
+	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
+	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
 	char     mode[9];       /* an app's mode (MODULATION): its name instead of FM/AM; "" = none */
 	uint8_t  state;         /* UI_STATE_IDLE, UI_STATE_RX, UI_STATE_TX */
@@ -42,7 +44,6 @@ typedef struct {
 	UiSide_t side[2];       /* 0 = A, 1 = B */
 	uint8_t  active;        /* the side keys act on */
 	char     entry[10];     /* typed digits, shown large on the active side; "" when not typing */
-	uint8_t  squelch;
 	uint8_t  fkey;          /* UI_F_ (ui/status.h) */
 	bool     dual_watch, scan, scan_hold, lamp, strobe, warning, locked;
 	int8_t   battery;       /* 0..4 bars, -1 unknown */

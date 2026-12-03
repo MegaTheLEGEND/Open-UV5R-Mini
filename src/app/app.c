@@ -588,6 +588,8 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
 	u->high_power = vf->power == POWER_HIGH;
+	u->rx_only = vf->rx_only;
+	u->squelch = vf->squelch;
 	u->shift = (int8_t)(!vf->tx_freq || vf->tx_freq == vf->freq ? 0 : vf->tx_freq > vf->freq ? 1 : -1);
 	u->tone_kind = UI_TONE_NONE;
 	u->tone[0] = 0;
@@ -774,7 +776,6 @@ static void main_view(UiMain_t *v)
 		v->entry[i] = 0;
 	}
 
-	v->squelch = gVfo.squelch;
 	v->dual_watch = s_dw_runs;           /* gone while it is paused (Sean, 2026-11-28) */
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
