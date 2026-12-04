@@ -194,7 +194,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] Menu: RX TONE, TX TONE, OFFSET and the rest show their values (Sean: all said 74)
 - \[ \] SUB-GHZ: decodes a remote
 - \[ \] SPECTRUM, SIGNAL METER, CHANNELS after the move to modules
-- [ ] SPECTRUM (and WATERFALL) show bars and mark a strong signal, with Bluetooth connected and after FM RADIO too (the 3.2 ms settle now in real time)
+- \[ \] SPECTRUM (and WATERFALL) show bars and mark a strong signal, with Bluetooth connected and after FM RADIO too (the 3.2 ms settle now in real time)
 - \[ \] FM RADIO, its presets, and RDS on a strong station
 - \[x\] BREAKOUT
 - \[ \] SNAKE after the move to modules; a new game waits for the first steering key
