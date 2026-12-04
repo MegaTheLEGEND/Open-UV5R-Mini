@@ -17,6 +17,7 @@ app slot. --check fails when one of them moves, is renamed, resized or removed; 
 recorded by --release. Nothing else may write it. src/module/abi.h asserts the layout of what an app can see.
 """
 import os
+import re
 import sys
 import zlib
 
@@ -68,6 +69,10 @@ ABI = [
       ('own', 20)]),
 ]
 ABI_VARS = [('Vfo_t', 'gVfo'), ('BtLeStats_t', 'gBtLe'), ('BtRaw_t', 'gBtRaw')]   # the var it goes in (modules.def)
+# Feature tables an app reads through SYS_Feature: baseline name, id, the ABI struct. Their members and size are
+# pinned in abi.h for the build, and recorded in api.baseline across releases (a member or a byte can be added, never
+# taken away).
+TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t')]
 ABI_PTR = {'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
 
 
@@ -260,17 +265,28 @@ BASE_NOTE = ("# tools/api.baseline: what the last release promised the apps (too
              "# apart by nothing.\n")
 
 
+def table_rows():
+    """(name, id, rev, members, size) for every feature table: what api.baseline records."""
+    inp = open(os.path.join(ROOT, 'src', 'app', 'input.h'), encoding='utf-8').read()
+    keep = opt('--tables')
+    rows = TABLES if keep is None else [t for t in TABLES if t[0] in keep.split(',')]
+    rev = int(re.search(r'#define\s+INPUT_FEATURE_REV\s+(\d+)u?', inp).group(1))
+    by = {n: (z, f) for n, _, z, f in ABI}
+    return [(name, tid, rev, len(by[t][1]) - 2, by[t][0]) for name, tid, t in rows]
+
+
 def baseline_text(d, base=BASELINE):
     old = {n: since for n, size, since in baseline_read(base)['var']} if os.path.exists(base) else {}
     s = [BASE_NOTE.rstrip('\n'), 'major %d' % d['major']]
     s += ['fn %s' % n for n in d['fn']]
     s += ['var %s %d %d' % (n, z, old.get(n, len(d['fn']))) for n, z in d['var']]
     s += ['gap' if 'gap' in m else 'mod %d %s' % (m['id'], m['name']) for m in d['slots']]
+    s += ['table %s %d %d %d %d' % row for row in table_rows()]
     return '\n'.join(s) + '\n'
 
 
 def baseline_read(base=BASELINE):
-    b = {'major': None, 'fn': [], 'var': [], 'slots': []}
+    b = {'major': None, 'fn': [], 'var': [], 'slots': [], 'tables': []}
     for ln in open(base, encoding='utf-8'):
         w = ln.split('#')[0].split()
         if not w:
@@ -286,6 +302,9 @@ def baseline_read(base=BASELINE):
             b['slots'].append(('mod', int(w[1]), w[2]))
         elif w[0] == 'gap':
             b['slots'].append(('gap',))
+        elif w[0] == 'table':
+            assert len(w) == 6, 'tools/api.baseline: a table line is "table NAME ID REV MEMBERS SIZE"'
+            b['tables'].append((w[1], int(w[2]), int(w[3]), int(w[4]), int(w[5])))
         else:
             raise SystemExit('tools/api.baseline: ' + ln)
     return b
@@ -327,6 +346,18 @@ def baseline_check(d, base=BASELINE, notes=True):
                   % (n, since, len(b['fn'])))
             bad = 1
     new += ['var %s' % n for n, _ in d['var'][len(b['var']):]]
+    cur = {n: (i, rev, mem, size) for n, i, rev, mem, size in table_rows()}
+    for name, tid, rev, mem, size in b['tables']:
+        if name not in cur:
+            print('api.baseline: table %s was removed: an app that reads it has it no more' % name)
+            bad = 1
+        elif cur[name][0] != tid or cur[name][1] < rev or cur[name][2] < mem or cur[name][3] < size:
+            print('api.baseline: table %s was id %d, rev %d, %d members, %d bytes, and is now id %d, rev %d, %d, %d: '
+                  'it can only grow' % ((name,) + (tid, rev, mem, size) + cur[name]))
+            bad = 1
+        elif cur[name] != (tid, rev, mem, size):
+            new.append('table %s' % name)   # it grew: a release step records the new members or bytes
+    new += ['table %s' % n for n in cur if n not in {t[0] for t in b['tables']}]
     for i, s in enumerate(b['slots']):
         cur = d['slots'][i] if i < len(d['slots']) else None
         if s[0] == 'mod':

@@ -122,7 +122,8 @@ then `tools/lift/lift.py --variant nrfb`.
   `python tools/lift/func_test.py --steps 3000000` (all must match).
 - Module interface (`src/module/modules.def`, `src/module/abi.h`, `tools/mkapi.py`, `tools/modstamp.py`) changed:
   `python tests/api_baseline_host.py`, `python tests/abi_host.py`, `python tests/stamp_host.py`,
-  `python tests/api_doc_host.py` (all in `make check`); a new entry at the end of a list also needs
+  `python tests/api_doc_host.py` (all in `make check`); a feature table an app reads is in `api.baseline` too
+  (`table NAME ID REV MEMBERS SIZE`) and can only grow, and a new entry at the end of a list also needs
   `python tools/mkapi.py --release` at release time, and a new **variable** needs a new function in the same release
   (the release step refuses one without: the loader counts functions, and a variable's count says when it appeared).
 - An app's `leave()` or the transmit ceiling (`src/app/apptx.c`) changed: `python tests/leave_host.py` (in

@@ -132,6 +132,33 @@ def main():
     ok(rc == 0 and 'var gNewThing 4 %d' % fns in new,
        'a new variable with a new function: the baseline says when it appeared (%d functions)' % fns)
 
+    # feature tables (plan section 5, phase 2): a member or a byte can be added, never taken away
+    def base_check(base_text, name, extra=()):
+        os.makedirs(OUT, exist_ok=True)
+        p = os.path.join(OUT, name)
+        with open(p, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(base_text)
+        r = subprocess.run([sys.executable, TOOL, '--api-baseline-check', '--def', DEF, '--baseline', p] + list(extra),
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    with open(BASE, encoding='utf-8') as f:
+        base = f.read()
+    row = 'table SYS_FEATURE_INPUT 1 1 4 20'
+    ok(row in base, 'api.baseline records the input feature table')
+    rc, out = base_check(base, 'table_ok.baseline')
+    ok(rc == 0, 'the table as recorded: passes')
+    import re
+    rc, out = base_check(base, 'table_removed.baseline', ('--tables', ''))
+    ok(rc != 0 and 'was removed' in out, 'a build without a table the baseline has fails (the app reads it no more)')
+    rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 1 3 20'), 'table_grew.baseline')
+    ok(rc == 0 and 'new at the end' in out and 'table SYS_FEATURE_INPUT' in out,
+       'a table that grew since the baseline passes, and needs a release step')
+    rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 1 5 20'), 'table_more.baseline')
+    ok(rc != 0 and 'can only grow' in out, 'a baseline that promises a member the code has not got fails')
+    rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 2 4 20'), 'table_rev.baseline')
+    ok(rc != 0 and 'can only grow' in out, 'a revision that went back fails')
+
     print('FAIL: %d' % fails if fails else 'all ok')
     return 1 if fails else 0
 
