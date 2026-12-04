@@ -1319,6 +1319,13 @@ void FMRX_BeepTick(uint16_t dt_ms)
 	}
 }
 
+void FMRX_BeepCancel(void)
+{
+	s_bleft = 0;
+	s_bms = 0;
+	IO_Amp(AUDIO_BEEP, false);
+}
+
 bool FMRX_Beeping(void) { return s_beep && s_bms; }
 
 

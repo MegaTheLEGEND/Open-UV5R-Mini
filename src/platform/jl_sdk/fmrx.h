@@ -111,6 +111,7 @@ bool     FMRX_BeepPrepare(void);
 void     FMRX_BeepOff(void);
 bool     FMRX_Beep(uint16_t hz, uint16_t ms);
 void     FMRX_BeepTick(uint16_t dt_ms);
+void     FMRX_BeepCancel(void);    /* the beep off now, the DAC stays open for the next one */
 bool     FMRX_Beeping(void);
 /* An app's own sound, 8 000 samples a second (decoded digital voice): FMRX_PcmStart opens the DAC as for the beeps and turns the
  * amp on; FMRX_PcmPut queues samples (returns how many fitted: 512 at most are queued, 64 ms; keep the rest and put it in as FMRX_PcmQueued falls); FMRX_PcmStop ends it. The DAC is

@@ -239,7 +239,8 @@ nothing to claim or read. The power switch is not a contact at all, and neither 
 always has a way out. A claimed key stops right there, before the core acts on it, so nothing else on the radio sees it
 either. Edges carry the system's millisecond count (`gAppsUptimeMs`), the same one the rest of the interface uses. The top-level `key()` still gets every key nobody claimed.
 The RF feature is the **radio itself**, for an app that declares `#define APP_RF "..."` in its source (the page
-builder writes the capability marker into the app's header; an RF app cannot also use `APP_MODES`). Every entry is
+builder writes the capability marker into the app's header; an RF app cannot also use `APP_MODE` or `APP_MODES`, and an app built
+outside this page must write `"RF\0"` at offset 44 of its header itself). Every entry is
 refused unless the core's `MODULES_RfAllowed` sees that marker, and every grant also passes the radio's own checks.
 `request(freq, power, mode, max_ms)` returns a handle (0 refused; `why()` says why) and **only** accepts the channel's
 calibrated power (`0`), the radio's current mode (`0`) and at most `APPTX_CEILING_MS`; a frequency the TX lock,
@@ -248,8 +249,10 @@ already keyed, a second request and an app that holds PC6, the wire or the fast 
 PA off, `key(h, on)` keys and unkeys, `release(h)` puts the frequency back; the app's own deadline, a link takeover,
 leave, eviction and the power switch all end in receive. `session(true)` is refused (the loop's deferral is not
 measured), `overlay(mode)` only accepts 0 (off), and `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
-`web/examples/keys.c` is the example, and it works without the feature: it asks, gets nothing, and shows the keys
-`key()` delivers.
+`RADIO_StartTx`/`RADIO_EndTx` and `FMTX_*` remain v1 raw calls: APP_RF does not gate them, because installed apps
+(and FM RADIO) call them without it. The phase-0 APPTX nets end an app's raw TX on leave and at the ceiling; this
+build's `APP_FMTX_ENABLE=0` means raw `FMTX_*` is not tracked by APPTX here. See DECISIONS 9.6 for the owner's
+compatibility choice. There is no RF example app yet (DECISIONS 9.8); `keys.c` is the input example, not an RF one.
 
 The serial feature is the **cable** as a session, for a serial tool on the K1 jack (not a second programming path).
 The open app claims it, then `read()` gets the bytes that came since the claim or the last read and `write()` sends

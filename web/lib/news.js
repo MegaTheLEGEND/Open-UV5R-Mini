@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-04T12:30:00Z', text: 'App API: guarded radio for app makers' },
   { at: '2026-12-04T01:29:00Z', text: 'SPECTRUM and WATERFALL see signals again' },
   { at: '2026-12-03T23:37:00Z', text: 'FM RADIO is an app now: more room for updates' },
   { at: '2026-12-03T22:46:00Z', text: 'DTMF from the keypad; smoother audio; last channel kept' },

@@ -22,11 +22,16 @@
 #define REASON_TIMEOUT 11u
 #define REASON_TONE   12u
 #define REASON_OVERLAY 13u
+#define REASON_BATTERY 14u
+#define REASON_LOCK   15u
+#define REASON_CABLE  16u
+#define REASON_BUSY   17u
+#define REASON_UNPREPARED 18u
 
 static const char *const WHY[] = {
-	0, "NO APP", "NOT APP_RF", "RADIO HELD", "CORE HAS RADIO", "PIN OR WIRE HELD", "POWER UNDECIDED",
+	"OK", "NO APP", "NOT APP_RF", "RADIO HELD", "CORE HAS RADIO", "PIN OR WIRE HELD", "POWER UNDECIDED",
 	"MODE UNDECIDED", "TIME UNDECIDED", "BAND REFUSED", "RADIO TAKEN", "TIMEOUT", "TONE UNDECIDED",
-	"OVERLAY UNDECIDED",
+	"OVERLAY UNDECIDED", "BATTERY LOW", "KEYS LOCKED", "CABLE ACTIVE", "CHANNEL BUSY", "NOT PREPARED",
 };
 #define WHY_COUNT (sizeof WHY / sizeof WHY[0])
 
@@ -36,19 +41,44 @@ static const char *const WHY[] = {
 #define S_PREP    4u
 #define S_KEYED   8u
 #define S_TONE    16u
+#define S_TUNED   32u
 
 /* In .ram2, not bss: the image has no free bss (phase 3b's state was 15 bytes and still overflowed it). */
 static struct {
 	const void *owner;
-	uint32_t    freq, old, deadline;
+	uint32_t    freq, old, old_tx, deadline;
 	uint16_t    max_ms;
 	uint8_t     flags, why;
 } s_rf __attribute__((section(".ram2.rf")));
+_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 24, "the RF state's .ram2 budget changed");
 
 static void why_set(uint8_t r) { s_rf.why = r; }
 
+/* Every entry that may start or end something asks this: the open, foreground app, and its image says APP_RF. */
+static uint8_t owner_reason(void)
+{
+	if (!(s_rf.flags & S_OPEN) || !(s_rf.flags & S_FG))
+		return REASON_NO_APP;
+	if (!MODULES_RfAllowed(s_rf.owner))
+		return REASON_NOT_RF;
+	return REASON_NONE;
+}
+
+/* APP_TxRefusal's enum (app/app.c) to this table's reason. */
+static uint8_t why_of_tx(AppTxRefusal_t r)
+{
+	switch (r) {
+	case APP_TX_UPDATING: return REASON_CORE;
+	case APP_TX_BUSY:     return REASON_BUSY;
+	case APP_TX_BATTERY:  return REASON_BATTERY;
+	case APP_TX_LOCK:     return REASON_LOCK;
+	case APP_TX_CABLE:    return REASON_CABLE;
+	default:              return REASON_HELD;
+	}
+}
+
 /* The radio is the app's, and this is the one place that says so. */
-static void rf_stop(void)             /* receive again; a timeout may key once more */
+static void rf_stop(void)             /* receive again; the session stays until close */
 {
 	if (s_rf.flags & S_KEYED)
 		RADIO_EndTx();
@@ -57,20 +87,44 @@ static void rf_stop(void)             /* receive again; a timeout may key once m
 	s_rf.flags &= (uint8_t)~(S_KEYED | S_TONE);
 }
 
-static void rf_close(void)            /* the app is done with it: the frequency goes back too */
+static bool rf_close(void);            /* forward: the one close path */
+
+static void rf_close_apply(void)      /* the app is done with it: receive, and both VFO fields back */
 {
+	if (rf_close())
+		RADIO_Apply();
+}
+
+static bool rf_close(void)            /* the app is done with it: both VFO fields go back */
+{
+	bool had = (s_rf.flags & S_PREP) && s_rf.old != 0;
+
 	rf_stop();
-	if ((s_rf.flags & S_PREP) && s_rf.old)
-		gVfo.freq = s_rf.old;
-	s_rf.flags &= (uint8_t)~S_PREP;
+	if (s_rf.flags & S_PREP) {
+		if (s_rf.old)
+			gVfo.freq = s_rf.old;
+		gVfo.tx_freq = s_rf.old_tx;   /* a channel's TX offset is the user's, not ours */
+	}
+	s_rf.old = s_rf.old_tx = 0;
+	s_rf.flags &= (uint8_t)~(S_PREP | S_TUNED);
+	return had;
+}
+
+void RF_Init(void)                    /* .ram2 is not cleared at start-up */
+{
+	s_rf.owner = 0;
+	s_rf.freq = s_rf.old = s_rf.old_tx = s_rf.deadline = 0;
+	s_rf.max_ms = 0;
+	s_rf.flags = 0;
+	s_rf.why = 0;
 }
 
 void RF_Open(const void *owner)
 {
-	rf_close();                       /* an app opened over another: nothing of it stays */
+	(void)rf_close();                 /* an app opened over another: nothing of it stays */
 	s_rf.owner = owner;
 	s_rf.flags = S_OPEN | S_FG;
-	s_rf.freq = s_rf.old = s_rf.deadline = 0;
+	s_rf.freq = s_rf.deadline = 0;
 	s_rf.max_ms = 0;
 	why_set(REASON_NONE);
 }
@@ -79,9 +133,7 @@ void RF_Reset(const void *owner)
 {
 	if (!(s_rf.flags & S_OPEN) || owner != s_rf.owner)
 		return;                       /* not the app it is open for */
-	rf_close();
-	if (s_rf.old)
-		RADIO_Apply();                /* the frequency back, and listening again */
+	rf_close_apply();                 /* the frequency back, and listening again */
 	s_rf.flags = 0;
 	s_rf.owner = 0;
 	why_set(REASON_NONE);
@@ -89,6 +141,7 @@ void RF_Reset(const void *owner)
 
 void RF_Foreground(bool fg)
 {
+	/* Only the flag: app.c calls this around every background app's tick, not just when the owner leaves. */
 	if (fg)
 		s_rf.flags |= S_FG;
 	else
@@ -99,23 +152,35 @@ void RF_LinkTaken(void)
 {
 	if (!(s_rf.flags & S_OPEN))
 		return;
-	rf_close();
-	if (s_rf.old)
-		RADIO_Apply();
+	rf_close_apply();
 	why_set(REASON_TAKEN);
 }
 
 void RF_Tick(void)
 {
-	if (!(s_rf.flags & S_KEYED))
+	AppTxRefusal_t r;
+
+	if (!(s_rf.flags & (S_PREP | S_KEYED)))
 		return;
+	if ((s_rf.flags & S_KEYED) && RADIO_State() != RADIO_TX) {
+		rf_close_apply();          /* APPTX's ceiling or TOT ended it: receive, frequency back */
+		why_set(REASON_TIMEOUT);
+		return;
+	}
+	if ((s_rf.flags & S_PREP) && !(s_rf.flags & S_KEYED) && RADIO_State() == RADIO_TX)
+		return;                    /* someone else is transmitting: do not retune under them */
+	if ((r = APP_TxRefusal()) != APP_TX_OK) {   /* it was allowed when keyed; it is not now */
+		rf_close_apply();
+		why_set(why_of_tx(r));
+		return;
+	}
 	if (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy()) {
-		rf_close();
+		rf_close_apply();
 		why_set(REASON_CORE);
 		return;
 	}
 	if ((int32_t)(gAppsUptimeMs - s_rf.deadline) >= 0) {   /* the app asked for at most this long */
-		rf_stop();
+		rf_close_apply();             /* receive, and the app's frequency back: it must ask again */
 		why_set(REASON_TIMEOUT);
 	}
 }
@@ -123,61 +188,88 @@ void RF_Tick(void)
 uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 {
 	const char *band;
+	AppTxRefusal_t r;
+	uint8_t bad = owner_reason();
 
-	if (!(s_rf.flags & S_OPEN) || !(s_rf.flags & S_FG)) {
-		why_set(REASON_NO_APP);
-		return false;
-	}
-	if (!MODULES_RfAllowed(s_rf.owner)) {
-		why_set(REASON_NOT_RF);
-		return false;
+	if (bad != REASON_NONE) {
+		why_set(bad);
+		return 0;
 	}
 	if ((s_rf.flags & (S_PREP | S_KEYED)) || RADIO_State() == RADIO_TX) {
 		why_set(REASON_HELD);
-		return false;
+		return 0;
 	}
 	if (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy()) {
 		why_set(REASON_CORE);
-		return false;
+		return 0;
 	}
 	if (IO_Conflicting()) {
 		why_set(REASON_IO);
-		return false;
+		return 0;
+	}
+	if ((r = APP_TxRefusal()) != APP_TX_OK) {
+		why_set(why_of_tx(r));
+		return 0;
 	}
 	if (power != RF_POWER_CALIBRATED) {
 		why_set(REASON_POWER);
-		return false;                  /* no per-app calibration: the channel's own power only */
+		return 0;                      /* no per-app calibration: the channel's own power only */
 	}
 	if (mode != RF_MODE_AS_IS) {
 		why_set(REASON_MODE);
-		return false;                  /* the overlay and other modes are the owner's call */
+		return 0;                      /* the overlay and other modes are the owner's call */
 	}
 	if (max_ms == 0u || max_ms > APPTX_CEILING_MS) {
 		why_set(REASON_TIME);
-		return false;                  /* no unbounded hold, and nothing past the app ceiling */
+		return 0;                      /* no unbounded hold, and nothing past the app ceiling */
 	}
 	if ((band = RADIO_TxRefusalAt(freq)) != 0) {
 		why_set(REASON_BAND);
 		(void)band;                    /* the radio's own words are in RADIO_TxRefusal; the app gets a reason */
-		return false;
+		return 0;
 	}
 	s_rf.old = gVfo.freq;
+	s_rf.old_tx = gVfo.tx_freq;
 	s_rf.freq = freq;
 	s_rf.max_ms = max_ms;
-	s_rf.deadline = 0;
+	s_rf.deadline = (uint32_t)gAppsUptimeMs + max_ms;   /* a prepared session that never keys still ends */
 	s_rf.flags |= S_PREP;              /* the handle: prepare and key know it is this app's */
+	s_rf.flags &= (uint8_t)~S_TUNED;
 	why_set(REASON_NONE);
 	return RF_HANDLE;
 }
 
 bool RF_Prepare(uint8_t h)
 {
+	uint8_t bad = owner_reason();
+
 	if (h != RF_HANDLE || !(s_rf.flags & S_PREP) || (s_rf.flags & S_KEYED)) {
 		why_set(REASON_HELD);
 		return false;
 	}
+	if ((int32_t)(gAppsUptimeMs - s_rf.deadline) >= 0) {
+		rf_close_apply();
+		why_set(REASON_TIMEOUT);
+		return false;
+	}
+	if (bad != REASON_NONE) {
+		why_set(bad);
+		return false;
+	}
 	if (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy()) {
 		why_set(REASON_CORE);
+		return false;
+	}
+	if (RADIO_State() == RADIO_TX) {
+		why_set(REASON_HELD);
+		return false;
+	}
+	if (IO_Conflicting()) {
+		why_set(REASON_IO);
+		return false;
+	}
+	if (APP_TxRefusal() != APP_TX_OK) {
+		why_set(why_of_tx(APP_TxRefusal()));
 		return false;
 	}
 	if (RADIO_TxRefusalAt(s_rf.freq) != 0) {
@@ -187,27 +279,59 @@ bool RF_Prepare(uint8_t h)
 	gVfo.tx_freq = 0;                  /* the request's frequency is both ways (the radio's own tx_freq rule) */
 	gVfo.freq = s_rf.freq;
 	RADIO_Apply();                     /* PA off: this is the gap's retune */
+	s_rf.flags |= S_TUNED;
 	why_set(REASON_NONE);
 	return true;
 }
 
 bool RF_Key(uint8_t h, bool on)
 {
+	AppTxRefusal_t r;
+	uint8_t bad;
+
 	if (h != RF_HANDLE || !(s_rf.flags & S_PREP)) {
 		why_set(REASON_HELD);
 		return false;
 	}
 	if (!on) {
+		bad = owner_reason();
+		if (bad != REASON_NONE) {
+			why_set(bad);
+			return false;
+		}
 		if (s_rf.flags & S_KEYED)
 			RADIO_EndTx();
 		s_rf.flags &= (uint8_t)~S_KEYED;
 		why_set(REASON_NONE);
 		return true;
 	}
-	if (s_rf.flags & S_KEYED)
-		return true;
+	bad = owner_reason();
+	if (bad != REASON_NONE) {
+		why_set(bad);                 /* a background app neither keys nor unkeys */
+		return false;
+	}
+	if (!(s_rf.flags & S_TUNED)) {
+		why_set(REASON_UNPREPARED);   /* keying without prepare would transmit on the old frequency */
+		return false;
+	}
+	if (s_rf.flags & S_KEYED) {
+		if (RADIO_State() == RADIO_TX)
+			return true;
+		s_rf.flags &= (uint8_t)~S_KEYED;   /* APPTX ended it; not transmitting is not "on" */
+		why_set(REASON_TIMEOUT);
+		return false;
+	}
+	if ((int32_t)(gAppsUptimeMs - s_rf.deadline) >= 0) {
+		rf_close_apply();
+		why_set(REASON_TIMEOUT);
+		return false;
+	}
 	if (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy()) {
 		why_set(REASON_CORE);
+		return false;
+	}
+	if ((r = APP_TxRefusal()) != APP_TX_OK) {
+		why_set(why_of_tx(r));
 		return false;
 	}
 	if (IO_Conflicting() || RADIO_State() == RADIO_TX) {
@@ -226,25 +350,22 @@ bool RF_Key(uint8_t h, bool on)
 
 void RF_Release(uint8_t h)
 {
-	if (h != RF_HANDLE || !(s_rf.flags & S_OPEN)) {
-		why_set(REASON_HELD);
+	uint8_t bad = owner_reason();
+
+	if (h != RF_HANDLE || bad != REASON_NONE) {
+		why_set(h != RF_HANDLE || !(s_rf.flags & S_OPEN) ? REASON_HELD : bad);
 		return;
 	}
-	rf_close();
-	if (s_rf.old)
-		RADIO_Apply();
-	s_rf.old = 0;
+	rf_close_apply();
 	why_set(REASON_NONE);
 }
 
 bool RF_Session(bool on)
 {
-	if (!(s_rf.flags & S_OPEN) || !(s_rf.flags & S_FG)) {
-		why_set(REASON_NO_APP);
-		return false;
-	}
-	if (!MODULES_RfAllowed(s_rf.owner)) {
-		why_set(REASON_NOT_RF);
+	uint8_t bad = owner_reason();
+
+	if (bad != REASON_NONE) {
+		why_set(bad);
 		return false;
 	}
 	if (on) {
@@ -257,31 +378,32 @@ bool RF_Session(bool on)
 
 bool RF_Overlay(uint8_t mode)
 {
-	if (!(s_rf.flags & S_OPEN) || !(s_rf.flags & S_FG)) {
-		why_set(REASON_NO_APP);
-		return false;
-	}
-	if (!MODULES_RfAllowed(s_rf.owner)) {
-		why_set(REASON_NOT_RF);
+	uint8_t bad = owner_reason();
+
+	if (bad != REASON_NONE) {
+		why_set(bad);
 		return false;
 	}
 	if (mode != 0u) {
 		why_set(REASON_OVERLAY);
 		return false;                  /* the overlay's sound and scan behaviour are undecided */
 	}
-	RADIO_Monitor(false);              /* off leaves no held squelch behind */
+	/* No overlay was ever opened (every mode but off is refused), so off changes nothing: the squelch and the
+	 * monitor stay as the user left them. */
 	why_set(REASON_NONE);
 	return true;
 }
 
 bool RF_Sidetone(uint16_t hz, uint16_t ms)
 {
-	if (!(s_rf.flags & S_OPEN) || !(s_rf.flags & S_FG)) {
-		why_set(REASON_NO_APP);
+	uint8_t bad = owner_reason();
+
+	if (bad != REASON_NONE) {
+		why_set(bad);
 		return false;
 	}
-	if (!MODULES_RfAllowed(s_rf.owner)) {
-		why_set(REASON_NOT_RF);
+	if (RADIO_State() == RADIO_TX || RADIO_Parked() || RADIO_Probing()) {
+		why_set(REASON_HELD);          /* RADIO_Beep is silent here: do not claim a tone */
 		return false;
 	}
 	if (hz < 200u || hz > 4000u || ms == 0u || ms > 1000u) {
@@ -296,8 +418,15 @@ bool RF_Sidetone(uint16_t hz, uint16_t ms)
 
 void RF_Cancel(void)
 {
+	uint8_t bad = owner_reason();
+
+	if (bad != REASON_NONE) {
+		why_set(bad);
+		return;                        /* another app may not end this app's tone */
+	}
 	RADIO_BeepCancel();
 	s_rf.flags &= (uint8_t)~S_TONE;
+	why_set(REASON_NONE);
 }
 
 const char *RF_Why(void)

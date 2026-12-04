@@ -421,14 +421,28 @@ session, overlay, sidetone, cancel and `why()`. The app surface has no register,
 is the marker `"RF"` in `ModHead_t.modes` (offset 44), written by `web/lib/userapp.js` for a source with
 `#define APP_RF "..."` and no modes; `MODULES_RfAllowed` is the one predicate, and a marker-mutation test proves the
 gate. `RADIO_TxRefusal` was refactored to `tx_refusal(freq)` with `RADIO_TxRefusalAt`; `RADIO_BeepCancel` is the
-sidetone cancel (the goal's `FMRX_BeepCancel` is not in this tree). The state is 17 bytes in `.ram2.rf`, not bss;
-the target image links (24 modules, no overflow). app.c opens/resets/forwards the RF session beside IO, `RF_Tick`
+sidetone cancel (`FMRX_BeepCancel` is internal here, not an exported app symbol): it ends the BK4819 countdown through
+`beep_end()` and the MCU-DAC beep through `FMRX_BeepCancel()`. The state is 24 bytes (`.ram2.rf`, zeroed by
+`RF_Init()` because `.ram2` is not cleared at start-up); `.bss` is 0xd908 with phase 4 and was 0xd908 at `c42b24f`,
+so it did not grow. `.ram2` holds 0x879c bytes of its 0x88F0, 340 left; the target image links (24 modules, no
+overflow). app.c opens/resets/forwards the RF session beside IO, `RF_Tick`
 runs with `APPTX_Guard`, and `RF_LinkTaken` is called on both programming paths (app.c's monitor branch and
-`PROGRAM`'s start). `tests/rf_host.py` (in `make check`) proves: the grant; every refusal (no app, not APP_RF, power,
-mode, time, band, core busy, IO held, already keyed, second request); prepare/key; the deadline back to receive;
-link takeover; another app's reset not ending it; leave/evict/power restore; overlay off and its refusal; sidetone and
-cancel; session refusal. Fails-first (mutation: the APP_RF predicate removed from a copy of rf.c):
-`FAIL undeclared RF: refused` — the test fails, as it must.
+`PROGRAM`'s start). `APP_TxRefusal` in app.c (an enum, so no wording is parsed) is the core gate every request and key also consults:
+updating, a busy channel (busy-lock, the squelch or the chip's carrier), low battery, key lock and cable activity;
+`RF_Tick` closes a session that loses one of those while keyed, notices an externally ended TX (APPTX's ceiling/TOT),
+and ends a prepared session that is never keyed at its `max_ms` deadline. `FMTX_*` and raw `RADIO_StartTx` stay v1 paths: APP_RF does not gate them, and in this build's
+`APP_FMTX_ENABLE=0` APPTX does not track FMTX either; gating them behind APP_RF would break FM RADIO, so the ownership
+question is in DECISIONS 9.6, not silently changed. `tests/rf_host.py` (in `make check`) proves: the grant; every refusal (no app, not APP_RF, power,
+mode, time, band, core busy, IO held, already keyed, a second request, busy channel, low battery, key lock, cable
+activity); prepare/key; the deadline back to receive; a session that loses its permission while keyed; link takeover;
+another app's reset not ending it; leave/evict/power restore; overlay off and its refusal; sidetone and cancel; session
+refusal. It also checks the page's marker offset against `offsetof(ModHead_t, modes)`, that the loader reads the
+same three bytes and that the page refuses APP_RF with APP_MODE/APP_MODES, that `RF_Init` clears the uninitialised
+`.ram2`, that `APP_TxRefusal`'s enum gates request/key/tick, that `RF_LinkTaken` is inside its `if` on both programming
+paths, and that `RADIO_BeepCancel` reaches both the BK4819 and the DAC cancel. Fails-first (mutations on copies of rf.c): the APP_RF predicate removed gives `FAIL undeclared RF: refused`;
+the `APP_TxRefusal` gate removed gives `FAIL busy channel: refused`. Both fail the test, as they must. The state's
+24-byte size is pinned by `_Static_assert` in rf.c.
 
-| Checks | `make check`, `make TOOLCHAIN=...` | 340 `ok` in `make check`; the real build exit 0, 24 modules, no bss overflow |
-| Not done | the real-time session (refused in the table), the p3 CW port (needs the owner's zip), the overlay's modes, and every radio test | the Level-C boxes are in `testing.md`; the shipped power/mode/time defaults are refusals |
+| Checks | `make check`, `make TOOLCHAIN=...` | 379 `ok` in `make check`; the real build exit 0, 24 modules, no overflow; `.bss` 0xd908 at `c42b24f` and after |
+| Cleanup coverage | `tests/rf_host.c`, `tests/input_host.c`, `tests/leave_host.c` in `make check` | leave/evict/power, an externally ended ceiling/TOT, low battery and a prepared-but-never-keyed deadline all end in receive and restore `gVfo.freq`/`gVfo.tx_freq`; PTT claims are released by the input suite |
+| Not done | the real-time session (refused), the p3 CW port (owner's zip), overlay modes, the 4/1/5 ms timing (Level C), the minimal RF example and the APP_RF card flag (an apps-repo app, DECISIONS 9.8) | the Level-C boxes are in `testing.md`; the shipped power/mode/time defaults are refusals; DECISIONS 9 names each owner input |

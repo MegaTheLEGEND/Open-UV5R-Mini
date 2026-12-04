@@ -39,10 +39,11 @@ typedef struct {
 	bool     (*overlay)(uint8_t mode);/* 0: off; others are refused until the owner decides */
 	bool     (*sidetone)(uint16_t hz, uint16_t ms);
 	void     (*cancel)(void);         /* the sidetone off now, no residue */
-	const char *(*why)(void);         /* the last refusal's reason, or 0 */
+	const char *(*why)(void);         /* the last reason: "OK" after success, else the refusal */
 } RfFeature_t;
 #define RF_FEATURE_REV 1u
 
+void RF_Init(void);                  /* once at start-up: .ram2 is not cleared */
 void RF_Open(const void *owner);
 void RF_Reset(const void *owner);
 void RF_Foreground(bool fg);

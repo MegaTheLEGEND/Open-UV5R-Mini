@@ -19,6 +19,7 @@ static void ok(bool c, const char *w)
 Vfo_t gVfo;
 uint32_t gAppsUptimeMs;
 static bool s_allowed, s_prog, s_upd, s_rem, s_io;
+static AppTxRefusal_t s_blocked;
 static unsigned s_apply, s_start, s_end, s_beep, s_cancel, s_monitor;
 static RadioState_t s_state;
 
@@ -27,7 +28,10 @@ bool PROGRAM_Busy(void) { return s_prog; }
 bool UPD_Busy(void) { return s_upd; }
 bool REMSET_Busy(void) { return s_rem; }
 bool IO_Conflicting(void) { return s_io; }
+AppTxRefusal_t APP_TxRefusal(void) { return s_blocked; }
 RadioState_t RADIO_State(void) { return s_state; }
+bool RADIO_Parked(void) { return false; }
+bool RADIO_Probing(void) { return false; }
 const char *RADIO_TxRefusalAt(uint32_t f) { return f == 999u ? "NO TX PATH HERE" : 0; }
 void RADIO_Apply(void) { s_apply++; }
 bool RADIO_StartTx(void) { s_start++; s_state = RADIO_TX; return true; }
@@ -43,13 +47,19 @@ int main(void)
 	uint8_t h;
 	(void)app_b;
 
-	ok(!RF_Request(14500000u, 0, 0, 1000u), "no app: refused");
+	ok(!RF_Request(14500000u, 0, 0, 1000u) && s_start == 0, "no app: refused, nothing keyed");
 	ok(!strcmp(RF_Why(), "NO APP"), "no app: the reason");
 	RF_Open(&app_a);
 	ok(!RF_Request(14500000u, 0, 0, 1000u), "undeclared RF: refused");
 	ok(!strcmp(RF_Why(), "NOT APP_RF"), "undeclared RF: the reason");
 	s_allowed = true;
 	ok(!RF_Request(14500000u, 1, 0, 1000u) && !strcmp(RF_Why(), "POWER UNDECIDED"), "power: refused");
+	s_allowed = false;
+	RF_Release(1);
+	ok(!strcmp(RF_Why(), "NOT APP_RF"), "release: an undeclared app cannot end a session");
+	RF_Cancel();
+	ok(!strcmp(RF_Why(), "NOT APP_RF"), "cancel: an undeclared app cannot end its tone");
+	s_allowed = true;
 	ok(!RF_Request(14500000u, 0, 2, 1000u) && !strcmp(RF_Why(), "MODE UNDECIDED"), "mode: refused");
 	ok(!RF_Request(14500000u, 0, 0, 0) && !strcmp(RF_Why(), "TIME UNDECIDED"), "no time: refused");
 	ok(!RF_Request(14500000u, 0, 0, 60001u) && !strcmp(RF_Why(), "TIME UNDECIDED"), "past the ceiling: refused");
@@ -60,11 +70,22 @@ int main(void)
 	s_io = true;
 	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "PIN OR WIRE HELD"), "pin/wire held: refused");
 	s_io = false;
+	s_blocked = APP_TX_BUSY;
+	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "CHANNEL BUSY"), "busy channel: refused");
+	s_blocked = APP_TX_BATTERY;
+	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "BATTERY LOW"), "low battery: refused");
+	s_blocked = APP_TX_LOCK;
+	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "KEYS LOCKED"), "key lock: refused");
+	s_blocked = APP_TX_CABLE;
+	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "CABLE ACTIVE"), "cable activity: refused");
+	s_blocked = APP_TX_OK;
 	s_state = RADIO_TX;
-	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "RADIO HELD"), "radio already keyed: refused");
+	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "RADIO HELD") && s_start == 0,
+	   "radio already keyed: refused, nothing keyed");
 	s_state = RADIO_RX;
 
 	gVfo.freq = 43350000u;
+	gVfo.tx_freq = 14400000u;
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	ok(h == 1, "declared RF: granted a handle");
 	ok(!RF_Request(14550000u, 0, 0, 1000u) && !strcmp(RF_Why(), "RADIO HELD"), "a second request: refused");
@@ -75,8 +96,9 @@ int main(void)
 	RF_Tick();
 	ok(s_end == 1 && s_state == RADIO_RX, "deadline: back to receive");
 	ok(!strcmp(RF_Why(), "TIMEOUT"), "deadline: the reason");
-	ok(gVfo.freq == 14500000u, "deadline: listening where the app asked, ready to key again");
-	ok(RF_Prepare(h) && RF_Key(h, true), "key again after the timeout");
+	ok(gVfo.freq == 43350000u, "deadline: receive, and the app's frequency back");
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "key again after the timeout (a new request)");
 	RF_LinkTaken();
 	ok(s_end == 2 && s_state == RADIO_RX, "link taken: back to receive");
 	ok(!strcmp(RF_Why(), "RADIO TAKEN"), "link taken: the reason");
@@ -86,16 +108,83 @@ int main(void)
 	RF_Reset(&app_b);
 	ok(s_state == RADIO_TX, "another app's end: not this one");
 	RF_Reset(&app_a);
-	ok(s_end == 3 && s_state == RADIO_RX && gVfo.freq == 43350000u, "leave/evict/power: receive, frequency back");
+	ok(s_end == 3 && s_state == RADIO_RX && gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "leave/evict/power: receive, both VFO fields back");
 	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "NO APP"), "closed: refused");
 
 	RF_Open(&app_a);
-	ok(RF_Overlay(0) && s_monitor == 1, "overlay off: no held squelch");
+	h = RF_Request(14500000u, 0, 0, 2000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true) && RADIO_State() == RADIO_TX, "keyed again: the tick cases");
+	{
+		unsigned e = s_end;
+		s_blocked = APP_TX_BATTERY;
+		RF_Tick();
+		ok(s_end == e + 1 && s_state == RADIO_RX && gVfo.freq == 43350000u && !strcmp(RF_Why(), "BATTERY LOW"),
+		   "the tick: low battery ends it, receive and the frequency back");
+		s_blocked = APP_TX_OK;
+	}
+	ok(RF_Overlay(0) && s_monitor == 0, "overlay off: the user's monitor is untouched");
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 5000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "background: a session that must survive");
+	RF_Foreground(false);
+	ok(s_state == RADIO_TX && gVfo.freq == 14500000u && gVfo.tx_freq == 0,
+	   "another app's background tick leaves the foreground RF transmission alone");
+	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "NO APP"), "background: key refused");
+	ok(!RF_Key(h, false) && !strcmp(RF_Why(), "NO APP"), "background: even unkey is not this app's to ask");
+	RF_Foreground(true);
+	ok(RF_Key(h, false) && s_state == RADIO_RX, "foreground again: the owner can unkey");
+	RF_Reset(&app_a);
+	RF_Open(&app_a);
 	ok(!RF_Overlay(1) && !strcmp(RF_Why(), "OVERLAY UNDECIDED"), "overlay on: refused, no residue");
 	ok(RF_Sidetone(700u, 100u) && s_beep == 1, "sidetone: beep");
 	RF_Cancel();
 	ok(s_cancel == 1, "cancel: the beep primitive's cancel");
 	ok(!RF_Sidetone(100u, 10u) && !strcmp(RF_Why(), "TONE UNDECIDED"), "out of range: refused");
+	s_state = RADIO_TX;
+	ok(!RF_Sidetone(700u, 100u) && !strcmp(RF_Why(), "RADIO HELD"), "a tone while transmitting: refused");
+	s_state = RADIO_RX;
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	ok(h, "prepared, never keyed");
+	gAppsUptimeMs = 3000u;
+	RF_Tick();
+	ok(!strcmp(RF_Why(), "TIMEOUT") && !RF_Key(h, true) && gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "prepared deadline: the radio goes back, timeout");
+	RF_Reset(&app_a);
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 3000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "a session the core will end");
+	RADIO_EndTx();                       /* APPTX's ceiling does this; RF must notice */
+	RF_Tick();
+	ok(!strcmp(RF_Why(), "TIMEOUT") && gVfo.freq == 43350000u, "an externally ended TX is a timeout, frequency back");
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "and the app may key again with a new request");
+	RADIO_EndTx();
+	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "TIMEOUT") && s_state == RADIO_RX,
+	   "key before the tick: the stale keyed state is not trusted");
+	RF_Reset(&app_a);
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	gAppsUptimeMs = 5000u;
+	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "TIMEOUT") && gVfo.freq == 43350000u,
+	   "prepare after the prepared deadline: closed, not keyed");
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "NOT PREPARED") && s_state == RADIO_RX,
+	   "key without prepare: refused, nothing keyed");
+	ok(RF_Prepare(h), "prepare after the refused key");
+	s_state = RADIO_TX;
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "RADIO HELD") && gVfo.freq == 43350000u,
+	   "prepare while another transmission is up: refused, frequency untouched");
+	s_state = RADIO_RX;
+	RF_Open(&app_a);
+	h = RF_Request(14500000u, 0, 0, 1000u);
+	s_blocked = APP_TX_BATTERY;
+	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "BATTERY LOW"), "prepare after the battery dropped: refused");
+	s_blocked = APP_TX_OK;
 	ok(RF_Session(false), "session off: true");
 	ok(!RF_Session(true) && !strcmp(RF_Why(), "TIME UNDECIDED"), "session on: refused (timing not measured)");
 	ok(RF_Why() != 0, "every refusal has a reason");

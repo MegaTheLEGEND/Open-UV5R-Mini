@@ -25,7 +25,7 @@ few seconds, with the shelf's wear rule (a ring over two sectors per app). Not s
 
 The core keeps every refusal check and the amateur-band limit (rule 5 of `AGENTS.md`). The plan's `APP_RF` card flag
 would let an app *narrow* that, never widen it. Until the owner says otherwise: hard-coded in the core, the flag only
-narrows. Nothing of `RF_Request`/`RF_Key` is written yet.
+narrows. `RF_Request`/`RF_Key` are written and enforce it.
 
 ## 3. The watchdog timeout (open, not measured)
 
@@ -109,10 +109,10 @@ current tree, against the same `../UV-5R-Mini-Apps` checkout, both print the sam
 empty). They come from the apps repo's card data against `web/lib/appinfo.js`, not from this work, and they feed the
 old-apps test's card checks. Should the apps repo's cards be repaired?
 
-## 6. Guarded RF, before it can be written (open; phase 4)
+## 8. Guarded RF: the questions phase 4 had to answer (written before it; each now has a shipped default)
 
-The goal's phase 4 is not started. The core cannot write `RF_Request`/`RF_Prepare`/`RF_Key`, the receive overlay or the
-sidetone until these are answered, and none of them may be guessed:
+These were the open questions before the RF table existed. Phase 4 answered each with the safe default recorded in
+section 9; the owner's answer can widen the behaviour later. None blocks the code that ships now:
 
 1. **Power.** May an app ask for a power level at all? The radio has one calibrated power per band (the stock table),
    and no per-app calibration exists. Until the owner says otherwise the default is to refuse any `power` argument
@@ -134,20 +134,22 @@ sidetone until these are answered, and none of them may be guessed:
    an app holds the radio. Owner supplies: which services may be deferred and for how long, or "none; keep the loop as
    it is".
 
-## 7. What phase 4 ships, and the two deviations (2026-12-04)
+## 9. What phase 4 ships, and the two deviations (2026-12-04)
 
 **The RF capability is in the module image, not a flags bit.** `ModHead_t.flags` has no free bit (all eight are
 assigned), and you ruled out changing the shared struct or `zero`. So an app declares `#define APP_RF "..."`, and the
 page builder writes `R` `F` `0` at offset 44 of the built header (`ModHead_t.modes`, 20 bytes that an app offering no
 modes leaves empty; `web/lib/userapp.js`, `putRf`). The core's one predicate is `MODULES_RfAllowed(def)`
 (`src/module/loader.c`), which reads exactly those bytes (`!(flags & MOD_F_MODE) && modes[0..1] == "RF"`). Every RF
-grant consults it. Consequences: an RF app cannot also use `APP_MODES`; **external builders must write the marker on
+grant consults it. Consequences: an RF app cannot also use `APP_MODE` or `APP_MODES` (the page builder refuses both,
+because the header has one modes area); **external builders must write the marker on
 rebuild** (an app built before this has no grant); an app built by the repo's own `modules.mk` would need the same
 three bytes written into its header. Nothing in `ModHead_t` changed, `zero` is untouched, `API_MAJOR` is still 1.
 
-**Sidetone cancel naming.** The goal names `FMRX_BeepCancel`, which does not exist in this tree (only
-`FMRX_BeepPrepare` is exported; the CW build's cancel is in the owner's p3 zip). Shipped instead: `RADIO_BeepCancel`
-(`src/radio/radio.c`: clears the `s_beep_ms` countdown and the beep amp) behind `RF_Cancel` in the RF table. That is
+**Sidetone cancel naming.** The goal names `FMRX_BeepCancel`, which was not exported in this tree (only
+`FMRX_BeepPrepare` was; the CW build's cancel is in the owner's p3 zip). It now exists as an internal function
+(`src/platform/jl_sdk/fmrx.c`), and `RADIO_BeepCancel` (`src/radio/radio.c`) calls it together with `beep_end()`, so
+neither the BK4819 countdown/tone nor the MCU-DAC beep resumes after the app asks it to stop. That is
 the cancel the app sees; no residue, and no BK4819 register escapes.
 
 **What ships refused (the implemented defaults).** `RF_Request` refuses: an app whose image does not declare APP_RF;
@@ -156,10 +158,43 @@ any `power` but `RF_POWER_CALIBRATED` (0, the channel's own calibrated power —
 frequency the radio's TX lock/calibration/path refuses; a core that has the radio (programming, an update, a CHIRP
 session, the remote's picture); a radio already keyed; a second request while one holds it; and an app that holds
 PC6, the wire or the fast clock (`IO_Conflicting`). `RF_Session(true)` is refused: how long the core may defer the
-display, Bluetooth and serial parsing is not measured. Every refusal sets `why()`; nothing is clamped.
+display, Bluetooth and serial parsing is not measured. `RF_Prepare`, `RF_Key` (key **and** unkey), `RF_Release` and
+`RF_Cancel` likewise refuse an app that is not the open, foreground APP_RF app; losing the foreground closes a session
+and ends a transmission. `RF_Sidetone` refuses while the radio is transmitting, parked or probing, where `RADIO_Beep`
+would be silent. Every refusal sets `why()` (the last success sets `"OK"`); nothing is clamped.
 
-**Owner data still outstanding:** (a) allowed power levels and their calibration source, or "channel power only"
-(the shipped default); (b) the receive overlay's mode, sound and interaction with scan/dual watch; (c) the real-time
-session's deferral budget; (d) confirmation of the `.ram2` budget used for the session state (the RF state lives in
-`.ram2.rf`, no bss); (e) the RF timings (4 ms down, 1 ms dead, 5 ms settle) as radio measurements. None of these
-blocks code: the shipped behaviour is the refusal above.
+**Blocked on the owner - the exact input needed, and why it cannot be decided here:**
+
+1. **p3 CW port.** `uv5r-mini-cw-1_0_15-p3-sean.zip`, containing `source.patch` and the two bench documents. It is not
+   in the tree, and the plan forbids reconstructing it from this tree's code. Phase 4's p3 items (the ported
+   `keyer`/`paddle`/`serialguard` tests and the MORSE move) therefore do not ship.
+2. **Real-time session deferral.** The longest time the core may defer the display, Bluetooth and serial parsing while
+   an app holds the radio, and the input latency the app may rely on. Plan section 12 has a 5 ms contact / 16 ms
+   service budget from p3, but it is unmeasured on this board. `RF_Session(true)` is refused until then.
+3. **Receive overlay.** Which mode (USB, a 700 Hz beat), how the squelch is held open, and what scan, dual watch, call
+   takeover and key beeps must do while it is up. `RF_Overlay(mode)` accepts only 0 (off) until then.
+4. **Power.** The allowed levels and their calibration source, or "the channel's own calibrated power" (the shipped
+   default). `RF_Request` refuses every other `power`.
+5. **RF timings.** 4 ms ramp down, 1 ms dead, 5 ms settle are the p3 build's requested times, not this board's
+   measurements. The core uses them nowhere yet; the app only asks for a frequency.
+6. **FMTX and raw RADIO_StartTx ownership.** `FMTX_*` and `RADIO_StartTx` are v1 raw exports: apps can still call them
+   directly without `APP_RF`, and requiring the marker would break FM RADIO and installed apps. `RADIO_StartTx` is
+   covered by the phase-0 APPTX nets while the app reports its TX; raw `FMTX_*` is tracked by APPTX only when
+   `APP_FMTX_ENABLE=1`, and this build sets it to 0, so here it is outside both the ownership gate and the ceiling.
+   The owner must choose: keep them frozen and unsupported, or make them require `APP_RF` in a later major. Until then
+   the docs say so; the code does not silently change them.
+7. **Phase 5's per-function support list and scratch test.** `docs/MAKE-APPS.md` names 36 of 209 exported functions;
+   the goal's phase-5 tests want every function documented or listed as frozen, and a new-contributor test that builds
+   the scratch app from `MAKE-APPS.md` alone. Which of the remaining 173 are supported (and must be documented) and
+   which are frozen internals is a product decision, not one to guess: marking a supported call "frozen" would mislead
+   app authors, and the scratch test cannot be written against an undecided list. The existing `tests/api_doc_host.py`
+   catches false "no `X`" claims and calls in its tables; the full coverage and scratch tests wait for that list.
+8. **The minimal RF example and the apps repo's APP_RF card flag.** The goal asks for one RF app built through the page
+   maker and a card flag like `APP_MOD`. This tree's page builder can build one, but there is no RF app in
+   `UV-5R-Mini-Apps`, and the card flag (`web/lib/appinfo.js`'s card data) belongs to that repo. The owner must say
+   which app is the first RF app and whether its card carries an RF warning; adding an app here that the apps repo does
+   not own would not be the third-party check the goal asks for.
+
+**Measured now:** the RF state is 24 bytes (`sizeof` 24; `s_rf` at 0x22458 in `.ram2`, zeroed by `RF_Init`), and
+`.bss` is 0xd908 both at `c42b24f` and with phase 4: 0 bytes of bss growth. `.ram2` is 0x879c of its 0x88F0 (340
+bytes left).

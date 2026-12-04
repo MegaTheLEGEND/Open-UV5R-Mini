@@ -16,7 +16,7 @@ DOC = os.path.join(ROOT, 'docs', 'MAKE-APPS.md')
 
 # What the doc may name that is not an exported function: app/userapp.h's own helpers, and macros the page knows.
 ALLOWED = {'Clear', 'Print', 'PrintBig', 'Put', 'PutInt', 'Random', 'USER_APP', 'USER_APP_RX', 'USER_APP_FULL',
-           'APP_VERSION', 'APP_NEEDS', 'APP_SYSTEM', 'APP_WARN', 'APP_MOD', 'APP_MOD_TRIED', 'APP_MODE', 'APP_BT',
+           'APP_VERSION', 'APP_NEEDS', 'APP_SYSTEM', 'APP_WARN', 'APP_MOD', 'APP_MOD_TRIED', 'APP_MODE', 'APP_RF', 'APP_BT',
            'KEY_Digit', 'RGB565', 'COLOR_TEXT', 'delete', 'new', 'std'}
 
 fails = 0

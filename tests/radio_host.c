@@ -571,6 +571,8 @@ int main(void)
 		gVfo.freq = 14600000u;   /* RX outside the TX bands */
 		gVfo.tx_freq = 14552000u;
 		RADIO_Apply();
+		CHECK(!!RADIO_TxRefusal() == !!RADIO_TxRefusalAt(14552000u) && RADIO_TxRefusalAt(10070000u),
+		      "RADIO_TxRefusalAt: the same checks for a frequency the VFO is not on");
 		CHECK(RADIO_StartTx() == RADIO_ENABLE_TX, "TX on the channel's TX frequency");
 		RADIO_EndTx();
 		gVfo.freq = 14552000u;
@@ -662,6 +664,9 @@ int main(void)
 		at(14552000u);
 		RADIO_Beep(1000, 40);
 		CHECK(reg30 == 0x0302, "beep: tone path on (%04X)", reg30);
+		RADIO_Beep(1000, 400);
+		RADIO_BeepCancel();
+		CHECK(reg30 == 0xBFF1, "cancel: the beep ends now, receive back (%04X)", reg30);
 		ticks(5);
 		CHECK(reg30 == 0xBFF1, "beep over: receive back (%04X)", reg30);
 		RADIO_Beep(1000, 400);

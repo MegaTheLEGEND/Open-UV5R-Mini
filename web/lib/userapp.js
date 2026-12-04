@@ -184,10 +184,11 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   if (own.filter(f => nameOf(f.text)).length > 1) throw new Error('USER_APP is in two files: an app has one');
   if (own.length > 1 && name && !nameOf(mainOf(own).text)) throw new Error('USER_APP has to be in a .c or .cpp file');
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
+  if (rfOf(code) && modeOf(code)) throw new Error('APP_RF cannot be used with APP_MODE or APP_MODES: the header has one modes area');
   if (!hasNeeds(files, code)) throw Object.assign(new Error(`${name} needs a newer system than this radio's`), { needs: code });
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
   if (!have?.shelf && mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
-  const { jobs, step } = planUser(files, code), objs = {}, modes = modesOf(code), rf = rfOf(code) && !modes;
+  const { jobs, step } = planUser(files, code), objs = {}, modes = modesOf(code), rf = rfOf(code) && !modeOf(code);
   for (const job of jobs) {
     const c = await compile(job);
     for (const l of c.log) log(l);

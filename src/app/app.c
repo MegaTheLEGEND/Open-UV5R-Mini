@@ -3942,6 +3942,7 @@ void APP_Init(void)
 	}
 #endif
 	CRASH_Init();               /* exception handlers, the restart record, a safe start after restarts in a row */
+	RF_Init();                  /* .ram2 is not cleared: no stale session at power-on */
 #if APP_FM_ENABLE
 	gRadioBeepHook = FMRX_Beep;  /* key beeps on the MCU's DAC, as stock; not the BK4819 (it blipped on the air) */
 #endif
@@ -4060,7 +4061,7 @@ static bool tx_batt_locked(void)
 
 static bool tx_busy_locked(void)
 {
-	return !s_mr && gStock.raw[SET_BCL] && RADIO_State() == RADIO_RX_OPEN && gVfo.squelch;
+	return !s_mr && gStock.raw[SET_BCL] && RADIO_State() == RADIO_RX_OPEN && (gVfo.squelch || RADIO_Carrier());
 }
 
 static void tot_tick(void)
@@ -4245,6 +4246,24 @@ static void eq_tick(bool ptt)
 
 static uint32_t s_cable_ms;             /* when bytes last came in on the cable */
 static bool     s_cable_used;
+
+/* Every core refusal that applies to an app's own transmission, in the voice PTT's order, and the cable and key
+ * lock too (the goal's phase 4 list). app/rf.c calls this for a request and for every key, the same checks the PTT
+ * path runs in this file. A string is the reason; 0 means the radio's own checks are the only ones left. */
+AppTxRefusal_t APP_TxRefusal(void)
+{
+	if (UPD_Busy())
+		return APP_TX_UPDATING;
+	if (tx_busy_locked())
+		return APP_TX_BUSY;
+	if (tx_batt_locked())
+		return APP_TX_BATTERY;
+	if (gStock.raw[SET_KEY_LOCK])
+		return APP_TX_LOCK;
+	if (s_cable_used && gAppsUptimeMs - s_cable_ms < 5000u)
+		return APP_TX_CABLE;
+	return APP_TX_OK;
+}
 static bool     s_asleep;
 static uint32_t s_idle_sleep_ms;        /* how long nothing has happened (sleep_tick) */
 static uint16_t s_blink_ms;
@@ -4920,10 +4939,11 @@ void APP_Tick(void)
 			MON_Feed(mb, mn);
 		}
 		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
-		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE)
+		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE) {
 			SERIAL_LinkTaken();          /* an update, a picture or a session (Bluetooth too) has the link (app/serial.c) */
 			IO_LinkTaken();              /* and the app's pin, stream and fast clock go with it (app/io.c) */
 			RF_LinkTaken();              /* and the radio (app/rf.c) */
+		}
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif

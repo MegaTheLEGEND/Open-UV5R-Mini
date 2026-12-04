@@ -1,6 +1,9 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
 #include "radio/ax25.h"
 #include "radio/radio.h"
+#if APP_FM_ENABLE
+#include "platform/jl_sdk/fmrx.h"
+#endif
 #include "store/calib.h"
 #include "radio/tones.h"
 #include "radio/txlock.h"
@@ -970,8 +973,11 @@ bool (*gRadioBeepHook)(uint16_t hz, uint16_t ms);
 
 void RADIO_BeepCancel(void)
 {
-	s_beep_ms = 0;
-	IO_Amp(AUDIO_BEEP, false);         /* the tone path off; the DAC's beep ends with its own count */
+#if APP_FM_ENABLE
+	FMRX_BeepCancel();                 /* the MCU's DAC: the tone's own count and the amp */
+#endif
+	if (s_beep_ms)
+		beep_end();                    /* the BK4819 path: tone off, receive and its audio back */
 }
 
 void RADIO_Beep(uint16_t hz, uint16_t ms)
