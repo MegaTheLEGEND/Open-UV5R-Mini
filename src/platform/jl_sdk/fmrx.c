@@ -142,7 +142,7 @@ static void lend(void)
 {
 	lc('\r');
 	lc('\n');
-	if (DEBUG_ON || s_log_always)
+	if ((FM_BRINGUP && DEBUG_ON) || s_log_always)
 		UART_Send((const uint8_t *)s_lb, s_ln);
 	s_ln = 0;
 }
@@ -751,7 +751,7 @@ __attribute__((section(".ramfunc.fm"))) static IRQ_HANDLER void fm_isr_rds(void)
  *   f            restart the FM block in stock's order (fm_block_restart)
  *   c A [r0 r1 r2 r3]  call the function at A, print r0
  *   x            leave the monitor, carry on with the FM start */
-#define FM_MONITOR DEBUGGING
+#define FM_MONITOR FM_BRINGUP
 
 static void canary_fill(void);
 static void canary_log(const char *when);

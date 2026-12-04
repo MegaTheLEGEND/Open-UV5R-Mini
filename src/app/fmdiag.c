@@ -38,7 +38,7 @@ void FMDIAG_Live(char diag[3][22])
 	char *p;
 	uint32_t irqs, outs;
 
-	if (!DEBUG_ON)                       /* the live counters are for bring-up */
+	if (!(FM_BRINGUP && DEBUG_ON))                       /* the live counters are for bring-up */
 		return;
 
 	FMRX_Stats(&st);
@@ -95,11 +95,11 @@ void FMDIAG_Last(char diag[3][22])
 	char *p;
 
 	if (gFmCrumb.magic != FMRX_CRUMB_MAGIC) {
-		if (DEBUG_ON)
+		if (FM_BRINGUP && DEBUG_ON)
 			copy(diag[0], "NO EARLIER TRY", 22);
 		return;
 	}
-	if (!DEBUG_ON && !gFmCrumb.exc)      /* normal use: shown only after a crash */
+	if (!(FM_BRINGUP && DEBUG_ON) && !gFmCrumb.exc)      /* normal use: shown only after a crash */
 		return;
 	p = diag[0];
 	copy(p, gFmCrumb.step ? "LAST " : "LAST OK ", 9);
@@ -230,8 +230,8 @@ bool FMDIAG_Open(uint32_t khz, uint32_t mode)
 {
 	bool ok;
 
-	gFmTrace = DEBUG_ON ? trace : 0;
-	gFmBeat = DEBUG_ON ? beat : 0;
+	gFmTrace = FM_BRINGUP && DEBUG_ON ? trace : 0;
+	gFmBeat = FM_BRINGUP && DEBUG_ON ? beat : 0;
 	gFmExc = exc_show;
 	gFmStall = stall_show;
 	trace(1, 0);
