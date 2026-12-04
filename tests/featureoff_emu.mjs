@@ -1,9 +1,9 @@
 // The input feature's phase 2 exit in the emulator (plan section 14): KEYS, which calls SYS_Feature, on a system that
 // has SYS_Feature but was built without the feature (ENABLE_INPUT=0). It installs (its stamp is 209 either way), it
 // draws NO FEATURE, keys come to it as key() calls, and PTT is the radio's again: it leaves the app.
-// Build that image first, then run this:
-//   make TOOLCHAIN=/path/to/pi32v2-llvm/bin ENABLE_INPUT=0 -j8
-//   node tests/featureoff_emu.mjs
+// Build that image first (in its own directory, so the normal one stays), then run this against it:
+//   make TOOLCHAIN=/path/to/pi32v2-llvm/bin BUILD=build/fw-off ENABLE_INPUT=0 -j8
+//   node tests/featureoff_emu.mjs --dir build/fw-off
 // On a feature-on image it fails at "NO FEATURE": that is the point, the image is the other system.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -15,13 +15,14 @@ import { buildCode, extImage } from './userbuild.mjs';
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 const FILE = 'build/tmp/featureoff_ext.bin';
+const DIR = process.argv.includes('--dir') ? process.argv[process.argv.indexOf('--dir') + 1] : null;
 mkdirSync('build/tmp', { recursive: true });
 
 class Emu extends LineLink {
   constructor(ext) {
     super();
     this.texts = [];
-    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--texts', ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--texts', ...(DIR ? ['--dir', DIR] : []), ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('EXT WRITE OUTSIDE')) check(false, l);
       else if (l.startsWith('#text ')) this.texts.push(l.slice(6).split(' ').slice(2).join(' '));

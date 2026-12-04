@@ -135,8 +135,8 @@ then `tools/lift/lift.py --variant nrfb`.
   `src/app/input.h`, `features.mk`) changed: `python tests/input_host.py`, `python tests/feature_host.py` (in `make
   check`; the second also compiles `web/examples/keys.c` against the real headers), `node tests/input_emu.mjs` (KEYS in
   the built image in the emulator: a claimed key against an unclaimed one; needs `build/site`); with the feature switched
-  out, `python tests/featureoff_host.py` (in `make check`) and `node tests/featureoff_emu.mjs` (build the image with
-  `ENABLE_INPUT=0` first: KEYS installs anyway and runs with `key()` only). `ENABLE_INPUT=0` leaves `src/app/input.c` out
+  out, `python tests/featureoff_host.py` (in `make check`) and `node tests/featureoff_emu.mjs --dir build/fw-off`
+  (build that image first: `make BUILD=build/fw-off ENABLE_INPUT=0`; KEYS installs anyway and runs with `key()` only). `ENABLE_INPUT=0` leaves `src/app/input.c` out
   of the image and `SYS_Feature` there answering NULL for it, so an app that uses it can be tried on such a system. A
   table that gains a member keeps its old members where they are, raises its revision and grows its size: an app reads
   only what its `size` covers.

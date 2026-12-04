@@ -221,7 +221,7 @@ check:
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Wno-int-to-pointer-cast -Isrc -DSPLIT_IMAGE=1 $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1 -DCORE_BUILD=1 $(CORE_SRC)
-	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) -DINPUT_ENABLE=0 $(SRC)
+	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(filter-out -DINPUT_ENABLE=%,$(FEATURE_FLAGS)) -DINPUT_ENABLE=0 $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc src/variant/nrfb.c
 
 clean:

@@ -40,7 +40,7 @@
 
 #define INPUT_FEATURE_REV 1u
 #define INPUT_FEATURE_MEMBERS 4u      /* down, edges, claim, release: a member added at the end raises the revision */
-#define INPUT_FEATURE_MEMBERS_AT_1 4u /* what revision 1 has, so that "a member added" cannot leave the revision behind */
+#define INPUT_FEATURE_MEMBERS_FIRST 4u /* what the first revision has: a member added raises the count and the revision */
 #define INPUT_EDGE_MAX 16u            /* the ring of changes: a reader slower than this loses the oldest, not the newest */
 
 /* One contact changing. ms is the system's millisecond count when it happened: a later edge has a larger number. */
@@ -63,13 +63,13 @@ typedef struct {
 /* An app reads these, so their layout is fixed: on a radio (4-byte pointers) the table is 20 bytes and an edge is 8.
  * Adding a member at the end raises the member count and the revision together; anything else stops the build here. */
 #ifdef __cplusplus
-static_assert(INPUT_FEATURE_REV != 1u || INPUT_FEATURE_MEMBERS == INPUT_FEATURE_MEMBERS_AT_1,
+static_assert(INPUT_FEATURE_REV != 1u || INPUT_FEATURE_MEMBERS == INPUT_FEATURE_MEMBERS_FIRST,
               "a member added at the end: raise INPUT_FEATURE_REV, and record what the new one has");
 static_assert(sizeof(void *) != 4 || sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS,
               "InputFeature_t: the table's size and its member count do not agree");
 static_assert(sizeof(void *) != 4 || sizeof(InputEdge_t) == 8, "InputEdge_t: an edge's layout changed");
 #else
-_Static_assert(INPUT_FEATURE_REV != 1u || INPUT_FEATURE_MEMBERS == INPUT_FEATURE_MEMBERS_AT_1,
+_Static_assert(INPUT_FEATURE_REV != 1u || INPUT_FEATURE_MEMBERS == INPUT_FEATURE_MEMBERS_FIRST,
                "a member added at the end: raise INPUT_FEATURE_REV, and record what the new one has");
 _Static_assert(sizeof(void *) != 4 || sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS,
                "InputFeature_t: the table's size and its member count do not agree");

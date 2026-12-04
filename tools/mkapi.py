@@ -6,6 +6,9 @@
     python tools/mkapi.py --same     an app's source changed, but nothing people need an update for: keep its version
     python tools/mkapi.py --release  what this build promises the apps goes into tools/api.baseline (a release step)
 
+--tables LIST is for tests/api_baseline_host.py only: it narrows the feature tables the tool sees, so a baseline that
+records one the build does not have can be tried. It is not a release option.
+
 src/module/appver.txt keeps each app's version with a checksum of its source: when the source changes and the version
 doesn't, both commands above say so.
 

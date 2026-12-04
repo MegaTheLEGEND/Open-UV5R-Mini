@@ -158,7 +158,7 @@ new region and probably a layout change, which today means one full cable flash.
 | --- | --- | --- |
 | 0 | Fix `MAKE-APPS.md` on `malloc`; decide what to do about p3 (below); close the two missing safety nets in section 7 (end TX and FMTX in `app_leave`, session ceiling) | Docs match `modules.def`; leaving an app mid-TX ends TX in a test |
 | 1 | Section 4 tooling | Reordering a `fn` line fails CI; old-apps test runs green |
-| 2 | `SYS_Feature`, app storage, input claim | One example app uses all three and installs on a system that has `SYS_Feature` but lacks those features, running with them off (section 14: a system without `SYS_Feature` cannot take it) |
+| 2 | `SYS_Feature`, app storage, input claim | One example app uses all three and installs on a system that has `SYS_Feature` but lacks those features, running with them off (section 14: a system without `SYS_Feature` cannot take it). Two of the three exist (the feature and the input claim, `web/examples/keys.c`); app storage is decisions 1 |
 | 3 | Serial session | A serial-tool example app. The serial interlock that blocks TX while the cable is active stays a core refusal check, separate from the session API (section 12) |
 | 3b | Input read, pin and analog broker, performance hint (section 13) | An example app reads PTT-A and a key mask, reads one analog pin and drives one free pin, and a deliberate request for a protected pin is refused |
 | 4 | Real-time session, receive overlay, sidetone, guarded RF covering CW and FM transmit | A third-party-style CW app builds from the site's app maker with no core changes after this phase, and meets the section 12 timing budget on a dummy load |
