@@ -205,7 +205,7 @@ above.
 
 One capability is not always one table entry. A **feature** is a table of functions an app asks for by id and
 revision, `SYS_Feature(id, min_rev)`, which returns a pointer or NULL. It grows without moving anything, and an app
-can check for it and do without.
+can check for it and do without at run time — but what that takes to *install* is below.
 
 | id | the table | what it is |
 | --- | --- | --- |

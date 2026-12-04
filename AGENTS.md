@@ -131,11 +131,11 @@ then `tools/lift/lift.py --variant nrfb`.
 - The feature tables or the input claim (`src/module/feature.c`, `src/module/feature.h`, `src/app/input.c`,
   `src/app/input.h`) changed: `python tests/input_host.py`, `python tests/feature_host.py` (in `make check`; the second
   also compiles `web/examples/keys.c` against the real headers), `node tests/input_emu.mjs` (KEYS in the built image in
-  the emulator: a claimed key against an unclaimed one; needs `build/site`).
+  the emulator: a claimed key against an unclaimed one; needs `build/site`). A table that gains a member keeps its old
+  members where they are, raises its revision and grows its size: an app reads only what its `size` covers.
 - The app interface itself changed (a new `fn`/`var`, a shared header an app sees, the loader's rules): the apps of the
   apps repo still build and run: `node tests/oldapps_emu.mjs` (every app, opened from BUTTON MAP and left on EXIT, in
-  the emulator; needs `build/site`; a few minutes). A table that gains a member keeps its old members
-  where they are, raises its revision and grows its size: an app reads only what its `size` covers.
+  the emulator; needs `build/site`; a few minutes).
 - `git status`: nothing from `build/` or `firmware/` staged.
 
 ## Contributing

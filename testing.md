@@ -181,8 +181,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   transmission ends with it, the red LED goes out and receive comes back
 - \[ \] TX TIMEOUT 0 (unlimited): a PTT held for two minutes is not cut, and the next PTT works
 - \[ \] TX TIMEOUT 3: a held PTT ends at 45 s; TX TIMEOUT 8: at 120 s, as before (the 60 s ceiling is the app's)
-- \[ \] An app's transmission (TONECALL, MORSE 1) ends by itself at 60 s with TX TIME OUT and a beep, with TX TIMEOUT
-  0, 3 and 8 alike; a PTT pressed under a `ptt_stays` app (SIGNAL METER) is still the radio's and keeps TX TIMEOUT
+- \[ \] An app's transmission (TONECALL, MORSE 1) ends by itself with TX TIME OUT and a beep: at 15 s X TX TIMEOUT when
+  that is 1 to 3 (45 s at 3), else at 60 s (so the same at TX TIMEOUT 0 and 8); a PTT pressed under a `ptt_stays` app
+  (SIGNAL METER) is still the radio's and keeps TX TIMEOUT
 - \[ \] FM RADIO's transmitter (`ENABLE_APP_FMTX`, dummy load): a broadcast is not cut after a minute
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise

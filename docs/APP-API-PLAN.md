@@ -49,6 +49,8 @@ variables**, and a struct is never exported when an accessor will do.
    against the newest version whose interface the radio has"), which avoids this for apps built there. (re-checked) `MAKE-APPS.md`
    line 271 confirms the page's app maker builds against the newest interface the radio has. I still haven't checked how
    apps from the apps repo are built; if they are built once against the newest system, they have the problem.
+   (Now built: `tools/modstamp.py` writes the highest entry the module uses, variables included, and the built modules
+   come out at 125, 174, 183 and 208 instead of the total. `tests/stamp_host.py`. Section 14.)
 2. **Nothing enforces the append-only rule.** `mkapi.py --check` checks that generated files are current, and
    `appver.txt` checks versions. I found no check that a `fn` line was not moved or removed. (re-checked) One struct is
    guarded: `src/module/shelf.c` has a `_Static_assert` on `sizeof(AppDef_t)` and the offset of `ptt_stays`. `Vfo_t`,
@@ -57,7 +59,7 @@ variables**, and a struct is never exported when an accessor will do.
    and `tests/abi_host.py` fail on a moved line. Section 14.)
 3. **Doc drift.** `MAKE-APPS.md` still says "there is no `malloc`" (line 131), but `modules.def` exports
    `malloc=APP_Malloc` (`tests/heap_host.c` exists). Small, but it is what third-party authors read. (re-checked: still
-   there.)
+   there; fixed in phase 0: `MAKE-APPS.md` names `APP_Malloc` and `free`.)
 
 ## 4. Proposed: tooling first (no firmware behaviour change)
 
@@ -67,8 +69,9 @@ variables**, and a struct is never exported when an accessor will do.
 2. **ABI snapshot.** A generated header with `_Static_assert` on `sizeof` and `offsetof` of every struct an app can see,
    and `sizeof(Vfo_t) <= 64` against `var gVfo 64`.
 3. **Minimum-API stamping.** After linking a module, find the highest function index it actually references and write that
-   into `api_count` instead of `API_COUNT`. Not prototyped: the way to find it is the module's relocations or the linker
-   map. Effect: an app that uses only older functions keeps installing on older systems. Variables must count too (section 14, point 1).
+   into `api_count` instead of `API_COUNT`. Built: `tools/modstamp.py` reads the object files' symbols and patches the
+   header after the link, and `api.baseline` records the function count at which each variable appeared so a variable
+   counts too. Effect: an app that uses only older functions keeps installing on older systems.
 4. **Old apps on the new system.** Extend what exists. `tests/userapp_host.mjs --emu` already puts an example app into the
    built image in the emulator, and `tests/repos_host.mjs` covers repository apps. Keep the last released binary of every
    app from the apps repo and run each against the new system: it starts, draws a first frame and leaves on EXIT.
@@ -100,7 +103,7 @@ the end. `APP_NEEDS` stays for apps that cannot work without something.
 | 2 | Real-time session | While a claim or RF session is open the core keeps the loop at `APP_TICK_MIN_MS` (2 ms), holds `gSystemRest` off, defers slow work (display, Bluetooth, serial parsing) and delivers input as timestamped edges | Section 12: the CW build needs 5 ms contact filtering and about 16 ms service. The 10 ms default tick, the 20 ms rest loop and the 20 ms "don't wait" rule are all too slow or too tight for it |
 | 2 | Receive overlay | Part of the RF session: a volatile receive mode (for example USB with a 700 Hz beat, squelch open) that leaves `gVfo` unchanged. The core stops scan, dual watch, call takeover and key beeps from overwriting it, and ends it on leave | Not in the earlier version of this plan |
 | 2 | Sidetone | `AUDIO_*` plus a cancel that returns in under a millisecond, or a `sidetone` option on `RF_Key` | `FMRX_Beep`, `FMRX_BeepTick` and `FMRX_BeepCancel` are not exported; only `FMRX_BeepPrepare` is |
-| 2 | Input read | Extend the tier 1 claim: `INPUT_Read()` returns a bitmask of every key (keypad, direct keys, PTT-A, PTT-B) and edges with timestamps; the power switch is never given | Today an app is only called with `key()` for keypad codes. Section 13 |
+| 2 | Input read | Extend the tier 1 claim: `INPUT_Read()` returns a bitmask of every key (keypad, direct keys, PTT-A, PTT-B) and edges with timestamps; the power switch is never given | The tier 1 table already does this (`down()` is the bitmask, `edges()` the timestamped changes, every key and both PTTs); `key()` still gets what nobody claimed. Section 13 |
 | 2 | Pins and analog | A core-owned broker: `PIN_Claim(id, mode)`, `PIN_Read`, `PIN_Write`, `PIN_Release`, and `ANALOG_Read` / `ANALOG_Stream`, over a table of pins the core says are free. Auto-restored on leave, power-off and crash | Only PC6 is known to be free today. Section 13 |
 | 2 | Performance hint | `SYS_Perf(level)` in a feature table, core-owned, restored on leave; never a raw clock setting | Section 13 |
 | 3 | Raw hardware | Already exported: `BK4819_ReadRegister`, `BK4819_WriteRegister`, `SYSTEM_DelayUs`, `SYSTEM_Raw` | Can't be withdrawn without breaking apps, so freeze, document as unsupported, and defend in the core (section 7). Also exported and in the same class (re-checked): `SYSTEM_WatchdogClear`, `SYSTEM_SetTicksPerSec`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and `le_hci_send_acl_packet` |
@@ -238,7 +241,8 @@ the core, and MORSE only calls the five functions.
 **What it cannot do today.** With only the 1.0.21 exports an app can write BK4819 registers and read `SYSTEM_Raw`, but it has no
 way to read PTT-A and PTT-B (`KEYBOARD_IsPtt*` are not exported) and the core still turns them into voice PTT, so the answer
 is no until tier 1 exists. Even then, keying through raw registers would skip the refusal checks above, which is why the plan
-routes it through the guarded RF API instead.
+routes it through the guarded RF API instead. (Tier 1 is in as of 2026-12-04: the input feature hands an app both PTTs as
+levels and timestamped edges, and claiming them takes them out of voice PTT. The RF and real-time halves are still open.)
 
 **Verdict.** Yes, with three additions: the real-time session, the receive overlay, and sidetone cancel and prepare. All can be
 added as functions at the end of the table; none needs a variable or a major bump. Smallest core change: fix `app_leave` and the
@@ -258,14 +262,14 @@ Bluetooth packets directly? Re-checked against the 1.0.21 source on 2026-12-03.
 
 | Area | Exported to apps now | Not exported |
 | --- | --- | --- |
-| Buttons | `key()` calls for keypad codes | `KEYBOARD_*`, PTT-A, PTT-B, raw rows and columns |
+| Buttons | `key()` calls for keypad codes; every key and both PTTs through the input feature (`down`, `edges`, `claim`) | `KEYBOARD_*`, raw rows and columns |
 | Analog | `BATTERY_Raw`, `BATTERY_Millivolts`, `WIRE_*` (24 kHz sampling of PC6, for the receive-audio wire) | `ADC_Read`, `ADC_Sum`, any other channel |
 | Digital pins | none | `GPIO_*`; no I2C driver exists; SPI1 is the LCD and the external flash |
 | Clock | `SYSTEM_SetTicksPerSec` (tells the timer what rate it measured; it does not change the clock) | `FMRX_ClockFast`, `clock_set` |
 | Bluetooth | `BT_Send`, `BT_AclSend` (27-byte packets), `BT_Raw` with `gBtRaw` (own GATT server, HCI event hook), `le_hci_send_acl_packet`, `ll_hci_create_conn`, `BT_LeAdvStart` (31 bytes), `BT_LeScanStart` | Raw HCI commands, link-layer packets, Bluetooth Classic |
 
 **Buttons: yes.** Extend the tier 1 claim so `INPUT_Read()` covers every key and PTT-A and PTT-B, with timestamped edges (section
-12). The power switch (PB11) stays with the core.
+12). The power switch (PB11) stays with the core. (Done as the input table: `down()`, `edges()`, `claim()`, `release()`.)
 
 **Analog: yes, through a broker, not raw `ADC_Read`.** The converter is shared by the battery (PB3), the mic level for VOX
 (PA1) and the 24 kHz wire sample on PC6, and `ADC_Sum` pauses the wire to take its own reading. An app polling in its tick
