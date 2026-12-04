@@ -1,5 +1,7 @@
-// Leaving an app while it is transmitting (plan section 7, the app_leave net): CW BEACON sends through RADIO_StartTx,
-// which is the app's own transmission, and EXIT while it is sending leaves the app and must stop it.
+// An app's own transmission in the image (plan section 7): CW BEACON sends through RADIO_StartTx, and EXIT leaves with
+// the radio receiving again. Whether it was still sending at the EXIT is not shown here - the message may end first,
+// and the remote's state line reports RX while an app sends (see below) - so the system's cleanup on leave, eviction
+// and power-off is tests/leave_host.c's; this test shows the app-owned transmission itself in the built image.
 //   node tests/leave_emu.mjs
 //
 // The emulator runs with --calib (a made-up transmit calibration): without it RADIO_StartTx is refused and there is
@@ -68,7 +70,7 @@ check((await r.reg('52')) === '028F', 'the app put the chip in transmit (registe
 await r.key('EXIT');                  // pressed while it is sending
 s = await r.state();
 check(s.includes('screen MAIN'), `EXIT leaves the app: ${s}`);
-check(s.includes(' RX ') && !s.includes(' TX '), `the radio is receiving again, its transmission ended: ${s}`);
+check(s.includes(' RX ') && !s.includes(' TX '), `the radio is receiving again: ${s}`);
 r.end();
 
 console.log(bad ? `FAIL: ${bad}` : 'leave_emu: all passed');

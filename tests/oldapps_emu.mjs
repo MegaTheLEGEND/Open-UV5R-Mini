@@ -19,9 +19,11 @@ mkdirSync('build/tmp', { recursive: true });
 class Emu extends LineLink {
   constructor(ext) {
     super();
-    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.texts = [];                 // what the radio draws, as --texts prints it
+    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--texts', ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('EXT WRITE OUTSIDE')) check(false, l);
+      else if (l.startsWith('#text ')) this.texts.push(l.slice(6).split(' ').slice(2).join(' '));
       else if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
     });
   }
@@ -83,9 +85,11 @@ for (let b = 0; b < built.length; b += BATCH) {
     }
     if (!mapped)
       continue;
+    r.texts.length = 0;               // the first frame is what the app draws when it opens
     await r.key('EQ');
     let s = await r.state();
     check(s.includes(`app ${x.m.name.replace(/ /g, '_')}`), `${x.m.name} ${x.m.ver >> 8}.${x.m.ver & 255} opens: ${s}`);
+    check(r.texts.length > 0, `${x.m.name} draws its first frame (${r.texts.length} lines)`);
     await r.key('EXIT');
     s = await r.state();
     check(s.includes('screen MAIN') && !s.includes(' mode '), `${x.m.name} leaves on EXIT: ${s}`);
