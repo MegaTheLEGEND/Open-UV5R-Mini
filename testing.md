@@ -215,6 +215,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] ANTENNA: typing a frequency, `*` the factor
 - \[ \] TIMER: both keep counting while closed; the beep at zero is heard; `#` starts again by itself; PTT leaves it open
 - \[ \] HAM REF: all four sections scroll to the end
+- \[ \] SERIAL (an example, on the page): the PC's terminal sees the line MENU sends, and what is typed there counts
+  in the app; with the app open, a CHIRP read over the cable still starts (its hello ends the app's session) and the
+  radio does not transmit while the cable is in use
 - \[ \] KEYS (`web/examples`): PTT-A and PTT-B count in the app and do not key the radio; EXIT with PTT held leaves
   nothing transmitting, and PTT does nothing until it is pressed again; after the app leaves, a fresh PTT keys the radio
   as voice again; the power switch still turns the radio off with the app open

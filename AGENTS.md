@@ -140,6 +140,12 @@ then `tools/lift/lift.py --variant nrfb`.
   of the image and `SYS_Feature` there answering NULL for it, so an app that uses it can be tried on such a system. A
   table that gains a member keeps its old members where they are, raises its revision and grows its size: an app reads
   only what its `size` covers.
+- The serial session (`src/app/serial.c`, `src/app/serial.h`, `SYS_FEATURE_SERIAL`, the `SERIAL_Feed`/`PROGRAM_Busy`
+  side of `src/app/program.c`) changed: `python tests/serial_session_host.py` (in `make check`), `node
+  tests/serial_emu.mjs` (SERIAL in the built image in the emulator: bytes in, a line out, EXIT, and a CHIRP hello over
+  an open session starting programming; needs `build/site`), and with the programming path itself `python
+  tests/chirp_host.py`, `python tests/uart_host.py` and `python tests/cable_bridge_host.py` (that one needs pyserial).
+  The cable's own bytes are programming's first: `PROGRAM_PollBytes` feeds the app only what is not a hello.
 - The app interface itself changed (a new `fn`/`var`, a shared header an app sees, the loader's rules): the apps of the
   apps repo still build and run: `node tests/oldapps_emu.mjs` (every app, opened from BUTTON MAP and left on EXIT, in
   the emulator; needs `build/site`; a few minutes).

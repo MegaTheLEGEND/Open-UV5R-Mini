@@ -44,6 +44,8 @@ void PROGRAM_Init(void);
  * Bluetooth), this runs the whole session on that link (blocking, with the PROGRAM screen) and returns how it ended:
  * PROGRAM_DONE_WRITTEN means the channels or settings changed and the app must reload them. */
 int  PROGRAM_Poll(void);
+/* True while a session runs (the blocking CHIRP session a hello starts): the app's serial session is refused then. */
+bool PROGRAM_Busy(void);
 /* the same with bytes already read from the cable (the debug monitor reads them first, app/monitor.h) */
 /* The power-on picture a piece at a time, for the remote link (app/remset.c). Writes gather in the sector buffer until
  * another sector is touched or PictureEnd. */

@@ -10,10 +10,16 @@
 #include <stdio.h>
 #include <stddef.h>
 #include "app/input.h"
+#include "app/serial.h"
 #include "module/feature.h"
 
 static int fails;
-static int s_app;                      /* the app the feature is open for */
+static int s_app;
+/* the firmware's: app/updater.c and app/program.c, and the cable (app/serial.c is linked in here too) */
+bool UPD_Busy(void) { return false; }
+bool PROGRAM_Busy(void) { return false; }
+void UART_Send(const uint8_t *data, uint32_t len) { (void)data; (void)len; }
+                      /* the app the feature is open for */
 
 static void ok(bool cond, const char *what)
 {

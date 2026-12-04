@@ -63,6 +63,8 @@ ABI = [
     ('InputFeature_t', 'app/input.h', 20,
      [('size', 0), ('rev', 2), ('down', 4), ('edges', 8), ('claim', 12), ('release', 16)]),
     ('InputEdge_t', 'app/input.h', 8, [('contact', 0), ('down', 1), ('ms', 4)]),
+    ('SerialFeature_t', 'app/serial.h', 20,
+     [('size', 0), ('rev', 2), ('claim', 4), ('read', 8), ('write', 12), ('release', 16)]),
     ('ModRow_t', 'module/loader.h', 16,
      [('def', 0), ('name', 4), ('ver', 8), ('size', 10), ('id', 12), ('flags', 13), ('shelf', 14)]),
     ('TextEntry_t', 'ui/textentry.h', 16,
@@ -75,7 +77,7 @@ ABI_VARS = [('Vfo_t', 'gVfo'), ('BtLeStats_t', 'gBtLe'), ('BtRaw_t', 'gBtRaw')] 
 # Feature tables an app reads through SYS_Feature: baseline name, id, the ABI struct. Their members and size are
 # pinned in abi.h for the build, and recorded in api.baseline across releases (a member or a byte can be added, never
 # taken away).
-TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t')]
+TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t'), ('SYS_FEATURE_SERIAL', 2, 'SerialFeature_t')]
 ABI_PTR = {'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
 
 

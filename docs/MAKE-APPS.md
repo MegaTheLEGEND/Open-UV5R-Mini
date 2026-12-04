@@ -210,6 +210,7 @@ can check for it and do without at run time — but what that takes to *install*
 | id | the table | what it is |
 | --- | --- | --- |
 | 1 | `InputFeature_t` (`app/input.h`) | the keypad and both PTTs as levels and edges, and claiming a contact |
+| 2 | `SerialFeature_t` (`app/serial.h`) | the cable as a session for the open app: claim, read, write, release |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -237,6 +238,17 @@ either. Edges carry the system's millisecond count (`gAppsUptimeMs`), the same o
 `web/examples/keys.c` is the example, and it works without the feature: it asks, gets nothing, and shows the keys
 `key()` delivers.
 
+The serial feature is the **cable** as a session, for a serial tool on the K1 jack (not a second programming path).
+The open app claims it, then `read()` gets the bytes that came since the claim or the last read and `write()` sends
+its own. **Programming always comes first:** every byte still goes through the programming path, a CHIRP hello starts a
+programming session and ends the app's claim at once, and only what programming did not take reaches the app. A claim
+is refused while an update is coming in or a programming session runs, and an update's bytes are not the app's either.
+Like the contacts, the session is the open app's: it ends when the app goes (EXIT, eviction, the power switch, an empty
+battery) or into the background, and only that app ends it. A byte that comes while nothing is claimed is dropped. The
+radio does not transmit while the cable is active, session or not, and a debug build's monitor takes its `!` lines
+before the app sees the rest. `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a
+line, and it says `NO SESSION` when the link is programming's.
+
 ### What happens when an app goes
 
 An app that keyed the radio and then left (EXIT, evicted from its place, the power switch, an empty battery) leaves
@@ -259,6 +271,7 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
 | KEYS | the input feature: every contact as a level and as edges, PTT claimed so it does not key the radio, and the fallback when the feature is not there |
+| SERIAL | the serial session: reads and writes the cable, MENU sends a line, and `NO SESSION` while programming has it |
 
 ### Our apps
 

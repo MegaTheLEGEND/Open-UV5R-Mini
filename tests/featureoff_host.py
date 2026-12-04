@@ -21,6 +21,7 @@ def main():
     r = subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror',
                         '-Isrc', '-DINPUT_ENABLE=0',
                         os.path.join(ROOT, 'src', 'module', 'feature.c'),
+                        os.path.join(ROOT, 'src', 'app', 'serial.c'),
                         os.path.join(ROOT, 'tests', 'featureoff_host.c'),
                         '-o', exe], cwd=ROOT, env=env, capture_output=True, text=True)
     if r.returncode:

@@ -13,6 +13,7 @@
 #include "app/flat.h"
 #include "app/apps.h"
 #include "app/input.h"
+#include "app/serial.h"
 #include "app/apptx.h"
 #include "app/scratch.h"
 #include "store/calib.h"
@@ -2568,10 +2569,12 @@ static void bg_run(bool run)
 #if INPUT_ENABLE
 	INPUT_Foreground(false);             /* the contacts are the open app's, not the background's (app/input.c) */
 #endif
+	SERIAL_Foreground(false);            /* nor has it a session on the cable (app/serial.c) */
 	s_bg_tick(run);
 #if INPUT_ENABLE
 	INPUT_Foreground(true);
 #endif
+	SERIAL_Foreground(true);
 	gAppHeapMark = 2u;
 	bg_swap();
 }
@@ -2597,6 +2600,7 @@ void APP_Evicted(const AppDef_t *a)
 #if INPUT_ENABLE
 	INPUT_Reset(a);                      /* and its contacts are the radio's again, not another app's (app/input.c) */
 #endif
+	SERIAL_Reset(a);                     /* and the cable is not its session any more (app/serial.c) */
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2633,6 +2637,7 @@ static void app_leave(const AppDef_t *a)
 #if INPUT_ENABLE
 	INPUT_Reset(a);
 #endif
+	SERIAL_Reset(a);
 	if (a && s_bg != a)
 		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
@@ -2815,6 +2820,7 @@ static void app_open(const AppDef_t *a)
 #if INPUT_ENABLE
 	INPUT_Open(a);                       /* the contacts are this app's from here (app/input.c) */
 #endif
+	SERIAL_Open(a);                      /* and the cable's session, if it claims it (app/serial.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -4890,6 +4896,8 @@ void APP_Tick(void)
 			MON_Feed(mb, mn);
 		}
 		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
+		if (UPD_Busy() || REMSET_Busy())
+			SERIAL_LinkTaken();          /* an update's or the picture's bytes: not an app's session (app/serial.c) */
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif

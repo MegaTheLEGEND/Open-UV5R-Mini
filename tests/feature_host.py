@@ -22,6 +22,7 @@ def main():
                         '-I', os.path.join(ROOT, 'src'),
                         os.path.join(ROOT, 'tests', 'feature_host.c'),
                         os.path.join(ROOT, 'src', 'app', 'input.c'),
+                        os.path.join(ROOT, 'src', 'app', 'serial.c'),
                         os.path.join(ROOT, 'src', 'module', 'feature.c'), '-o', exe],
                        env=env, capture_output=True, text=True)
     if r.returncode != 0:
@@ -47,8 +48,8 @@ def main():
 
     # an app can see the feature, and the table it reads cannot change silently
     ua = read('src', 'app', 'userapp.h')
-    rc |= ok('#include "app/input.h"' in ua and '#include "module/feature.h"' in ua,
-             'userapp.h: an app sees the feature and the input table')
+    rc |= ok('#include "app/input.h"' in ua and '#include "app/serial.h"' in ua and '#include "module/feature.h"' in ua,
+             'userapp.h: an app sees the feature, the input table and the serial session')
     ih = read('src', 'app', 'input.h')
     rc |= ok('sizeof(InputEdge_t) == 8' in ih and 'sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS' in ih,
              'input.h: the table and an edge keep their size where an app reads them')
@@ -56,8 +57,8 @@ def main():
              'keys.c: an app checks the size up to the members it uses, not the whole of its own header')
 
     # the example app is on the page, in its test, and compiles against the headers an app really gets
-    rc |= ok("'hello', 'dice', 'watch', 'coin', 'ball', 'keys'" in read('tests', 'userapp_host.mjs'),
-             'tests/userapp_host.mjs: KEYS is built with the page\'s toolchain too')
+    rc |= ok("'hello', 'dice', 'watch', 'coin', 'ball', 'keys', 'serial'" in read('tests', 'userapp_host.mjs'),
+             'tests/userapp_host.mjs: KEYS and SERIAL are built with the page\'s toolchain too')
     rc |= ok("keys: 'KEYS:" in read('web', 'make.js'), 'web/make.js: KEYS is one of the examples')
     r = subprocess.run(['gcc', '-fsyntax-only', '-std=c11', '-Wall', '-Wextra', '-Werror',
                         '-I', os.path.join(ROOT, 'src'),

@@ -164,7 +164,8 @@ Tests to build:
 ### Phase 3: serial session
 
 Work: `SERIAL_Claim`, `Read`, `Write`, `Release`, refused while programming or an update runs; it must never starve the programming
-path. The serial interlock that blocks TX while the cable is active stays a **core refusal check**, separate from this API.
+path. **Built** (2026-12-04): `SerialFeature_t` behind `SYS_Feature(SYS_FEATURE_SERIAL, 1)`, `src/app/serial.c`,
+`web/examples/serial.c`, `tests/serial_session_host.c`, `tests/serial_emu.mjs`; see `docs/APP-API-PLAN.md` section 14. The serial interlock that blocks TX while the cable is active stays a **core refusal check**, separate from this API.
 
 Tests: `tests/serial_session_host.c` (refused during `PROGRAM_Busy` and update; auto-release on leave; programming still gets bytes
 while a session is open and idle), re-run `tests/uart_host.py`, `tests/chirp_host.py` if a CHIRP checkout exists, and

@@ -3,6 +3,7 @@
 #if INPUT_ENABLE
 #include "app/input.h"
 #endif
+#include "app/serial.h"
 
 /* The rev of a table: the two bytes after its size (module/feature.h). Read as bytes, so no table is reached through
  * a type it is not. */
@@ -23,14 +24,27 @@ const InputFeature_t INPUT_FEATURE = {
 };
 #endif
 
+/* The cable as a session for the open app (app/serial.c): always in the build, refused while programming or an
+ * update has the link. */
+static const SerialFeature_t SERIAL_FEATURE = {
+	.size = sizeof(SerialFeature_t),
+	.rev = SERIAL_FEATURE_REV,
+	.claim = SERIAL_Claim,
+	.read = SERIAL_Read,
+	.write = SERIAL_Write,
+	.release = SERIAL_Release,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
 } FEATURES[] = {
 #if INPUT_ENABLE
 	{ SYS_FEATURE_INPUT, &INPUT_FEATURE },
-#else
-	{ 0u, 0 },                            /* nothing: SYS_Feature answers NULL for every id */
+#endif
+	{ SYS_FEATURE_SERIAL, &SERIAL_FEATURE },
+#if !INPUT_ENABLE
+	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif
 };
 

@@ -34,6 +34,7 @@
  */
 #include <stdbool.h>
 #include "app/program.h"
+#include "app/serial.h"
 #include "driver/uart.h"
 #include "driver/extflash.h"
 #include "store/settings.h"
@@ -599,11 +600,21 @@ static bool hello(uint8_t *window, const uint8_t *b, int got)
 	return false;
 }
 
+static bool s_busy;                    /* inside a session: PROGRAM_Busy, for the app's serial session */
+
+bool PROGRAM_Busy(void) { return s_busy; }
+
 static int start(uint8_t link)
 {
+	int r;
+
 	s_link = link;
+	s_busy = true;
+	SERIAL_LinkTaken();                /* programming has the cable: an app's session ends here (app/serial.c) */
 	ack(true);
-	return session();
+	r = session();
+	s_busy = false;
+	return r;
 }
 
 int PROGRAM_Poll(void)
@@ -653,5 +664,6 @@ int PROGRAM_PollBytes(const uint8_t *b, int got)
 #endif
 	if (hello(s_window, b, got))
 		return start(LINK_UART);
+	SERIAL_Feed(b, (uint16_t)got);     /* not programming's: the open app's session, if it has one (app/serial.c) */
 	return PROGRAM_IDLE;
 }
