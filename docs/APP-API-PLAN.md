@@ -403,8 +403,12 @@ owner and the ring): the image was at the RAM's edge, so the state is packed rat
 resets it beside the serial session (open, leave, eviction, the call, the sleep, resume) and gives a background app's
 tick nothing. `tests/io_host.c` (in `make check`) is table-driven over all 64 pin ids: one allowed pin and PC6, refused
 pins never configured, claim/read/write/release, the background tick, the analog stream and its refusals and wrap, the
-clock's refusals and restore, another app's reset, and the mutation (PB10 in the allow table fails it). No example app
-for the pins yet; phase 4's CW example is the next one.
+clock's refusals and restore, another app's reset, the link takeover (`IO_LinkTaken`) and the mutation (PB10 in the
+allow table fails it). Level 1 is gated: the tick rate under the fast clock is arithmetic, not a measurement, so the
+shipped build refuses it and `PERF_FAST_MEASURED` turns it on after a radio measurement; the test builds both. The
+members are `pin_claim`/`pin_read`/`pin_write`/`pin_release`/`analog_stream`/`analog_read`/`analog_stop` and
+`set`/`level` rather than the goal's `PIN_*`/`ANALOG_*`/`SYS_Perf` names: one table, two revisions, is the design. No
+example app for the pins yet; phase 4's CW example is the next one.
 
-| Checks | `make check`, `make TOOLCHAIN=...` | 294 `ok` in `make check`; the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
+| Checks | `make check`, `make TOOLCHAIN=...` | 298 `ok` in `make check`; the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
 | Not done | a radio, and the screen/P25 boxes | PC6's output level and the wire's stream need a person at the pin; `testing.md` has the boxes |

@@ -36,8 +36,11 @@ measured**; nobody should write a number for it until it is.
 
 ## 4. Which pins an app may have (open)
 
-Only **PC6** is measured free (`docs/RE-NOTES.md`). `PIN_Claim` and the allow table are not written. Everything else
-stays refused, and a person has to measure a pin before it is added.
+Only **PC6** is measured free (`docs/RE-NOTES.md`). The allow table is written and holds PC6 alone
+(`src/app/io.c`, `SYS_FEATURE_IO`); every other pin stays refused, and a person has to measure a pin before it is
+added. `EXTFLASH_Program` is not limited to an app range: the flash has no per-app region the core could check against,
+so it stays an unguarded export (as the goal allows when no argument-preserving range exists), and `MAKE-APPS.md`
+says so.
 
 ## 5. Whether `SYSTEM_WatchdogClear` stays exported (open)
 

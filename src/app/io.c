@@ -21,6 +21,14 @@
 #define IO_ALLOWED PIN_WIRE
 #endif
 
+/* The fast clock's timer rate: 160 MHz / 64 is 2.5 MHz, but that is arithmetic, not a measurement (system.c's
+ * Timer 2 is on the crystal outside the FM radio; the FM's own rate is measured against its interrupt, bcast.c).
+ * Level 1 is therefore refused in the shipped build until a person measures it on a radio and sets this to 1
+ * (testing.md, "PERF"). The host test builds both. */
+#ifndef PERF_FAST_MEASURED
+#define PERF_FAST_MEASURED 0
+#endif
+
 #ifdef IO_HOST_TEST
 extern void IO_HostConfig(uint8_t pin, uint8_t mode);
 extern bool IO_HostRead(uint8_t pin);
@@ -80,8 +88,23 @@ static void perf_back(void)
 
 void IO_Open(const void *owner)
 {
+	perf_back();                      /* an app opened over another: the clock is the system's again */
+	if (s_flags & F_STREAM)
+		IO_AnalogStop();
 	s_owner = owner;
 	s_flags = F_OPEN | F_FG;
+}
+
+/* Programming, an update or the remote's picture has the radio: the app's pin, its stream and any fast clock go at
+ * once (app.c calls this where SERIAL_LinkTaken is called). The app stays open and may claim again afterwards. */
+void IO_LinkTaken(void)
+{
+	if (!(s_flags & F_OPEN))
+		return;
+	IO_AnalogStop();
+	s_flags &= (uint8_t)~(F_CLAIM | F_OUT | F_HIGH);
+	perf_back();
+	pin_apply(PIN_WIRE, IO_MODE_IN);
 }
 
 void IO_Reset(const void *owner)
@@ -106,8 +129,8 @@ bool IO_Claim(uint8_t pin, uint8_t mode)
 {
 	if (!(s_flags & F_OPEN) || !(s_flags & F_FG) || pin != IO_ALLOWED || (s_flags & F_CLAIM) || mode > IO_MODE_OUT_HI)
 		return false;                 /* no app of ours, the pin is not free, or it is taken */
-	if ((s_flags & F_STREAM) && mode != IO_MODE_IN)
-		return false;                 /* the wire has it: it stays an input while it samples */
+	if (mode != IO_MODE_IN && WIRE_On())
+		return false;                 /* the wire has PC6 (ours, FM's or another app's): it cannot be driven */
 	s_flags |= F_CLAIM;
 	if (mode == IO_MODE_IN)
 		s_flags &= (uint8_t)~(F_OUT | F_HIGH);
@@ -172,8 +195,8 @@ bool IO_AnalogStream(uint8_t pin, uint16_t rate, int16_t *ring, uint32_t n)
 	if (!(s_flags & F_OPEN) || !(s_flags & F_FG) || pin != IO_ALLOWED || rate != WIRE_RATE || !ring
 	    || n < WIRE_BLOCK || n > 0xFFFFu)
 		return false;                 /* only the wire, at its own rate, into a ring that holds a block */
-	if ((s_flags & F_STREAM) || (s_flags & F_OUT))
-		return false;                 /* already sampling, or the app drives the pin */
+	if ((s_flags & F_STREAM) || (s_flags & F_OUT) || (s_flags & F_FAST))
+		return false;                 /* already sampling, the app drives the pin, or the clock is fast */
 	s_ring = ring;
 	s_cap = (uint16_t)n;
 	s_w = 0;
@@ -216,9 +239,11 @@ bool PERF_Set(uint8_t level)
 		perf_back();
 		return true;
 	}
-#if APP_FM_ENABLE
+#if PERF_FAST_MEASURED && APP_FM_ENABLE
 	if (s_flags & F_FAST)
 		return true;
+	if (WIRE_On())
+		return false;                 /* the wire's sample timing and fill maths belong to the normal clock */
 	if (BT_IsConnected() || PROGRAM_Busy() || UPD_Busy())
 		return false;                 /* the link, the cable or the update needs the clock it set up */
 	FMRX_ClockFast();

@@ -224,8 +224,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   with no pulls after EXIT, after an eviction and after the power switch
 - \[ \] WIRE (PC6): an app's 24 kHz stream on the soldered wire shows the receiver's audio; it stops on EXIT and does
   not clash with FM or WIRE
-- \[ \] PERF: level 1 makes the app's own timing six times faster and level 0 puts it back; level 1 is refused while
-  BT SERIAL is connected, while CHIRP programs and while an update runs; leaving the app restores the clock
+- \[ \] PERF: measure the timer's rate at level 1 on a radio (SYSTEM_Ms against a stopwatch; the arithmetic is
+  2.5 MHz, bcast.c measures its own), set `PERF_FAST_MEASURED`, then level 1 makes the app's timing faster and level 0
+  puts it back; with the level on, it is refused while BT SERIAL is connected, while CHIRP programs, while an update
+  runs and while the wire samples; leaving the app, a call, programming taking the radio all restore the clock
   as voice again; the power switch still turns the radio off with the app open
 - \[ \] DODGE: keys are fast enough to play; MENU plays again
 - \[ \] REFLEX: green comes at random; the time looks right

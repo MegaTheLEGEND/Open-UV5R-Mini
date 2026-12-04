@@ -4914,6 +4914,7 @@ void APP_Tick(void)
 		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
 		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE)
 			SERIAL_LinkTaken();          /* an update, a picture or a session (Bluetooth too) has the link (app/serial.c) */
+			IO_LinkTaken();              /* and the app's pin, stream and fast clock go with it (app/io.c) */
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif

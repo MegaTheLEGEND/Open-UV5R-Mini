@@ -263,8 +263,12 @@ and the power switch too, so a bug in an app cannot leave a pin driving.
 filled in the interrupt; `analog_read()` is the last sample, and `analog_stop()` stops it. It is refused if the wire is
 already somebody's (FM, another app's `WIRE_*`) or if the app drives the pin. The battery is not an analog channel
 here: it stays behind `BATTERY_*`. `PERF_Set(level)` is the clock: level 0 is the system's own, level 1 the FM
-receiver's 160 MHz (`FMRX_ClockFast`) with the tick rate set for it; level 1 is refused while a Bluetooth link is up,
-while programming and while an update runs, because each set the clock up for itself. Both go back on leave.
+receiver's 160 MHz (`FMRX_ClockFast`) with the tick rate set for it. **Level 1 is refused in the shipped build**: the
+rate its clock gives the timer is arithmetic (160 MHz / 64) and not a measurement, and the FM radio measures its own
+(`bcast.c`); `PERF_FAST_MEASURED` in `io.c` turns it on once a person has measured it. With the level on, it is also
+refused while a Bluetooth link is up, while programming, while an update runs and while the wire samples, because each
+set the clock up for itself. Both go back on leave, and a programming session, an update or the remote's picture taking
+the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`).
 
 ### What happens when an app goes
 

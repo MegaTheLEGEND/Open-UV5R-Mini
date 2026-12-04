@@ -50,6 +50,7 @@ void IO_HostWrite(uint8_t pin, bool high)
 
 /* the wire, captured */
 static WireTap_t s_tap;
+static void tap_dummy(const int16_t *x, uint32_t n) { (void)x; (void)n; }
 static unsigned s_starts, s_stops;
 bool WIRE_Start(WireTap_t tap)
 {
@@ -124,6 +125,11 @@ int main(void)
 	IO_Release(PIN_WIRE);
 	ok(s_mode[PIN_WIRE] == IO_MODE_IN && !IO_Read(PIN_WIRE), "PC6: release puts it back to an input");
 
+	{
+		s_tap = tap_dummy;               /* somebody else's wire (FM, AUDIO LINK) has PC6 */
+		ok(!IO_Claim(PIN_WIRE, IO_MODE_OUT_LO), "PC6: an output claim is refused while the wire runs");
+		s_tap = 0;
+	}
 	ok(IO_Claim(PIN_WIRE, IO_MODE_OUT_HI), "PC6: an output claim");
 	ok(s_mode[PIN_WIRE] == IO_MODE_OUT_HI, "PC6: configured as output high");
 	ok(IO_Write(PIN_WIRE, false) && s_low == 1, "PC6: a write drives it low");
@@ -137,11 +143,19 @@ int main(void)
 	ok(!IO_AnalogStream(PIN_WIRE, WIRE_RATE, (int16_t[32]){ 0 }, 32), "background: no stream");
 	ok(!PERF_Set(1) && s_fast == 0, "background: no fast clock");
 	IO_Foreground(true);
+#if PERF_FAST_MEASURED
 	ok(PERF_Set(1), "the open app's tick may have the fast clock");
 	ok(s_fast == 1 && s_tps == 2500000u, "level 1 fast-forwards the clock and sets the tick rate");
 	ok(PERF_Level() == 1, "level says 1");
+	ok(!IO_AnalogStream(PIN_WIRE, WIRE_RATE, (int16_t[32]){ 0 }, 32), "the wire is refused while the clock is fast");
 	ok(PERF_Set(0) && s_back == 1 && s_tps == 0, "level 0 puts the clock and the rate back");
+#else
+	ok(!PERF_Set(1), "level 1 is refused in this build: the timer's rate under the fast clock is not measured");
+	ok(PERF_Level() == 0, "level says 0");
+	ok(PERF_Set(0) && s_back == 0, "level 0 is the system's own and needs no change");
+#endif
 	ok(!PERF_Set(2), "there is no level 2");
+#if PERF_FAST_MEASURED
 	s_leave = true;                     /* a build whose clock_fast leaves the clock alone */
 	ok(!PERF_Set(1), "level 1 is refused when the clock did not switch");
 	s_leave = false;
@@ -157,6 +171,7 @@ int main(void)
 			*which[i] = false;
 		}
 	}
+#endif
 
 	/* the wire: refused for what it is not, in order and wrapping for what it is */
 	ok(!IO_AnalogStream(PIN_BK4819_SCK, WIRE_RATE, (int16_t[32]){ 0 }, 32), "analog: only PC6");
@@ -190,6 +205,20 @@ int main(void)
 		ok(!WIRE_On() && s_stops == 1, "analog: stop stops the wire");
 		ok(IO_AnalogRead(PIN_WIRE) == 0, "analog: read is 0 after stop");
 	}
+	/* programming/update/picture: the radio's, and the app stays open to claim again */
+	ok(IO_Claim(PIN_WIRE, IO_MODE_OUT_HI), "link taken: an output claim before it");
+	IO_LinkTaken();
+	ok(s_mode[PIN_WIRE] == IO_MODE_IN, "link taken: PC6 is an input again");
+	ok(!IO_Write(PIN_WIRE, true), "link taken: the claim is gone");
+	ok(IO_Claim(PIN_WIRE, IO_MODE_IN), "link taken: the app may claim again");
+	IO_Release(PIN_WIRE);
+	{
+		static int16_t ring[32];
+		ok(IO_AnalogStream(PIN_WIRE, WIRE_RATE, ring, 32), "link taken: a stream before it");
+		IO_LinkTaken();
+		ok(!WIRE_On(), "link taken: the stream is stopped");
+	}
+
 	/* an output claim refuses the wire, and the wire refuses the claim */
 	{
 		static int16_t ring[32];
@@ -209,7 +238,11 @@ int main(void)
 	IO_Reset(&app_a);
 	ok(s_mode[PIN_WIRE] == IO_MODE_IN, "reset: PC6 is an input again");
 	ok(!IO_Read(PIN_WIRE) && !IO_Write(PIN_WIRE, true), "reset: the claim is gone");
+#if PERF_FAST_MEASURED
 	ok(s_back == 2 && s_tps == 0, "reset: the clock is the system's again");
+#else
+	ok(s_tps == 0, "reset: the tick rate is the system's again");
+#endif
 	ok(!IO_Claim(PIN_WIRE, IO_MODE_IN), "reset: nothing can be claimed without an open app");
 	ok(!PERF_Set(1), "reset: nor the clock");
 

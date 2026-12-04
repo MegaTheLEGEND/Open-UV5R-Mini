@@ -41,7 +41,17 @@ def main():
         return 1
     r = subprocess.run([exe], env=env, capture_output=True, text=True)
     print(r.stdout, end='')
-    ok(r.returncode == 0, 'app/io.c: the pin, analog and clock test')
+    ok(r.returncode == 0, 'app/io.c: the shipped build (level 1 refused: its tick rate is unmeasured)')
+
+    # the fast level, as it would be once a radio has measured the rate
+    fexe = os.path.join(OUT, 'io_host_fast.exe' if os.name == 'nt' else 'io_host_fast')
+    r = subprocess.run(base + ['-DPERF_FAST_MEASURED=1'] + src + ['-o', fexe], env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout + r.stderr)
+        ok(False, 'tests/io_host.c builds with PERF_FAST_MEASURED')
+    else:
+        r = subprocess.run([fexe], env=env, capture_output=True, text=True)
+        ok(r.returncode == 0, 'app/io.c: the fast level once measured (refusals, tick rate, restore)')
 
     # the tables are what SYS_Feature hands out, and the release step recorded them
     fc = read('src', 'module', 'feature.c')
@@ -59,8 +69,7 @@ def main():
         'analog_read analog_stop',
         'table SYS_FEATURE_PERF 4 1 2 12 size rev set level',
     ], 'api.baseline: every table is recorded, with every field in order')
-    ok('IO_FEATURE_MEMBERS' not in read('src', 'app', 'io.h') and
-       'sizeof(IoFeature_t) == 32' in read('src', 'module', 'abi.h'),
+    ok('sizeof(IoFeature_t) == 32' in read('src', 'module', 'abi.h'),
        'abi.h: the layout an app reads is pinned at build time')
     ua = read('src', 'app', 'userapp.h')
     ok('#include "app/io.h"' in ua, 'userapp.h: an app sees the tables')

@@ -56,6 +56,7 @@ typedef struct {
 void IO_Open(const void *owner);
 void IO_Reset(const void *owner);
 void IO_Foreground(bool fg);
+void IO_LinkTaken(void);              /* programming, an update or the picture has the radio now */
 
 bool IO_Claim(uint8_t pin, uint8_t mode);
 bool IO_Read(uint8_t pin);
