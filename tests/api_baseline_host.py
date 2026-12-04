@@ -144,16 +144,18 @@ def main():
 
     with open(BASE, encoding='utf-8') as f:
         base = f.read()
-    row = 'table SYS_FEATURE_INPUT 1 1 4 20'
+    row = 'table SYS_FEATURE_INPUT 1 1 4 20 size rev down edges claim release'
     ok(row in base, 'api.baseline records the input feature table')
     rc, out = base_check(base, 'table_ok.baseline')
     ok(rc == 0, 'the table as recorded: passes')
-    import re
     rc, out = base_check(base, 'table_removed.baseline', ('--tables', ''))
     ok(rc != 0 and 'was removed' in out, 'a build without a table the baseline has fails (the app reads it no more)')
-    rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 1 3 20'), 'table_grew.baseline')
+    rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 1 3 19 size rev down edges claim'),
+                         'table_grew.baseline')
     ok(rc == 0 and 'new at the end' in out and 'table SYS_FEATURE_INPUT' in out,
        'a table that grew since the baseline passes, and needs a release step')
+    rc, out = base_check(base.replace(row, row.replace('down edges', 'edges down')), 'table_order.baseline')
+    ok(rc != 0 and 'moved, was renamed' in out, 'a table whose fields changed place fails')
     rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 1 5 20'), 'table_more.baseline')
     ok(rc != 0 and 'can only grow' in out, 'a baseline that promises a member the code has not got fails')
     rc, out = base_check(base.replace(row, 'table SYS_FEATURE_INPUT 1 2 4 20'), 'table_rev.baseline')

@@ -118,7 +118,9 @@ def main():
     # but lacks the feature. installs() is that same expression, with the system's two numbers for the fake ones: the
     # table's own presence is not in the rule, only the function count is (featureoff_host.py has the feature off).
     def installs(major, count, sys_major, sys_count):
-        return major == sys_major and count <= sys_count
+        e = RULE.replace('h->api_major', str(major)).replace('API_MAJOR', str(sys_major))
+        e = e.replace('h->api_count', str(count)).replace('API_COUNT', str(sys_count))
+        return bool(eval(e.replace('&&', ' and ')))   # the loader's own expression, with the case's numbers in it
 
     newest = len(fn)                      # 209: what a module calling SYS_Feature is stamped
     ok(installs(1, newest, 1, newest), 'an app that calls SYS_Feature (%d) installs on a system that has it (%d)' % (newest, newest))

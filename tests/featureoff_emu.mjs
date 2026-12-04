@@ -1,10 +1,10 @@
 // The input feature's phase 2 exit in the emulator (plan section 14): KEYS, which calls SYS_Feature, on a system that
 // has SYS_Feature but was built without the feature (ENABLE_INPUT=0). It installs (its stamp is 209 either way), it
-// draws NO INPUT FEATURE, keys come to it as key() calls, and PTT is the radio's again: it leaves the app.
+// draws NO FEATURE, keys come to it as key() calls, and PTT is the radio's again: it leaves the app.
 // Build that image first, then run this:
 //   make TOOLCHAIN=/path/to/pi32v2-llvm/bin ENABLE_INPUT=0 -j8
 //   node tests/featureoff_emu.mjs
-// On a feature-on image it fails at "NO INPUT FEATURE": that is the point, the image is the other system.
+// On a feature-on image it fails at "NO FEATURE": that is the point, the image is the other system.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdirSync, readFileSync } from 'node:fs';

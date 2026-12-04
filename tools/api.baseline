@@ -6,6 +6,10 @@
 # it needs a system of at least that many entries (tools/modstamp.py), because the loader only counts
 # functions. A variable cannot be added without a function in the same release, or the two are told
 # apart by nothing.
+#
+# A table line is a feature table an app reads through SYS_Feature: its id, revision, members and size,
+# then every field's name in order. The id and the order never change; a revision, members and size only
+# grow. A table that grew since the baseline is a release step (python tools/mkapi.py --release).
 major 1
 fn memcpy
 fn memset
@@ -261,4 +265,4 @@ gap
 gap
 gap
 mod 40 taskman
-table SYS_FEATURE_INPUT 1 1 4 20
+table SYS_FEATURE_INPUT 1 1 4 20 size rev down edges claim release

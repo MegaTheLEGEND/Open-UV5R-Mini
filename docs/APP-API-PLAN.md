@@ -374,7 +374,7 @@ reported by the agent; these were run again after the work below, on the same co
 
 | Item | Verified now |
 | --- | --- |
-| `make check` | 184 `ok` lines, no FAIL: the baseline (a feature table's members recorded too, and its shrink/removal/revision cases), ABI (every field's offset, and a swap of two members of the input structs), stamp, doc, leave, input, feature and feature-off tests, then the whole system compiled four ways |
+| `make check` | 185 `ok` lines, no FAIL: the baseline (a table's id, revision, members, size and every field in order, with its shrink, removal, reorder and revision cases), ABI (every field's offset, and a swap of two members of the input structs), stamp, doc, leave, input, feature and feature-off tests, then the whole system compiled four ways, the feature-off variant included |
 | Real link | `make TOOLCHAIN=... -j8`: exit 0, 24 modules, stamps `125` x3 (HEARD, SYSINFO, WEATHER), `174` x19, `183` (TASK MANAGER), `208` (FM RADIO); no module in the image calls `SYS_Feature` yet, so none stamps 209 (the page-built KEYS example does); major 1 |
 | `oldapps_emu.mjs` | now written: 42 apps of the apps repo built with the page's toolchain, ten at a time on the shelf, each opened from BUTTON MAP onto its own screen, drawing a first frame and left on EXIT; 126 `ok`, exit 0 |
 | The phase 2 exit above | `ENABLE_INPUT=0` builds the system without the feature (`src/app/input.c` left out, `SYS_Feature` there answering NULL): `featureoff_host.py` (in `make check`), `stamp_host.py` (an app stamped 209 installs on a system at 209 and is refused at 208), and `featureoff_emu.mjs`, where KEYS installs, draws NO FEATURE, takes keys through `key()` only and gives PTT back to the radio |

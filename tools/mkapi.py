@@ -78,7 +78,8 @@ ABI_PTR = {'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: 
 
 def opt(name, default=None):
     """--name VALUE on the command line (the tests run the tool on a copy of modules.def)."""
-    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+    i = sys.argv.index(name) if name in sys.argv else -1
+    return sys.argv[i + 1] if 0 <= i < len(sys.argv) - 1 else default
 
 
 def parse(text):
@@ -262,17 +263,24 @@ BASE_NOTE = ("# tools/api.baseline: what the last release promised the apps (too
              "# A var line's last number is how many functions the system had when it first appeared: an app that uses\n"
              "# it needs a system of at least that many entries (tools/modstamp.py), because the loader only counts\n"
              "# functions. A variable cannot be added without a function in the same release, or the two are told\n"
-             "# apart by nothing.\n")
+             "# apart by nothing.\n"
+             "#\n"
+             "# A table line is a feature table an app reads through SYS_Feature: its id, revision, members and size,\n"
+             "# then every field's name in order. The id and the order never change; a revision, members and size only\n"
+             "# grow. A table that grew since the baseline is a release step (python tools/mkapi.py --release).\n")
 
 
 def table_rows():
-    """(name, id, rev, members, size) for every feature table: what api.baseline records."""
+    """(name, id, rev, members, size, fields) for every feature table: what api.baseline records."""
     inp = open(os.path.join(ROOT, 'src', 'app', 'input.h'), encoding='utf-8').read()
+    m = re.search(r'#define\s+INPUT_FEATURE_REV\s+(\d+)u?', inp)
+    if not m:
+        raise SystemExit('tools/mkapi.py: INPUT_FEATURE_REV is not in src/app/input.h as "#define INPUT_FEATURE_REV n"')
+    rev = int(m.group(1))
     keep = opt('--tables')
     rows = TABLES if keep is None else [t for t in TABLES if t[0] in keep.split(',')]
-    rev = int(re.search(r'#define\s+INPUT_FEATURE_REV\s+(\d+)u?', inp).group(1))
     by = {n: (z, f) for n, _, z, f in ABI}
-    return [(name, tid, rev, len(by[t][1]) - 2, by[t][0]) for name, tid, t in rows]
+    return [(name, tid, rev, len(by[t][1]) - 2, by[t][0], [f for f, _ in by[t][1]]) for name, tid, t in rows]
 
 
 def baseline_text(d, base=BASELINE):
@@ -281,7 +289,7 @@ def baseline_text(d, base=BASELINE):
     s += ['fn %s' % n for n in d['fn']]
     s += ['var %s %d %d' % (n, z, old.get(n, len(d['fn']))) for n, z in d['var']]
     s += ['gap' if 'gap' in m else 'mod %d %s' % (m['id'], m['name']) for m in d['slots']]
-    s += ['table %s %d %d %d %d' % row for row in table_rows()]
+    s += ['table %s %d %d %d %d %s' % (r[0], r[1], r[2], r[3], r[4], ' '.join(r[5])) for r in table_rows()]
     return '\n'.join(s) + '\n'
 
 
@@ -303,8 +311,8 @@ def baseline_read(base=BASELINE):
         elif w[0] == 'gap':
             b['slots'].append(('gap',))
         elif w[0] == 'table':
-            assert len(w) == 6, 'tools/api.baseline: a table line is "table NAME ID REV MEMBERS SIZE"'
-            b['tables'].append((w[1], int(w[2]), int(w[3]), int(w[4]), int(w[5])))
+            assert len(w) >= 6, 'tools/api.baseline: a table line is "table NAME ID REV MEMBERS SIZE FIELDS..."'
+            b['tables'].append((w[1], int(w[2]), int(w[3]), int(w[4]), int(w[5]), w[6:]))
         else:
             raise SystemExit('tools/api.baseline: ' + ln)
     return b
@@ -346,17 +354,23 @@ def baseline_check(d, base=BASELINE, notes=True):
                   % (n, since, len(b['fn'])))
             bad = 1
     new += ['var %s' % n for n, _ in d['var'][len(b['var']):]]
-    cur = {n: (i, rev, mem, size) for n, i, rev, mem, size in table_rows()}
-    for name, tid, rev, mem, size in b['tables']:
+    cur = {n: (i, rev, mem, size, fields) for n, i, rev, mem, size, fields in table_rows()}
+    for name, tid, rev, mem, size, fields in b['tables']:
         if name not in cur:
             print('api.baseline: table %s was removed: an app that reads it has it no more' % name)
             bad = 1
-        elif cur[name][0] != tid or cur[name][1] < rev or cur[name][2] < mem or cur[name][3] < size:
+            continue
+        i, rev2, mem2, size2, fields2 = cur[name]
+        if i != tid or rev2 < rev or mem2 < mem or size2 < size:
             print('api.baseline: table %s was id %d, rev %d, %d members, %d bytes, and is now id %d, rev %d, %d, %d: '
-                  'it can only grow' % ((name,) + (tid, rev, mem, size) + cur[name]))
+                  'it can only grow' % ((name, tid, rev, mem, size) + cur[name][:4]))
             bad = 1
-        elif cur[name] != (tid, rev, mem, size):
-            new.append('table %s' % name)   # it grew: a release step records the new members or bytes
+        elif fields2[:len(fields)] != fields:
+            print('api.baseline: table %s had %s, and now reads %s: a field moved, was renamed or was removed'
+                  % (name, ' '.join(fields), ' '.join(fields2[:len(fields)])))
+            bad = 1
+        elif len(fields2) != len(fields):
+            new.append('table %s' % name)   # it grew: a release step records the new members
     new += ['table %s' % n for n in cur if n not in {t[0] for t in b['tables']}]
     for i, s in enumerate(b['slots']):
         cur = d['slots'][i] if i < len(d['slots']) else None
