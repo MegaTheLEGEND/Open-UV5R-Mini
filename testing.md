@@ -418,5 +418,5 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] BITCHAT 2.0: after EXIT the radio receives as before, and BLE SCAN, BT SERIAL and BT BEACON work as before
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
-- \[ \] NRFB radio (stock V0.04): nothing of ours has run on one. Flash from the page with NRFB picked, then the same list from section 1
+- \[-\] NRFB radio (stock V0.04): flash from the page with NRFB picked, then the same list from section 1. A user did: it starts, CALIB OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03); the rest of the list not reported yet
 - \[ \] NRFB: back to stock V0.04 from the page

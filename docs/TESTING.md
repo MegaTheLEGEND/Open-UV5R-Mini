@@ -8,7 +8,7 @@ What nobody has tried on a radio yet is listed in [testing.md](../testing.md).
 ## Before the first time
 
 1. **Know your radio.** Hold **8** while switching on: `5RMINI NRF` (stock V0.27) or `5RMINI NRFB` (stock V0.04). Files for one
-   never go on the other. NRFB builds exist, but none has ever run on a radio.
+   never go on the other. NRFB has run on one radio so far ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1): it starts, CALIB OK).
 2. **Make a full backup.** The radio's calibration and its voice prompts are in no stock file; the radio has the only copy. The
    internal flash is read with the [rescue route](#the-rescue-route), the external one with [tools/jl_extflash](../tools/jl_extflash/README.md).
 3. **Be ready to open the case.** The cable update mode is part of the app. If an app crashes before it gets there, only the rescue

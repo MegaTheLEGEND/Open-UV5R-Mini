@@ -8,7 +8,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 
 1. Open the page (`flash.html` on the site; the front page, `index.html`, is the about page) in **Chrome or Edge** on a desktop computer (other browsers can build but not flash).
 2. **Your radio**: hold `8` while switching on. Pick the kind it shows, `5RMINI NRF` (stock V0.27) or
-   `5RMINI NRFB` (stock V0.04). NRFB has never been tried on a radio and asks for one more tick. Picking the other kind
+   `5RMINI NRFB` (stock V0.04). NRFB has run on one radio so far and asks for one more tick. Picking the other kind
    throws away the files, the build and the ticks; a file of one kind is refused for the other (stock file, patch,
    loader, settings address and the update mode's marker are each checked: `KINDS` in `web/lib/ufw.js`).
 3. The page downloads the two outside files into your browser by itself: that kind's stock file from its MEGA link
@@ -90,7 +90,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
 
 ## Limits
 
-- NRFB: builds and passes the checks on the PC; never on a radio. The emulated radio of `web_flasher_host.py` is NRF.
+- NRFB: builds and passes the checks on the PC; flashed from this page onto one radio by a user, which starts with its calibration OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03). The emulated radio of `web_flasher_host.py` is NRF.
 - The toolchain version is the one `llvm.wasm` was built from (`LLVM_TAG` in `build-wasm.sh`, now
   pi32v2-23.1.6-2); the native release you build with may differ.
 - Every version is built with the site's toolchain and JieLi libraries, not the ones that commit was made with.
