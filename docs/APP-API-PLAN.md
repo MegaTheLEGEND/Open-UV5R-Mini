@@ -48,8 +48,10 @@ variables**, and a struct is never exported when an accessor will do.
    calls nothing from the last eight. The page already builds apps for the radio's own interface (`MAKE-APPS.md`: "builds
    against the newest version whose interface the radio has"), which avoids this for apps built there. (re-checked) `MAKE-APPS.md`
    line 271 confirms the page's app maker builds against the newest interface the radio has. I still haven't checked how
+   apps from the apps repo are built; if they are built once against the newest system, they have the problem.
    (Now built: `tools/modstamp.py` writes the highest entry the module uses, variables included, and the built modules
-   come out at 125, 174, 183 and 208 instead of the total. `tests/stamp_host.py`. Section 14.)
+   come out at 125, 174, 183 and 208 instead of the total. `tests/stamp_host.py`. The apps repo's builds are checked
+   too: `tests/oldapps_emu.mjs` builds all 42 and runs each on this system. Section 14.)
 2. **Nothing enforces the append-only rule.** `mkapi.py --check` checks that generated files are current, and
    `appver.txt` checks versions. I found no check that a `fn` line was not moved or removed. (re-checked) One struct is
    guarded: `src/module/shelf.c` has a `_Static_assert` on `sizeof(AppDef_t)` and the offset of `ptt_stays`. `Vfo_t`,
@@ -372,9 +374,9 @@ reported by the agent; these were run again after the work below, on the same co
 
 | Item | Verified now |
 | --- | --- |
-| `make check` | 178 `ok` lines, no FAIL: the baseline, ABI (every field's offset, and a swap of two members of the input structs), stamp, doc, leave, input, feature and feature-off tests, then the whole system compiled four ways |
+| `make check` | 184 `ok` lines, no FAIL: the baseline (a feature table's members recorded too, and its shrink/removal/revision cases), ABI (every field's offset, and a swap of two members of the input structs), stamp, doc, leave, input, feature and feature-off tests, then the whole system compiled four ways |
 | Real link | `make TOOLCHAIN=... -j8`: exit 0, 24 modules, stamps `125` x3 (HEARD, SYSINFO, WEATHER), `174` x19, `183` (TASK MANAGER), `208` (FM RADIO); no module in the image calls `SYS_Feature` yet, so none stamps 209 (the page-built KEYS example does); major 1 |
-| `oldapps_emu.mjs` | now written: 42 apps of the apps repo built with the page's toolchain, ten at a time on the shelf, each opened from BUTTON MAP onto its own screen and left on EXIT; 84 `ok`, exit 0 |
+| `oldapps_emu.mjs` | now written: 42 apps of the apps repo built with the page's toolchain, ten at a time on the shelf, each opened from BUTTON MAP onto its own screen, drawing a first frame and left on EXIT; 126 `ok`, exit 0 |
 | The phase 2 exit above | `ENABLE_INPUT=0` builds the system without the feature (`src/app/input.c` left out, `SYS_Feature` there answering NULL): `featureoff_host.py` (in `make check`), `stamp_host.py` (an app stamped 209 installs on a system at 209 and is refused at 208), and `featureoff_emu.mjs`, where KEYS installs, draws NO FEATURE, takes keys through `key()` only and gives PTT back to the radio |
 | The leave net | `leave_emu.mjs`: CW BEACON puts the chip in transmit (register 0x52) and EXIT leaves with the radio receiving; `leave_host.py` covers the state level (leave, a `leave()` that does nothing, eviction, the power switch) |
 | Still open | App storage (decisions 1); the watchdog timeout (decisions 3) and `SYSTEM_WatchdogClear` (decisions 5); p3 (section 9, section 11) - the owner's zip is not in the tree; the `PADDLE_*`/serial/RF/physical-pin tiers (phases 3-4) |

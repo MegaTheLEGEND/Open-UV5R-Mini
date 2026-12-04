@@ -3,6 +3,10 @@
 For an AI agent working in the Open-UV5R-Mini repository (v1.0.21 tree). Read `AGENTS.md` and `APP-API-PLAN.md` first. The plan is
 the design; this file is the job. If they disagree, the plan wins on design and `AGENTS.md` wins on rules.
 
+In this tree the interface has moved past 1.0.21: branch `buff` is at 209 functions (`SYS_Feature`), unreleased, so the
+starting-facts table below is the 1.0.21 release's and the difference is the work itself (`docs/APP-API-PLAN.md`,
+section 14).
+
 ## 1. The goal in one paragraph
 
 Turn the app interface from "held by discipline" into "held by checks", then add the new capabilities the plan describes, without
