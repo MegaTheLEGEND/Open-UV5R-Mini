@@ -26,6 +26,7 @@ class Emu extends LineLink {
     super();
     this.texts = [];                 // what the radio draws, as --texts prints it: '#text y x TEXT'
     this.out = [];                   // what came out of the cable, as lines
+    this.rawOut = 0;                 // and every byte of it, lines or not (a programming reply is not text)
     this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--texts', ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('EXT WRITE OUTSIDE')) check(false, l);
@@ -33,6 +34,7 @@ class Emu extends LineLink {
       else if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
       if (l !== '.' && l[0] !== '#' && l[0] !== '@' && l) this.out.push(l);
     });
+    this.p.stdout.on('data', b => { this.rawOut += b.length; });
   }
   async write(b) { this.p.stdin.write(new TextDecoder().decode(b).replace(/\r\n/, '\n') + '\n\n'); }
   raw(line) { this.p.stdin.write(line + '\n'); }   // the emulator's own: a cable byte, or a key it holds (KEY n)
@@ -86,7 +88,7 @@ await r.key('EQ');
 check((await drawn(r, /^SERIAL$/, 'the title')) === 'SERIAL', 'SERIAL draws its title');
 const g0 = num(/^GOT (\d+) {2}SENT 0$/, await drawn(r, /^GOT \d+ {2}SENT 0$/, 'the session is open'));
 check(g0 !== undefined, 'the session is open: GOT n, SENT 0');
-check(!last(r, /^NO SESSION$/), 'and it claimed the cable (no "NO SESSION" on the screen)');
+check(!last(r, /^NO (SESSION|FEATURE)$/), 'and it claimed the cable (no NO SESSION / NO FEATURE on the screen)');
 
 // a line typed into the emulator is bytes on the cable: the app reads them, and only the printable ones become text
 for (let i = 0; i < 10; i++) { await sleep(50); r.raw(''); }   // let it tick past the opening
@@ -118,6 +120,12 @@ await drawn(r, /^GOT \d+ {2}SENT 0$/, 'a fresh session');
 r.raw('PROGRAMCOLORPROU');
 check((await drawn(r, /^PROGRAMMING$/, 'the programming screen')) !== undefined,
       'the CHIRP hello over an open session starts programming: the radio says PROGRAMMING');
+// and the programming path goes on over the same link: an F is answered (one ack byte and 16 bytes of band limits).
+const was = r.rawOut;
+r.raw('F');
+let answered = false;
+for (let i = 0; i < 60 && !answered; i++) { await sleep(50); answered = r.rawOut - was >= 2; }
+check(answered, 'the programming session gets bytes after the hello, and answers them');
 await sleep(300);
 check(!last(r, /^GOT /) || r.texts.lastIndexOf('PROGRAMMING') > r.texts.lastIndexOf(last(r, /^GOT /)),
       'the app is not drawing any more: programming took the link');

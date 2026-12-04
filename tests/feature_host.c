@@ -19,6 +19,7 @@ static int s_app;
 bool UPD_Busy(void) { return false; }
 bool PROGRAM_Busy(void) { return false; }
 bool PROGRAM_Ready(void) { return true; }
+bool REMSET_Busy(void) { return false; }
 void UART_Send(const uint8_t *data, uint32_t len) { (void)data; (void)len; }
                       /* the app the feature is open for */
 

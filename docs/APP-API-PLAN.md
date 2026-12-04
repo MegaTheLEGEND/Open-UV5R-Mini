@@ -386,11 +386,11 @@ reported by the agent; these were run again after the work below, on the same co
 | Item | Where | What it does |
 | --- | --- | --- |
 | The table | `src/app/serial.h`, `src/app/serial.c` | `SerialFeature_t` at `SYS_FEATURE_SERIAL` (2): `claim()`, `read(out, max)`, `write(data, len)`, `release()`, size 20, revision 1; `api.baseline` records `table SYS_FEATURE_SERIAL 2 1 4 20 size rev claim read write release` |
-| Refusals | `SERIAL_Claim` | no app open or it is in the background, already claimed, `UPD_Busy()`, `PROGRAM_Busy()`: false. Nothing more to the flash |
+| Refusals | `SERIAL_Claim`, `SERIAL_Write` | no app open or it is in the background, already claimed, no cable path (`PROGRAM_Ready`), `UPD_Busy()`, `REMSET_Busy()`, `PROGRAM_Busy()`: false; a write checks the same three busy ones again. Nothing more to the flash |
 | Programming first | `app/program.c` | `PROGRAM_PollBytes` feeds the app only bytes that are not the CHIRP hello; a hello calls `SERIAL_LinkTaken()` before the session, and `app.c` ends a claim when an update or a picture has the link |
 | The app's, one at a time | `app.c`, `app/serial.c` | `SERIAL_Open` on open, `SERIAL_Reset` on leave/eviction/power-off, `SERIAL_Foreground` for a background app; only the app it is open for ends its claim |
 | The example | `web/examples/serial.c` | reads and writes the cable, MENU sends a line, `NO SESSION` when programming has it; on the page as SERIAL |
-| Tests | `tests/serial_session_host.c` (+ `.py`, in `make check`), `tests/serial_emu.mjs` | the host test: 35 cases (refusals including no cable path, claim/release, feed/drop, ring, a background tick, owner, 44 `ok` lines); the emulator: SERIAL opened from BUTTON MAP, 4 bytes in, `SERIAL OK` out, EXIT leaves, and a CHIRP hello over an open session draws PROGRAMMING and takes the app away |
+| Tests | `tests/serial_session_host.c` (+ `.py`, in `make check`), `tests/serial_emu.mjs` | the host test: 39 cases (refusals including no cable path and the picture, claim/release, feed/drop, ring, a background tick, owner, 47 `ok` lines); the emulator: SERIAL opened from BUTTON MAP, 4 bytes in, `SERIAL OK` out, EXIT leaves, a CHIRP hello over an open session draws PROGRAMMING and takes the app away, and an `F` after it is answered |
 | Re-run | `uart_host.py`, `chirp_host.py`, `cable_bridge_host.py` | all pass (cable_bridge needs pyserial; chirp_host needs a CHIRP checkout and `USERPROFILE`) |
 | Checks | `make check`, `make TOOLCHAIN=...` | 231 `ok` in `make check`; the real build exit 0, 24 modules, stamps unchanged (no module calls the new table yet) |
 | Not done | a session on a radio, and the p3 CW port | a person has to try it over the cable; p3 is still the owner's zip and a port of its own |

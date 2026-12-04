@@ -9,8 +9,9 @@
 
 #define APP_VERSION "1.0"   // raise it when you change the app
 
-static const SerialFeature_t *s_se;  // the system's serial session, or 0 on one without it (or when the link is taken)
+static const SerialFeature_t *s_se;  // the system's serial session, or 0 (no feature, refused, or taken)
 static uint32_t s_got, s_sent;       // bytes read, bytes written
+static bool     s_no_feature;        // the system has no serial table at all
 static char     s_text[17];          // the printable end of what came
 static uint8_t  s_len;
 static bool     s_redraw;
@@ -22,6 +23,7 @@ static void enter(void)              // the app opens
 	// size: the members this app uses, down to release, are where its table ends (as web/examples/keys.c does)
 	const uint16_t need = (uint16_t)(offsetof(SerialFeature_t, release) + sizeof(f->release));
 	s_se = f && f->size >= need && f->claim() ? f : 0;
+	s_no_feature = f == 0;
 	s_got = s_sent = 0;
 	s_len = 0;
 	s_text[0] = 0;
@@ -73,7 +75,7 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 		}
 	}
 	if (full)
-		Clear("SERIAL", s_se ? "" : "NO SESSION");
+		Clear("SERIAL", s_se ? "" : s_no_feature ? "NO FEATURE" : "NO SESSION");
 	if (full || s_redraw) {
 		s_redraw = false;
 		PrintBig(40, "SERIAL", COLOR_ACCENT);
@@ -81,7 +83,7 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 		o = PutInt(Put(o, "  SENT "), (int)s_sent);
 		Print(5, b, COLOR_TEXT);
 		Print(7, s_text, COLOR_TEXT);
-		Print(9, s_se ? "MENU SENDS" : "PROGRAMMING?", COLOR_DIM);
+		Print(9, s_se ? "MENU SENDS" : s_no_feature ? "OLD SYSTEM" : "BUSY OR TAKEN", COLOR_DIM);
 		Print(11, "EXIT   LEAVES", COLOR_DIM);
 	}
 	return APPS_STAY;

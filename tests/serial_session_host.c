@@ -16,7 +16,7 @@
 
 static int fails;
 static int s_app;                      /* the app the feature is open for */
-static bool s_upd, s_prog, s_ready = true;   /* the refusals, and the cable path */
+static bool s_upd, s_prog, s_remset, s_ready = true;   /* the refusals, and the cable path */
 
 static void ok(bool cond, const char *what)
 {
@@ -29,6 +29,7 @@ static void ok(bool cond, const char *what)
 bool UPD_Busy(void) { return s_upd; }
 bool PROGRAM_Busy(void) { return s_prog; }
 bool PROGRAM_Ready(void) { return s_ready; }
+bool REMSET_Busy(void) { return s_remset; }
 
 /* the cable, captured */
 static uint8_t s_sent[512];
@@ -64,6 +65,12 @@ int main(void)
 	ok(SERIAL_Write(two, 2) == 2 && s_sent_n == 2 && s_sent[0] == 'A' && s_sent[1] == 'B',
 	   "a write goes out over the cable");
 	ok(SERIAL_Write(0, 2) == 0 && SERIAL_Write(two, 0) == 0, "nothing to send: nothing sent");
+	s_upd = true;
+	ok(SERIAL_Write(two, 2) == 0, "an update coming in: a write is refused, not queued");
+	s_upd = false;
+	s_remset = true;
+	ok(SERIAL_Write(two, 2) == 0, "the remote's picture coming in: a write is refused");
+	s_remset = false;
 
 	/* released, and one app's end is not another's */
 	SERIAL_Open(&s_app);                /* claims from before end */
@@ -82,6 +89,9 @@ int main(void)
 	s_upd = true;
 	ok(!SERIAL_Claim(), "an update coming in: a claim is refused");
 	s_upd = false;
+	s_remset = true;
+	ok(!SERIAL_Claim(), "the remote's picture coming in: a claim is refused");
+	s_remset = false;
 	s_prog = true;
 	ok(!SERIAL_Claim(), "a programming session: a claim is refused");
 	s_prog = false;

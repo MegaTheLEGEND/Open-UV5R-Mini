@@ -11,8 +11,8 @@
  * Programming always comes first. Every byte of the cable still goes through PROGRAM_PollBytes: a CHIRP hello starts a
  * programming session there, the app's claim ends at once (SERIAL_LinkTaken) and none of programming's bytes reach the
  * app; whatever programming did not take is the app's (SERIAL_Feed). A claim is refused while an update is coming in
- * (UPD_Busy) or while a programming session runs (PROGRAM_Busy), and an update's bytes or the remote's picture are not
- * the app's either. So a session can never starve programming: the hello ends it, and programming's own bytes never
+ * (UPD_Busy), while the remote's picture is coming in (REMSET_Busy) or while a programming session runs (PROGRAM_Busy),
+ * and every write checks the same three again: an update's bytes or the picture are not the app's either. So a session can never starve programming: the hello ends it, and programming's own bytes never
  * pass through it.
  *
  * The radio does not transmit while the cable is active (app.c, s_cable_used). That interlock is the core's and a

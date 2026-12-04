@@ -214,6 +214,7 @@ void PROGRAM_Init(void)
 #define s_off false
 void PROGRAM_Init(void)
 {
+	s_up = true;
 	UART_Init(PROGRAM_BAUD);
 }
 #endif
@@ -601,10 +602,11 @@ static bool hello(uint8_t *window, const uint8_t *b, int got)
 }
 
 static bool s_busy;                    /* inside a session: PROGRAM_Busy, for the app's serial session */
+static bool s_up;                      /* PROGRAM_Init ran: the cable's pins are set up */
 
 bool PROGRAM_Busy(void) { return s_busy; }
 
-bool PROGRAM_Ready(void) { return PROGRAM_ENABLE && !s_off; }
+bool PROGRAM_Ready(void) { return PROGRAM_ENABLE && s_up && !s_off; }
 
 static int start(uint8_t link)
 {

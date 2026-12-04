@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: the programming cable as a session for the open app. See app/serial.h. */
 #include "app/serial.h"
 #include "app/program.h"
+#include "app/remset.h"
 #include "app/updater.h"
 #include "driver/uart.h"
 
@@ -58,13 +59,20 @@ bool SERIAL_Claimed(void)
 	return s_claim;
 }
 
+/* The link is somebody else's: an update coming in, the remote's picture, or a programming session. Both the claim and
+ * every write check it, so a session cannot slip a byte into one of them between two ticks of the main loop. */
+static bool link_busy(void)
+{
+	return UPD_Busy() || REMSET_Busy() || PROGRAM_Busy();
+}
+
 bool SERIAL_Claim(void)
 {
 	if (!s_open || !s_fg || s_claim)
 		return false;                  /* no app of ours is open, or the link is somebody's already */
 	if (!PROGRAM_Ready())
 		return false;                  /* no cable path in this build, or the flash check failed (app/program.c) */
-	if (UPD_Busy() || PROGRAM_Busy())
+	if (link_busy())
 		return false;                  /* programming and updates come first: never a second path to the flash */
 	s_claim = true;
 	s_head = s_count = 0;              /* the session starts now: not with what came before */
@@ -89,6 +97,8 @@ uint16_t SERIAL_Write(const uint8_t *data, uint16_t len)
 {
 	if (!s_claim || !s_fg || !data || !len)
 		return 0;
+	if (link_busy())
+		return 0;                      /* the update or the picture has the link: not a byte of the app's */
 	UART_Send(data, len);
 	return len;
 }

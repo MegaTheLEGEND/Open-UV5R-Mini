@@ -242,13 +242,14 @@ The serial feature is the **cable** as a session, for a serial tool on the K1 ja
 The open app claims it, then `read()` gets the bytes that came since the claim or the last read and `write()` sends
 its own. **Programming always comes first:** every byte still goes through the programming path, a CHIRP hello starts a
 programming session and ends the app's claim at once, and only what programming did not take reaches the app. A claim
-is refused while an update is coming in or a programming session runs, and an update's bytes are not the app's either.
+is refused while an update is coming in, the remote's picture is coming in or a programming session runs, and every
+write checks the same three: an update's bytes are not the app's either.
 Like the contacts, the session is the open app's: it ends when the app goes (EXIT, eviction, the power switch, an empty
 battery) or into the background, and only that app ends it. A byte that comes while nothing is claimed is dropped. The
 radio does not transmit while the cable is active, session or not. A debug build's monitor shares the cable: its `!`
 commands are bytes like any other, so an open session sees them and the monitor sees the app's writes (a release build
 has no monitor). `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a line, and it
-says `NO SESSION` when the link is programming's or the build has no cable path.
+says `NO FEATURE` on a system without the table, else `NO SESSION` when the link is programming's or refused.
 
 ### What happens when an app goes
 
