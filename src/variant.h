@@ -21,6 +21,8 @@ typedef struct {
 	uint32_t    vm_end;
 	uint16_t    reg37;      /* BK4819 REG_37 */
 	uint8_t     mic_mask;   /* of the calibration byte at external flash 0xF210 */
+	const uint16_t (*init_extra)[2]; /* BK4819 init writes only this kind's stock firmware has (see driver/bk4819.c) */
+	uint8_t     init_extra_n;
 } Variant_t;
 
 extern const Variant_t gVariant;

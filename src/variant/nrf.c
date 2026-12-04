@@ -10,6 +10,8 @@ const Variant_t gVariant = {
 	.vm_end   = 0xFE000u,
 	.reg37    = 0x1D0Fu,
 	.mic_mask = 0x1Fu,
+	.init_extra = 0,
+	.init_extra_n = 0,
 };
 
 const char UPDATE_Marker[] = "OPENUV5R-UPDATE-MODE/1 writes=A000-7B000,FA000-FE000;";
