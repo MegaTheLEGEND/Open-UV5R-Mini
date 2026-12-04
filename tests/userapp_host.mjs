@@ -48,7 +48,7 @@ const ex = n => EXTRA.includes(n) ? appCode(n) : ['coin', 'ball'].includes(n) ? 
 const hello = ex('hello');
 
 const built = {};
-for (const n of ['hello', 'dice', 'watch', 'coin', 'ball']) {
+for (const n of ['hello', 'dice', 'watch', 'coin', 'ball', 'keys']) {
   const r = built[n] = await make(ex(n));
   check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
 }

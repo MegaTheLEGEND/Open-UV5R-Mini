@@ -50,11 +50,15 @@ def main():
     rc |= ok('#include "app/input.h"' in ua and '#include "module/feature.h"' in ua,
              'userapp.h: an app sees the feature and the input table')
     ih = read('src', 'app', 'input.h')
-    rc |= ok('sizeof(InputFeature_t) == 20' in ih and 'sizeof(InputEdge_t) == 8' in ih,
+    rc |= ok('sizeof(InputEdge_t) == 8' in ih and 'sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS' in ih,
              'input.h: the table and an edge keep their size where an app reads them')
-    rc |= ok('INPUT_POWER' in ih, 'the power switch has a bit only to be refused (input_host.c checks the mask)')
+    rc |= ok('INPUT_FEATURE_MEMBERS == 3u + INPUT_FEATURE_REV' in ih
+             and 'sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS' in ih,
+             'input.h: the revision, the member count and the size are tied together')
 
-    # the example app is on the page, and compiles against the headers an app really gets
+    # the example app is on the page, in its test, and compiles against the headers an app really gets
+    rc |= ok("'hello', 'dice', 'watch', 'coin', 'ball', 'keys'" in read('tests', 'userapp_host.mjs'),
+             'tests/userapp_host.mjs: KEYS is built with the page\'s toolchain too')
     rc |= ok("keys: 'KEYS:" in read('web', 'make.js'), 'web/make.js: KEYS is one of the examples')
     r = subprocess.run(['gcc', '-fsyntax-only', '-std=c11', '-Wall', '-Wextra', '-Werror',
                         '-I', os.path.join(ROOT, 'src'),

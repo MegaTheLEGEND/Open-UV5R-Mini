@@ -1,14 +1,14 @@
 // KEYS: every contact the radio has (the keypad, PTT-A, PTT-B) as a level and as edges, through the input feature.
 //
 // PTT normally keys the radio and closes an app; here the app claims it, so a press counts in this list and the radio
-// stays as it is. A system without the feature answers SYS_Feature with nothing: the app then shows only what key()
-// delivers, and PTT does what it always did.
+// stays as it is. MENU is claimed too: it still reaches the app as an edge, but not as a key. EXIT still leaves.
+// A system without the feature answers SYS_Feature with nothing: the app then shows only what key() delivers.
 #include "app/userapp.h"
 
 #define APP_VERSION "1.0"   // raise it when you change the app
 
 static const InputFeature_t *s_in;   // the system's input feature, or 0 on one without it
-static int      s_a, s_b, s_keys;    // presses since the app opened
+static int      s_a, s_b, s_keys, s_ev;  // PTT-A, PTT-B and key presses since the app opened; keys it was given
 static uint32_t s_ms;                // the time of the newest edge
 static bool     s_redraw;
 
@@ -16,17 +16,17 @@ static void enter(void)              // the app opens
 {
 	const InputFeature_t *f = (const InputFeature_t *)SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);
 
-	// size: what the system's table holds, which may be shorter than ours. claim: the PTTs are ours from here.
-	s_in = f && f->size >= sizeof(InputFeature_t) && f->claim(INPUT_PTT) ? f : 0;
-	s_a = s_b = s_keys = 0;
+	// size: what the system's table holds, which may be shorter than ours. claim: the PTTs and MENU are ours from here.
+	s_in = f && f->size >= sizeof(InputFeature_t) && f->claim(INPUT_PTT | INPUT_BIT(KEY_MENU)) ? f : 0;
+	s_a = s_b = s_keys = s_ev = 0;
 	s_ms = 0;
 	s_redraw = true;
 }
 
-static void leave(void)              // the app closes: hand the PTTs back
+static void leave(void)              // the app closes: hand them back
 {
 	if (s_in)
-		s_in->release(INPUT_PTT);
+		s_in->release(INPUT_PTT | INPUT_BIT(KEY_MENU));
 	s_in = 0;
 }
 
@@ -34,8 +34,8 @@ static AppsResult_t key(KEY_Code_t k)
 {
 	if (k == KEY_ACT_EXIT)
 		return APPS_EXIT;
-	if (!s_in && (k == KEY_ACT_UP || k == KEY_ACT_DOWN))
-		s_keys++;                    // no feature: the keys it does deliver
+	if (k != KEY_INVALID)
+		s_ev++;                      // a key it was given: the claimed ones are edges only
 	s_redraw = true;
 	return APPS_STAY;
 }
@@ -57,6 +57,7 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 				else
 					s_keys++;
 				s_ms = e[i].ms;
+				s_redraw = true;
 			}
 	}
 	if (full)
@@ -67,10 +68,12 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 		o = PutInt(Put(b, "A "), s_a);
 		o = PutInt(Put(o, "  B "), s_b);
 		Print(5, b, COLOR_TEXT);
-		o = PutInt(Put(b, "KEYS "), s_keys);
-		o = PutInt(Put(o, "  AT "), (int)(s_ms % 100000u));
+		o = PutInt(Put(b, "KEY "), s_ev);
+		o = PutInt(Put(o, "  KEYS "), s_keys);
 		Print(7, b, COLOR_TEXT);
-		Print(9, "EXIT   LEAVE", COLOR_DIM);
+		o = PutInt(Put(b, "AT "), (int)(s_ms % 100000u));
+		Print(9, b, COLOR_TEXT);
+		Print(11, "EXIT   LEAVE", COLOR_DIM);
 	}
 	return APPS_STAY;
 }

@@ -2,11 +2,15 @@
 #include "app/input.h"
 
 static uint32_t s_down;                /* the contacts down now */
-static uint32_t s_claim;               /* the ones an app has */
+static uint32_t s_claim;               /* the ones the open app has */
 static uint32_t s_mute;                /* PTT held when an app left: the radio's again only after a let-go */
+static uint32_t s_ms;                  /* the system's count of milliseconds, as app.c hands it in */
+static uint32_t s_seq;                 /* every edge is numbered, so an app can be told the new ones from the old */
+static uint32_t s_since;               /* the last edge from before the app opened */
+static bool     s_open, s_fg;          /* an app is open; and whose turn it is (a background app's tick is not) */
 static InputEdge_t s_edge[INPUT_EDGE_MAX];
+static uint32_t s_edge_seq[INPUT_EDGE_MAX];
 static uint8_t  s_head, s_count;
-static uint32_t s_ms;                  /* the system's count of milliseconds, for the edges */
 
 static void edge(uint32_t bits, bool down)
 {
@@ -16,17 +20,38 @@ static void edge(uint32_t bits, bool down)
 		s_edge[s_head].contact = c;
 		s_edge[s_head].down = down;
 		s_edge[s_head].ms = s_ms;
+		s_edge_seq[s_head] = ++s_seq;
 		s_head = (uint8_t)((s_head + 1u) % INPUT_EDGE_MAX);
 		if (s_count < INPUT_EDGE_MAX)
 			s_count++;
 	}
 }
 
-void INPUT_Tick(uint32_t ms, KEY_Code_t held, bool ptt_a, bool ptt_b)
+void INPUT_Open(void)
+{
+	s_since = s_seq;                   /* the key that opened it is not one of its own edges */
+	s_claim = 0;
+	s_open = true;
+	s_fg = true;
+}
+
+void INPUT_Reset(void)
+{
+	s_claim = 0;
+	s_open = false;
+	s_mute = s_down & INPUT_PTT;       /* held now: not the radio's until it goes up */
+}
+
+void INPUT_Foreground(bool fg)
+{
+	s_fg = fg;
+}
+
+void INPUT_Tick(uint32_t now_ms, KEY_Code_t held, bool ptt_a, bool ptt_b)
 {
 	uint32_t now = 0, up;
 
-	s_ms += ms;
+	s_ms = now_ms;
 	if (held != KEY_INVALID && (unsigned)held < 32u)
 		now |= INPUT_BIT((unsigned)held);
 	if (ptt_a)
@@ -48,18 +73,24 @@ uint32_t INPUT_Down(void)
 
 uint8_t INPUT_Edges(InputEdge_t *out, uint8_t max)
 {
-	uint8_t n = s_count < max ? s_count : max;
+	uint8_t n = 0;
 
-	for (uint8_t i = 0; i < n; i++)
-		out[i] = s_edge[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count + i) % INPUT_EDGE_MAX)];
+	if (!s_open || !s_fg)
+		return 0;
+	while (s_count && s_edge_seq[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count) % INPUT_EDGE_MAX)] <= s_since)
+		s_count--;                     /* from before the app opened: not its own, and not to be read later */
+	while (n < max && n < s_count) {
+		out[n] = s_edge[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count + n) % INPUT_EDGE_MAX)];
+		n++;
+	}
 	s_count = (uint8_t)(s_count - n);
 	return n;
 }
 
 bool INPUT_Claim(uint32_t mask)
 {
-	if (mask & (INPUT_BIT(INPUT_POWER) | INPUT_BIT(KEY_EXIT)))
-		return false;                  /* never an app's: the power switch, and the way out */
+	if (!s_open || !s_fg || (mask & (INPUT_BIT(INPUT_POWER) | INPUT_BIT(KEY_EXIT))))
+		return false;                  /* no app of ours is open, or it asks for what is never an app's */
 	mask &= INPUT_ALL;
 	if (!mask || (mask & s_claim))
 		return false;                  /* it is somebody's already (claims are one app's at a time) */
@@ -75,10 +106,4 @@ void INPUT_Release(uint32_t mask)
 bool INPUT_Taken(uint32_t mask)
 {
 	return (mask & (s_claim | s_mute)) != 0;
-}
-
-void INPUT_Reset(void)
-{
-	s_claim = 0;
-	s_mute = s_down & INPUT_PTT;       /* held now: not the radio's until it goes up */
 }

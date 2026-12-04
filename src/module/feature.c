@@ -2,11 +2,13 @@
 #include "module/feature.h"
 #include "app/input.h"
 
-/* The start every table has (module/feature.h): SYS_Feature needs no more than this. */
-typedef struct {
-	uint16_t size;
-	uint16_t rev;
-} FeatureTable_t;
+/* The rev of a table: the two bytes after its size (module/feature.h). Read as bytes, so no table is reached through
+ * a type it is not. */
+static uint16_t table_rev(const void *table)
+{
+	const uint8_t *b = table;
+	return (uint16_t)(b[2] | (b[3] << 8));
+}
 
 const InputFeature_t INPUT_FEATURE = {
 	.size = sizeof(InputFeature_t),
@@ -27,9 +29,7 @@ static const struct {
 const void *SYS_Feature(uint16_t id, uint16_t min_rev)
 {
 	for (unsigned i = 0; i < sizeof FEATURES / sizeof FEATURES[0]; i++)
-		if (FEATURES[i].id == id) {
-			const FeatureTable_t *t = FEATURES[i].table;
-			return t->rev >= min_rev ? t : 0;
-		}
+		if (FEATURES[i].id == id)
+			return table_rev(FEATURES[i].table) >= min_rev ? FEATURES[i].table : 0;
 	return 0;
 }

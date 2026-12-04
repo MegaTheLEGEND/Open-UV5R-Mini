@@ -1,18 +1,22 @@
 /* PC test of app/input.c (tests/input_host.py builds and runs it): the contacts an app can read and claim.
  *
  * What it asserts:
- *  - what is down is a bitmask, one bit per contact, PTT-A and PTT-B above the keypad's codes;
- *  - every change is an edge: which contact, up or down, and a millisecond count that only grows;
+ *  - what is down is a bitmask, one bit per contact, PTT-A and PTT-B above the keypad's codes, and nothing the radio
+ *    does not have (no power switch, no unused code);
+ *  - every change is an edge: which contact, up or down, and the system's millisecond count, which only grows;
  *  - edges come oldest first, a read takes what it asks for and leaves the rest, and a reader slower than the ring
  *    loses the oldest, never the newest;
- *  - a claim is exclusive, the power switch can never be claimed, and a claim is released by INPUT_Reset (app.c runs
- *    it when an app goes);
- *  - a PTT held while the app goes is not the radio's again until it has been let go;
- *  - the power switch never appears in what is down or in an edge. */
+ *  - the feature is the open app's: nothing is claimed before one opens, a new app sees no edge from before it opened
+ *    (not the key that opened it either), a background app's tick has nothing to claim or read, and a claim is
+ *    exclusive;
+ *  - a claim ends with INPUT_Reset (app.c runs it when an app goes), and a PTT held while the app goes is not the
+ *    radio's again until it has been let go;
+ *  - the power switch and EXIT cannot be claimed. */
 #include <stdio.h>
 #include "app/input.h"
 
 static int fails;
+static uint32_t now;
 
 static void ok(bool cond, const char *what)
 {
@@ -21,48 +25,67 @@ static void ok(bool cond, const char *what)
 		fails++;
 }
 
+/* a tick of the system, 10 ms after the one before */
+static void tick(KEY_Code_t held, bool ptt_a, bool ptt_b)
+{
+	now += 10;
+	INPUT_Tick(now, held, ptt_a, ptt_b);
+}
+
 int main(void)
 {
 	InputEdge_t e[32];
 	uint8_t n;
 
 	ok((INPUT_ALL & INPUT_BIT(INPUT_POWER)) == 0, "the power switch is not a contact");
-	ok((INPUT_ALL & (INPUT_BIT(KEY_1) | INPUT_PTT)) == (INPUT_BIT(KEY_1) | INPUT_PTT), "the keypad and both PTTs are");
+	ok((INPUT_ALL & 0x00E00000ul) == 0, "the codes above the keypad are not contacts");
+	ok((INPUT_ALL & (INPUT_BIT(KEY_1) | INPUT_BIT(KEY_HASH) | INPUT_PTT)) ==
+	   (INPUT_BIT(KEY_1) | INPUT_BIT(KEY_HASH) | INPUT_PTT), "the keypad and both PTTs are");
 
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	/* nothing is an app's before one opens */
+	tick(KEY_INVALID, true, false);
+	ok(INPUT_Down() == INPUT_BIT(INPUT_PTT_A), "the contacts are read whether or not an app is open");
+	ok(!INPUT_Claim(INPUT_BIT(INPUT_PTT_A)), "no app open: a claim is refused");
+	ok(INPUT_Edges(e, 32) == 0, "no app open: no app's edges");
+	tick(KEY_INVALID, false, false);
+
+	/* an app opens */
+	now = 0;
+	INPUT_Open();
 	ok(INPUT_Down() == 0, "nothing down: an empty mask");
 	ok(INPUT_Edges(e, 32) == 0, "and no edges");
 
 	/* PTT-A: down, then up */
-	INPUT_Tick(10, KEY_INVALID, true, false);
+	tick(KEY_INVALID, true, false);
 	ok(INPUT_Down() == INPUT_BIT(INPUT_PTT_A), "PTT-A down is its bit");
 	n = INPUT_Edges(e, 32);
-	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down && e[0].ms == 20, "the press: one edge, with the time");
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down && e[0].ms == now, "the press: one edge, with the time");
+	tick(KEY_INVALID, false, false);
 	ok(INPUT_Down() == 0, "PTT-A up: nothing down");
 	n = INPUT_Edges(e, 32);
-	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down && e[0].ms == 30, "the let-go: another edge, later");
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down && e[0].ms == now, "the let-go: another edge, later");
 
 	/* a key is its own contact */
-	INPUT_Tick(10, KEY_1, false, false);
+	tick(KEY_1, false, false);
 	ok(INPUT_Down() == INPUT_BIT(KEY_1), "a key down is its code's bit");
 	n = INPUT_Edges(e, 32);
-	ok(n == 1 && e[0].contact == KEY_1 && e[0].down && e[0].ms == 40, "the key's press is an edge at its time");
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(n == 1 && e[0].contact == KEY_1 && e[0].down && e[0].ms == now, "the key's press is an edge at its time");
+	tick(KEY_INVALID, false, false);
 	n = INPUT_Edges(e, 32);
 	ok(n == 1 && e[0].contact == KEY_1 && !e[0].down, "and its let-go");
 
 	/* two contacts, oldest first */
-	INPUT_Tick(10, KEY_INVALID, true, false);
+	tick(KEY_INVALID, true, false);
 	n = INPUT_Edges(e, 32);
-	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down && e[0].ms == 60, "PTT-A down again, at its time");
-	INPUT_Tick(10, KEY_INVALID, true, true);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down && e[0].ms == now, "PTT-A down again, at its time");
+	tick(KEY_INVALID, true, true);
 	n = INPUT_Edges(e, 32);
-	ok(n == 1 && e[0].contact == INPUT_PTT_B && e[0].down && e[0].ms == 70, "a second contact's edge follows the first");
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(n == 1 && e[0].contact == INPUT_PTT_B && e[0].down && e[0].ms == now, "a second contact's edge follows the first");
+	tick(KEY_INVALID, false, false);
 	n = INPUT_Edges(e, 32);
 	ok(n == 2 && e[0].contact == INPUT_PTT_A && !e[0].down && e[1].contact == INPUT_PTT_B && !e[1].down,
 	   "two let-gos, oldest first");
+	ok(INPUT_Edges(e, 32) == 0, "and a second read has nothing left");
 
 	/* claims */
 	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_A)), "claim PTT-A");
@@ -77,36 +100,55 @@ int main(void)
 	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "a released contact is the radio's again");
 	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "and the other stays");
 
+	/* a background app's tick: the feature is the open app's */
+	INPUT_Foreground(false);
+	ok(!INPUT_Claim(INPUT_BIT(KEY_1)), "a background app cannot claim a contact");
+	n = INPUT_Edges(e, 32);
+	ok(n == 0, "a background app reads no edges (and takes none from the open one)");
+	INPUT_Foreground(true);
+
 	/* a PTT held while the app goes: not the radio's until it is let go */
-	INPUT_Tick(10, KEY_INVALID, true, true);
+	tick(KEY_INVALID, true, true);
 	INPUT_Reset();
+	ok(!INPUT_Claim(INPUT_BIT(KEY_2)), "after the app goes, nothing can be claimed");
 	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "a PTT held through the app's leave is not the radio's");
-	INPUT_Tick(10, KEY_INVALID, false, true);            /* A let go, B still down */
+	tick(KEY_INVALID, false, true);             /* A let go, B still down */
 	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "let go since: the radio may have it");
 	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "still down: still not");
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	tick(KEY_INVALID, false, false);
 	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "and when it goes up");
+
+	/* a new app sees no edge from before it opened: the key that opened it is not one of its own */
+	tick(KEY_MENU, false, false);               /* the key that opens it */
+	INPUT_Open();
+	ok(INPUT_Edges(e, 32) == 0, "the key that opened the app is not one of its edges");
+	tick(KEY_MENU, false, false);               /* still held */
+	ok(INPUT_Edges(e, 32) == 0, "a key held since before the app opened is not one of its edges either");
+	ok((INPUT_Down() & INPUT_BIT(KEY_MENU)) != 0, "but it is down, and an app may see that");
+	tick(KEY_INVALID, false, false);
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == KEY_MENU && !e[0].down, "the let-go is: the first edge of its own");
 
 	/* a reader slower than the ring loses the oldest, not the newest */
 	for (int i = 0; i < 20; i++) {
-		INPUT_Tick(10, KEY_INVALID, true, false);
-		INPUT_Tick(10, KEY_INVALID, false, false);
+		tick(KEY_INVALID, true, false);
+		tick(KEY_INVALID, false, false);
 	}
 	n = INPUT_Edges(e, 32);
 	ok(n == INPUT_EDGE_MAX, "the ring keeps the newest 16 edges");
 	ok(n == INPUT_EDGE_MAX && !e[n - 1].down && e[n - 1].contact == INPUT_PTT_A, "the newest is the last let-go");
 
 	/* a read in pieces */
-	INPUT_Tick(10, KEY_INVALID, true, false);
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	tick(KEY_INVALID, true, false);
+	tick(KEY_INVALID, false, false);
 	n = INPUT_Edges(e, 1);
 	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down, "a read of one takes the oldest");
 	n = INPUT_Edges(e, 1);
 	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down, "the next call takes the one after");
 
-	/* a contact held since power-on never became a contact of the power switch */
-	ok((INPUT_Down() & INPUT_BIT(INPUT_POWER)) == 0 && INPUT_Claim(INPUT_ALL & ~(INPUT_PTT | INPUT_BIT(KEY_EXIT))),
-	   "every contact but EXIT can be claimed, and the power switch is not among them");
+	/* every contact but EXIT can be claimed: the power switch is not among them */
+	INPUT_Open();
+	ok(INPUT_Claim(INPUT_ALL & ~INPUT_BIT(KEY_EXIT)), "every contact but EXIT can be claimed");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;

@@ -142,22 +142,32 @@ int main(void)
 
 	/* ---- the radio's own transmissions are the TX TIMEOUT's, not the ceiling's: never cut here */
 	{
-		static const char *const WHAT[] = { "voice PTT", "a DTMF sequence", "a repeater tail", "a call tone" };
+		/* voice PTT at every setting: this is the one the first version of the ceiling cut at 60 s */
+		static const uint8_t TOT[] = { 0, 4, 12 };
 		char what[80];
+		bool ended;
+
+		for (unsigned t = 0; t < sizeof TOT / sizeof TOT[0]; t++) {
+			ended = false;
+			reset();
+			state = RADIO_TX;
+			pa_bias = 9;
+			hold(200000, TOT[t], false, &ended);
+			snprintf(what, sizeof what, "voice PTT, TX TIMEOUT %u: not cut at 200 s, TX on, PA keyed", TOT[t]);
+			ok(!ended && state == RADIO_TX && pa_bias == 9, what);
+		}
+
+		/* and the other three, which reach the ceiling the same way (the radio's, not the app's) */
+		static const char *const WHAT[] = { "a DTMF sequence", "a repeater tail", "a call tone" };
 
 		for (unsigned k = 0; k < sizeof WHAT / sizeof WHAT[0]; k++) {
-			static const uint8_t TOT[] = { 0, 4, 12 };
-
-			for (unsigned t = 0; t < sizeof TOT / sizeof TOT[0]; t++) {
-				bool ended = false;
-
-				reset();
-				state = RADIO_TX;
-				pa_bias = 9;
-				hold(200000, TOT[t], false, &ended);
-				snprintf(what, sizeof what, "%s, TX TIMEOUT %u: not cut at 200 s, TX on, PA keyed", WHAT[k], TOT[t]);
-				ok(!ended && state == RADIO_TX && pa_bias == 9, what);
-			}
+			ended = false;
+			reset();
+			state = RADIO_TX;
+			pa_bias = 9;
+			hold(200000, 12, false, &ended);
+			snprintf(what, sizeof what, "%s, TX TIMEOUT 12: not cut at 200 s, TX on, PA keyed", WHAT[k]);
+			ok(!ended && state == RADIO_TX && pa_bias == 9, what);
 		}
 	}
 

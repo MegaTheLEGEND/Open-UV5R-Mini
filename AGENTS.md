@@ -130,7 +130,8 @@ then `tools/lift/lift.py --variant nrfb`.
   transmissions (PTT, DTMF, the tail, a call tone) are there too.
 - The feature tables or the input claim (`src/module/feature.c`, `src/module/feature.h`, `src/app/input.c`,
   `src/app/input.h`) changed: `python tests/input_host.py`, `python tests/feature_host.py` (in `make check`; the second
-  also compiles `web/examples/keys.c` against the real headers). A table that gains a member keeps its old members
+  also compiles `web/examples/keys.c` against the real headers), `node tests/input_emu.mjs` (KEYS in the built image in
+  the emulator: a claimed key against an unclaimed one; needs `build/site`). A table that gains a member keeps its old members
   where they are, raises its revision and grows its size: an app reads only what its `size` covers.
 - `git status`: nothing from `build/` or `firmware/` staged.
 

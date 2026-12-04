@@ -2563,7 +2563,9 @@ static void bg_run(bool run)
 	s_bg_runs = run;
 	bg_swap();
 	gAppHeapMark = 3u;
+	INPUT_Foreground(false);             /* the contacts are the open app's, not the background's (app/input.c) */
 	s_bg_tick(run);
+	INPUT_Foreground(true);
 	gAppHeapMark = 2u;
 	bg_swap();
 }
@@ -2798,6 +2800,7 @@ static void app_open(const AppDef_t *a)
 		s_bg = 0;
 	} else
 		MODULES_Open(a);
+	INPUT_Open();                        /* the contacts are this app's from here (app/input.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -5146,7 +5149,7 @@ void APP_Tick(void)
 	}
 
 	k = key_event();
-	INPUT_Tick(APP_TICK_MS, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
+	INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
 	/* a key an app claimed is that app's: it is read through INPUT_Read and goes no further here (EXIT cannot be
 	 * claimed). s_key_held still knows it is down, and the feature has its edge. */
 	if (k != KEY_INVALID && (unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k))))

@@ -3,10 +3,10 @@
  * What it asserts:
  *  - SYS_Feature answers NULL for an id the system has not got, and for a revision newer than the one it has;
  *  - the input table is handed out at its revision and at any older one (min_rev 0), and its size is its own size;
- *  - the members in it are the system's: claiming through the table takes the contact from the radio, reading it
- *    through the table gives the levels and the edges;
- *  - the layout an app reads is pinned: the table's size does not change without the build saying so
- *    (the static assert in app/input.h). */
+ *  - the members in it are the system's: the table claims only for the open app, reads the same contacts and edges the
+ *    core sees, and releases what it claimed;
+ *  - the layout an app reads is pinned: the table's size and the member count go together, and the static asserts in
+ *    app/input.h would stop the build if they did not. */
 #include <stdio.h>
 #include <stddef.h>
 #include "app/input.h"
@@ -35,10 +35,12 @@ int main(void)
 	ok(offsetof(InputFeature_t, size) == 0 && offsetof(InputFeature_t, rev) == 2,
 	   "size first, then the revision: SYS_Feature reads them without knowing the table");
 
-	/* the members are the system's */
+	/* the table is the open app's, like the core's own functions */
 	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(f->down() == 0 && !f->claim(INPUT_BIT(INPUT_PTT_A)), "no app open: the table claims nothing either");
+	INPUT_Open();
 	ok(f->down() == 0, "the table's down: the contacts as the core has them");
-	INPUT_Tick(10, KEY_3, false, true);
+	INPUT_Tick(20, KEY_3, false, true);
 	ok(f->down() == (INPUT_BIT(KEY_3) | INPUT_BIT(INPUT_PTT_B)), "a key and PTT-B, through the table");
 	ok(f->edges(e, 4) == 2 && e[0].contact == KEY_3 && e[0].down && e[1].contact == INPUT_PTT_B && e[1].down,
 	   "the edges, through the table");

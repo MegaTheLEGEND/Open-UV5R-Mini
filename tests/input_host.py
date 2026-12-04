@@ -44,8 +44,12 @@ def main():
         return 0 if cond else 1
 
     rc |= ok('#include "app/input.h"' in app, 'app.c: the input feature is there')
-    rc |= ok('INPUT_Tick(APP_TICK_MS, s_key_held, s_ptt_a, s_ptt_b);' in app,
-             'app.c: the contacts are read every tick, after the keys')
+    rc |= ok('INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);' in app,
+             'app.c: the contacts are read every tick, after the keys, on the system\'s clock')
+    at = app.rindex('static void app_open(')
+    ao = app[at:app.index(chr(10) + '}' + chr(10), at)]
+    rc |= ok('INPUT_Open();' in ao and ao.index('INPUT_Open();') < ao.index('a->enter();'),
+             'app.c: the feature opens with the app, before its enter() can claim')
     rc |= ok('ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));' in app
              and 'ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));' in app,
              'app.c: a claimed PTT (or one held since the app left) does not key the radio or leave the app')
@@ -57,6 +61,10 @@ def main():
              'app.c: the claims end when the app leaves (and not when the background app is swapped out)')
     rc |= ok('INPUT_Reset();' in body(app, 'void APP_Evicted('),
              'app.c: the claims end when the app is evicted')
+    bg = body(app, 'static void bg_run(')
+    rc |= ok('INPUT_Foreground(false);' in bg and bg.index('INPUT_Foreground(false);') < bg.index('s_bg_tick(run);')
+             < bg.index('INPUT_Foreground(true);'),
+             'app.c: a background app\'s tick has no contacts of the open app\'s')
     rc |= ok('(unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k)))' in app
              and 'k = KEY_INVALID;' in app,
              'app.c: a claimed key is the app\'s, not one for key() or the rest of the core')
