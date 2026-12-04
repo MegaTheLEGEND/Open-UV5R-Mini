@@ -86,8 +86,22 @@ each, levels, edges with a millisecond count, and claims. The readings taken whi
   the same test holds PTT-A and PTT-B in KEYS (counted, and the radio stays on the app's screen, on receive) and
   PTT-A in HEARD, which claims nothing (the PTT closes the app, as it always did). The held-through-EXIT mute is in
   `tests/input_host.c`: the emulator sees a PTT press and the app, but never a voice transmission to check it against.
-- **Gap: installing on a system without the feature.** An app that calls `SYS_Feature` is stamped 209 by phase 1's
-  stamping (it is the newest entry), so a 209-entry system is needed to *install* it, even though the app would run
-  with the feature off. The runtime half is real (the example asks, gets NULL and falls back); the install half needs
-  the `APP_NEEDS`/optional-import rule from plan section 5, which is not built. Until then, an app that can do without
-  a feature should keep calling only entries it needs.
+- **A system without the feature is a build switch.** `ENABLE_INPUT=0` leaves `src/app/input.c` out of the image and
+  leaves `SYS_Feature` there, answering NULL for the input feature (`features.mk`, `src/module/feature.c`). So a system
+  that has `SYS_Feature` but lacks a feature exists and is tested: `tests/featureoff_host.py` (in `make check`),
+  `tests/stamp_host.py` (an app stamped 209 installs on a system at 209 and the release before `SYS_Feature`, 208,
+  refuses it, as it must) and `node tests/featureoff_emu.mjs` (KEYS installs, draws NO FEATURE, takes keys through
+  `key()` only, and PTT is the radio's again).
+- **The install rule stays the loader's** (`api_major == API_MAJOR && api_count <= API_COUNT`). An app that calls
+  `SYS_Feature` is stamped 209, so it installs on a system that has `SYS_Feature` — with a feature it asks for or
+  without it — and a system without `SYS_Feature` refuses it. That is plan section 14's reading of the phase 2 exit
+  criterion; no `APP_NEEDS`/optional-import rule is built, and none is needed for it. An app that must run on a
+  pre-`SYS_Feature` system must not call it.
+
+## Question for the owner: the apps repo's card data
+
+`node tests/userapp_host.mjs` fails 30 cards (`FAIL  APRS: "APRS", Digital`, `FAIL  AUDIO LINK: "Audio link",
+Hardware mod`, ...) before and after this work: run on `67669a8` (the commit before the first API commit) and on the
+current tree, against the same `../UV-5R-Mini-Apps` checkout, both print the same 30 lines (`diff` of the FAIL lines is
+empty). They come from the apps repo's card data against `web/lib/appinfo.js`, not from this work, and they feed the
+old-apps test's card checks. Should the apps repo's cards be repaired?
