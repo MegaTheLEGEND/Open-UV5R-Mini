@@ -85,9 +85,7 @@ for (let b = 0; b < built.length; b += BATCH) {
       continue;
     await r.key('EQ');
     let s = await r.state();
-    // an app with APP_MOD runs as the main screen's mode (mode_tick); the rest show its own screen
-    const up = s.includes(`app ${x.m.name.replace(/ /g, '_')}`) || (s.includes('screen MAIN') && s.includes(' mode '));
-    check(up, `${x.m.name} ${x.m.ver >> 8}.${x.m.ver & 255} opens: ${s}`);
+    check(s.includes(`app ${x.m.name.replace(/ /g, '_')}`), `${x.m.name} ${x.m.ver >> 8}.${x.m.ver & 255} opens: ${s}`);
     await r.key('EXIT');
     s = await r.state();
     check(s.includes('screen MAIN') && !s.includes(' mode '), `${x.m.name} leaves on EXIT: ${s}`);
