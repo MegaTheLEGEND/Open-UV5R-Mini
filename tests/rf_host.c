@@ -22,6 +22,7 @@ uint32_t gAppsUptimeMs;
 static bool s_allowed, s_prog, s_upd, s_rem, s_io;
 static AppTxRefusal_t s_blocked;
 static unsigned s_apply, s_start, s_end, s_beep, s_cancel, s_monitor;
+static unsigned s_overlay_on, s_overlay_off;
 static RadioState_t s_state;
 
 bool MODULES_RfAllowed(const AppDef_t *def) { return s_allowed && def != 0; }
@@ -40,6 +41,7 @@ void RADIO_EndTx(void) { s_end++; s_state = RADIO_RX; }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; s_beep++; }
 void RADIO_BeepCancel(void) { s_cancel++; }
 void RADIO_Monitor(bool on) { if (!on) s_monitor++; }
+void RADIO_Overlay(bool on) { if (on) s_overlay_on++; else s_overlay_off++; }
 
 static void open_a(void) { gAppsUptimeMs += 100u; RF_Open(&app_a); }
 
@@ -140,7 +142,11 @@ int main(void)
 	ok(RF_Key(h, false) && s_state == RADIO_RX, "foreground again: the owner can unkey");
 	RF_Reset(&app_a);
 	open_a();
-	ok(!RF_Overlay(1) && !strcmp(RF_Why(), "OVERLAY UNDECIDED"), "overlay on: refused, no residue");
+	ok(RF_Overlay(1) && s_overlay_on == 1, "overlay on: USB/700 Hz requested");
+	ok(RF_Overlay(0) && s_overlay_off == 1, "overlay off: monitor and tune restored");
+	s_state = RADIO_TX;
+	ok(!RF_Overlay(1) && !strcmp(RF_Why(), "RADIO HELD"), "overlay on while transmitting: refused");
+	s_state = RADIO_RX;
 	ok(RF_Sidetone(700u, 100u) && s_beep == 1, "sidetone: beep");
 	RF_Cancel();
 	ok(s_cancel == 1, "cancel: the beep primitive's cancel");
@@ -243,7 +249,16 @@ int main(void)
 	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "BATTERY LOW"), "prepare after the battery dropped: refused");
 	s_blocked = APP_TX_OK;
 	ok(RF_Session(false), "session off: true");
-	ok(!RF_Session(true) && !strcmp(RF_Why(), "TIME UNDECIDED"), "session on: refused (timing not measured)");
+	ok(RF_Session(true) && RF_SessionActive(), "session on: foreground APP_RF gets the 2 ms loop budget");
+	ok(!RF_ServiceDue(RF_SERVICE_SERIAL), "serial service: not due immediately");
+	gAppsUptimeMs += 4u;
+	ok(!RF_ServiceDue(RF_SERVICE_SERIAL), "serial service: still not due at 4 ms");
+	gAppsUptimeMs += 1u;
+	ok(RF_ServiceDue(RF_SERVICE_SERIAL), "serial service: due at the requested 5 ms");
+	ok(RF_Session(false) && !RF_SessionActive(), "session off: the loop budget is released");
+	s_prog = true;
+	ok(!RF_Session(true) && !strcmp(RF_Why(), "CORE HAS RADIO"), "session on during programming: refused");
+	s_prog = false;
 	ok(RF_Why() != 0, "every refusal has a reason");
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);

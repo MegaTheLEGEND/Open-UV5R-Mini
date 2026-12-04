@@ -97,12 +97,12 @@ the end. `APP_NEEDS` stays for apps that cannot work without something.
 
 | Tier | Capability | Sketch | Notes |
 | --- | --- | --- | --- |
-| 1 | App storage | `APP_Load(key, buf, len)` / `APP_Save(...)`, per app, journaled by the core | Apps still lose all variables on close. `STORE_Put` is the channel store (`STORE_LO` in the external flash), not this |
+| 1 | App storage | `APP_Load(key, buf, len)` / `APP_Save(...)`, per app, journaled by the core | Apps still lose all variables on close. `STORE_Put` is the channel store (`STORE_LO` in the external flash), not this. **Decision E:** shelf cache, 256 bytes per app, two 4 KB sectors as a sequence/CRC ring, at most one save every 5 s; no export or data path exists in major 1, and adding one would change `API_COUNT` 209 |
 | 1 | Input claim | `INPUT_Ptt()` debounced bitmask; `INPUT_Claim(mask)` / release, auto-released on app leave and power-off | Needed by anything that treats PTT as a key. **Built** as `InputFeature_t` behind `SYS_Feature(1)` (`src/app/input.h`): `down()`, `edges()`, `claim()`, `release()` - one table, not one slot per call |
 | 2 | Serial session | `SERIAL_Claim()`, `Read`, `Write`, `Release`, refused while `PROGRAM_Busy()` or an update runs. **Built** as `SerialFeature_t` behind `SYS_Feature(2)` (`src/app/serial.c`): the programming path feeds the app only what is not a hello, and a hello ends the claim | Must never starve the programming path |
 | 2 | Guarded RF | `RF_Request(freq, power, mode, max_ms)` returns a handle; `RF_Key(h, on)`. The core runs the refusal checks, owns PA sequencing and forces PA off on leave, power-off, TOT or low battery | `FMTX_*` is already exported, so there are two RF paths to cover. Add an `APP_RF "..."` card flag like `APP_MOD`. Needs a `RF_Prepare(h)` (PA-off retune during the gap before a mark, so a following `RF_Key` is fast), or the core does it on its own. The refusal checks are core state and must be listed: programming, updating, serial activity, TX already active, busy channel, key lock, low battery, band and calibrated power |
-| 2 | Real-time session | While a claim or RF session is open the core keeps the loop at `APP_TICK_MIN_MS` (2 ms), holds `gSystemRest` off, defers slow work (display, Bluetooth, serial parsing) and delivers input as timestamped edges | Section 12: the CW build needs 5 ms contact filtering and about 16 ms service. The 10 ms default tick, the 20 ms rest loop and the 20 ms "don't wait" rule are all too slow or too tight for it |
-| 2 | Receive overlay | Part of the RF session: a volatile receive mode (for example USB with a 700 Hz beat, squelch open) that leaves `gVfo` unchanged. The core stops scan, dual watch, call takeover and key beeps from overwriting it, and ends it on leave | Not in the earlier version of this plan |
+| 2 | Real-time session | While a claim or RF session is open the core keeps the loop at `APP_TICK_MIN_MS` (2 ms), holds `gSystemRest` off, defers slow work (display, Bluetooth, serial parsing) and delivers input as timestamped edges | **Built** for foreground `APP_RF` (`S_SESSION`, `RF_SessionActive`, `RF_ServiceDue`, `main.c`/`app.c`): display 20 ms, Bluetooth 10 ms, serial 5 ms. Section 12's 5 ms contact filtering and about 16 ms service remain requested targets, not measurements |
+| 2 | Receive overlay | Part of the RF session: a volatile receive mode (for example USB with a 700 Hz beat, squelch open) that leaves `gVfo` unchanged. The core stops scan, dual watch, call takeover and key beeps from overwriting it, and ends it on leave | **Built:** `RADIO_Overlay` tunes 700 Hz beside `gVfo`, saves/restores monitor, and `app.c` skips scan/dual-watch/call; `RF_Overlay(1)` is accepted |
 | 2 | Sidetone | `AUDIO_*` plus a cancel that returns in under a millisecond, or a `sidetone` option on `RF_Key` | `FMRX_Beep`, `FMRX_BeepTick` and `FMRX_BeepCancel` are not exported; only `FMRX_BeepPrepare` is |
 | 2 | Input read | Extend the tier 1 claim: `INPUT_Read()` returns a bitmask of every key (keypad, direct keys, PTT-A, PTT-B) and edges with timestamps; the power switch is never given | Today an app is only called with `key()` for keypad codes. Section 13 |
 | 2 | Pins and analog | A core-owned broker: `PIN_Claim(id, mode)`, `PIN_Read`, `PIN_Write`, `PIN_Release`, and `ANALOG_Read` / `ANALOG_Stream`, over a table of pins the core says are free. Auto-restored on leave, power-off and crash | Only PC6 is known to be free today. Section 13 |
@@ -161,7 +161,7 @@ new region and probably a layout change, which today means one full cable flash.
 | 2 | `SYS_Feature`, app storage, input claim | One example app uses all three and installs on a system that has `SYS_Feature` but lacks those features, running with them off (section 14: a system without `SYS_Feature` cannot take it). Two of the three exist (the feature and the input claim, `web/examples/keys.c`); app storage is decisions 1 |
 | 3 | Serial session | A serial-tool example app. The serial interlock that blocks TX while the cable is active stays a core refusal check, separate from the session API (section 12). Built: `web/examples/serial.c`, `tests/serial_session_host.c`, `tests/serial_emu.mjs` (section 14) |
 | 3b | Input read, pin and analog broker, performance hint (section 13) | An example app reads PTT-A and a key mask, reads one analog pin and drives one free pin, and a deliberate request for a protected pin is refused |
-| 4 | Real-time session, receive overlay, sidetone, guarded RF covering CW and FM transmit | A third-party-style CW app builds from the site's app maker with no core changes after this phase, and meets the section 12 timing budget on a dummy load |
+| 4 | Real-time session, receive overlay, sidetone, guarded RF covering CW and FM transmit | A third-party-style CW app builds from the site's app maker with no core changes after this phase, and meets the section 12 timing budget on a dummy load. Session/overlay/PA-off are built; the timing budget and p3 port remain bench/zip gated |
 | 5 | Update `MAKE-APPS.md`: tier table, `APP_RF`, `APP_NEEDS`, the compatibility rules, example apps | A new contributor can add an API entry using only the docs |
 
 Each phase only appends to the API.
@@ -186,7 +186,7 @@ them. I did not attempt the port.
 
 ## 11. Open questions
 
-- Where should per-app storage live (internal flash, the external flash, a reserved sector) and how many bytes per app?
+- ~~Where should per-app storage live (internal flash, the external flash, a reserved sector) and how many bytes per app?~~ **Answered 2026-12-04 (decision E):** the shelf cache, 256 bytes per app, two 4 KB sectors as a CRC/sequence ring, at most one save every 5 s. No export/data path exists in major 1; see `docs/APP-API-DECISIONS.md` section 1.
 - Do external-flash apps (ids 64+) get the same API and the same RF rules as built-in ones?
 - Should the site's app maker require a warning tick for an RF-flagged app, as it does for `APP_MOD`?
 - Is "unsupported but frozen" acceptable for raw BK4819 access and `FMTX_*`, or should the next major remove them?
@@ -379,7 +379,7 @@ reported by the agent; these were run again after the work below, on the same co
 | `oldapps_emu.mjs` | now written: 42 apps of the apps repo built with the page's toolchain, ten at a time on the shelf, each opened from BUTTON MAP onto its own screen, drawing a first frame and left on EXIT; 126 `ok`, exit 0 |
 | The phase 2 exit above | `ENABLE_INPUT=0` builds the system without the feature (`src/app/input.c` left out, `SYS_Feature` there answering NULL): `featureoff_host.py` (in `make check`), `stamp_host.py` (an app stamped 209 installs on a system at 209 and is refused at 208), and `featureoff_emu.mjs`, where KEYS installs, draws NO FEATURE, takes keys through `key()` only and gives PTT back to the radio |
 | The leave net | `leave_emu.mjs`: CW BEACON puts the chip in transmit (register 0x52) and EXIT leaves with the radio receiving; `leave_host.py` covers the state level (leave, a `leave()` that does nothing, eviction, the power switch) |
-| Status after owner decisions | All thirteen decisions are recorded in `docs/APP-API-DECISIONS.md` section 10; the external blockers are the p3 zip and the bench measurements. The real-time session, overlay, app storage and PA-off assert remain follow-up implementations; phase 4's guarded RF, example and cleanup are shipped |
+| Status after owner decisions | All thirteen decisions are recorded in `docs/APP-API-DECISIONS.md` section 10; the external blockers are the p3 zip and the bench measurements. The PA-off write, foreground `APP_RF` session and USB/700 Hz overlay are implemented; app storage has no code path (documented, not exported); phase 4's guarded RF, example and cleanup are shipped |
 
 **2026-12-04, Phase 3: the serial session (as reported by the agent; run here).** On `buff`, not pushed.
 
@@ -392,7 +392,7 @@ reported by the agent; these were run again after the work below, on the same co
 | The example | `web/examples/serial.c` | reads and writes the cable, MENU sends a line, `NO SESSION` when programming has it; on the page as SERIAL |
 | Tests | `tests/serial_session_host.c` (+ `.py`, in `make check`), `tests/serial_emu.mjs` | the host test: 39 cases (refusals including no cable path and the picture, claim/release, feed/drop, ring, a background tick, owner, 47 `ok` lines); the emulator: SERIAL opened from BUTTON MAP, 4 bytes in, `SERIAL OK` out, EXIT leaves, a CHIRP hello over an open session draws PROGRAMMING and takes the app away, and an `F` after it is answered (16 `ok`) |
 | Re-run | `uart_host.py`, `chirp_host.py`, `cable_bridge_host.py` | all pass (cable_bridge needs pyserial; chirp_host needs a CHIRP checkout and `USERPROFILE`) |
-| Checks | `make check`, `make TOOLCHAIN=...` | 234 `ok` at that phase (the current count is 528); the real build exit 0, 24 modules, stamps unchanged (no module calls the new table yet) |
+| Checks | `make check`, `make TOOLCHAIN=...` | 234 `ok` at that phase (the current count is 537); the real build exit 0, 24 modules, stamps unchanged (no module calls the new table yet) |
 | Not done | a session on a radio, and the p3 CW port | a person has to try it over the cable; p3 is still the owner's zip and a port of its own |
 
 **Phase 3b — pins, analog and the clock (2026-12-04, built).** `IoFeature_t` and `PerfFeature_t` behind
@@ -413,10 +413,10 @@ shipped build refuses it and `PERF_FAST_MEASURED` turns it on after a radio meas
 members are `pin_claim`/`pin_read`/`pin_write`/`pin_release`/`analog_stream`/`analog_read`/`analog_stop` and
 `set`/`level` rather than the goal's `PIN_*`/`ANALOG_*`/`SYS_Perf` names: one table, two revisions, is the design. The pin example is `web/examples/pin.c`: it samples PC6 through `SYS_FEATURE_IO`, MENU switches the pad to a driven output, and EXIT releases it; a refused wire stream says `NO WIRE`, not a fake sample. `tests/pin_example_host.mjs` builds it through the page's own app maker and checks its hardware-mod card, while `tests/pin_host.c` executes its enter/key/tick/leave against a stand-in IO table and screen, including output low, the return to the wire and the refused stream.
 
-| Checks | `make check`, `make TOOLCHAIN=...` | 298 `ok` at that phase (the current count is 528); the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
+| Checks | `make check`, `make TOOLCHAIN=...` | 298 `ok` at that phase (the current count is 537); the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
 | Not done | a radio and the screen/P25 boxes | PC6's output level and the wire's stream need a person at the pin; the boot guard is counted through `tests/io_host.c`; the emulator check is Level B and needs the input in the test limitation line; the timer rate and delay-loop constant are radio measurements; `testing.md` has the boxes |
 
-**Phase 4 — guarded RF and sidetone (2026-12-04, built; receive overlay is off-only; the real-time session and the p3 port are not).**
+**Phase 4 — guarded RF and sidetone (2026-12-04, built; session and overlay added later the same day; the p3 port is not).**
 `RfFeature_t` behind `SYS_Feature(SYS_FEATURE_RF, 1)` (id 5): `src/app/rf.c`/`rf.h`, with request/prepare/key/release,
 session, overlay, sidetone, cancel and `why()`. The app surface has no register, pin or timing symbol. The capability
 is the marker `"RF"` in `ModHead_t.modes` (offset 44), written by `web/lib/userapp.js` for a source with
@@ -436,8 +436,8 @@ and ends a prepared session that is never keyed at its `max_ms` deadline. `FMTX_
 question is in DECISIONS 9.6, not silently changed. `tests/rf_host.py` (in `make check`, the goal's refusal-table shape) proves: the grant; every refusal (no app, not APP_RF, power,
 mode, time, band, core busy, IO held, already keyed, a second request, busy channel, low battery, key lock, cable
 activity); prepare/key; the deadline back to receive; a session that loses its permission while keyed; link takeover;
-another app's reset not ending it; leave/evict/power restore; overlay off and its refusal; sidetone and cancel; session
-refusal. It also checks the page's marker offset against `offsetof(ModHead_t, modes)`, that the loader reads the
+another app's reset not ending it; leave/evict/power restore; overlay on/off, its transmit refusal and reset cleanup;
+sidetone and cancel; session on/off, the 5 ms serial service due, and refusal while programming. It also checks the page's marker offset against `offsetof(ModHead_t, modes)`, that the loader reads the
 same three bytes and that the page refuses APP_RF with APP_MODE/APP_MODES, that `RF_Init` clears the uninitialised
 `.ram2`, that `APP_TxRefusal`'s enum gates request/key/tick, that `RF_LinkTaken` is inside its `if` on both programming
 paths, and that `RADIO_BeepCancel` reaches both the BK4819 and the DAC cancel. Fails-first (mutations on copies of rf.c): the APP_RF predicate removed gives `FAIL undeclared RF: refused`;
@@ -447,11 +447,23 @@ built header's `"RF\0"` at offset 44 and the card's RF flag; it does not cover r
 `RF_GAP_MS` is their 10 ms sum. A rekey before that gap is refused with `RADIO HELD`; the stub-clock case drives
 `gAppsUptimeMs` from 100000 to 100009 and at 100010, so the requested timing is host-tested, not measured on a radio.
 
-| Checks | `make check`, `make TOOLCHAIN=...` | 528 `ok` in `make check`; the real build exit 0, 24 modules, no overflow; `.bss` 0xd910 (0xd908 at `c42b24f`); `.ram2` 0x879c of 0x88F0 (340 left) |
+| Checks | `make check`, `make TOOLCHAIN=...` | 537 `ok` after the session/overlay follow-up; the real build exit 0, 24 modules, no overflow; `.bss` 0xd910 (0xd908 at `c42b24f`); `.ram2` 0x87b4 of 0x88F0 (316 left) |
 | Cleanup coverage | `tests/rf_host.c`, `tests/rf_cleanup_host.c`, `tests/input_host.c`, `tests/leave_host.c` in `make check` | the RF/input end that `app_leave`/`APP_Evicted` perform for EXIT, eviction and power-off, an APPTX ceiling, the real `TOT_AppTick` path (`TOT_Tick` timeout and `TOT_Response`: state, reason, beep, RF close, PTT claim; the host executes the production `TOT_Refusal`/`TOT_RefusalText`/`TOT_BottomLine` in `app/tot.c`, the exported `APP_TxRefused` moved there, and asserts the rendered `TX TIME OUT` and `COLOR_TX` screen fields), low battery, an app that stopped using the session while the core still ran (a truly hung tick needs the watchdog, DECISIONS 9.7), and a prepared-but-never-keyed deadline all end in receive (through `RADIO_Apply`), PA off, both `gVfo` fields back and the PTT claim released; the held-PTT case proves the claim bit free immediately, then the `s_mute` hold until let go after the app leaves; `rf_cleanup_host.py` also asserts all four app.c sequences (`app_leave`, `APP_Evicted`, sleep, a call) call `INPUT_Reset` before `RF_Reset`; its one TOT source check is only the `APP_Tick` call-site wiring, not behaviour; the `main_view` display call site itself is not host-executed, only the production reader it calls; the overlay-off case leaves the monitor alone |
-| Not done | the real-time session, receive overlay, app storage and PA-off assert are follow-up implementations; the p3 CW port and the bench measurements are external | the owner decisions are recorded in `docs/APP-API-DECISIONS.md` section 10; the shipped defaults stay until the follow-up code is written |
+| Not done | the p3 CW port and the bench measurements are external; app storage remains design-only because no `APP_Load`/`APP_Save` export exists | the PA-off write, session and overlay are in the tree; the owner decisions are recorded in `docs/APP-API-DECISIONS.md` section 10; the 4/1/5 ms and 5/16 ms figures remain requested, not measured |
 
-**Owner decisions, recorded 2026-12-04.** All thirteen are in `docs/APP-API-DECISIONS.md` section 10. The policy blockers are closed; the shipped defaults stay until the follow-up implementation is written.
+**Owner decisions, recorded 2026-12-04.** All thirteen are in `docs/APP-API-DECISIONS.md` section 10. The policy blockers are closed.
+
+**Follow-up implementation, 2026-12-04.** The tree now carries the non-external decisions:
+
+| Decision | Where | Evidence |
+| --- | --- | --- |
+| PA off before any app | `src/driver/bk4819.c`, `BK4819_Init` | `BK4819_SetPa(0, 0)` writes REG_36 `0x007F` immediately after the SPI GPIO setup and before the rest of init; the real image links; no watchdog timeout is claimed |
+| Foreground `APP_RF` session | `src/app/rf.c`, `rf.h`, `src/main.c`, `src/app/app.c` | `RF_Session(true)` opens `S_SESSION`; the main loop keeps `APP_TICK_MIN_MS` and clears `gSystemRest`; `RF_ServiceDue` defers display 20 ms, Bluetooth 10 ms and serial 5 ms. These are the requested figures, not measurements |
+| USB/700 Hz overlay | `src/radio/radio.c`, `radio.h`, `src/app/rf.c`, `app.c` | `RF_Overlay(1)` calls `RADIO_Overlay(true)`: USB demodulation, a 7000 (10 Hz) tuning offset beside `gVfo`, monitor saved/restored, key beeps suppressed, and scan/dual-watch/call ticks skipped; reset/leave clear it |
+| Storage E | `docs/APP-API-DECISIONS.md` section 1, this plan | 256 bytes per app, two 4 KB sectors as a sequence/CRC ring, newest valid record, one save per 5 s, no background writes; no `APP_Load`/`APP_Save` export or data path exists, so none was invented |
+| Unchanged safety policy | `src/app/io.c`, `src/app/rf.c`, `features.mk`, `src/module/modules.h` | `API_MAJOR` 1, `API_COUNT` 209, `ENABLE_APP_FMTX=0`, `IO_ALLOWED` PC6 only, `PERF_FAST_MEASURED=0`, `FMTX_*`/`RADIO_StartTx` still frozen |
+
+`make check` exits 0 with 537 `ok` and no FAIL; the target build exits 0 with `.bss` 0xd910 and `.ram2` 0x87b4 of 0x88F0. `python emu/boot_chain.py --isa ../pi32v2-isa` still passes; an experimental PA-register assertion was removed because the normal (non-`--serve`) boot path does not install the BK4819 observer.
 
 | Still external | Exact input |
 | --- | --- |
@@ -468,7 +480,7 @@ before the frozen list or in it, and that the frozen list contains no non-export
 and follows the doc's own "Adding an API entry" route in a scratch copy of `modules.def`: appending `fn ZZZ_SCRATCH` passes
 `tools/mkapi.py --api-baseline-check` and reports "release step", while inserting it before an existing entry fails
 with "moved, renamed or removed". Neither test writes `modules.def` or `api.baseline`. The doc states that the jump
-table is append-only, the release command, and the variable rule. `make check` has 528 `ok`.
+table is append-only, the release command, and the variable rule. `make check` has 537 `ok`.
 
 Fails-first runs recorded for the new checks (each is a copy or a temporary edit, put back before the suite):
 

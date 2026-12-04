@@ -75,6 +75,8 @@ void         RADIO_BeepCancel(void);     /* the sidetone off now (the countdown,
  * its transmit audio path does, which can put a blip on the air (Sean, 2026-11-27). */
 extern bool (*gRadioBeepHook)(uint16_t hz, uint16_t ms);
 void         RADIO_Monitor(bool on);        /* squelch held open while on */
+void         RADIO_Overlay(bool on);        /* APP_RF: USB, 700 Hz beat, squelch open, gVfo unchanged */
+bool         RADIO_OverlayOn(void);
 /* The BK4819 asleep and left alone while the MCU's FM receiver plays broadcast FM on gVfo (app.c): RADIO_Apply
  * keeps gVfo only, no squelch, monitor, beep or transmit; false wakes it on gVfo */
 void         RADIO_Park(bool on);

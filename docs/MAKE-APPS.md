@@ -255,8 +255,11 @@ calibration or path refuses; and it refuses a core that has the radio (programmi
 already keyed, a second request and an app that holds PC6, the wire or the fast clock. `prepare(h)` retunes with the
 PA off, `key(h, on)` keys and unkeys (a new mark inside the 4 + 1 + 5 ms gap after an unkey is refused with
 `RADIO HELD`; `RF_GAP_MS` is 10), `release(h)` puts the frequency back; the app's own deadline, a link takeover,
-leave, eviction and the power switch all end in receive. `session(true)` is refused (the loop's deferral is not
-measured), `overlay(mode)` only accepts 0 (off), and `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
+leave, eviction and the power switch all end in receive. `session(true)` is for the open, foreground APP_RF app: the
+core keeps the 2 ms loop and defers display to 20 ms, Bluetooth to 10 ms and serial parsing to 5 ms; those are the
+requested figures, not measurements. `overlay(1)` is the receive overlay: USB with a 700 Hz beat and the squelch held
+open, `gVfo` unchanged, with scan, dual watch, call takeover and key beeps suppressed and restored when the overlay
+ends (`overlay(0)`, reset or leave). `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
 `RADIO_StartTx`/`RADIO_EndTx` and `FMTX_*` remain v1 raw calls: APP_RF does not gate them, because installed apps
 (and FM RADIO) call them without it. The phase-0 APPTX nets end an app's raw TX on leave and at the ceiling; this
 build's `APP_FMTX_ENABLE=0` means raw `FMTX_*` is not tracked by APPTX here. See DECISIONS 9.6 for the owner's

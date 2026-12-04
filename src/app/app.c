@@ -4875,6 +4875,8 @@ void APP_Tick(void)
 	bool ptt;
 
 	SYSTEM_WatchdogClear();
+	if (RF_SessionActive())
+		gSystemRest = false;              /* the real-time session keeps the 2 ms loop; never rest */
 	if (UPD_WantsScreen() && RADIO_State() != RADIO_TX) {   /* the PC has an update: ask (app/updater.h) */
 		if (s_app && s_app != &APP_UPDATE)
 			app_close(APPS_EXIT);
@@ -4885,10 +4887,12 @@ void APP_Tick(void)
 		}
 	}
 #if BT_LE_ENABLE
-	BTLE_Tick();                         /* the Bluetooth controller, while an app has it on */
+	if (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_BT))
+		BTLE_Tick();                     /* the Bluetooth controller, while an app has it on (10 ms while in a session) */
 #endif
 
-	if (PROGRAM_ENABLE && s_xf_ok && RADIO_State() != RADIO_TX) {
+	if (PROGRAM_ENABLE && s_xf_ok && RADIO_State() != RADIO_TX
+	    && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_SERIAL))) {
 #if MON_ENABLE
 		uint8_t mb[32];
 		int mn = UART_Receive(mb, sizeof mb, 0);
@@ -5128,10 +5132,10 @@ void APP_Tick(void)
 	bc_tick();
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
-	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
+		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
 	            || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
-	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
+	if (!s_duty_on && !RADIO_OverlayOn()) /* not while broadcast FM or the APP_RF overlay owns receive */
 		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]   /* a mode keeps its side */
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
@@ -5143,12 +5147,12 @@ void APP_Tick(void)
 		light_wake();
 	if (ptt)
 		SCAN_Stop();
-	else if (SCAN_Active() && s_sweep)
+	else if (!RADIO_OverlayOn() && SCAN_Active() && s_sweep)
 		scan_hop();
-	else if (SCAN_Active() && !SCAN_Holding() && RADIO_State() == RADIO_RX && gVfo.rx_tone && s_scan_wait < 400u
+	else if (!RADIO_OverlayOn() && SCAN_Active() && !SCAN_Holding() && RADIO_State() == RADIO_RX && gVfo.rx_tone && s_scan_wait < 400u
 	         && RADIO_Carrier())
 		s_scan_wait = (uint16_t)(s_scan_wait + APP_TICK_MS);   /* a carrier: time for its tone to be heard */
-	else if ((SCAN_SetTick(APP_TICK_MS), SCAN_Tick(RADIO_State() == RADIO_RX_OPEN)) == SCAN_HOP)
+	else if (!RADIO_OverlayOn() && (SCAN_SetTick(APP_TICK_MS), SCAN_Tick(RADIO_State() == RADIO_RX_OPEN)) == SCAN_HOP)
 		scan_hop();
 	if (!SCAN_Active())
 		sweep_end();
@@ -5277,7 +5281,8 @@ void APP_Tick(void)
 	bg_tick();
 	if (k != KEY_INVALID || ptt)
 		s_call_app = 0;
-	call_tick(ptt);
+	if (!RADIO_OverlayOn())
+		call_tick(ptt);
 	if (timer_tick()) {
 		sleep_wake();
 		light_wake();
@@ -5359,7 +5364,7 @@ void APP_Tick(void)
 		saving = s_save_due;             /* a change still to be written: stay awake until it is */
 #endif
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
-		sleep_tick(UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
+		sleep_tick(RF_SessionActive() || UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
 		           || s_entry_len || s_eot || s_tail_ms || saving);
 	}
 	if (s_news_ms) {
@@ -5401,7 +5406,7 @@ void APP_Tick(void)
 		return;
 	} else if (s_asleep)
 		;                                  /* the panel is off: nothing drawn */
-	else if (s_screen == SCREEN_MAIN) {
+	else if (s_screen == SCREEN_MAIN && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_DISPLAY))) {
 		static uint16_t drawn_ms;        /* while sweeping, the screen only now and then: it takes longer than a look */
 		if (!s_sweep || s_redraw || (drawn_ms = (uint16_t)(drawn_ms + APP_TICK_MS)) >= 80u) {
 			drawn_ms = 0;

@@ -144,10 +144,10 @@ Work:
 2. Input: `INPUT_Read()` (mask of every key, PTT-A and PTT-B, timestamped edges; never the power switch), `INPUT_Claim(mask)` and
    release, auto-released on leave, power-off and crash. While a claim is open, claimed contacts do not become voice PTT, and a held
    contact does not become PTT after EXIT. Put these in a feature table behind `SYS_Feature`.
-3. App storage (`APP_Load` / `APP_Save`, per app, journaled by the core): **owner decision needed** (plan section 11: where, and how
-   many bytes). Do not guess. Write `docs/APP-API-DECISIONS.md` with the options, the flash-wear rule the shelf cache follows
-   (writes go round the cache, "minimize flash wear"), your recommendation, and **stop this item** until the owner answers. Do the
-   other two items.
+3. App storage (`APP_Load` / `APP_Save`, per app, journaled by the core): **decided E** (shelf cache, 256 bytes per app, two
+   4 KB sectors as a sequence/CRC ring, at most one save every 5 s). The design and the options are in
+   `docs/APP-API-DECISIONS.md` sections 1 and 10. There is no export or data path in this tree, so it is documented only;
+   adding one would change `API_COUNT` 209 and is not part of this turn. Do the other two items.
 4. An example app (in `web/examples`) that uses `SYS_Feature`, the input claim, and (once decided) storage, and still installs and
    runs on a system without them.
 
@@ -341,13 +341,34 @@ stays refused until the Timer 2 rate and delay-loop constant are measured; and `
 frozen and unsupported. The existing 28-byte RF state is reused; no new `.bss` budget is created.
 
 **Shipped and green:** Phases 0-3b and 5, the guarded RF surface, RF cleanup, FMTX/`RADIO_StartTx` freeze, the RF and
-pin examples, the Level A gate (528 `ok`), the Level B old-apps run, and the measured `.bss` 0xd910 / `.ram2` 0x879c.
+pin examples, the Level A gate (537 `ok`), the Level B old-apps run, and the measured `.bss` 0xd910 / `.ram2`
+0x87b4 (316 bytes left).
 
 **Still blocked, not by code:** the p3 CW port needs `uv5r-mini-cw-1_0_15-p3-sean.zip` with `source.patch` and both
 bench documents. The bench needs the watchdog timeout and reset/PA-off behavior, one dummy-load RF key/unkey for the
 provisional 4/1/5 ms, the Timer 2 rate and delay-loop constant, and any free pin beyond PC6 before it can enter the
-allow table. The real-time session, overlay, storage and PA-off assert still need their follow-up implementations, but
-their policy is no longer an owner question.
+allow table. No number is substituted for any of these.
+
+**Implemented from the decisions (2026-12-04):**
+
+- **PA-off default:** `BK4819_Init` writes `BK4819_SetPa(0, 0)` (REG_36 `0x007F`) before `APP_Init` can open an app.
+  The target build links and `emu/boot_chain.py` still passes; the bootloader watchdog timeout stays unmeasured.
+- **Real-time session:** foreground `APP_RF` only. `RF_Session(true)` now opens `S_SESSION`; `main.c` keeps
+  `APP_TICK_MIN_MS` and clears `gSystemRest`, and `APP_Tick` defers Bluetooth to 10 ms, serial parsing to 5 ms and
+  the main display to 20 ms through `RF_ServiceDue`. Programming, an update or the picture taking the link is refused
+  (`CORE HAS RADIO`), and `RF_SessionActive` stops deferring while one of them runs. These are the requested figures,
+  not measurements; the 5 ms edge-to-tick and 16 ms service budget are stated as a design target.
+- **Receive overlay:** `RADIO_Overlay(true)` is USB with a 700 Hz beat and squelch open; `RADIO_Apply` tunes
+  `gVfo.freq + 7000` (10 Hz units) without changing `gVfo`, and saves/restores the user's monitor state. `RF_Overlay(1)`
+  is accepted, key beeps are suppressed, and `APP_Tick` skips scan, dual watch and call takeover while it is on.
+  `RF_Reset`/leave clear it and restore receive.
+- **Storage design:** the E shelf-cache decision (256 bytes per app, two 4 KB sectors as a CRC/sequence ring, no more
+  than one save every 5 s) is recorded in `docs/APP-API-DECISIONS.md` section 1. There is no `APP_Load`/`APP_Save`
+  export or storage code path in this tree, so none was invented; adding one would change `API_COUNT`, which is
+  frozen at 209.
+- **Unchanged safety policy:** channel-power-only, the core-owned amateur band with app narrowing only, PC6 as the
+  only extra allowed pin, the fast clock refused with `PERF_FAST_MEASURED=0`, and `ENABLE_APP_FMTX=0` with `FMTX_*`
+  and `RADIO_StartTx` frozen. `API_MAJOR` is 1 and `API_COUNT` is 209.
 
 **Unchanged:** `API_MAJOR` is still 1 and the 209-function table is append-only; no export was moved, renamed, removed
 or resized by this decision record.

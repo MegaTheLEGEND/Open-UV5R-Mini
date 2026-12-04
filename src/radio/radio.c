@@ -116,6 +116,8 @@ bool RADIO_ToneHeard(void) { return s_tone_heard; }
 /* ------------------------------------------------------------------------------------------- receive */
 static uint16_t s_mute_ms;     /* receive audio held off after transmit (repeater tail) */
 static bool     s_monitor;     /* squelch held open (RADIO_Monitor) */
+static bool     s_overlay __attribute__((section(".ram2.overlay")));  /* APP_RF: USB, 700 Hz beat, monitor held */
+static bool     s_overlay_monitor __attribute__((section(".ram2.overlay")));  /* monitor before the overlay */
 static bool     s_parked;      /* RADIO_Park: the BK4819 asleep while the MCU's FM receiver has the VFO */
 static bool     s_rx_asleep;   /* the BK4819 is asleep (RADIO_RxSleep) until RADIO_Apply or transmit */
 static uint16_t s_cw_wait_ms;            /* just retuned or woken: the level is still settling */
@@ -152,7 +154,7 @@ static uint8_t s_gain, s_gain_hold, s_demod;
 
 static uint8_t demod_of(void)
 {
-	return gVfo.mod == MOD_USB ? D_USB : !RADIO_IsAm() ? D_FM : gRadioAmFix ? D_FIX : D_AM;
+	return s_overlay || gVfo.mod == MOD_USB ? D_USB : !RADIO_IsAm() ? D_FM : gRadioAmFix ? D_FIX : D_AM;
 }
 
 static void demod(uint8_t m)
@@ -221,8 +223,9 @@ void RADIO_Apply(void)
 		BK4819_Beep(0);
 		IO_Amp(AUDIO_BEEP, false);
 	}
-	BK4819_SetFrequency(gVfo.freq);
-	BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
+	/* The overlay tunes 700 Hz beside gVfo so the beat is heard; gVfo itself is never changed. */
+	BK4819_SetFrequency(s_overlay && gVfo.freq < FREQ_MAX - 7000u ? gVfo.freq + 7000u : gVfo.freq);
+	BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm() || s_overlay);
 	demod(demod_of());
 	if (s_demod == D_USB)
 		BK4819_WriteRegister(0x43, 0x3658);   /* 3 kHz, 6.25 kHz mode, audio to 2.5 kHz */
@@ -267,6 +270,27 @@ void RADIO_Monitor(bool on)
 }
 
 bool RADIO_MonitorOn(void) { return s_monitor; }
+
+/* APP_RF receive overlay: USB with a 700 Hz beat, squelch open, gVfo unchanged. The monitor and the tuned
+ * frequency are restored on the way out; scan, dual watch, calls and beeps are suppressed by app.c while it is up. */
+void RADIO_Overlay(bool on)
+{
+	if (on == s_overlay)
+		return;
+	if (on && (s_state == RADIO_TX || s_parked))
+		return;                    /* the overlay is receive-only; off is always allowed, even while keyed */
+	if (on) {
+		s_overlay_monitor = s_monitor;
+		s_overlay = true;
+		s_monitor = true;
+	} else {
+		s_overlay = false;
+		s_monitor = s_overlay_monitor;
+	}
+	RADIO_Apply();
+}
+
+bool RADIO_OverlayOn(void) { return s_overlay; }
 
 /* Parked (broadcast FM in the VFO, app.c): the BK4819 asleep with its audio off, as RADIO_RxSleep, and kept so:
  * RADIO_Apply only clamps gVfo, the squelch and monitor don't open, no beeps, no transmit (RADIO_TxRefusal).
@@ -595,6 +619,7 @@ void RADIO_ProbeEnd(void)
 
 void RADIO_Init(void)
 {
+	s_overlay = s_overlay_monitor = false;
 	gVfo.freq = 14552000u;     /* 145.520 MHz */
 	gVfo.step = 4;             /* 12.5 kHz */
 	gVfo.squelch = 3;
@@ -984,7 +1009,7 @@ void RADIO_Beep(uint16_t hz, uint16_t ms)
 {
 	/* not while transmitting; not while the spectrum probes either: each step turns the receive path on again,
 	 * which with the beep's audio routing played receiver noise (radio, 2026-11-24: "white noise" on UP/DOWN) */
-	if (s_state == RADIO_TX)
+	if (s_state == RADIO_TX || s_overlay)
 		return;
 	if (gRadioBeepHook && gRadioBeepHook(hz, ms))
 		return;                          /* the MCU's DAC played it (app.c): the BK4819 untouched */

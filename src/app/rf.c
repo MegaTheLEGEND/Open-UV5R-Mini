@@ -47,6 +47,8 @@ _Static_assert(RF_GAP_MS == 10u, "the CW build's 4 + 1 + 5 ms gap changed");
 #define S_KEYED   8u
 #define S_TONE    16u
 #define S_TUNED   32u
+#define S_SESSION 64u
+#define S_OVERLAY 128u
 
 /* In .ram2, not bss: the image has no free bss (phase 3b's state was 15 bytes and still overflowed it). */
 static struct {
@@ -55,6 +57,7 @@ static struct {
 	uint16_t    max_ms;
 	uint8_t     flags, why;
 } s_rf __attribute__((section(".ram2.rf")));
+static uint32_t s_service_last[3] __attribute__((section(".ram2.rfservice")));   /* display/BT/serial, in a session */
 _Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 28, "the RF state's .ram2 budget changed");
 
 static void why_set(uint8_t r) { s_rf.why = r; }
@@ -106,6 +109,10 @@ static bool rf_close(void)            /* the app is done with it: both VFO field
 {
 	bool had = (s_rf.flags & S_PREP) != 0;
 
+	if (s_rf.flags & S_OVERLAY) {
+		RADIO_Overlay(false);
+		s_rf.flags &= (uint8_t)~S_OVERLAY;
+	}
 	rf_stop();
 	if (s_rf.flags & S_PREP) {
 		if (s_rf.old)
@@ -113,7 +120,7 @@ static bool rf_close(void)            /* the app is done with it: both VFO field
 		gVfo.tx_freq = s_rf.old_tx;   /* a channel's TX offset is the user's, not ours */
 	}
 	s_rf.old = s_rf.old_tx = 0;
-	s_rf.flags &= (uint8_t)~(S_PREP | S_TUNED);
+	s_rf.flags &= (uint8_t)~(S_PREP | S_TUNED | S_SESSION);
 	return had;
 }
 
@@ -124,6 +131,7 @@ void RF_Init(void)                    /* .ram2 is not cleared at start-up */
 	s_rf.max_ms = 0;
 	s_rf.flags = 0;
 	s_rf.why = 0;
+	s_service_last[0] = s_service_last[1] = s_service_last[2] = 0;
 }
 
 void RF_Open(const void *owner)
@@ -377,12 +385,35 @@ bool RF_Session(bool on)
 		why_set(bad);
 		return false;
 	}
-	if (on) {
-		why_set(REASON_TIME);
-		return false;                  /* the loop's timing under an app is not measured: refused */
+	if (on && (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy())) {
+		why_set(REASON_CORE);
+		return false;                  /* never defer while programming, updating or the picture has the link */
 	}
+	if (on) {
+		s_rf.flags |= S_SESSION;   /* requested 20/10/5 ms service budget; the main loop runs at 2 ms */
+		s_service_last[0] = s_service_last[1] = s_service_last[2] = gAppsUptimeMs;
+	} else
+		s_rf.flags &= (uint8_t)~S_SESSION;
 	why_set(REASON_NONE);
 	return true;
+}
+
+bool RF_SessionActive(void)
+{
+	return (s_rf.flags & S_SESSION) != 0 && !PROGRAM_Busy() && !UPD_Busy() && !REMSET_Busy();
+}
+
+bool RF_ServiceDue(uint8_t service)
+{
+	static const uint16_t period[3] = { 20u, 10u, 5u };   /* display, Bluetooth, serial: requested */
+
+	if (!RF_SessionActive() || service > 2u)
+		return true;
+	if ((uint32_t)(gAppsUptimeMs - s_service_last[service]) >= period[service]) {
+		s_service_last[service] = gAppsUptimeMs;
+		return true;
+	}
+	return false;
 }
 
 bool RF_Overlay(uint8_t mode)
@@ -393,12 +424,25 @@ bool RF_Overlay(uint8_t mode)
 		why_set(bad);
 		return false;
 	}
-	if (mode != 0u) {
+	if (mode > RF_OVERLAY_USB) {
 		why_set(REASON_OVERLAY);
-		return false;                  /* the overlay's sound and scan behaviour are undecided */
+		return false;                  /* only off and USB/700 Hz are defined */
 	}
-	/* No overlay was ever opened (every mode but off is refused), so off changes nothing: the squelch and the
-	 * monitor stay as the user left them. */
+	if (mode == RF_OVERLAY_USB && (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy())) {
+		why_set(REASON_CORE);
+		return false;
+	}
+	if (mode == RF_OVERLAY_USB && (RADIO_State() == RADIO_TX || RADIO_Parked())) {
+		why_set(REASON_HELD);          /* receive-only: do not claim an overlay over transmit or the parked FM radio */
+		return false;
+	}
+	if (mode == RF_OVERLAY_USB) {
+		RADIO_Overlay(true);
+		s_rf.flags |= S_OVERLAY;
+	} else if (s_rf.flags & S_OVERLAY) {
+		RADIO_Overlay(false);
+		s_rf.flags &= (uint8_t)~S_OVERLAY;
+	}
 	why_set(REASON_NONE);
 	return true;
 }

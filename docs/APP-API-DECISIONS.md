@@ -19,8 +19,14 @@ keep was the owner's call; section 10 decides it.
 | E. The shelf's cache area (the external flash, per app) | the app's own sectors | 4 KB sectors, as the copies | The cache writes go round so that no sector wears first ("minimize flash wear", Sean 2026-12-03); app data would follow the same rule |
 
 Recommendation: **C or E, per app, 256 bytes at most**, written only when the app asks and not more than once every
-few seconds, with the shelf's wear rule (a ring over two sectors per app). The owner picked E in section 10; the
-write path is not started.
+few seconds, with the shelf's wear rule (a ring over two sectors per app). The owner picked E in section 10.
+
+**The design the tree keeps (there is no code path to wire yet).** A record is at most 256 bytes, in two 4 KB sectors
+of the app's slot: a sequence number and a CRC over the payload, with the newest valid record winning. A save is
+refused if it would be the second one inside 5 s, and a background tick never writes. Deleting the app removes both
+sectors. This tree has no `APP_Load`/`APP_Save` export and no shelf-cache data path, so no new function was appended:
+doing that would change `API_COUNT`, which is frozen at 209. The decision and the record layout are recorded here for
+the future export; apps still keep their variables only in RAM in API major 1.
 
 ## 2. Who decides the band an app may transmit on (decided 2026-12-04: core; see section 10)
 
@@ -128,7 +134,7 @@ widens a default, the implementation follows the decision. The answers to 1-6 ar
    10.11: those are provisional, a bounded wait is 20 ms, and a dummy-load key/unkey must confirm them.
 4. **RAM.** The image has no free bss: phase 3b's 15 bytes overflowed it by 16 before the state was packed. An RF
    session (handle, deadline, overlay, tone) needs a budget. Decision 10.3: reuse the measured 28-byte RF state; add no
-   new `.bss`; the 340 bytes in `.ram2` are not a session budget.
+   new `.bss`; the remaining `.ram2` bytes are not a session budget.
 5. **Sidetone.** `FMRX_Beep`, `FMRX_BeepTick` and `FMRX_BeepCancel` are not exported; only `FMRX_BeepPrepare` is
    (`docs/APP-API-PLAN.md`, plan item 2). The goal names `FMRX_BeepCancel` as "the CW build's version", which is in
    the owner's p3 zip, not in this tree. Decision 10.2: keep the internal cancel; export the beep trio only with the
@@ -157,11 +163,14 @@ the cancel the app sees; no residue, and no BK4819 register escapes.
 
 **What ships refused (the implemented defaults).** `RF_Request` refuses: an app whose image does not declare APP_RF;
 any `power` but `RF_POWER_CALIBRATED` (0, the channel's own calibrated power — no per-app calibration exists); any
-`mode` but `RF_MODE_AS_IS` (0) and every receive-overlay mode but off; `max_ms` 0 or over `APPTX_CEILING_MS`; a
+`mode` but `RF_MODE_AS_IS` (0) and every receive-overlay mode but USB/700 Hz; `max_ms` 0 or over `APPTX_CEILING_MS`; a
 frequency the radio's TX lock/calibration/path refuses; a core that has the radio (programming, an update, a CHIRP
 session, the remote's picture); a radio already keyed; a second request while one holds it; and an app that holds
-PC6, the wire or the fast clock (`IO_Conflicting`). `RF_Session(true)` is refused: how long the core may defer the
-display, Bluetooth and serial parsing is not measured. `RF_Prepare`, `RF_Key` (key **and** unkey), `RF_Release` and
+PC6, the wire or the fast clock (`IO_Conflicting`). `RF_Session(true)` is accepted for the open, foreground APP_RF app: the core keeps the 2 ms loop, clears
+`gSystemRest`, and defers the display to 20 ms, Bluetooth to 10 ms and serial parsing to 5 ms. It is refused while
+programming, an update or the picture has the link (`CORE HAS RADIO`), and `RF_SessionActive` stops deferring while
+one of those is running. Those are the requested figures, not measurements, and the 5 ms edge-to-tick / 16 ms service
+budget is a design target. `RF_Prepare`, `RF_Key` (key **and** unkey), `RF_Release` and
 `RF_Cancel` likewise refuse an app that is not the open, foreground APP_RF app. When the app leaves (including into the
 background) `app_leave`/`APP_Evicted` call `RF_Reset`, which closes the session, ends a transmission and puts both VFO
 fields back; `RF_Foreground(false)` only gates a background app's own calls while another app ticks, and does not touch
@@ -175,12 +184,13 @@ exact implementation follow-up and the two external inputs that remain:
    in the tree, and the plan forbids reconstructing it from this tree's code. Phase 4's p3 items (the ported
    `keyer`/`paddle`/`serialguard` tests and the MORSE move) therefore do not ship.
 2. **Real-time session deferral.** Decision 10.3 sets 20/10/5 ms deferrals and 5 ms edge-to-tick; the implementation
-   is not written. Plan section 12's 5 ms contact / 16 ms service budget is still unmeasured on this board, so the
-   decision is a design budget, not a hardware claim. `RF_Session(true)` stays refused until the implementation is
-   tested.
+   now exists (`S_SESSION`, `RF_SessionActive`, `RF_ServiceDue`, and the `main.c`/`app.c` loop changes). Plan section
+   12's 5 ms contact / 16 ms service budget is still unmeasured on this board, so it remains a design budget, not a
+   hardware claim.
 3. **Receive overlay.** Decision 10.4 chooses USB/700 Hz, squelch open, `gVfo` unchanged, and suppression/restore of
-   scan, dual watch, call takeover and key beeps. `RF_Overlay(mode)` still accepts only 0 (off) until that implementation
-   is written and tested.
+   scan, dual watch, call takeover and key beeps. `RF_Overlay(RF_OVERLAY_USB)` now drives `RADIO_Overlay(true)`; the
+   radio tunes its own 700 Hz offset without changing `gVfo`, saves and restores the monitor state, and `app.c` skips
+   scan, dual watch and call takeover while it is on. `RF_Overlay(RF_OVERLAY_OFF)` and `RF_Reset` restore receive.
 4. **Power.** Decision 10.8 chooses the channel's own calibrated power only. `RF_Request` already refuses every other
    `power`; no widening follows.
 5. **RF timings on a radio.** Decision 10.11 accepts 4 ms ramp down, 1 ms dead and 5 ms settle as **provisional** and
@@ -201,9 +211,9 @@ example `web/examples/rf.c`, whose page-built marker bytes are asserted at offse
 `web/lib/ours.js`; and the requested 4/1/5 ms rekey gap, enforced by `RF_Key` and host-tested with `gAppsUptimeMs`.
 The apps repo's own card data remains outside this tree, but nothing here blocks it.
 
-**Measured now:** the RF state is 28 bytes (`sizeof` 28; `s_rf` at 0x22458 in `.ram2`, zeroed by `RF_Init`), and
-`.bss` is 0xd910 after the TOT response (0xd908 at `c42b24f` and in phase 4: 2 bytes more). `.ram2` is 0x879c of its
-0x88F0 (340 bytes left).
+**Measured now:** the RF state is 28 bytes (`sizeof` 28; `s_rf` at 0x22458 in `.ram2`, zeroed by `RF_Init`). The
+session/overlay state adds 24 bytes there (`s_service_last` 12, `s_overlay`/`s_overlay_monitor` padded to 8; both
+initialized because `.ram2` is not cleared). `.bss` stays 0xd910; `.ram2` is 0x87b4 of its 0x88F0 (316 bytes left).
 
 ## 10. Owner decisions, recorded 2026-12-04
 
@@ -214,10 +224,10 @@ where they differ.
 
 | # | Decision | Chosen option | Why | What it gates |
 | --- | --- | --- | --- | --- |
-| 1 | App storage | **E, the shelf cache**, 256 bytes per app, two 4 KB sectors as a ring, sequence number plus CRC, newest valid record wins, at most one save every 5 s; removed with the app, no writes from a background tick | The shelf already rotates its 4 KB sectors, keeps app data away from `VM`/`PRCT` and the channel store, and matches the existing "minimize flash wear" rule; 256 bytes is enough for an app's settings | The future `APP_Load`/`APP_Save`; both are absent today, so apps still keep state only in RAM |
+| 1 | App storage | **E, the shelf cache**, 256 bytes per app, two 4 KB sectors as a ring, sequence number plus CRC, newest valid record wins, at most one save every 5 s; removed with the app, no writes from a background tick | The shelf already rotates its 4 KB sectors, keeps app data away from `VM`/`PRCT` and the channel store, and matches the existing "minimize flash wear" rule; 256 bytes is enough for an app's settings | The future `APP_Load`/`APP_Save`; no export or data path exists, and adding one would change `API_COUNT` (frozen at 209), so the design is documented only |
 | 2 | p3 CW port and sidetone | Port only from the owner's `uv5r-mini-cw-1_0_15-p3-sean.zip` (`source.patch` and its two bench documents); do not reconstruct p3 from this tree. The existing internal `RADIO_BeepCancel`/`FMRX_BeepCancel` path stays; do not export the beep trio before the port | The goal requires the real source and tests, not a guessed rewrite; the internal cancel already meets the app-visible cancel need | Keyer/paddle/serialguard tests and the MORSE move; **open blocker until the zip is supplied** |
-| 3 | Real-time session and RAM | Foreground `APP_RF` only: keep the 2 ms loop, defer display up to 20 ms, Bluetooth up to 10 ms and serial parsing up to 5 ms, guarantee input edge-to-tick latency of 5 ms and app service of 16 ms; never defer while programming or updating; end on release, leave or the TX ceiling. Reuse the existing 28-byte RF state and add no new `.bss`; the 340 bytes left in `.ram2` are not a session budget | The CW work needs bounded service; the plan's 5/16 ms target is the budget, not a measurement of this board. The RF state is already measured, so a second session buffer would spend RAM without a need | `RF_Session(true)`, which still returns `TIME UNDECIDED`; the follow-up implementation is unblocked by policy, not written |
-| 4 | Receive overlay | USB with a 700 Hz beat, squelch held open, `gVfo` unchanged; suppress scan, dual watch, call takeover and key beeps, restore their previous states when it ends; no TX from the overlay; end on leave or release | A receive-only monitor that cannot alter the user's VFO or take over the receiver; suppression/restore is the least surprising behaviour | `RF_Overlay`, which still accepts only 0 (off); the follow-up implementation is unblocked by policy, not written |
+| 3 | Real-time session and RAM | Foreground `APP_RF` only: keep the 2 ms loop, defer display up to 20 ms, Bluetooth up to 10 ms and serial parsing up to 5 ms, guarantee input edge-to-tick latency of 5 ms and app service of 16 ms; never defer while programming or updating; end on release, leave or the TX ceiling. Reuse the existing 28-byte RF state and add no new `.bss`; the remaining `.ram2` bytes are not a session budget | The CW work needs bounded service; the plan's 5/16 ms target is the budget, not a measurement of this board. The RF state is already measured, so a second session buffer would spend RAM without a need | `RF_Session(true)` now opens `S_SESSION` and `RF_ServiceDue` supplies 20/10/5 ms service; the 5 ms edge-to-tick and 16 ms service figures are provisional requested targets |
+| 4 | Receive overlay | USB with a 700 Hz beat, squelch held open, `gVfo` unchanged; suppress scan, dual watch, call takeover and key beeps, restore their previous states when it ends; no TX from the overlay; end on leave or release | A receive-only monitor that cannot alter the user's VFO or take over the receiver; suppression/restore is the least surprising behaviour | `RF_Overlay(RF_OVERLAY_USB)` now drives `RADIO_Overlay`; `gVfo` is unchanged, the monitor is restored and the core skips scan/dual-watch/call/key-beep work while it is on |
 | 5 | Raw FMTX / `RADIO_StartTx` | **Frozen and unsupported in API major 1.** Keep the raw exports; require `APP_RF` only in a later major | Installed apps and FM RADIO use these v1 calls; removing or gating them now breaks the append-only API promise | `ENABLE_APP_FMTX=0`, `FMTX_*` and `RADIO_StartTx` in `modules.def`; no major-1 change |
 | 6 | Watchdog timeout | Do **not** invent a number. Keep the bootloader watchdog timeout until it is measured; no software claim for a tick that never returns | The goal forbids changing the watchdog and no timeout is measured in this tree; `APPTX_Guard` only covers a core that is still running | The hung-tick claim and `testing.md`; **open bench blocker** |
 | 7 | PA-off in a reset | The PA must be off by hardware default at reset/power-on; assert PA-off before `APP_Init`; do not claim the hung case until reset behavior is measured | A hung app must not leave the PA keyed; the PC6 boot guard proves an input, not the PA | Boot order and PA safety; **open bench blocker** for reset behavior |
@@ -228,8 +238,10 @@ where they differ.
 | 12 | Fast clock and performance constants | Keep `PERF_FAST_MEASURED=0`: the fast clock stays refused until the Timer 2 rate and delay-loop constant are measured on a board | No measured rate or constant exists; enabling it would turn arithmetic into an unverified hardware claim | `PERF_Set`/`PERF_Level` and the fast-clock build; **open bench blocker** |
 | 13 | `SYSTEM_WatchdogClear` export | Keep it exported but **frozen and unsupported**; do not remove it from the v1 table | Removing an entry is a major bump and would break installed apps; the plan already marks it frozen | `modules.def` slot 102, `API_MAJOR` 1 and every app stamp; no removal |
 
-**The only external blockers are now the p3 zip and the bench measurements.** The follow-up code for storage, the
-real-time session and the overlay can be written from these decisions; it is not waiting for another owner choice.
+**The only external blockers are now the p3 zip and the bench measurements.** The PA-off write, the real-time session
+and the receive overlay were implemented from these decisions on 2026-12-04; storage has no code path to attach to
+without changing `API_COUNT`, so its layout is documented here and in `docs/APP-API-PLAN.md`. No follow-up item is
+waiting for another owner choice.
 
 - **p3 zip:** `uv5r-mini-cw-1_0_15-p3-sean.zip`, with `source.patch` and both bench documents. Without it, the p3
   keyer/paddle/serialguard tests and the MORSE move stay unported.

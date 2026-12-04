@@ -4,13 +4,13 @@
  * out a BK4819 register, a pin or a timing constant: every entry goes through the core's one owner (this file) and the
  * radio's own checks (RADIO_TxRefusalAt, RADIO_StartTx/EndTx).
  *
- * What ships refused, on purpose, because the goal leaves it to the owner:
+ * What ships refused, on purpose:
  *  - any power but 0 ("the channel's calibrated power"), any mode but 0 ("as the radio is"), any max_ms of 0 or over
- *    APPTX_CEILING_MS, and the real-time session entry (the loop's timing under an app is not measured);
+ *    APPTX_CEILING_MS, and any receive-overlay mode above USB/700 Hz;
  *  - an app that did not declare APP_RF in its image (MODULES_RfAllowed, the one predicate every grant consults);
  *  - a band the radio refuses at that frequency, a core that has the radio (programming, an update, the picture), a
- *    second app while one holds it, a keyed radio, and an app that holds PC6, the wire or the fast clock;
- *  - a receive overlay other than "off" (the overlay's sound and its effect on scan/dual watch are undecided).
+ *    second app while one holds it, a keyed radio, and an app that holds PC6, the wire or the fast clock.
+ * The session keeps the 2 ms loop and defers display/BT/serial by the requested 20/10/5 ms; those are not measured.
  * Every refusal sets why(); nothing is clamped.
  *
  * Ownership is singular: RF_Open/RF_Reset belong to the open app (leave, eviction, the power switch, a call, the sleep);
@@ -27,6 +27,10 @@
 
 #define RF_POWER_CALIBRATED 0u        /* the channel's calibrated power; anything else is refused */
 #define RF_MODE_AS_IS       0u        /* the radio's current demodulation; anything else is refused */
+#define RF_OVERLAY_OFF      0u
+#define RF_OVERLAY_USB      1u        /* USB, 700 Hz beat, squelch open; gVfo unchanged */
+
+enum { RF_SERVICE_DISPLAY = 0, RF_SERVICE_BT = 1, RF_SERVICE_SERIAL = 2 };   /* requested 20/10/5 ms */
 
 typedef struct {
 	uint16_t size;
@@ -35,8 +39,8 @@ typedef struct {
 	bool     (*prepare)(uint8_t h);   /* PA off, tuned to the request's frequency, ready to key */
 	bool     (*key)(uint8_t h, bool on);
 	void     (*release)(uint8_t h);
-	bool     (*session)(bool on);     /* true: the core keeps the loop awake (refused: not measured) */
-	bool     (*overlay)(uint8_t mode);/* 0: off; others are refused until the owner decides */
+	bool     (*session)(bool on);     /* true: the core keeps the 2 ms loop and defers slow work */
+	bool     (*overlay)(uint8_t mode);/* 0: off; 1: USB/700 Hz receive overlay */
 	bool     (*sidetone)(uint16_t hz, uint16_t ms);
 	void     (*cancel)(void);         /* the sidetone off now, no residue */
 	const char *(*why)(void);         /* the last reason: "OK" after success, else the refusal */
@@ -55,6 +59,8 @@ bool RF_Prepare(uint8_t h);
 bool RF_Key(uint8_t h, bool on);
 void RF_Release(uint8_t h);
 bool RF_Session(bool on);
+bool RF_SessionActive(void);
+bool RF_ServiceDue(uint8_t service);
 bool RF_Overlay(uint8_t mode);
 bool RF_Sidetone(uint16_t hz, uint16_t ms);
 void RF_Cancel(void);

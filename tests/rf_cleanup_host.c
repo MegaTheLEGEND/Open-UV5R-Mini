@@ -27,6 +27,7 @@ static RadioState_t state;
 static int pa_bias = -1;
 static int applies;
 static int monitor;
+static int overlay_on, overlay_off;
 static int beeps, beep_hz, beep_ms;
 static uint32_t now;
 static uint32_t s_clock = 1000u;
@@ -45,6 +46,7 @@ bool RADIO_Parked(void) { return false; }
 bool RADIO_Probing(void) { return false; }
 void RADIO_Apply(void) { applies++; }
 void RADIO_Monitor(bool on) { if (!on) monitor++; }
+void RADIO_Overlay(bool on) { if (on) overlay_on++; else overlay_off++; }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { beep_hz = hz; beep_ms = ms; beeps++; }
 void IO_LedTx(bool on) { (void)on; }
 void RADIO_BeepCancel(void) { }
@@ -214,7 +216,9 @@ int main(void)
 	RF_Open(&app);
 	ok(RF_Overlay(0), "overlay off");
 	ok(pa_bias == -1 && monitor == 0, "overlay off touches neither the PA nor the monitor");
+	ok(RF_Overlay(1) && overlay_on == 1, "overlay on: USB/700 Hz");
 	RF_Reset(&app);
+	ok(overlay_off == 1, "app reset closes the overlay");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;

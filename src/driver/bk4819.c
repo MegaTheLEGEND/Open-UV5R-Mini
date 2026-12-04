@@ -80,6 +80,9 @@ void BK4819_Init(void)
 	 * only pull SDATA low when it answers a read: without the pull-up the 1-bits float, and on a radio
 	 * (2026-11-21) the RSSI read as about 6 (-157 dBm) with a strong signal and the squelch only blinked open. */
 	GPIO_SetPullUp(PIN_BK4819_SDATA, true);
+	/* The PA is off before any radio setting or app runs. A reset must not leave the previous session's PA
+	 * keyed; this is the hardware default the app API relies on. */
+	BK4819_SetPa(0, 0);
 
 	BK4819_WriteRegister(BK4819_REG_00, 0x8000);
 	BK4819_WriteRegister(BK4819_REG_00, 0x0000);
