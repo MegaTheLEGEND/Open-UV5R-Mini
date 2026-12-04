@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "app/apps.h"
+#include "app/input.h"
 #include "bt/bt.h"
 #include "module/loader.h"
 #include "module/map.h"
@@ -31,6 +32,10 @@ _Static_assert(sizeof(void *) != 4 || (sizeof(AppTimer_t) == 16 && offsetof(AppT
                "AppTimer_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(AppDef_t) == 32 && offsetof(AppDef_t, name) == 0 && offsetof(AppDef_t, enter) == 4 && offsetof(AppDef_t, key) == 8 && offsetof(AppDef_t, tick) == 12 && offsetof(AppDef_t, leave) == 16 && offsetof(AppDef_t, ptt_tunes) == 20 && offsetof(AppDef_t, ptt_stays) == 21 && offsetof(AppDef_t, help) == 24 && offsetof(AppDef_t, busy) == 28),
                "AppDef_t changed: an app built against the old one reads it wrong");
+_Static_assert(sizeof(void *) != 4 || (sizeof(InputFeature_t) == 20 && offsetof(InputFeature_t, size) == 0 && offsetof(InputFeature_t, rev) == 2 && offsetof(InputFeature_t, down) == 4 && offsetof(InputFeature_t, edges) == 8 && offsetof(InputFeature_t, claim) == 12 && offsetof(InputFeature_t, release) == 16),
+               "InputFeature_t changed: an app built against the old one reads it wrong");
+_Static_assert(sizeof(void *) != 4 || (sizeof(InputEdge_t) == 8 && offsetof(InputEdge_t, contact) == 0 && offsetof(InputEdge_t, down) == 1 && offsetof(InputEdge_t, ms) == 4),
+               "InputEdge_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ModRow_t) == 16 && offsetof(ModRow_t, def) == 0 && offsetof(ModRow_t, name) == 4 && offsetof(ModRow_t, ver) == 8 && offsetof(ModRow_t, size) == 10 && offsetof(ModRow_t, id) == 12 && offsetof(ModRow_t, flags) == 13 && offsetof(ModRow_t, shelf) == 14),
                "ModRow_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(TextEntry_t) == 16 && offsetof(TextEntry_t, buf) == 0 && offsetof(TextEntry_t, max) == 4 && offsetof(TextEntry_t, len) == 5 && offsetof(TextEntry_t, kind) == 6 && offsetof(TextEntry_t, numbers) == 7 && offsetof(TextEntry_t, tap_key) == 8 && offsetof(TextEntry_t, tap_i) == 9 && offsetof(TextEntry_t, tap_ms) == 12),
