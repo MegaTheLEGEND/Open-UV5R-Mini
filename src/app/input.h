@@ -8,7 +8,8 @@
  * through EXIT does not become voice PTT on the next tick.
  *
  * Contacts: the keypad's codes are their own bit (KEY_1 is bit 9, and so on), and PTT-A and PTT-B are above them. The
- * power switch is not a contact: INPUT_POWER's bit is refused, and is never in INPUT_ALL or in what down() returns. */
+ * power switch is not a contact: INPUT_POWER's bit is refused, and is never in INPUT_ALL or in what down() returns.
+ * Neither is EXIT: an app always has a way out, whatever it claims. */
 #ifndef APP_INPUT_H
 #define APP_INPUT_H
 

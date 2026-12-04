@@ -71,6 +71,7 @@ int main(void)
 	ok(!INPUT_Claim(INPUT_BIT(INPUT_PTT_A)), "the same contact cannot be claimed again");
 	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_B)), "another one can");
 	ok(!INPUT_Claim(INPUT_BIT(INPUT_POWER)), "the power switch cannot be claimed");
+	ok(!INPUT_Claim(INPUT_BIT(KEY_EXIT)), "EXIT cannot be claimed: an app always has a way out");
 	ok(!INPUT_Claim(0), "claiming nothing is refused");
 	INPUT_Release(INPUT_BIT(INPUT_PTT_B));
 	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "a released contact is the radio's again");
@@ -104,8 +105,8 @@ int main(void)
 	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down, "the next call takes the one after");
 
 	/* a contact held since power-on never became a contact of the power switch */
-	ok((INPUT_Down() & INPUT_BIT(INPUT_POWER)) == 0 && INPUT_Claim(INPUT_ALL & ~INPUT_PTT),
-	   "every contact at once can be claimed, and the power switch is not among them");
+	ok((INPUT_Down() & INPUT_BIT(INPUT_POWER)) == 0 && INPUT_Claim(INPUT_ALL & ~(INPUT_PTT | INPUT_BIT(KEY_EXIT))),
+	   "every contact but EXIT can be claimed, and the power switch is not among them");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;

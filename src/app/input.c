@@ -58,7 +58,9 @@ uint8_t INPUT_Edges(InputEdge_t *out, uint8_t max)
 
 bool INPUT_Claim(uint32_t mask)
 {
-	mask &= INPUT_ALL;                 /* the power switch is not in INPUT_ALL, and there is no way round that */
+	if (mask & (INPUT_BIT(INPUT_POWER) | INPUT_BIT(KEY_EXIT)))
+		return false;                  /* never an app's: the power switch, and the way out */
+	mask &= INPUT_ALL;
 	if (!mask || (mask & s_claim))
 		return false;                  /* it is somebody's already (claims are one app's at a time) */
 	s_claim |= mask;

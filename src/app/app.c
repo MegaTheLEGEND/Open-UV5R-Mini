@@ -2617,9 +2617,10 @@ static void app_leave(const AppDef_t *a)
 		if (s_bg == a)
 			bg_swap();
 	}
-	if (a && s_bg != a)                  /* it has gone: nothing it keyed goes on without it (app/apptx.c) */
+	if (a && s_bg != a) {                /* it has gone: nothing it keyed goes on without it (app/apptx.c) */
 		APPTX_End();
-	INPUT_Reset();                       /* and its contacts are the radio's again (app/input.c) */
+		INPUT_Reset();                   /* and its contacts are the radio's again (app/input.c) */
+	}
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
 	s_paused = false;
 }
@@ -5146,6 +5147,10 @@ void APP_Tick(void)
 
 	k = key_event();
 	INPUT_Tick(APP_TICK_MS, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
+	/* a key an app claimed is that app's: it is read through INPUT_Read and goes no further here (EXIT cannot be
+	 * claimed). s_key_held still knows it is down, and the feature has its edge. */
+	if (k != KEY_INVALID && (unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k))))
+		k = KEY_INVALID;
 	if (s_asleep && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
 		sleep_wake();                      /* the key that wakes the radio does nothing else */
 		k = KEY_INVALID;
@@ -5275,9 +5280,7 @@ void APP_Tick(void)
 			else if (s_fkey && a == KEY_ACT_DOWN)
 				a = KEY_STAR;
 			s_fkey = false;                      /* F is for one key, then off */
-			if (s_app && (unsigned)a < 32u && INPUT_Taken(INPUT_BIT((unsigned)a)))
-				r = APPS_STAY;               /* its own key: read through INPUT_Read, not delivered here */
-			else if (s_app && app_frozen()) {     /* a call: EXIT closes the app, MENU to the main screen; the rest waits */
+			if (s_app && app_frozen()) {     /* a call: EXIT closes the app, MENU to the main screen; the rest waits */
 				if (a == KEY_ACT_MENU)
 					s_app_from = SCREEN_MAIN;
 				r = a == KEY_ACT_EXIT || a == KEY_ACT_MENU ? APPS_EXIT : APPS_STAY;

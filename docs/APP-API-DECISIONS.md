@@ -70,7 +70,8 @@ each, levels, edges with a millisecond count, and claims. The readings taken whi
 - **16 edges.** A reader slower than 16 changes loses the oldest ones, never the newest. An app that needs every edge
   reads every tick (10 ms).
 - **The power switch is not a contact.** Its bit exists (`INPUT_POWER`) only to be refused, and it is not in
-  `INPUT_ALL`.
+  `INPUT_ALL`. **EXIT is a contact that cannot be claimed**, so an app cannot trap a person in it; a claimed key is
+  taken out of the core's own handling (the F prefix and the beeps included), not just out of `key()`.
 - **Gap: installing on a system without the feature.** An app that calls `SYS_Feature` is stamped 209 by phase 1's
   stamping (it is the newest entry), so a 209-entry system is needed to *install* it, even though the app would run
   with the feature off. The runtime half is real (the example asks, gets NULL and falls back); the install half needs

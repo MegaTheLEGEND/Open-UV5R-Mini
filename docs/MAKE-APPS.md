@@ -221,7 +221,8 @@ the last call with a millisecond count that only grows. `claim()` takes contacts
 a claimed PTT does not key the radio and does not close the app, a claimed key is not delivered to `key()`, and no
 other claim can take them. Claims end when the app does (EXIT, MENU, eviction, the power switch), and a PTT still held
 then is the radio's again only after it has been let go, so EXIT with a finger on PTT does not start a transmission.
-The power switch is never a contact and cannot be claimed. The top-level `key()` still gets every key nobody claimed.
+The power switch is not a contact at all, and neither it nor EXIT can be claimed: an app always has a way out. A
+claimed key stops right there, before the core acts on it, so nothing else on the radio sees it either. The top-level `key()` still gets every key nobody claimed.
 `web/examples/keys.c` is the example, and it works without the feature: it asks, gets nothing, and shows the keys
 `key()` delivers.
 

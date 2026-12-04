@@ -51,12 +51,15 @@ def main():
              'app.c: a claimed PTT (or one held since the app left) does not key the radio or leave the app')
     rc |= ok(app.index('s_ptt_a = ptt_a;') < app.index('ptt_a = ptt_a && !INPUT_Taken'),
              'app.c: the feature sees the contact before the claim takes it out of the radio\'s own handling')
-    rc |= ok('INPUT_Reset();' in body(app, 'static void app_leave('),
-             'app.c: the claims end when the app leaves')
+    leave = body(app, 'static void app_leave(')
+    bg = leave[leave.find('if (a && s_bg != a)'):]
+    rc |= ok('INPUT_Reset();' in bg[:bg.find('\n\t}') + 3],
+             'app.c: the claims end when the app leaves (and not when the background app is swapped out)')
     rc |= ok('INPUT_Reset();' in body(app, 'void APP_Evicted('),
              'app.c: the claims end when the app is evicted')
-    rc |= ok('INPUT_Taken(INPUT_BIT((unsigned)a))' in app,
-             'app.c: a claimed key is the app\'s, not one for key()')
+    rc |= ok('(unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k)))' in app
+             and 'k = KEY_INVALID;' in app,
+             'app.c: a claimed key is the app\'s, not one for key() or the rest of the core')
 
     if rc:
         print('FAIL')
