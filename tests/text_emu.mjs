@@ -1,4 +1,4 @@
-// TEXT (src/app/text.c) and AES TEXT (of UV-5R-Mini-Apps, built as the page does it) in the built image in the emulator: what goes into the modem's FIFO, what
+// TEXT and AES TEXT (of UV-5R-Mini-Apps, built as the page does it) in the built image in the emulator: what goes into the modem's FIFO, what
 // comes out of it, replies, sending again, the K5 packets; the AES block's model in emu/aes.py, checked here with node's AES.
 //   make ufw ...; node tests/text_emu.mjs
 import { spawn } from 'node:child_process';
@@ -94,7 +94,8 @@ for (const at of [0, 32]) rec.set([1, 4, 5, 5, 2, 0, 0, 0], at);
 rec.writeUInt16LE(crc(rec.subarray(0, 64)), 64);
 rec.copy(ext, 0x8010);
 mkdirSync('build/tmp', { recursive: true });
-writeFileSync(FILE, ext);
+// TEXT is an app of the apps repo since 1.0.18: on the shelf, as the Apps page puts it there
+extImage([await buildExtra('text')], FILE, ext);
 
 const r = new Emu(FILE);
 await r.cmd('ping');
@@ -194,14 +195,22 @@ check(r.air[0].pa >> 8 === 100, `power: TEXT the side's: ${r.air[0].pa >> 8}`);
 // ------------------------------------------------------------------ AES TEXT
 const app = await buildExtra('aestext');
 console.log(`      AES TEXT: ${app.size} bytes`);
+// memory channel 1, the app's: a repeater channel (receive 145.520, transmit 144.920), the side meanwhile on UHF
+const CH = Buffer.alloc(32);
+CH.set([0x00, 0x20, 0x55, 0x14, 0x00, 0x20, 0x49, 0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]);
+CH.write('AES', 20);
+const CH_TX = 14492000;
 async function start(file, env = {}) {
   Object.assign(process.env, env);
-  extImage([app], file, readFileSync(file));
+  const base = readFileSync(file);
+  CH.copy(base, 0);
+  extImage([app], file, base);
   const e = new Emu(file);
   await e.cmd('ping');
   await e.cmd('events 1');
   for (const x of await e.rows()) if (x.name === 'DUAL WATCH') await putSetting(e, x.id, 0);
-  for (const c of '145520') await e.key(c);
+  if ((await e.state()).includes(' MR ')) await e.key('VM');      // the memory is not empty any more: to the VFO
+  for (const c of '435000') await e.key(c);
   await e.wait(1700);
   await e.set('A/B HOLD', 'AES TEXT');
   return e;
@@ -218,7 +227,8 @@ await open(q);
 n = q.air.length;
 await q.key('1');
 await q.key('MENU');
-await q.key('*');                        // the warning read: no server yet, so it asks for a password
+await q.key('*');                        // the warning read
+await q.key('MENU');                     // the memory channel; then, no server yet, it asks for a password
 await q.digits('12345');
 await q.key('MENU');                     // too short
 await q.key('6');                        // TEXT_Start: letters again
@@ -237,6 +247,7 @@ if (await q.until(() => q.air.length > n + 1, 8000, 'AES: sent, two parts')) {
   const p = q.air.slice(n, n + 2).map(x => openA(K, x.hex));
   check(p[0] && p[1] && p[0].text + p[1].text === 'TESTER:0123456789012345678', 'AES: node reads it, with the radio\'s name: ' + JSON.stringify(p));
   check(p[0] && p[0].nonce !== p[1].nonce && p[0].total === 2, 'AES: each part its own random bytes');
+  check(q.air.slice(n).every(x => x.f === CH_TX), 'AES: sent on the transmit frequency of the channel, not the side: ' + q.air.slice(n).map(x => x.f));
   check(!q.air.slice(n).some(x => Buffer.from(x.hex, 'hex').includes('0123') || lfsr(Buffer.from(x.hex, 'hex')).includes('0123')), 'AES: not in clear');
   q.hear(sealA(B2, 9, 1, 0, 0, [p[0].from, p[0].id]));   // another password
   await q.wait(1200);
@@ -345,9 +356,39 @@ if (await q.until(() => q.air.length > n + 1, 8000, 'AES: sent, two parts')) {
   q.hear(m.toString('hex'));
   await q.wait(1500);
   check(q.text.length === n, 'AES: a changed packet is thrown away');
+  // as on the air: the packet comes with a signal that has opened the squelch
+  await q.wait(3000);
+  q.p.stdin.write('RX 1\n\n');
+  await q.wait(600);
+  n = q.air.length;
+  q.hear(sealA(K, 9, 72, 0, 1, 'BOB:ON AIR'));
+  const af = (await q.cmd('bk 47'))[0];
+  check((parseInt(af.split('=')[1], 16) >> 8 & 15) === 0, 'AES: the speaker stays off under the signal: ' + af);
+  await q.until(() => q.text.at(-1) === 'BOB:ON AIR', 4000, 'AES: received while the signal is there');
+  await q.wait(2000);
+  check(q.air.length === n, 'AES: no answer over a signal');
+  q.p.stdin.write('RX 0\n\n');
+  await q.until(() => q.air.length > n, 6000, 'AES: answered once it is gone');
+  // somebody on the channel: nothing goes out until it is clear
+  await q.wait(3000);
+  q.p.stdin.write('RX 1\n\n');
+  await q.wait(500);
+  n = q.air.length;
+  await q.key('0');                        // the open server's channel 0
+  await q.key('1');
+  await q.digits('9');
+  await q.key('MENU');
+  await q.wait(7000);
+  check(q.air.length === n, 'AES: a busy channel: nothing sent, even after 7 s: ' + (q.air.length - n));
+  q.p.stdin.write('RX 0\n\n');
+  await q.until(() => q.air.length > n, 6000, 'AES: clear again: sent');
+  check(q.air.slice(n).every(x => x.f === CH_TX), 'AES: on the channel');
+  await q.key('EXIT');                     // stop sending it
+  await q.wait(1500);
 }
 await q.home();
 check((await q.state()).includes('screen MAIN'), 'back on the main screen');
+check((await q.state()).includes('freq 435.000'), 'AES: the side has its own frequency back: ' + await q.state());
 await q.keep('build/tmp/text_ext2.bin');
 const at = readFileSync('build/tmp/text_ext2.bin');
 check(at.subarray(0xA800, 0xA807).toString('latin1') === 'TESTER\0' && at[0xA820] === 0xA5 && at[0xA840] === 0xA5 && at[0xA860] === 0xFF, 'the name and both servers are in the flash');

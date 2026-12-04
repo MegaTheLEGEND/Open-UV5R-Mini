@@ -325,7 +325,7 @@ def main():
 
         def bk_read(c):
             if c.R[0] == 0x0C and (fsk_there() or bk.get(0x59, 0) & 0x800):
-                return ret(1)
+                return ret(1 | (2 if bk.get(0x30, 0) and signal[0] in (1, bk.get(0x38, 0) | bk.get(0x39, 0) << 16) else 0))   # the squelch's bit beside the interrupt's, as the chip has it
             if c.R[0] == 0x0C and dtmf and signal[0] == 1:
                 return ret(3)
             if c.R[0] in (0x0C, 0x67):
