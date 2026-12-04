@@ -48,7 +48,7 @@ def main():
              'app.c: the contacts are read every tick, after the keys, on the system\'s clock')
     at = app.rindex('static void app_open(')
     ao = app[at:app.index(chr(10) + '}' + chr(10), at)]
-    rc |= ok('INPUT_Open();' in ao and ao.index('INPUT_Open();') < ao.index('a->enter();'),
+    rc |= ok('INPUT_Open(a);' in ao and ao.index('INPUT_Open(a);') < ao.index('a->enter();'),
              'app.c: the feature opens with the app, before its enter() can claim')
     rc |= ok('ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));' in app
              and 'ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));' in app,
@@ -56,11 +56,11 @@ def main():
     rc |= ok(app.index('s_ptt_a = ptt_a;') < app.index('ptt_a = ptt_a && !INPUT_Taken'),
              'app.c: the feature sees the contact before the claim takes it out of the radio\'s own handling')
     leave = body(app, 'static void app_leave(')
-    bg = leave[leave.find('if (a && s_bg != a)'):]
-    rc |= ok('INPUT_Reset();' in bg[:bg.find('\n\t}') + 3],
-             'app.c: the claims end when the app leaves (and not when the background app is swapped out)')
-    rc |= ok('INPUT_Reset();' in body(app, 'void APP_Evicted('),
-             'app.c: the claims end when the app is evicted')
+    lv = body(app, 'static void app_leave(const AppDef_t *a)')
+    rc |= ok('INPUT_Reset(a);' in lv and lv.index('INPUT_Reset(a);') < lv.index('if (a && s_bg != a)'),
+             'app.c: an app\'s claims end when it goes, into the background too, and only its own')
+    rc |= ok('INPUT_Reset(a);' in body(app, 'void APP_Evicted('),
+             'app.c: and when it is evicted, with the evicted app as the owner')
     bg = body(app, 'static void bg_run(')
     rc |= ok('INPUT_Foreground(false);' in bg and bg.index('INPUT_Foreground(false);') < bg.index('s_bg_tick(run);')
              < bg.index('INPUT_Foreground(true);'),

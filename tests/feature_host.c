@@ -13,6 +13,7 @@
 #include "module/feature.h"
 
 static int fails;
+static int s_app;                      /* the app the feature is open for */
 
 static void ok(bool cond, const char *what)
 {
@@ -38,7 +39,7 @@ int main(void)
 	/* the table is the open app's, like the core's own functions */
 	INPUT_Tick(10, KEY_INVALID, false, false);
 	ok(f->down() == 0 && !f->claim(INPUT_BIT(INPUT_PTT_A)), "no app open: the table claims nothing either");
-	INPUT_Open();
+	INPUT_Open(&s_app);
 	ok(f->down() == 0, "the table's down: the contacts as the core has them");
 	INPUT_Tick(20, KEY_3, false, true);
 	ok(f->down() == (INPUT_BIT(KEY_3) | INPUT_BIT(INPUT_PTT_B)), "a key and PTT-B, through the table");

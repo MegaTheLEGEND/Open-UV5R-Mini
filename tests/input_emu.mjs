@@ -3,8 +3,9 @@
 // app as an edge only; one it did not claim comes as a key too. EXIT always leaves.
 //   node tests/input_emu.mjs
 //
-// The emulator has no way to press PTT-A or PTT-B (they are pins, not keypad codes), so a PTT press in a real radio is
-// covered by tests/input_host.c and the source checks in tests/input_host.py.
+// The PTT switches are pins (PA4, PA12), not keypad codes: the emulator holds them low with its PTT command, so the
+// headline case is here too — a claimed PTT counts in the app and the radio keeps receiving; a PTT nobody claimed
+// still leaves the app, as it always did.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -35,6 +36,7 @@ class Emu extends LineLink {
   async idle(n) { for (let i = 0; i < n; i++) await this.cmd('ping'); }
   async wait(ms) { const t = await this.up(); while (await this.up() - t < ms) await this.idle(30); }
   async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 150); }
+  ptt(w) { this.p.stdin.write(`PTT ${w}\n`); }
   async home() { for (let i = 0; i < 5 && !(await this.state()).includes('screen MAIN'); i++) await this.key('EXIT'); }
   async rows() {
     const s = (await readConf(this)).sections.find(x => x.name === 'BUTTON MAP');
@@ -87,18 +89,36 @@ check(t && /^AT [1-9]\d*$/.test(t), `the edge carries the system's millisecond c
 // MENU is claimed: it comes as an edge, and not as a key
 await r.key('MENU');
 check((await drawn(r, /^KEY 1  KEYS 2$/, 'MENU as an edge only')), 'a claimed MENU is drawn as an edge, and the app got no key');
-await at(r, 'screen APP app KEYS', 'a claimed MENU does not close the app either');
+
+// PTT-A is claimed: the app counts it, and the radio does not transmit
+r.ptt('a');
+await r.wait(300);
+check((await drawn(r, /^A 1  B 0$/, 'PTT-A counted')), 'a claimed PTT-A is drawn by KEYS');
+await at(r, 'RX', 'a claimed PTT-A does not key the radio');
+r.ptt('-');
+await r.wait(300);
 
 // EXIT is never claimable: it leaves, and the app is not asking for it
 await r.key('EXIT');
 await at(r, 'screen MAIN', 'EXIT leaves KEYS');
 
 // opened again: the count is the app's own, from this opening
+await r.set('= PRESS', 'KEYS');
 await r.key('EQ');
 await at(r, 'screen APP app KEYS', 'the EQ key opens KEYS again');
 check((await drawn(r, /^KEY 0  KEYS 0$/, 'a new opening starts at 0')), 'a new opening starts the counts at 0');
 await r.key('EXIT');
 await at(r, 'screen MAIN', 'and EXIT leaves it again');
+
+// a PTT nobody claimed is the radio's still: in HEARD, which claims nothing, it closes the app
+await r.set('= PRESS', 'HEARD');
+await r.key('EQ');
+await at(r, 'screen APP app HEARD', 'the EQ key opens HEARD');
+r.ptt('a');
+await r.wait(400);
+await at(r, 'screen MAIN', 'a PTT that no app claimed closes the app, as it always did');
+r.ptt('-');
+await r.wait(300);
 
 r.end();
 console.log(bad ? `FAIL: ${bad}` : 'input_emu: all passed');

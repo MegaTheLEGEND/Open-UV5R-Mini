@@ -3,6 +3,7 @@
 // PTT normally keys the radio and closes an app; here the app claims it, so a press counts in this list and the radio
 // stays as it is. MENU is claimed too: it still reaches the app as an edge, but not as a key. EXIT still leaves.
 // A system without the feature answers SYS_Feature with nothing: the app then shows only what key() delivers.
+#include <stddef.h>
 #include "app/userapp.h"
 
 #define APP_VERSION "1.0"   // raise it when you change the app
@@ -16,8 +17,11 @@ static void enter(void)              // the app opens
 {
 	const InputFeature_t *f = (const InputFeature_t *)SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);
 
-	// size: what the system's table holds, which may be shorter than ours. claim: the PTTs and MENU are ours from here.
-	s_in = f && f->size >= sizeof(InputFeature_t) && f->claim(INPUT_PTT | INPUT_BIT(KEY_MENU)) ? f : 0;
+	// size: the members this app uses, down to release, are where its table ends. A system may hold fewer than this
+	// header knows; that is what asking by size is for, not the whole of the header.
+	const uint16_t need = (uint16_t)(offsetof(InputFeature_t, release) + sizeof(f->release));
+	// claim: the PTTs and MENU are ours from here.
+	s_in = f && f->size >= need && f->claim(INPUT_PTT | INPUT_BIT(KEY_MENU)) ? f : 0;
 	s_a = s_b = s_keys = s_ev = 0;
 	s_ms = 0;
 	s_redraw = true;

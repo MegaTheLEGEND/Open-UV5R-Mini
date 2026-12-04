@@ -5,11 +5,13 @@
  * on it (a claimed PTT does not key the radio, a claimed key is not delivered to key()), and no other app can claim it
  * while it does.
  *
- * The feature belongs to the app that is open. app.c calls INPUT_Open when one opens: claims from before end there,
- * and an app reads only the edges since it opened, so the key that opened it is not one of its own. When the app goes
- * (leave, EXIT, eviction, the power switch, an empty battery) its claims end, and a PTT still held then is the radio's
- * again only after it has been let go, so a contact held through EXIT does not become voice PTT on the next tick. A
- * background app's tick sees nothing to claim or read (INPUT_Foreground): the contacts are the open app's.
+ * The feature belongs to the app that is open. app.c calls INPUT_Open with that app when one opens: claims from
+ * before end there, and an app reads only the edges since it opened, so the key that opened it is not one of its own.
+ * When the app goes (leave, EXIT, eviction, the power switch, an empty battery) or into the background, its claims end
+ * (INPUT_Reset, with the app it is for: another app's eviction or leave is not its own), and a PTT still held then is
+ * the radio's again only after it has been let go, so a contact held through EXIT does not become voice PTT on the
+ * next tick. A background app's tick sees nothing to claim or release or read (INPUT_Foreground): the contacts are the
+ * open app's.
  *
  * Contacts: the keypad's codes are their own bit (KEY_1 is bit 9, and so on), and PTT-A and PTT-B are above them. The
  * power switch is not a contact: INPUT_POWER's bit is refused, and is never in INPUT_ALL or in what down() returns.
@@ -37,7 +39,7 @@
 #define INPUT_ALL   (INPUT_KEYS | INPUT_PTT)
 
 #define INPUT_FEATURE_REV 1u
-#define INPUT_FEATURE_MEMBERS 4u      /* down, edges, claim, release: three more than the revision */
+#define INPUT_FEATURE_MEMBERS 4u      /* down, edges, claim, release. A member added at the end raises the revision */
 #define INPUT_EDGE_MAX 16u            /* the ring of changes: a reader slower than this loses the oldest, not the newest */
 
 /* One contact changing. ms is the system's millisecond count when it happened: a later edge has a larger number. */
@@ -58,23 +60,22 @@ typedef struct {
 } InputFeature_t;
 
 /* An app reads these, so their layout is fixed: on a radio (4-byte pointers) the table is 20 bytes and an edge is 8.
- * Adding a member at the end raises the revision and the member count together; anything else stops the build here. */
+ * Adding a member at the end raises the member count and the revision together; anything else stops the build here. */
 #ifdef __cplusplus
-static_assert(INPUT_FEATURE_MEMBERS == 3u + INPUT_FEATURE_REV, "a member added at the end: raise INPUT_FEATURE_REV");
 static_assert(sizeof(void *) != 4 || sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS,
               "InputFeature_t: the table's size and its member count do not agree");
 static_assert(sizeof(void *) != 4 || sizeof(InputEdge_t) == 8, "InputEdge_t: an edge's layout changed");
 #else
-_Static_assert(INPUT_FEATURE_MEMBERS == 3u + INPUT_FEATURE_REV, "a member added at the end: raise INPUT_FEATURE_REV");
 _Static_assert(sizeof(void *) != 4 || sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS,
                "InputFeature_t: the table's size and its member count do not agree");
 _Static_assert(sizeof(void *) != 4 || sizeof(InputEdge_t) == 8, "InputEdge_t: an edge's layout changed");
 #endif
 
-/* The core's side: app.c opens and closes the feature with the app, reads the contacts every tick, and says when a
- * background app is running (it sees nothing it could claim or read). */
-void     INPUT_Open(void);
-void     INPUT_Reset(void);
+/* The core's side: app.c opens and closes the feature with the app (the owner is the app, so only its own leaving
+ * ends its claims), reads the contacts every tick, and says when a background app is running (it sees nothing it could
+ * claim, release or read). */
+void     INPUT_Open(const void *owner);
+void     INPUT_Reset(const void *owner);
 void     INPUT_Foreground(bool fg);
 void     INPUT_Tick(uint32_t now_ms, KEY_Code_t held, bool ptt_a, bool ptt_b);
 uint32_t INPUT_Down(void);

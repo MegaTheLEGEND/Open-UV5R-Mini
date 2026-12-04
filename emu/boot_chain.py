@@ -143,8 +143,10 @@ def main():
             rom_call(c)
     m.rom.call = ram
     low = ()
+    ptt = [0]                                    # the PTT switches: PA4 and PA12, held low
     for at in (0x1E5004, 0x1E5044, 0x1E5084, 0x1E50C4):      # the ports' inputs: nothing pressed
         p.read_hooks[at] = lambda base: 0xFFFF
+    p.read_hooks[0x1E5004] = lambda base: 0xFFFF & ~ptt[0]
     p.read_hooks[0x1E3100] = lambda base: p.regs[base] | 0x80
     if a.equals:                                 # = alone held at power-on: the menu at its hidden items
         p.read_hooks[0x1E5084] = lambda base: 0xFFFB
@@ -224,6 +226,10 @@ def main():
                     raise StopIteration
                 if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
                     held[:] = [int(line[4:]), 60]
+                    line = ''
+                if line.startswith('PTT '):      # PTT a|b|ab|-: the PTT switches, held as a finger does (PA4, PA12 low)
+                    w = line[4:].strip()
+                    ptt[0] = (0x10 if 'a' in w else 0) | (0x1000 if 'b' in w else 0)   # PA4, PA12
                     line = ''
                 if line.startswith('KEYLATER '):  # as KEY, once the power-hold latch is low
                     later[0] = int(line[9:])

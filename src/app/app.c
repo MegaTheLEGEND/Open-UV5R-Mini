@@ -2588,7 +2588,7 @@ void APP_Evicted(const AppDef_t *a)
 	if (s_news == a)
 		s_news = 0;
 	APPTX_End();                         /* it is out of the run slot: out of the air too (app/apptx.c) */
-	INPUT_Reset();                       /* and its contacts are the radio's again (app/input.c) */
+	INPUT_Reset(a);                      /* and its contacts are the radio's again, not another app's (app/input.c) */
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2619,10 +2619,12 @@ static void app_leave(const AppDef_t *a)
 		if (s_bg == a)
 			bg_swap();
 	}
-	if (a && s_bg != a) {                /* it has gone: nothing it keyed goes on without it (app/apptx.c) */
+	/* Its contacts are the radio's again whether it has gone or gone to the background: a background app has no
+	 * contacts (app/input.c, and the owner is this app, so only its own end). What it keyed goes on only for one that
+	 * keeps running there (app/apptx.c). */
+	INPUT_Reset(a);
+	if (a && s_bg != a)
 		APPTX_End();
-		INPUT_Reset();                   /* and its contacts are the radio's again (app/input.c) */
-	}
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
 	s_paused = false;
 }
@@ -2800,7 +2802,7 @@ static void app_open(const AppDef_t *a)
 		s_bg = 0;
 	} else
 		MODULES_Open(a);
-	INPUT_Open();                        /* the contacts are this app's from here (app/input.c) */
+	INPUT_Open(a);                       /* the contacts are this app's from here (app/input.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -4938,8 +4940,9 @@ void APP_Tick(void)
 	}
 	s_ptt_a = ptt_a;                     /* the contacts as they are, for the input feature (app/input.c) */
 	s_ptt_b = ptt_b;
-	/* An app that claimed one reads it through INPUT_Read instead: it does not key the radio, leave the app or answer a
-	 * call, and one held since the app left (INPUT_Reset) is not the radio's until it has been let go. */
+	/* An app that claimed one reads it through the feature's down() and edges() instead: it does not key the radio,
+	 * leave the app or answer a call, and one held since the app left (INPUT_Reset) is not the radio's until it has been
+	 * let go. */
 	ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));
 	ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));
 	ptt = ptt_a || ptt_b;
@@ -5150,8 +5153,8 @@ void APP_Tick(void)
 
 	k = key_event();
 	INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
-	/* a key an app claimed is that app's: it is read through INPUT_Read and goes no further here (EXIT cannot be
-	 * claimed). s_key_held still knows it is down, and the feature has its edge. */
+	/* a key an app claimed is that app's: it is read through the feature's down() and edges() and goes no further here
+	 * (EXIT cannot be claimed). s_key_held still knows it is down, and the feature has its edge. */
 	if (k != KEY_INVALID && (unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k))))
 		k = KEY_INVALID;
 	if (s_asleep && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {

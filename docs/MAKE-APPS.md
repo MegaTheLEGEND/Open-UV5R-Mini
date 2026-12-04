@@ -212,14 +212,18 @@ can check for it and do without.
 | 1 | `InputFeature_t` (`app/input.h`) | the keypad and both PTTs as levels and edges, and claiming a contact |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
-compares `f->size` with the `sizeof` it was built against, and asks for the oldest `rev` it can use. The sizes an app
+compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
+`web/examples/keys.c` does), not with the whole of its own header, and asks for the oldest `rev` it can use. A system
+with a shorter table is then still usable. The sizes an app
 reads are pinned by a static assert in the header, so the build stops if one changes.
 
 The input feature is why an app can treat PTT as a key. A **contact** is one bit (`INPUT_PTT_A`, `INPUT_PTT_B`, and the
 keypad's own codes, `KEY_1` and so on); `down()` is a mask of what is down now, and `edges()` gives the changes since
 the last call with a millisecond count that only grows. `claim()` takes contacts from the radio while the app is open:
 a claimed PTT does not key the radio and does not close the app, a claimed key is not delivered to `key()`, and no
-other claim can take them. Claims end when the app does (EXIT, MENU, eviction, the power switch), and a PTT still held
+other claim can take them. Claims end when the app goes — EXIT, a call's MENU, eviction, the power switch, or into the
+background, where it has no contacts at all — and only that app ends them: another app's eviction leaves them alone. A
+PTT still held
 then is the radio's again only after it has been let go, so EXIT with a finger on PTT does not start a transmission.
 The feature is the **open app's**. `app.c` calls `INPUT_Open` when one opens: claims from before end there, and an
 app reads only the edges since it opened, so the key that opened it is not one of its own. A background app's tick has

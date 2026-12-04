@@ -7,9 +7,9 @@ static uint32_t s_mute;                /* PTT held when an app left: the radio's
 static uint32_t s_ms;                  /* the system's count of milliseconds, as app.c hands it in */
 static uint32_t s_seq;                 /* every edge is numbered, so an app can be told the new ones from the old */
 static uint32_t s_since;               /* the last edge from before the app opened */
+static const void *s_owner;            /* the app the feature is open for: only it ends its claims */
 static bool     s_open, s_fg;          /* an app is open; and whose turn it is (a background app's tick is not) */
-static InputEdge_t s_edge[INPUT_EDGE_MAX];
-static uint32_t s_edge_seq[INPUT_EDGE_MAX];
+static struct { InputEdge_t e; uint32_t seq; } s_ring[INPUT_EDGE_MAX];
 static uint8_t  s_head, s_count;
 
 static void edge(uint32_t bits, bool down)
@@ -17,26 +17,29 @@ static void edge(uint32_t bits, bool down)
 	for (uint8_t c = 0; bits; c++, bits >>= 1) {
 		if (!(bits & 1u))
 			continue;
-		s_edge[s_head].contact = c;
-		s_edge[s_head].down = down;
-		s_edge[s_head].ms = s_ms;
-		s_edge_seq[s_head] = ++s_seq;
+		s_ring[s_head].e.contact = c;
+		s_ring[s_head].e.down = down;
+		s_ring[s_head].e.ms = s_ms;
+		s_ring[s_head].seq = ++s_seq;
 		s_head = (uint8_t)((s_head + 1u) % INPUT_EDGE_MAX);
 		if (s_count < INPUT_EDGE_MAX)
 			s_count++;
 	}
 }
 
-void INPUT_Open(void)
+void INPUT_Open(const void *owner)
 {
+	s_owner = owner;
 	s_since = s_seq;                   /* the key that opened it is not one of its own edges */
 	s_claim = 0;
 	s_open = true;
 	s_fg = true;
 }
 
-void INPUT_Reset(void)
+void INPUT_Reset(const void *owner)
 {
+	if (!s_open || owner != s_owner)
+		return;                        /* not the app it is open for: another app's contacts stay as they are */
 	s_claim = 0;
 	s_open = false;
 	s_mute = s_down & INPUT_PTT;       /* held now: not the radio's until it goes up */
@@ -77,10 +80,10 @@ uint8_t INPUT_Edges(InputEdge_t *out, uint8_t max)
 
 	if (!s_open || !s_fg)
 		return 0;
-	while (s_count && s_edge_seq[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count) % INPUT_EDGE_MAX)] <= s_since)
+	while (s_count && s_ring[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count) % INPUT_EDGE_MAX)].seq <= s_since)
 		s_count--;                     /* from before the app opened: not its own, and not to be read later */
 	while (n < max && n < s_count) {
-		out[n] = s_edge[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count + n) % INPUT_EDGE_MAX)];
+		out[n] = s_ring[(uint8_t)((s_head + INPUT_EDGE_MAX - s_count + n) % INPUT_EDGE_MAX)].e;
 		n++;
 	}
 	s_count = (uint8_t)(s_count - n);
@@ -100,6 +103,8 @@ bool INPUT_Claim(uint32_t mask)
 
 void INPUT_Release(uint32_t mask)
 {
+	if (!s_open || !s_fg)
+		return;                        /* a background app's tick cannot take the open app's contacts away */
 	s_claim &= ~mask;
 }
 

@@ -9,14 +9,16 @@
  *  - the feature is the open app's: nothing is claimed before one opens, a new app sees no edge from before it opened
  *    (not the key that opened it either), a background app's tick has nothing to claim or read, and a claim is
  *    exclusive;
- *  - a claim ends with INPUT_Reset (app.c runs it when an app goes), and a PTT held while the app goes is not the
- *    radio's again until it has been let go;
+ *  - a claim ends with INPUT_Reset for the app it is open for (app.c passes the app that goes), and a PTT held while
+ *    the app goes is not the radio's again until it has been let go; another app's leave or eviction is not its own,
+ *    and a background tick can neither claim nor release;
  *  - the power switch and EXIT cannot be claimed. */
 #include <stdio.h>
 #include "app/input.h"
 
 static int fails;
 static uint32_t now;
+static int s_app_a, s_app_b;           /* two apps, as app.c's AppDef_t's: the feature is the one it is open for */
 
 static void ok(bool cond, const char *what)
 {
@@ -51,7 +53,7 @@ int main(void)
 
 	/* an app opens */
 	now = 0;
-	INPUT_Open();
+	INPUT_Open(&s_app_a);
 	ok(INPUT_Down() == 0, "nothing down: an empty mask");
 	ok(INPUT_Edges(e, 32) == 0, "and no edges");
 
@@ -109,7 +111,7 @@ int main(void)
 
 	/* a PTT held while the app goes: not the radio's until it is let go */
 	tick(KEY_INVALID, true, true);
-	INPUT_Reset();
+	INPUT_Reset(&s_app_a);
 	ok(!INPUT_Claim(INPUT_BIT(KEY_2)), "after the app goes, nothing can be claimed");
 	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "a PTT held through the app's leave is not the radio's");
 	tick(KEY_INVALID, false, true);             /* A let go, B still down */
@@ -120,7 +122,7 @@ int main(void)
 
 	/* a new app sees no edge from before it opened: the key that opened it is not one of its own */
 	tick(KEY_MENU, false, false);               /* the key that opens it */
-	INPUT_Open();
+	INPUT_Open(&s_app_a);
 	ok(INPUT_Edges(e, 32) == 0, "the key that opened the app is not one of its edges");
 	tick(KEY_MENU, false, false);               /* still held */
 	ok(INPUT_Edges(e, 32) == 0, "a key held since before the app opened is not one of its edges either");
@@ -147,8 +149,27 @@ int main(void)
 	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down, "the next call takes the one after");
 
 	/* every contact but EXIT can be claimed: the power switch is not among them */
-	INPUT_Open();
+	INPUT_Open(&s_app_a);
 	ok(INPUT_Claim(INPUT_ALL & ~INPUT_BIT(KEY_EXIT)), "every contact but EXIT can be claimed");
+
+	/* another app's leave or eviction is not the open app's: only its owner ends its claims */
+	INPUT_Open(&s_app_a);
+	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_A) | INPUT_BIT(KEY_1)), "A claims PTT-A and 1");
+	INPUT_Reset(&s_app_b);                     /* app.c: B is evicted or leaves while A is in front */
+	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "B's leaving leaves A's claims alone");
+	ok(INPUT_Claim(INPUT_BIT(KEY_2)), "and A can still claim");
+	ok(!INPUT_Claim(INPUT_BIT(KEY_1)), "what A has stays exclusive");
+	INPUT_Foreground(false);                   /* a background app's tick */
+	INPUT_Release(INPUT_BIT(KEY_1));
+	ok(INPUT_Taken(INPUT_BIT(KEY_1)), "a background tick cannot release the open app's contact");
+	INPUT_Foreground(true);
+	INPUT_Release(INPUT_BIT(KEY_1));
+	ok(!INPUT_Taken(INPUT_BIT(KEY_1)), "in front, A can");
+	/* going to the background gives them back: a background app has no contacts */
+	INPUT_Reset(&s_app_a);
+	ok(!INPUT_Taken(INPUT_BIT(KEY_2)), "A going to the background gives its contacts back");
+	ok(!INPUT_Claim(INPUT_BIT(KEY_3)), "and nothing is the background's to claim");
+	ok(INPUT_Edges(e, 32) == 0, "nor to read");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;

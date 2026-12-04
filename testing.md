@@ -187,8 +187,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
 - \[ \] FM RADIO (an app since 1.0.22): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before
-- \[ \] KEYS (an example, on the page): PTT and MENU are the app's — A and B count on PTT, MENU counts without leaving the
-  app or toggling F, EXIT leaves; with PTT held at EXIT, the radio is still receiving and the next PTT is the radio's
+- \[ \] KEYS (an example, on the page): PTT and MENU are the app's — A and B count on PTT and the radio does not
+  transmit, MENU counts and the app stays, EXIT leaves; with PTT held at EXIT, the radio is still receiving and the next
+  PTT is the radio's
 - \[ \] HEARD: lists calls; MENU goes to one; 0 clears
 - \[ \] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
 - \[ \] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice

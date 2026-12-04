@@ -63,9 +63,13 @@ each, levels, edges with a millisecond count, and claims. The readings taken whi
 
 - **One owner: the open app.** A claim is refused while any of its contacts is claimed, and while no app is open: an
   app claims what it needs when it opens and releases on `leave()`. The core releases everything when the app goes,
-  whatever the app did. A background app's tick is inside `INPUT_Foreground(false)`, so it cannot take a contact from
-  the app in front. An app's edges are only the changes since it opened (they are numbered, and the app is told from
-  which number): the first version showed a new app the pressed key that opened it, and KEYS counted it.
+  whatever the app did — and `INPUT_Open`/`INPUT_Reset` take the app, so only its own leaving or eviction ends its
+  claims: an app evicted in the background no longer clears the contacts of the one in front (the first version had
+  `APP_Evicted` clear them, and a second audit found it). An app that goes to the background gives its contacts back
+  there: a background app has none, and `app_leave` resets them whatever the background swap did. A background app's
+  tick is inside `INPUT_Foreground(false)`, so it cannot claim or release the open app's contacts. An app's edges are
+  only the changes since it opened (they are numbered, and the app is told from which number): the first version showed
+  a new app the pressed key that opened it, and KEYS counted it.
 - **PTT is muted after the app, not after the core.** A PTT held while the app goes stays "not the radio's" until it
   has been let go (`INPUT_Reset`), which is what the plan asked ("a held contact does not become PTT after EXIT").
   Keys are not muted: a key held at EXIT is delivered to what comes next, as any key is.
@@ -74,12 +78,13 @@ each, levels, edges with a millisecond count, and claims. The readings taken whi
 - **The power switch is not a contact.** Its bit exists (`INPUT_POWER`) only to be refused, and it is not in
   `INPUT_ALL`. **EXIT is a contact that cannot be claimed**, so an app cannot trap a person in it; a claimed key is
   taken out of the core's own handling (the F prefix and the beeps included), not just out of `key()`.
-- **Where it is checked.** `tests/input_host.c` (the table's calls, the core's handling of a claimed key and PTT),
-  `tests/feature_host.py` (the sizes and the revision tied together, and the example compiles against an app's real
-  headers), and `node tests/input_emu.mjs`: KEYS on the shelf in the built image, opened with the `=` key — an
+- **Where it is checked.** `tests/input_host.c` (the table's calls, the core's handling of a claimed key and PTT,
+  and whose leave ends a claim), `tests/feature_host.py` (the sizes pinned, and the example compiles against an app's
+  real headers), and `node tests/input_emu.mjs`: KEYS on the shelf in the built image, opened with the `=` key — an
   unclaimed UP is drawn as an edge *and* as a key, a claimed MENU as an edge only, EXIT still leaves, and a new
-  opening counts from 0. The emulator cannot press PTT-A or PTT-B (they are pins, not keypad codes), so a claimed
-  PTT stops at the PC tests.
+  opening counts from 0. The emulator presses the PTT switches through the port hook `PTT` (PA4 and PA12 held low), so
+  the same test holds PTT-A in KEYS (counted, and the radio stays on receive) and in HEARD, which claims nothing (the
+  PTT closes the app, as it always did).
 - **Gap: installing on a system without the feature.** An app that calls `SYS_Feature` is stamped 209 by phase 1's
   stamping (it is the newest entry), so a 209-entry system is needed to *install* it, even though the app would run
   with the feature off. The runtime half is real (the example asks, gets NULL and falls back); the install half needs
