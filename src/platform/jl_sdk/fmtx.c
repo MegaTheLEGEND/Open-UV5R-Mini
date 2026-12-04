@@ -138,6 +138,7 @@ void FMTX_SetAudio(uint8_t what, uint16_t hz)
 }
 
 void FMTX_Key(bool on) { s_key = on; }
+bool FMTX_IsKeyed(void) { return s_open && s_key; }
 uint32_t FMTX_Irqs(void) { return s_irqs; }
 uint32_t FMTX_RateHz(void) { return s_rate; }
 

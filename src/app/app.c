@@ -12,6 +12,7 @@
 #include "app/battery.h"
 #include "app/flat.h"
 #include "app/apps.h"
+#include "app/apptx.h"
 #include "app/scratch.h"
 #include "store/calib.h"
 #include "store/channels.h"
@@ -2582,6 +2583,7 @@ void APP_Evicted(const AppDef_t *a)
 		APP_BackgroundEnd();
 	if (s_news == a)
 		s_news = 0;
+	APPTX_End();                         /* it is out of the run slot: out of the air too (app/apptx.c) */
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2612,6 +2614,8 @@ static void app_leave(const AppDef_t *a)
 		if (s_bg == a)
 			bg_swap();
 	}
+	if (a && s_bg != a)                  /* it has gone: nothing it keyed goes on without it (app/apptx.c) */
+		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
 	s_paused = false;
 }
@@ -5040,6 +5044,16 @@ void APP_Tick(void)
 		last = st;
 	}
 	tot_tick();
+	/* What is keyed because an app asked for it: not while PTT is held (voice, even under a ptt_stays app) and not
+	 * through the tail or the PTT-ID code after it. That is what the ceiling counts, so the radio's own
+	 * transmissions keep the TX TIMEOUT rule and nothing else (app/apptx.c). */
+	bool app_tx = (s_app != 0 || s_bg != 0) && !s_ptt_down && !s_tail_ms && !s_eot;
+	if (APPTX_Tick(APP_TICK_MS, app_tx, gStock.raw[SET_TOT])) {
+		s_tot_hit = s_tx_refused = true;
+		s_tx_why = "TX TIME OUT";
+		RADIO_Beep(400, 300);
+	}
+	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */
 	tscan_tick();
 	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
 		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */

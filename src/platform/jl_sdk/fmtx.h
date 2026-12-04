@@ -34,6 +34,7 @@ bool     FMTX_Tune(uint32_t khz);
 void     FMTX_SetPower(uint8_t p);
 void     FMTX_SetAudio(uint8_t what, uint16_t hz);  /* FMTX_CARRIER (silence), FMTX_TONE, FMTX_MORSE (keyed tone) */
 void     FMTX_Key(bool on);                         /* the Morse key (main loop, every tick) */
+bool     FMTX_IsKeyed(void);                        /* the key is down: a transmission, not a broadcast (app/apptx.c) */
 uint32_t FMTX_Irqs(void);
 uint32_t FMTX_RateHz(void);                         /* frames a second, measured (0 until a second has passed) */
 void     FMTX_Second(void);                         /* once a second from the app: the rate */
