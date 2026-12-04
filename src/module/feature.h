@@ -11,6 +11,11 @@
 
 #include <stdint.h>
 
+/* Switched in features.mk (ENABLE_INPUT); this default is for builds without it (the hand tests). */
+#ifndef INPUT_ENABLE
+#define INPUT_ENABLE 1
+#endif
+
 #define SYS_FEATURE_INPUT 1u          /* app/input.h: InputFeature_t, revision INPUT_FEATURE_REV */
 
 /* The table for id, or NULL: no such feature, or its revision is older than min_rev. */

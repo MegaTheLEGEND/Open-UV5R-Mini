@@ -65,7 +65,7 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 			}
 	}
 	if (full)
-		Clear("KEYS", s_in ? "" : "NO INPUT FEATURE");
+		Clear("KEYS", s_in ? "" : "NO FEATURE");
 	if (full || s_redraw) {
 		s_redraw = false;
 		PrintBig(40, "KEYS", COLOR_ACCENT);

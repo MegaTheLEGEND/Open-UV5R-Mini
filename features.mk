@@ -119,7 +119,12 @@ ENABLE_CW_DECODE    ?= 1
 # scanning looks only at the level until something is there, as OneOfEleven's fast scan on the UV-K5 (app.c, scan_hop)
 ENABLE_FAST_SCAN    ?= 1
 
-FEATURE_FLAGS := -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
+# The input feature (src/app/input.c): the open app reads the keypad and both PTTs as levels and timestamped edges, and
+# claims a contact so the core leaves it alone (src/app/input.h, SYS_Feature id 1). Off: src/app/input.c is not built and
+# SYS_Feature stays in the image, answering NULL, so an app that uses it still installs and works with key() only.
+ENABLE_INPUT        ?= 1
+
+FEATURE_FLAGS := -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
                  -DSETTINGS_ENABLE_SAVE=$(ENABLE_SAVE) -DRADIO_ENABLE_TX=$(ENABLE_TX) -DLCD_HW_SPI=$(ENABLE_LCD_SPI) \
                  -DTXLOCK_REGIONS=$(ENABLE_REGIONS) -DTXLOCK_REGION=$(REGION) -DTXLOCK_UNLOCK=$(ENABLE_TX_UNLOCK) \
                  -DKEYTEST_ENABLE=$(ENABLE_KEYTEST) \

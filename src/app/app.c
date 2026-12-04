@@ -118,7 +118,9 @@ static int      s_ch = -1;               /* channel slot shown, 0-based */
 static char     s_ch_name[13];
 static bool     s_xf_ok;                 /* external flash answered */
 static bool     s_ptt_down, s_tx_refused;
+#if INPUT_ENABLE
 static bool     s_ptt_a, s_ptt_b;       /* the debounced PTT contacts, for the input feature (app/input.c) */
+#endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
@@ -2563,9 +2565,13 @@ static void bg_run(bool run)
 	s_bg_runs = run;
 	bg_swap();
 	gAppHeapMark = 3u;
+#if INPUT_ENABLE
 	INPUT_Foreground(false);             /* the contacts are the open app's, not the background's (app/input.c) */
+#endif
 	s_bg_tick(run);
+#if INPUT_ENABLE
 	INPUT_Foreground(true);
+#endif
 	gAppHeapMark = 2u;
 	bg_swap();
 }
@@ -2588,7 +2594,9 @@ void APP_Evicted(const AppDef_t *a)
 	if (s_news == a)
 		s_news = 0;
 	APPTX_End();                         /* it is out of the run slot: out of the air too (app/apptx.c) */
+#if INPUT_ENABLE
 	INPUT_Reset(a);                      /* and its contacts are the radio's again, not another app's (app/input.c) */
+#endif
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2622,7 +2630,9 @@ static void app_leave(const AppDef_t *a)
 	/* Its contacts are the radio's again whether it has gone or gone to the background: a background app has no
 	 * contacts (app/input.c, and the owner is this app, so only its own end). What it keyed goes on only for one that
 	 * keeps running there (app/apptx.c). */
+#if INPUT_ENABLE
 	INPUT_Reset(a);
+#endif
 	if (a && s_bg != a)
 		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
@@ -2802,7 +2812,9 @@ static void app_open(const AppDef_t *a)
 		s_bg = 0;
 	} else
 		MODULES_Open(a);
+#if INPUT_ENABLE
 	INPUT_Open(a);                       /* the contacts are this app's from here (app/input.c) */
+#endif
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -4938,6 +4950,7 @@ void APP_Tick(void)
 		said = ptt_a || ptt_b;
 		ptt_a = ptt_b = false;
 	}
+#if INPUT_ENABLE
 	s_ptt_a = ptt_a;                     /* the contacts as they are, for the input feature (app/input.c) */
 	s_ptt_b = ptt_b;
 	/* An app that claimed one reads it through the feature's down() and edges() instead: it does not key the radio,
@@ -4945,6 +4958,7 @@ void APP_Tick(void)
 	 * let go. */
 	ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));
 	ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));
+#endif
 	ptt = ptt_a || ptt_b;
 	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
 		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
@@ -5152,11 +5166,13 @@ void APP_Tick(void)
 	}
 
 	k = key_event();
+#if INPUT_ENABLE
 	INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
 	/* a key an app claimed is that app's: it is read through the feature's down() and edges() and goes no further here
 	 * (EXIT cannot be claimed). s_key_held still knows it is down, and the feature has its edge. */
 	if (k != KEY_INVALID && (unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k))))
 		k = KEY_INVALID;
+#endif
 	if (s_asleep && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
 		sleep_wake();                      /* the key that wakes the radio does nothing else */
 		k = KEY_INVALID;

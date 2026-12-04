@@ -106,12 +106,25 @@ def main():
     ok(struct.unpack_from('<H', head, 4)[0] == 1, 'the .bin header keeps api_major 1')
 
     # the loader's rule, where it is written: api_major equal, api_count at most the system's
+    RULE = 'h->api_major == API_MAJOR && h->api_count <= API_COUNT'
     loader = open(os.path.join(ROOT, 'src', 'module', 'loader.c'), encoding='utf-8').read()
-    ok(loader.count('h->api_major == API_MAJOR && h->api_count <= API_COUNT') == 2,
+    ok(loader.count(RULE) == 2,
        'loader.c: both kinds of module are checked against API_MAJOR and API_COUNT')
     shelf = open(os.path.join(ROOT, 'src', 'module', 'shelf.c'), encoding='utf-8').read()
     ok('a->api_major != API_MAJOR || a->api_count > API_COUNT' in shelf,
        'shelf.c: an app of the external flash is checked the same way')
+
+    # the plan's phase 2 exit (section 14): an app that calls SYS_Feature installs on a system that has SYS_Feature
+    # but lacks the feature. installs() is that same expression, with the system's two numbers for the fake ones: the
+    # table's own presence is not in the rule, only the function count is (featureoff_host.py has the feature off).
+    def installs(major, count, sys_major, sys_count):
+        return major == sys_major and count <= sys_count
+
+    newest = len(fn)                      # 209: what a module calling SYS_Feature is stamped
+    ok(installs(1, newest, 1, newest), 'an app that calls SYS_Feature (%d) installs on a system that has it (%d)' % (newest, newest))
+    ok(not installs(1, newest, 1, newest - 1),
+       'and is refused by the release before SYS_Feature (a system at %d, as it must be)' % (newest - 1))
+    ok(not installs(2, newest, 1, newest), 'and by a system of another major')
 
     print('FAIL: %d' % fails if fails else 'all ok')
     return 1 if fails else 0

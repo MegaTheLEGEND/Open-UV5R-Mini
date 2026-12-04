@@ -85,6 +85,10 @@ endif
 ifeq ($(ENABLE_APP_HAMREF),0)
 FW_SRC := $(filter-out src/app/hamref.c,$(FW_SRC))
 endif
+# The input feature: off, no app can reach the contacts (module/feature.c answers NULL for it)
+ifeq ($(ENABLE_INPUT),0)
+FW_SRC := $(filter-out src/app/input.c,$(FW_SRC))
+endif
 # Bluetooth: the BLE backend on JieLi's controller instead of the stubs
 ifeq ($(ENABLE_BT_LE),1)
 FW_SRC := $(filter-out src/bt/bt_none.c,$(FW_SRC)) src/platform/jl_sdk/bt_le.c src/platform/jl_sdk/bt_glue.c src/bt/gatt.c src/bt/smp.c
