@@ -125,6 +125,7 @@ $(BUILD)/mod/%.elf: src/module/module.ld src/module/api.ld src/module/modules.mk
 
 $(BUILD)/mod/%.bin: $(BUILD)/mod/%.elf
 	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/modstamp.py --def src/module/modules.def --baseline tools/api.baseline --bin $@ $(MOD_OBJ_$*)
 
 # the system (its symbols are firmware.elf's)
 $(TARGET).elf: $(OBJ) src/firmware.ld src/module/vars.ld src/module/sysapi.ld
@@ -209,6 +210,11 @@ flashimg: ufw
 check:
 	$(PYTHON) tools/mkassets.py --check
 	$(PYTHON) tools/mkapi.py --check
+	$(PYTHON) tests/api_baseline_host.py
+	$(PYTHON) tests/abi_host.py
+	$(PYTHON) tests/stamp_host.py
+	$(PYTHON) tests/api_doc_host.py
+	$(PYTHON) tests/leave_host.py
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Wno-int-to-pointer-cast -Isrc -DSPLIT_IMAGE=1 $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1 -DCORE_BUILD=1 $(CORE_SRC)

@@ -4,6 +4,7 @@
 #include "driver/extflash.h"
 #include "driver/flash.h"
 #include "driver/system.h"
+#include "module/abi.h"          /* the layout of what an app sees (tools/mkapi.py) */
 #include "module/loader.h"
 #include "patch/patch.h"
 #include "store/settings.h"

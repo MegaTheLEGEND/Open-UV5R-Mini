@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""src/module/modules.def -> src/module/api.S, api.ld, vars.ld, modules.mk, image.ld and modules.h.
+"""src/module/modules.def -> src/module/api.S, api.ld, vars.ld, modules.mk, image.ld, abi.h and modules.h.
 
     python tools/mkapi.py            write them
-    python tools/mkapi.py --check    fail when they are out of date (make check)
+    python tools/mkapi.py --check    fail when they are out of date, or when an app's API entry moved (make check)
     python tools/mkapi.py --same     an app's source changed, but nothing people need an update for: keep its version
+    python tools/mkapi.py --release  what this build promises the apps goes into tools/api.baseline (a release step)
 
 src/module/appver.txt keeps each app's version with a checksum of its source: when the source changes and the version
 doesn't, both commands above say so.
 
 The system has one jump per function at a fixed address, so a module built against any system runs on every system
 with the same major number and enough functions (docs/PATCH-UPDATE.md).
+
+tools/api.baseline is what the last release promised: every function and variable it exported, in order, and every
+app slot. --check fails when one of them moves, is renamed, resized or removed; adding at the end passes and is
+recorded by --release. Nothing else may write it. src/module/abi.h asserts the layout of what an app can see.
 """
 import os
 import sys
@@ -17,6 +22,7 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, 'src', 'module')
+BASELINE = os.path.join(ROOT, 'tools', 'api.baseline')
 API_FN, API_FN_END = 0x01E06080, 0x01E06800    # 4 bytes each: room for 480
 VARS, VARS_LEN = 0x00014000, 0x200             # the start of the system's .data
 MODS, MODS_END = 0x01E39000, 0x01E52000
@@ -26,9 +32,49 @@ RAM, RAM_SHARED, RAM_END = 0x0002A900, 0x600, 0x0002BDC0
 FLAGS = {'radio': 0, 'bt': 1, 'hidden': 2, 'mode': 64}   # mode: a radio app that offers a mode for MODULATION (map.h MOD_F_MODE)
 NOTE = 'made by tools/mkapi.py from modules.def: do not edit'
 
+# What an app sees of the system's memory. Each struct's size and its fields' offsets, as the modules' compiler lays
+# them out (pi32v2: 4-byte pointers). abi.h asserts them, so a field added, moved or resized stops the build rather
+# than reaching a radio. Raise major when one changes (docs/MAKE-APPS.md).
+ABI = [
+    ('Vfo_t', 'radio/radio.h', 28,
+     [('freq', 0), ('step', 4), ('squelch', 5), ('volume', 6), ('narrow', 7), ('mod', 8), ('rx_tone', 12),
+      ('tx_tone', 14), ('power', 16), ('tx_freq', 20), ('rx_only', 24), ('ptt_id', 25), ('wfm', 26)]),
+    ('Channel_t', 'store/channels.h', 36,
+     [('rx', 0), ('tx', 4), ('rx_tone', 8), ('tx_tone', 10), ('low_power', 12), ('narrow', 13), ('scan', 14),
+      ('ptt_id', 15), ('has_ext', 16), ('mode', 17), ('mod', 18), ('step', 19), ('squelch', 20), ('name', 21),
+      ('mode_idx', 34)]),
+    ('BtLeStats_t', 'platform/jl_sdk/bt_le.h', 136,
+     [('step', 0), ('last_event', 1), ('last_sub', 2), ('starts', 4), ('events', 8), ('msgs', 12),
+      ('msgs_other', 16), ('conns', 20), ('acl_in', 24), ('acl_out', 28), ('acl_dropped', 32), ('log_n', 36),
+      ('log', 40)]),
+    ('ModHead_t', 'module/map.h', 64,
+     [('magic', 0), ('api_major', 4), ('api_count', 6), ('def', 8), ('size', 12), ('data_load', 16),
+      ('data_start', 20), ('data_end', 24), ('bss_end', 28), ('id', 32), ('flags', 33), ('units', 34), ('zero', 35),
+      ('layout', 36), ('ver', 40), ('relocs', 42), ('modes', 44)]),
+    ('Reception_t', 'app/apps.h', 16, [('freq', 0), ('end', 4), ('len_ms', 8), ('ch', 12), ('side', 14)]),
+    ('AppTimer_t', 'app/apps.h', 16, [('from', 0), ('sum', 4), ('total', 8), ('on', 12), ('again', 13)]),
+    ('AppDef_t', 'app/apps.h', 32,
+     [('name', 0), ('enter', 4), ('key', 8), ('tick', 12), ('leave', 16), ('ptt_tunes', 20), ('ptt_stays', 21),
+      ('help', 24), ('busy', 28)]),
+    ('ModRow_t', 'module/loader.h', 16,
+     [('def', 0), ('name', 4), ('ver', 8), ('size', 10), ('id', 12), ('flags', 13), ('shelf', 14)]),
+    ('TextEntry_t', 'ui/textentry.h', 16,
+     [('buf', 0), ('max', 4), ('len', 5), ('kind', 6), ('numbers', 7), ('tap_key', 8), ('tap_i', 9), ('tap_ms', 12)]),
+    ('BtRaw_t', 'bt/bt.h', 24,
+     [('acl', 0), ('adv', 4), ('adv_len', 8), ('addr', 9), ('links', 10), ('ver', 11), ('spare', 12), ('evt', 16),
+      ('own', 20)]),
+]
+ABI_VARS = [('Vfo_t', 'gVfo'), ('BtLeStats_t', 'gBtLe'), ('BtRaw_t', 'gBtRaw')]   # the var it goes in (modules.def)
+ABI_PTR = {'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
+
+
+def opt(name, default=None):
+    """--name VALUE on the command line (the tests run the tool on a copy of modules.def)."""
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
 
 def parse(text):
-    d = {'major': 0, 'fn': [], 'to': {}, 'var': [], 'module': []}
+    d = {'major': 0, 'fn': [], 'to': {}, 'var': [], 'module': [], 'slots': []}
     for ln in text.splitlines():
         w = ln.split('#')[0].split()
         if not w:
@@ -51,6 +97,7 @@ def parse(text):
                                 'flags': FLAGS[fl], 'ver': hi << 8 | lo, 'more': [] if w[8] == '-' else w[8:]})
         else:
             raise SystemExit('modules.def: ' + ln)
+    d['slots'] = [{'gap': True} if 'gap' in m else {'id': m['id'], 'name': m['name']} for m in d['module']]
     real = [m for m in d['module'] if 'gap' not in m]
     assert len(set(d['fn'])) == len(d['fn']) and len({m['id'] for m in real}) == len(real)
     # the small ones (one unit of 2 KB, two to a 4 KB sector) from the start up, the others (whole sectors) from the end
@@ -90,6 +137,29 @@ def parse(text):
 ENUM = {'FM': 'FMRADIO'}   # the module ids' names (MOD_x): FM would be the modulation's MOD_FM (radio.h)
 
 
+def abi_text(d):
+    """src/module/abi.h: the layout of what an app can see, as static asserts."""
+    vs = dict(d['var'])
+    s = ['/* %s */' % NOTE,
+         '/* What an app sees of the system\'s memory. A field added, moved or resized breaks every app built against',
+         ' * the old layout, so the build stops here instead (tools/mkapi.py, docs/MAKE-APPS.md). The numbers are',
+         ' * pi32v2 ones: the check is for the modules\' own compiler and for a 32-bit host build (tests/abi_host.py). */',
+         '#ifndef MODULE_ABI_H', '#define MODULE_ABI_H', '', '#include <stddef.h>', '#include <stdint.h>']
+    s += ['#include "%s"' % h for h in sorted({h for _, h, _, _ in ABI})]
+    s += ['', '/* a struct an app is given: the size and every field\'s place, on a radio */']
+    for name, _, size, fields in ABI:
+        cond = ' && '.join(['sizeof(%s) == %d' % (name, size)] + ['offsetof(%s, %s) == %d' % (name, f, o) for f, o in fields])
+        s.append('_Static_assert(sizeof(void *) != 4 || (%s),' % cond)
+        s.append('               "%s changed: an app built against the old one reads it wrong");' % name)
+    s.append('')
+    for t, var in ABI_VARS:
+        if var in vs:
+            s.append('_Static_assert(%ssizeof(%s) <= %d, "%s must fit var %s in modules.def");'
+                     % ('sizeof(void *) != 4 || ' if t in ABI_PTR else '', t, vs[var], t, var))
+    s += ['', '#endif']
+    return '\n'.join(s) + '\n'
+
+
 def files(d):
     count = len(d['fn'])
     out = {}
@@ -120,7 +190,8 @@ def files(d):
               '$(BUILD)/mod/%s.elf: MOD_ARGS := --defsym=APP_DEF=APP_%s --defsym=APP_AT=0x%08X --defsym=APP_UNITS=%d '
               '--defsym=APP_RAM=0x%08X --defsym=APP_RAM_LEN=%d --defsym=APP_ID=%d --defsym=APP_FLAGS=%d --defsym=APP_VER=0x%04X'
               % (n, swt, m['at'], m['units'], m['ram_at'], m['ram_len'], m['id'], m['flags'], m['ver']),
-              ('$(BUILD)/mod/%s.elf: $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))).rstrip()]
+              ('$(BUILD)/mod/%s.elf: $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))).rstrip(),
+              'MOD_OBJ_%s := $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))]
     out['modules.mk'] = '\n'.join(s) + '\n'
     s = ['/* %s: the whole app slot: core, system, modules (map.h). The rest of the slot stays 0xFF. */' % NOTE,
          'SECTIONS {', '  .core 0x01E00100 : { *core*.bin(.data) }', '  .system 0x01E06000 : { *system*.bin(.data) }']
@@ -130,10 +201,11 @@ def files(d):
     out['image.ld'] = '\n'.join(s) + '\n'
     s = ['/* %s */' % NOTE, '#ifndef MODULE_MODULES_H', '#define MODULE_MODULES_H', '',
          '#define API_MAJOR %du' % d['major'], '#define API_COUNT %du' % count, 'enum {']
-    s += ['	MOD_%s = %d,' % (ENUM.get(m['def'], m['def']), m['id']) for m in d['module']]
+    s += ['\tMOD_%s = %d,' % (ENUM.get(m['def'], m['def']), m['id']) for m in d['module']]
     s += ['};', "#define MOD_RAM        0x%08Xu   /* the modules' RAM: the shared area, then each one's own */" % RAM,
           '#define MOD_RAM_SHARED 0x%Xu' % RAM_SHARED, '#define MOD_RAM_END    0x%08Xu' % RAM_END, '', '#endif']
     out['modules.h'] = '\n'.join(s) + '\n'
+    out['abi.h'] = abi_text(d)
     return out
 
 
@@ -174,8 +246,143 @@ def versions(d, check, same):
     return bad
 
 
+# ----------------------------------------------------------------------------------------------- the baseline
+BASE_NOTE = ("# tools/api.baseline: what the last release promised the apps (tools/mkapi.py). An entry may never move,\n"
+             "# be renamed, resized or removed; new ones go at the end, and `python tools/mkapi.py --release` writes\n"
+             "# them in. A module that goes leaves `gap` in its place: its id does not come back.\n"
+             "#\n"
+             "# A var line's last number is how many functions the system had when it first appeared: an app that uses\n"
+             "# it needs a system of at least that many entries (tools/modstamp.py), because the loader only counts\n"
+             "# functions. A variable cannot be added without a function in the same release, or the two are told\n"
+             "# apart by nothing.\n")
+
+
+def baseline_text(d, base=BASELINE):
+    old = {n: since for n, size, since in baseline_read(base)['var']} if os.path.exists(base) else {}
+    s = [BASE_NOTE.rstrip('\n'), 'major %d' % d['major']]
+    s += ['fn %s' % n for n in d['fn']]
+    s += ['var %s %d %d' % (n, z, old.get(n, len(d['fn']))) for n, z in d['var']]
+    s += ['gap' if 'gap' in m else 'mod %d %s' % (m['id'], m['name']) for m in d['slots']]
+    return '\n'.join(s) + '\n'
+
+
+def baseline_read(base=BASELINE):
+    b = {'major': None, 'fn': [], 'var': [], 'slots': []}
+    for ln in open(base, encoding='utf-8'):
+        w = ln.split('#')[0].split()
+        if not w:
+            continue
+        if w[0] == 'major':
+            b['major'] = int(w[1])
+        elif w[0] == 'fn':
+            b['fn'].append(w[1])
+        elif w[0] == 'var':
+            assert len(w) == 4, 'tools/api.baseline: a var line is "var NAME SIZE SINCE"'
+            b['var'].append((w[1], int(w[2]), int(w[3])))
+        elif w[0] == 'mod':
+            b['slots'].append(('mod', int(w[1]), w[2]))
+        elif w[0] == 'gap':
+            b['slots'].append(('gap',))
+        else:
+            raise SystemExit('tools/api.baseline: ' + ln)
+    return b
+
+
+def baseline_check(d, base=BASELINE, notes=True):
+    """-> 1 when what apps were promised changed. Appending is not a change, but needs --release."""
+    if not os.path.exists(base):
+        print('tools/api.baseline is missing: python tools/mkapi.py --release')
+        return 1
+    b, bad, new = baseline_read(base), 0, []
+    if b['major'] != d['major']:
+        print('api.baseline: major %d is now %d: the apps of the one do not run on the other (a release, not a patch)'
+              % (b['major'], d['major']))
+        bad = 1
+    for i, n in enumerate(b['fn']):
+        if i >= len(d['fn']):
+            print('api.baseline: fn %d %s was removed' % (i, n))
+            bad = 1
+        elif d['fn'][i] != n:
+            print('api.baseline: fn %d is %s where the baseline has %s: moved, renamed or removed'
+                  % (i, d['fn'][i], n))
+            bad = 1
+    new += d['fn'][len(b['fn']):]
+    for i, (n, size, since) in enumerate(b['var']):
+        if i >= len(d['var']):
+            print('api.baseline: var %d %s was removed' % (i, n))
+            bad = 1
+        elif d['var'][i][0] != n:
+            print('api.baseline: var %d is %s where the baseline has %s: moved, renamed or removed'
+                  % (i, d['var'][i][0], n))
+            bad = 1
+        elif d['var'][i][1] != size:
+            print("api.baseline: var %d %s has %d bytes where the baseline has %d: an app's code would write past it"
+                  % (i, n, d['var'][i][1], size))
+            bad = 1
+        elif not 0 < since <= len(b['fn']):
+            print('api.baseline: var %s says it appeared at %d functions, and the baseline has %d: fix the line'
+                  % (n, since, len(b['fn'])))
+            bad = 1
+    new += ['var %s' % n for n, _ in d['var'][len(b['var']):]]
+    for i, s in enumerate(b['slots']):
+        cur = d['slots'][i] if i < len(d['slots']) else None
+        if s[0] == 'mod':
+            if cur is None:
+                print('api.baseline: app %s (id %d) was removed, not turned into a gap: the apps after it moved'
+                      % (s[2], s[1]))
+                bad = 1
+            elif 'gap' in cur:
+                if notes:
+                    print('api.baseline: app %s (id %d) is gone: its id stays retired' % (s[2], s[1]))
+            elif (cur['id'], cur['name']) != (s[1], s[2]):
+                print('api.baseline: slot %d is %s (id %d) where the baseline has %s (id %d): an app moved, or its id '
+                      'was taken by another' % (i, cur['name'], cur['id'], s[2], s[1]))
+                bad = 1
+        elif 'gap' not in cur:
+            print('api.baseline: slot %d was a gap and is now app %s (id %d): an id does not come back'
+                  % (i, cur['name'], cur['id']))
+            bad = 1
+    new += ['mod %s' % m['name'] for m in d['slots'][len(b['slots']):] if 'gap' not in m]
+    if new and not bad:
+        print('api.baseline: %d new at the end (%s): a release step writes them in (python tools/mkapi.py --release)'
+              % (len(new), ', '.join(new[:4]) + (', ...' if len(new) > 4 else '')))
+    return bad
+
+
+def release(d):
+    """The release step: what this build promises goes into tools/api.baseline. Only ever adds, and retires."""
+    base = opt('--baseline', BASELINE)
+    b = baseline_read(base) if os.path.exists(base) else None
+    if b is not None and baseline_check(d, base, notes=False):
+        print('api.baseline: not written: the baseline can only gain entries at its end (see above)')
+        return 1
+    if b is not None:
+        new_fn, new_var = len(d['fn']) - len(b['fn']), [n for n, _ in d['var'][len(b['var']):]]
+        if new_var and new_fn <= 0:
+            print('api.baseline: not written: %s is new and this release adds no function. The loader only counts '
+                  'functions, so an older system with the same count cannot be told from this one; add the function '
+                  'that goes with the variable.' % ', '.join(new_var))
+            return 1
+    old = open(base, encoding='utf-8').read() if os.path.exists(base) else ''
+    text = baseline_text(d, base)
+    if text != old.replace('\r\n', '\n'):
+        with open(base, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+        print('wrote tools/api.baseline (%d functions, %d variables, %d slots)' % (len(d['fn']), len(d['var']), len(d['slots'])))
+    else:
+        print('tools/api.baseline is up to date')
+    return 0
+
+
 def main():
-    d = parse(open(os.path.join(DIR, 'modules.def'), encoding='utf-8').read())
+    d = parse(open(opt('--def', os.path.join(DIR, 'modules.def')), encoding='utf-8').read())
+    if '--api-baseline-check' in sys.argv:      # tests/api_baseline_host.py: the baseline rules alone
+        return 1 if baseline_check(d, opt('--baseline', BASELINE)) else 0
+    if '--abi-list' in sys.argv:                # tests/abi_host.py: what abi.h holds, and where it is declared
+        print('\n'.join('%s %s' % (n, h) for n, h, _, _ in ABI))
+        return 0
+    if '--release' in sys.argv:
+        return release(d)
     bad = 0
     for name, text in files(d).items():
         p = os.path.join(DIR, name)
@@ -192,6 +399,8 @@ def main():
             with open(p, 'w', encoding='utf-8', newline='\n') as f:
                 f.write(text)
             print('wrote', os.path.relpath(p, ROOT))
+    if '--check' in sys.argv:
+        bad |= baseline_check(d, opt('--baseline', BASELINE))
     return versions(d, '--check' in sys.argv, '--same' in sys.argv) or bad
 
 
