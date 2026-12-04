@@ -107,6 +107,7 @@ static uint32_t s_in_n;
 static uint8_t  s_sec[SECTOR];
 static int32_t  s_sec_addr = -1;
 static bool     s_sec_dirty, s_failed, s_written;
+static bool     s_up;                /* PROGRAM_Init ran: the cable's pins are set up (PROGRAM_Ready, app/serial.c) */
 
 #ifndef PROGRAM_HOST_TEST
 /* ------------------------------------------------------------------------------------------- pin clash finder
@@ -189,6 +190,7 @@ static void lcd_step(const char *label)
  * (shows only if the fix works). The "CHIRP CABLE" result screen shows only when the pin check found a problem. */
 void PROGRAM_Init(void)
 {
+	s_up = true;
 #if PROGRAM_SCREEN_TEST
 	lcd_step("T1 BOOT");
 #endif
@@ -214,7 +216,6 @@ void PROGRAM_Init(void)
 #define s_off false
 void PROGRAM_Init(void)
 {
-	s_up = true;
 	UART_Init(PROGRAM_BAUD);
 }
 #endif
@@ -602,7 +603,6 @@ static bool hello(uint8_t *window, const uint8_t *b, int got)
 }
 
 static bool s_busy;                    /* inside a session: PROGRAM_Busy, for the app's serial session */
-static bool s_up;                      /* PROGRAM_Init ran: the cable's pins are set up */
 
 bool PROGRAM_Busy(void) { return s_busy; }
 

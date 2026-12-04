@@ -88,7 +88,7 @@ await r.key('EQ');
 check((await drawn(r, /^SERIAL$/, 'the title')) === 'SERIAL', 'SERIAL draws its title');
 const g0 = num(/^GOT (\d+) {2}SENT 0$/, await drawn(r, /^GOT \d+ {2}SENT 0$/, 'the session is open'));
 check(g0 !== undefined, 'the session is open: GOT n, SENT 0');
-check(!last(r, /^NO (SESSION|FEATURE)$/), 'and it claimed the cable (no NO SESSION / NO FEATURE on the screen)');
+check((await drawn(r, /^MENU SENDS$/, 'the hint line')) === 'MENU SENDS', 'and it claimed the cable (MENU SENDS, not BUSY OR TAKEN)');
 
 // a line typed into the emulator is bytes on the cable: the app reads them, and only the printable ones become text
 for (let i = 0; i < 10; i++) { await sleep(50); r.raw(''); }   // let it tick past the opening
@@ -125,7 +125,7 @@ const was = r.rawOut;
 r.raw('F');
 let answered = false;
 for (let i = 0; i < 60 && !answered; i++) { await sleep(50); answered = r.rawOut - was >= 2; }
-check(answered, 'the programming session gets bytes after the hello, and answers them');
+check(answered, 'the programming session gets bytes after the hello, and answers them (the app had the session, with bytes read and a line sent)');
 await sleep(300);
 check(!last(r, /^GOT /) || r.texts.lastIndexOf('PROGRAMMING') > r.texts.lastIndexOf(last(r, /^GOT /)),
       'the app is not drawing any more: programming took the link');
