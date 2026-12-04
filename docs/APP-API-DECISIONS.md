@@ -108,3 +108,28 @@ Hardware mod`, ...) before and after this work: run on `67669a8` (the commit bef
 current tree, against the same `../UV-5R-Mini-Apps` checkout, both print the same 30 lines (`diff` of the FAIL lines is
 empty). They come from the apps repo's card data against `web/lib/appinfo.js`, not from this work, and they feed the
 old-apps test's card checks. Should the apps repo's cards be repaired?
+
+## 6. Guarded RF, before it can be written (open; phase 4)
+
+The goal's phase 4 is not started. The core cannot write `RF_Request`/`RF_Prepare`/`RF_Key`, the receive overlay or the
+sidetone until these are answered, and none of them may be guessed:
+
+1. **Power.** May an app ask for a power level at all? The radio has one calibrated power per band (the stock table),
+   and no per-app calibration exists. Until the owner says otherwise the default is to refuse any `power` argument
+   except "the channel's calibrated power" (the same one `RADIO_TX` uses), so nothing uncalibrated is keyed. Owner
+   supplies: the allowed levels and their calibration source, or "channel power only".
+2. **Pins.** Does the RF path need any app-selectable pin, or only the BK4819 bus and PA the core already owns? Default:
+   no pin is app-selectable; the IO allow table stays PC6 alone. Owner supplies: any pin measured free for RF and its
+   direction.
+3. **Timing.** The CW build's model is 4 ms ramp down, 1 ms dead time, 5 ms RX settle (10 ms plus overhead). Owner
+   supplies: whether those times hold for this board, and the longest bounded wait an app may request.
+4. **RAM.** The image has no free bss: phase 3b's 15 bytes overflowed it by 16 before the state was packed. An RF
+   session (handle, deadline, overlay, tone) needs a budget. Owner supplies: bytes and where they come from, or
+   permission to reuse an existing buffer.
+5. **Sidetone.** `FMRX_Beep`, `FMRX_BeepTick` and `FMRX_BeepCancel` are not exported; only `FMRX_BeepPrepare` is
+   (`docs/APP-API-PLAN.md`, plan item 2). The goal names `FMRX_BeepCancel` as "the CW build's version", which is in
+   the owner's p3 zip, not in this tree. Owner supplies: the p3 zip, or permission to export the beep trio and a
+   sub-millisecond cancel implemented here.
+6. **Real-time session.** The core would defer display, Bluetooth and serial parsing and hold `gSystemRest` off while
+   an app holds the radio. Owner supplies: which services may be deferred and for how long, or "none; keep the loop as
+   it is".
