@@ -356,7 +356,9 @@ are not in a build; the page picks a free one and writes it into the header. Wit
 once, for the run slot. Without one it links twice, first for the size, and picks a place that no site app wants, then one of an app
 that is off by default, then any free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
 examples with the site's compiler (`--emu`: and puts one into the built image in the emulator); `node tests/input_emu.mjs`
-opens KEYS in the emulator and checks what a claimed key does (`web/examples/keys.c`). Repositories: `web/sources.js`,
+opens KEYS in the emulator and checks what a claimed key does (`web/examples/keys.c`); `node tests/oldapps_emu.mjs`
+builds every app of the apps repo and opens and leaves each one in the emulator, which is what a change to this
+interface has to keep working. Repositories: `web/sources.js`,
 `web/lib/repos.js` (`node tests/repos_host.mjs`), `web/lib/ownbuild.js`.
 
 ## In the background
