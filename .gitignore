@@ -5,3 +5,7 @@ firmware/
 *.dis
 __pycache__/
 build/
+
+# local: the desktop app's settings, and the preview's contact sheet (tests/ui_preview.py)
+.claude/
+docs/screenshots/_sheet.png
