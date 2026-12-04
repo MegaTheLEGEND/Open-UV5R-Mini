@@ -1,7 +1,7 @@
 # App API: compatibility contract and roadmap
 
-In `docs/` since 2026-12-04. Updated for **v1.0.21** (`API_COUNT` 208); branch `buff` has moved past it —
-209 with `SYS_Feature`, unreleased — see the progress log in section 14. Re-checked on 2026-12-03 against the uploaded
+In `docs/` since 2026-12-04. Updated for **v1.0.21** (`API_COUNT` 208); branch `buff` has moved past it - 209 with
+`SYS_Feature`, unreleased - see the progress log in section 14. Re-checked on 2026-12-03 against the uploaded
 `Open-UV5R-Mini-main` tree: it is still 1.0.21 with 208 `fn` lines, 22 `gap` lines and 412 bytes of `var`, so the numbers in
 sections 1 and 2 stand. What the re-check changed is marked "(re-checked)". The first version was written against 1.0.15 plus the p3 CW
 patch. Facts about the code are from `src/module/modules.def`, `tools/mkapi.py`, `src/module/module.ld`, the loader and
@@ -48,7 +48,6 @@ variables**, and a struct is never exported when an accessor will do.
    calls nothing from the last eight. The page already builds apps for the radio's own interface (`MAKE-APPS.md`: "builds
    against the newest version whose interface the radio has"), which avoids this for apps built there. (re-checked) `MAKE-APPS.md`
    line 271 confirms the page's app maker builds against the newest interface the radio has. I still haven't checked how
-   apps from the apps repo are built; if they are built once against the newest system, they have the problem.
    (Now built: `tools/modstamp.py` writes the highest entry the module uses, variables included, and the built modules
    come out at 125, 174, 183 and 208 instead of the total. `tests/stamp_host.py`. Section 14.)
 2. **Nothing enforces the append-only rule.** `mkapi.py --check` checks that generated files are current, and
@@ -56,7 +55,7 @@ variables**, and a struct is never exported when an accessor will do.
    guarded: `src/module/shelf.c` has a `_Static_assert` on `sizeof(AppDef_t)` and the offset of `ptt_stays`. `Vfo_t`,
    `Channel_t` and `BtLeStats_t` have no such assert, and there is no baseline file or `SYS_Feature`, so this gap is open.
    (Now closed: the baseline and `abi.h` are in the tree, `SYS_Feature` is slot 209, and `tests/api_baseline_host.py`
-   and `tests/abi_host.py` fail on a moved line. Section 14.)
+   and `tests/abi_host.py` fail on a moved line or a reordered field. Section 14.)
 3. **Doc drift.** `MAKE-APPS.md` still says "there is no `malloc`" (line 131), but `modules.def` exports
    `malloc=APP_Malloc` (`tests/heap_host.c` exists). Small, but it is what third-party authors read. (re-checked: still
    there; fixed in phase 0: `MAKE-APPS.md` names `APP_Malloc` and `free`.)
@@ -97,13 +96,13 @@ the end. `APP_NEEDS` stays for apps that cannot work without something.
 | Tier | Capability | Sketch | Notes |
 | --- | --- | --- | --- |
 | 1 | App storage | `APP_Load(key, buf, len)` / `APP_Save(...)`, per app, journaled by the core | Apps still lose all variables on close. `STORE_Put` is the channel store (`STORE_LO` in the external flash), not this |
-| 1 | Input claim | `INPUT_Ptt()` debounced bitmask; `INPUT_Claim(mask)` / release, auto-released on app leave and power-off | Needed by anything that treats PTT as a key. **Built** as `InputFeature_t` behind `SYS_Feature(1)` (`src/app/input.h`): `down()`, `edges()`, `claim()`, `release()` — one table, not one slot per call |
+| 1 | Input claim | `INPUT_Ptt()` debounced bitmask; `INPUT_Claim(mask)` / release, auto-released on app leave and power-off | Needed by anything that treats PTT as a key. **Built** as `InputFeature_t` behind `SYS_Feature(1)` (`src/app/input.h`): `down()`, `edges()`, `claim()`, `release()` - one table, not one slot per call |
 | 2 | Serial session | `SERIAL_Claim()`, `Read`, `Write`, `Release`, refused while `PROGRAM_Busy()` or an update runs | Must never starve the programming path |
 | 2 | Guarded RF | `RF_Request(freq, power, mode, max_ms)` returns a handle; `RF_Key(h, on)`. The core runs the refusal checks, owns PA sequencing and forces PA off on leave, power-off, TOT or low battery | `FMTX_*` is already exported, so there are two RF paths to cover. Add an `APP_RF "..."` card flag like `APP_MOD`. Needs a `RF_Prepare(h)` (PA-off retune during the gap before a mark, so a following `RF_Key` is fast), or the core does it on its own. The refusal checks are core state and must be listed: programming, updating, serial activity, TX already active, busy channel, key lock, low battery, band and calibrated power |
 | 2 | Real-time session | While a claim or RF session is open the core keeps the loop at `APP_TICK_MIN_MS` (2 ms), holds `gSystemRest` off, defers slow work (display, Bluetooth, serial parsing) and delivers input as timestamped edges | Section 12: the CW build needs 5 ms contact filtering and about 16 ms service. The 10 ms default tick, the 20 ms rest loop and the 20 ms "don't wait" rule are all too slow or too tight for it |
 | 2 | Receive overlay | Part of the RF session: a volatile receive mode (for example USB with a 700 Hz beat, squelch open) that leaves `gVfo` unchanged. The core stops scan, dual watch, call takeover and key beeps from overwriting it, and ends it on leave | Not in the earlier version of this plan |
 | 2 | Sidetone | `AUDIO_*` plus a cancel that returns in under a millisecond, or a `sidetone` option on `RF_Key` | `FMRX_Beep`, `FMRX_BeepTick` and `FMRX_BeepCancel` are not exported; only `FMRX_BeepPrepare` is |
-| 2 | Input read | Extend the tier 1 claim: `INPUT_Read()` returns a bitmask of every key (keypad, direct keys, PTT-A, PTT-B) and edges with timestamps; the power switch is never given | The tier 1 table already does this (`down()` is the bitmask, `edges()` the timestamped changes, every key and both PTTs); `key()` still gets what nobody claimed. Section 13 |
+| 2 | Input read | Extend the tier 1 claim: `INPUT_Read()` returns a bitmask of every key (keypad, direct keys, PTT-A, PTT-B) and edges with timestamps; the power switch is never given | Today an app is only called with `key()` for keypad codes. Section 13 |
 | 2 | Pins and analog | A core-owned broker: `PIN_Claim(id, mode)`, `PIN_Read`, `PIN_Write`, `PIN_Release`, and `ANALOG_Read` / `ANALOG_Stream`, over a table of pins the core says are free. Auto-restored on leave, power-off and crash | Only PC6 is known to be free today. Section 13 |
 | 2 | Performance hint | `SYS_Perf(level)` in a feature table, core-owned, restored on leave; never a raw clock setting | Section 13 |
 | 3 | Raw hardware | Already exported: `BK4819_ReadRegister`, `BK4819_WriteRegister`, `SYSTEM_DelayUs`, `SYSTEM_Raw` | Can't be withdrawn without breaking apps, so freeze, document as unsupported, and defend in the core (section 7). Also exported and in the same class (re-checked): `SYSTEM_WatchdogClear`, `SYSTEM_SetTicksPerSec`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and `le_hci_send_acl_packet` |
@@ -157,7 +156,7 @@ new region and probably a layout change, which today means one full cable flash.
 | --- | --- | --- |
 | 0 | Fix `MAKE-APPS.md` on `malloc`; decide what to do about p3 (below); close the two missing safety nets in section 7 (end TX and FMTX in `app_leave`, session ceiling) | Docs match `modules.def`; leaving an app mid-TX ends TX in a test |
 | 1 | Section 4 tooling | Reordering a `fn` line fails CI; old-apps test runs green |
-| 2 | `SYS_Feature`, app storage, input claim | One example app uses all three and installs on an older system with those features off |
+| 2 | `SYS_Feature`, app storage, input claim | One example app uses all three and installs on a system that has `SYS_Feature` but lacks those features, running with them off (section 14: a system without `SYS_Feature` cannot take it) |
 | 3 | Serial session | A serial-tool example app. The serial interlock that blocks TX while the cable is active stays a core refusal check, separate from the session API (section 12) |
 | 3b | Input read, pin and analog broker, performance hint (section 13) | An example app reads PTT-A and a key mask, reads one analog pin and drives one free pin, and a deliberate request for a protected pin is refused |
 | 4 | Real-time session, receive overlay, sidetone, guarded RF covering CW and FM transmit | A third-party-style CW app builds from the site's app maker with no core changes after this phase, and meets the section 12 timing budget on a dummy load |
@@ -350,16 +349,32 @@ Open points from reviewing the report, now also in `APP-API-AGENT-GOAL.md` secti
 Next: give the agent the toolchain (pi32v2-isa and pi32v2-llvm) so the emulator tests and a real link can run, the p3 zip, and
 answers to the decisions in `docs/APP-API-DECISIONS.md`. Then Phase 2 (feature discovery and input claim).
 
-**2026-12-04, Phases 0-2 on `buff` (208 -> 209 functions, unreleased).** The toolchain arrived, so the items the first
-report could not run now do. What is true of this tree:
+**2026-12-04, Phase 2 hardening (as reported by the agent; not verified by me).** Commits `087fcf2`, `c899f8a`, `a53b163` on `buff`,
+nothing pushed.
 
-| Item | Now |
+| Item | Reported result |
 | --- | --- |
-| `make check` | 166 `ok` lines, no FAIL (the checks below, the web builder, the API/ABI/stamp tests) |
-| Real link | `make TOOLCHAIN=/e/toolchains/pi32v2-llvm/bin`: exit 0, 24 modules; stamps 125 (HEARD, SYSINFO, WEATHER), 174 (20 apps), 183 (TASK MANAGER), 208 (FM RADIO), 209 where `SYS_Feature` is used; major 1 |
-| Emulator | `keys_emu`, `call_emu`, `mode_emu`, `bg_emu` pass on that image (the checks `AGENTS.md` asks for after touching `app.c`) |
-| Section 7 nets | `app_leave` ends TX and FMTX on leave and eviction (`APPTX_End`); the ceiling counts app-owned TX and FMTX keyed time only (PTT, DTMF, the tail and a call tone stay the TX TIMEOUT's); `APPTX_Guard` runs each tick. A tick that never returns is still the watchdog's business, timeout unmeasured |
-| Section 3/4 tooling | `tools/api.baseline` (209 `fn`, 22 `gap`, vars with the function count they appeared at), `src/module/abi.h`, `tools/modstamp.py` (functions and variables), `tests/api_baseline_host.py`, `abi_host.py`, `stamp_host.py` |
-| Phase 2 | `SYS_Feature` at 209; `InputFeature_t` (`down`, `edges` with sequence numbers and ms, `claim`, `release`) owned by the open app; `web/examples/keys.c`; `tests/input_host.c`, `feature_host.py`, `input_emu.mjs` (the emulator presses PTT-A and PTT-B through a port hook) |
-| Section 4.4 old apps | `node tests/oldapps_emu.mjs` builds every app of the apps repo with the page's toolchain, puts ten at a time on the shelf in the built image, and opens each from BUTTON MAP and leaves it on EXIT. It uses the current sources, not the released binaries: those are not in the tree |
-| Still open | App storage (decisions 1), the optional import that would let a feature-using app install on an older system (decisions 7, gap), the watchdog timeout (decisions 3), `SYSTEM_WatchdogClear` (decisions 5), p3 (section 9, section 11), the `PADDLE_*`/serial/RF/physical-pin tiers (phases 3-4) |
+| Input claim | Owned by the open app; `INPUT_Open(owner)` / `INPUT_Reset(owner)`; a background app can neither claim, release nor read; leaving into the background gives contacts back; edges are numbered so a new app never sees the key that opened it |
+| PTT proof | `emu/boot_chain.py` got `PTT a|b|ab|-`; `tests/input_emu.mjs` shows an unclaimed UP reaches the app as key and edge, a claimed MENU as edge only, claimed PTT-A and PTT-B are counted without leaving the app, EXIT still leaves |
+| Real build | `make TOOLCHAIN=... -j8` exits 0, 24 modules, stamps `125` x3, `174` x19, `183`, `208`, major 1 |
+| Checks | `make check` 166 ok; `keys_emu`, `call_emu`, `mode_emu`, `bg_emu` pass |
+| Known failure | `tests/userapp_host.mjs` exits 1 with 30 FAILs in the external apps checkout's card data; said to be pre-existing, not yet shown on the commit before Phase 0 |
+| Open | App storage (owner decision); `oldapps_emu.mjs` not written; optional imports not built |
+
+**What "optional imports" can and cannot do.** An app that calls `SYS_Feature` is stamped with that function's slot, so a system
+that lacks `SYS_Feature` refuses it. That cannot be fixed without changing the loader on those older systems. So the Phase 2 exit
+criterion in section 9 means: the app installs on a system that has `SYS_Feature` but lacks one feature, and runs with it off.
+Everything added after `SYS_Feature` can then be optional through tables. Apps that must run on a pre-`SYS_Feature` system must not
+call it. This is a limit to document, not a gap to close.
+
+**2026-12-04, the same tree, verified here (this is what `make check` and the builds say now).** Everything in the table above was
+reported by the agent; these were run again after the work below, on the same commits plus the follow-up:
+
+| Item | Verified now |
+| --- | --- |
+| `make check` | 178 `ok` lines, no FAIL: the baseline, ABI (every field's offset, and a swap of two members of the input structs), stamp, doc, leave, input, feature and feature-off tests, then the whole system compiled four ways |
+| Real link | `make TOOLCHAIN=... -j8`: exit 0, 24 modules, stamps `125` x3 (HEARD, SYSINFO, WEATHER), `174` x19, `183` (TASK MANAGER), `208` (FM RADIO); no module in the image calls `SYS_Feature` yet, so none stamps 209 (the page-built KEYS example does); major 1 |
+| `oldapps_emu.mjs` | now written: 42 apps of the apps repo built with the page's toolchain, ten at a time on the shelf, each opened from BUTTON MAP onto its own screen and left on EXIT; 84 `ok`, exit 0 |
+| The phase 2 exit above | `ENABLE_INPUT=0` builds the system without the feature (`src/app/input.c` left out, `SYS_Feature` there answering NULL): `featureoff_host.py` (in `make check`), `stamp_host.py` (an app stamped 209 installs on a system at 209 and is refused at 208), and `featureoff_emu.mjs`, where KEYS installs, draws NO FEATURE, takes keys through `key()` only and gives PTT back to the radio |
+| The leave net | `leave_emu.mjs`: CW BEACON puts the chip in transmit (register 0x52) and EXIT leaves with the radio receiving; `leave_host.py` covers the state level (leave, a `leave()` that does nothing, eviction, the power switch) |
+| Still open | App storage (decisions 1); the watchdog timeout (decisions 3) and `SYSTEM_WatchdogClear` (decisions 5); p3 (section 9, section 11) - the owner's zip is not in the tree; the `PADDLE_*`/serial/RF/physical-pin tiers (phases 3-4) |
