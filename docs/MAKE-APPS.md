@@ -192,7 +192,7 @@ today's firmware.
 | --- | --- |
 | `tools/api.baseline` | what the last release promised: every function and variable in order, every app slot. It is written only by `python tools/mkapi.py --release`, at release time |
 | `python tools/mkapi.py --check` (in `make check`) | an entry moved, renamed, resized or removed, a new major, an app put where a gap was. Adding at the end passes and says the release step is due |
-| `src/module/abi.h` (generated) | a field added, moved or resized in a struct an app sees; `sizeof(Vfo_t) <= 64` against `var gVfo 64`. `tests/abi_host.py` adds a field to each one and expects the build to stop |
+| `src/module/abi.h` (generated) | a field added, moved or resized in a struct an app sees — the size and every field's offset, so a swap of two members is caught too; `sizeof(Vfo_t) <= 64` against `var gVfo 64`. `tests/abi_host.py` adds a field to each one, swaps two members of the input structs, and expects the build to stop |
 | `tests/input_host.py`, `tests/feature_host.py` (in `make check`) | a claimed contact that still reaches the radio, a claim that outlives its app, a table whose size or revision lies, an edge with the wrong time or order, and the example app not compiling |
 | `tools/modstamp.py` (the build) | an app claiming more of the table than it calls. It used to be stamped with the whole `API_COUNT`, so an app that calls one function needed the newest system; now its header says the last entry it uses: the last function it calls, plus one, or the release a variable it uses appeared in. A name it cannot place stamps the whole `API_COUNT` |
 

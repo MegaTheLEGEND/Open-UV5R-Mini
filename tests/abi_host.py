@@ -83,6 +83,26 @@ def main():
         with open(p, 'w', encoding='utf-8', newline='') as f:
             f.write(orig)
 
+    # a size-preserving change: two members swapped. The size assert alone cannot see it, so this is what proves the
+    # offsets in the generated header are load-bearing.
+    swaps = [
+        ('app/input.h', 'InputEdge_t', 'uint8_t  contact;', 'bool     down;'),
+        ('app/input.h', 'InputFeature_t', 'uint32_t (*down)(void);', 'uint8_t  (*edges)(InputEdge_t *out, uint8_t max);'),
+    ]
+    for header, name, a, b in swaps:
+        p = os.path.join(src, header)
+        with open(p, encoding='utf-8') as f:
+            orig = f.read()
+        ia, ib = orig.index(a), orig.index(b)
+        la = orig[orig.rindex('\n', 0, ia) + 1:orig.index('\n', ia) + 1]
+        lb = orig[orig.rindex('\n', 0, ib) + 1:orig.index('\n', ib) + 1]
+        with open(p, 'w', encoding='utf-8', newline='') as f:
+            f.write(orig.replace(la, '\x00').replace(lb, la).replace('\x00', lb))
+        r = gcc(check, src, bits32)
+        ok(r.returncode != 0, 'two members of %s swapped (same sizes, same total) stop the build' % name)
+        with open(p, 'w', encoding='utf-8', newline='') as f:
+            f.write(orig)
+
     r = gcc(check, os.path.join(ROOT, 'src'), bits32)
     ok(r.returncode == 0, 'the copy put back: the header compiles again')
 
