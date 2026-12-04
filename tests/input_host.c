@@ -152,7 +152,8 @@ int main(void)
 	INPUT_Open(&s_app_a);
 	ok(INPUT_Claim(INPUT_ALL & ~INPUT_BIT(KEY_EXIT)), "every contact but EXIT can be claimed");
 
-	/* another app's leave or eviction is not the open app's: only its owner ends its claims */
+	/* another app's leave or eviction is not the open app's: only its owner ends its claims (a new opening ends the
+	 * claims above) */
 	INPUT_Open(&s_app_a);
 	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_A) | INPUT_BIT(KEY_1)), "A claims PTT-A and 1");
 	INPUT_Reset(&s_app_b);                     /* app.c: B is evicted or leaves while A is in front */

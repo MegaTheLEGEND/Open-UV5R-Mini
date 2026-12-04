@@ -94,7 +94,13 @@ check((await drawn(r, /^KEY 1  KEYS 2$/, 'MENU as an edge only')), 'a claimed ME
 r.ptt('a');
 await r.wait(300);
 check((await drawn(r, /^A 1  B 0$/, 'PTT-A counted')), 'a claimed PTT-A is drawn by KEYS');
-await at(r, 'RX', 'a claimed PTT-A does not key the radio');
+// the screen is the discriminating half: with the claim broken the core leaves the app on a PTT press
+await at(r, 'screen APP app KEYS', 'a claimed PTT-A does not close the app');
+await at(r, ' RX ', 'and the radio stays on receive');
+r.ptt('ab');
+await r.wait(300);
+check((await drawn(r, /^A 1  B 1$/, 'PTT-B counted')), 'a claimed PTT-B is drawn too');
+await at(r, 'screen APP app KEYS', 'and neither PTT closes it');
 r.ptt('-');
 await r.wait(300);
 

@@ -83,8 +83,9 @@ each, levels, edges with a millisecond count, and claims. The readings taken whi
   real headers), and `node tests/input_emu.mjs`: KEYS on the shelf in the built image, opened with the `=` key — an
   unclaimed UP is drawn as an edge *and* as a key, a claimed MENU as an edge only, EXIT still leaves, and a new
   opening counts from 0. The emulator presses the PTT switches through the port hook `PTT` (PA4 and PA12 held low), so
-  the same test holds PTT-A in KEYS (counted, and the radio stays on receive) and in HEARD, which claims nothing (the
-  PTT closes the app, as it always did).
+  the same test holds PTT-A and PTT-B in KEYS (counted, and the radio stays on the app's screen, on receive) and
+  PTT-A in HEARD, which claims nothing (the PTT closes the app, as it always did). The held-through-EXIT mute is in
+  `tests/input_host.c`: the emulator sees a PTT press and the app, but never a voice transmission to check it against.
 - **Gap: installing on a system without the feature.** An app that calls `SYS_Feature` is stamped 209 by phase 1's
   stamping (it is the newest entry), so a 209-entry system is needed to *install* it, even though the app would run
   with the feature off. The runtime half is real (the example asks, gets NULL and falls back); the install half needs
