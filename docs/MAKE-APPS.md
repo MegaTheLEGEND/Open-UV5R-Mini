@@ -245,9 +245,10 @@ programming session and ends the app's claim at once, and only what programming 
 is refused while an update is coming in or a programming session runs, and an update's bytes are not the app's either.
 Like the contacts, the session is the open app's: it ends when the app goes (EXIT, eviction, the power switch, an empty
 battery) or into the background, and only that app ends it. A byte that comes while nothing is claimed is dropped. The
-radio does not transmit while the cable is active, session or not, and a debug build's monitor takes its `!` lines
-before the app sees the rest. `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a
-line, and it says `NO SESSION` when the link is programming's.
+radio does not transmit while the cable is active, session or not. A debug build's monitor shares the cable: its `!`
+commands are bytes like any other, so an open session sees them and the monitor sees the app's writes (a release build
+has no monitor). `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a line, and it
+says `NO SESSION` when the link is programming's or the build has no cable path.
 
 ### What happens when an app goes
 

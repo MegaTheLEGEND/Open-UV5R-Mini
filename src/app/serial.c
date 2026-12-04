@@ -30,11 +30,7 @@ void SERIAL_Reset(const void *owner)
 
 void SERIAL_Foreground(bool fg)
 {
-	s_fg = fg;
-	if (!fg) {                        /* into the background: no session, and nothing is kept for later */
-		s_claim = false;
-		s_head = s_count = 0;
-	}
+	s_fg = fg;                        /* whose tick it is: not the claim's (that is the owner's, SERIAL_Reset) */
 }
 
 void SERIAL_LinkTaken(void)
@@ -45,7 +41,7 @@ void SERIAL_LinkTaken(void)
 
 void SERIAL_Feed(const uint8_t *data, uint16_t len)
 {
-	if (!s_claim || !s_fg || !data)
+	if (!s_claim || !data)
 		return;                        /* nobody claimed it: the bytes are dropped, not kept for later */
 	for (uint16_t i = 0; i < len; i++) {
 		if (s_count == SERIAL_RING) {
@@ -66,6 +62,8 @@ bool SERIAL_Claim(void)
 {
 	if (!s_open || !s_fg || s_claim)
 		return false;                  /* no app of ours is open, or the link is somebody's already */
+	if (!PROGRAM_Ready())
+		return false;                  /* no cable path in this build, or the flash check failed (app/program.c) */
 	if (UPD_Busy() || PROGRAM_Busy())
 		return false;                  /* programming and updates come first: never a second path to the flash */
 	s_claim = true;
@@ -78,7 +76,7 @@ uint16_t SERIAL_Read(uint8_t *out, uint16_t max)
 	uint16_t n = 0;
 
 	if (!s_claim || !s_fg || !out)
-		return 0;
+		return 0;                      /* a background app's tick reads nothing */
 	while (n < max && n < s_count) {
 		out[n++] = s_ring[s_head];
 		s_head = (uint16_t)((s_head + 1u) % SERIAL_RING);

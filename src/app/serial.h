@@ -16,8 +16,8 @@
  * pass through it.
  *
  * The radio does not transmit while the cable is active (app.c, s_cable_used). That interlock is the core's and a
- * session does not change it. A debug build's monitor shares the cable and takes its '!' lines first (app/monitor.c);
- * a release build has none.
+ * session does not change it. A debug build's monitor shares the cable: its '!' commands are bytes like any other, so
+ * an open session sees them and the monitor sees the app's writes; a release build has no monitor.
  *
  * The session is the cable as the radio has it: PROGRAM_BAUD (115200), 8N1, no flow control. A byte that arrives while
  * nothing is claimed is dropped, not kept for later; read() starts at the claim. If more than SERIAL_RING bytes arrive

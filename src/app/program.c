@@ -604,6 +604,8 @@ static bool s_busy;                    /* inside a session: PROGRAM_Busy, for th
 
 bool PROGRAM_Busy(void) { return s_busy; }
 
+bool PROGRAM_Ready(void) { return PROGRAM_ENABLE && !s_off; }
+
 static int start(uint8_t link)
 {
 	int r;

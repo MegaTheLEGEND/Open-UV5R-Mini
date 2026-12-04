@@ -4305,6 +4305,10 @@ static void sleep_enter(void)
 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && sleep_rx_free()) {
 		TEXT_End();
 		s_app->leave();
+#if INPUT_ENABLE
+		INPUT_Reset(s_app);              /* asleep is not open: its contacts are the radio's (app/input.c) */
+#endif
+		SERIAL_Reset(s_app);             /* nor is the cable its session (app/serial.c) */
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
@@ -4828,6 +4832,10 @@ static void call_tick(bool ptt)
 	s_paused = false;
 	dw_end();
 	BCAST_Stop();
+#if INPUT_ENABLE
+	INPUT_Open(s_app);                   /* back from the call or the sleep: the contacts are its own (app/input.c) */
+#endif
+	SERIAL_Open(s_app);                  /* and it may claim the cable again (app/serial.c) */
 	s_app->enter();
 	s_redraw = true;
 }
@@ -4896,8 +4904,8 @@ void APP_Tick(void)
 			MON_Feed(mb, mn);
 		}
 		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
-		if (UPD_Busy() || REMSET_Busy())
-			SERIAL_LinkTaken();          /* an update's or the picture's bytes: not an app's session (app/serial.c) */
+		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE)
+			SERIAL_LinkTaken();          /* an update, a picture or a session (Bluetooth too) has the link (app/serial.c) */
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif
@@ -5361,6 +5369,10 @@ void APP_Tick(void)
 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && incoming()) {   /* a call: the receiver goes to it */
 		TEXT_End();
 		s_app->leave();
+#if INPUT_ENABLE
+		INPUT_Reset(s_app);              /* the call takes the app away: its claims end with it (app/input.c) */
+#endif
+		SERIAL_Reset(s_app);             /* and the cable is not its session (app/serial.c) */
 		s_paused = true;
 		s_pause_ms = 0;
 		if (s_asleep)

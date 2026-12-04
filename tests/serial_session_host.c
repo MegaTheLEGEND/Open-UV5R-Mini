@@ -16,7 +16,7 @@
 
 static int fails;
 static int s_app;                      /* the app the feature is open for */
-static bool s_upd, s_prog;             /* the two refusals */
+static bool s_upd, s_prog, s_ready = true;   /* the refusals, and the cable path */
 
 static void ok(bool cond, const char *what)
 {
@@ -28,6 +28,7 @@ static void ok(bool cond, const char *what)
 /* the firmware's own: app/updater.c and app/program.c (here the switch a case flips) */
 bool UPD_Busy(void) { return s_upd; }
 bool PROGRAM_Busy(void) { return s_prog; }
+bool PROGRAM_Ready(void) { return s_ready; }
 
 /* the cable, captured */
 static uint8_t s_sent[512];
@@ -84,6 +85,9 @@ int main(void)
 	s_prog = true;
 	ok(!SERIAL_Claim(), "a programming session: a claim is refused");
 	s_prog = false;
+	s_ready = false;
+	ok(!SERIAL_Claim(), "a build without the cable path (or with the flash check failed): refused");
+	s_ready = true;
 	ok(SERIAL_Claim(), "neither: the claim goes");
 	SERIAL_Feed(two, 2);
 	SERIAL_LinkTaken();                 /* the CHIRP hello */
@@ -92,17 +96,16 @@ int main(void)
 	ok(SERIAL_Write(two, 2) == 0, "nor can it write into the session");
 	ok(SERIAL_Claim(), "and once programming is done it may claim again");
 
-	/* a background app has nothing */
+	/* another app's background tick is not the link (the open app's claim is its own until it goes) */
 	SERIAL_Foreground(false);
-	ok(!SERIAL_Claimed(), "going into the background ends the claim");
-	ok(!SERIAL_Claim(), "a background app cannot claim");
+	ok(SERIAL_Claimed(), "a background tick does not end the open app's claim");
+	ok(!SERIAL_Claim(), "and it cannot claim for itself");
 	ok(SERIAL_Read(out, sizeof out) == 0 && SERIAL_Write(two, 2) == 0, "nor read or write");
-	SERIAL_Feed(two, 2);
+	SERIAL_Feed(two, 2);                 /* the cable's bytes are still the open app's */
+	SERIAL_Release();                    /* and a background tick cannot release them */
+	ok(SERIAL_Claimed(), "nor release them");
 	SERIAL_Foreground(true);
-	ok(!SERIAL_Claimed() && SERIAL_Read(out, sizeof out) == 0, "what came while it was there is not kept");
-	ok(SERIAL_Claim(), "back in front, it claims again");
-	SERIAL_Feed(two, 2);
-	ok(SERIAL_Read(out, sizeof out) == 2, "and the bytes from after that claim are its own");
+	ok(SERIAL_Read(out, sizeof out) == 2, "what came meanwhile is the open app's");
 	SERIAL_Release();
 	ok(!SERIAL_Claimed(), "release gives the cable back");
 
