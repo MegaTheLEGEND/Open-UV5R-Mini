@@ -68,6 +68,7 @@ def main():
         'table SYS_FEATURE_IO 3 1 7 32 size rev pin_claim pin_read pin_write pin_release analog_stream '
         'analog_read analog_stop',
         'table SYS_FEATURE_PERF 4 1 2 12 size rev set level',
+        'table SYS_FEATURE_RF 5 1 9 40 size rev request prepare key release session overlay sidetone cancel why',
     ], 'api.baseline: every table is recorded, with every field in order')
     ok('sizeof(IoFeature_t) == 32' in read('src', 'module', 'abi.h'),
        'abi.h: the layout an app reads is pinned at build time')

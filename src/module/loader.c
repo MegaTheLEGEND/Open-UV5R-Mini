@@ -224,6 +224,18 @@ const ModHead_t *MODULES_HeadOf(const AppDef_t *def)
 	return 0;
 }
 
+/* The app declared APP_RF: the page builder writes "RF" into the header's modes area for an app that offers no modes
+ * (web/lib/userapp.js); the core reads it here, and every RF grant asks this one predicate. */
+bool MODULES_RfAllowed(const AppDef_t *def)
+{
+	for (uint8_t i = 0; i < s_n; i++)
+		if (s_app[i].def == def) {
+			const ModHead_t *h = s_app[i].head;
+			return h && !(h->flags & MOD_F_MODE) && h->modes[0] == 'R' && h->modes[1] == 'F' && h->modes[2] == 0;
+		}
+	return false;
+}
+
 void MODULES_Drop(const ModHead_t *h)
 {
 	for (uint8_t i = 0; i < s_n; i++)

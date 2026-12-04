@@ -65,10 +65,12 @@ bool         RADIO_IsAm(void);
 uint16_t     RADIO_Step(void);              /* gVfo's tuning step, 10 Hz units: a 25th of its step in USB */
 extern bool  gRadioAmFix;                   /* AM FIX: the gain held where the AM demodulator isn't overloaded (app.c) */
 bool         RADIO_TxAllowed(void);
+const char  *RADIO_TxRefusalAt(uint32_t freq);   /* the same checks for a frequency the app asked for */
 const char  *RADIO_TxRefusal(void);        /* why transmit is refused here (for the screen), or 0 if allowed */
 bool         RADIO_StartTx(void);          /* false if refused */
 void         RADIO_EndTx(void);
 void         RADIO_Beep(uint16_t hz, uint16_t ms);
+void         RADIO_BeepCancel(void);     /* the sidetone off now (the countdown, the beep amp) */
 /* When set and it returns true, it played the beep (the MCU's DAC, app.c); otherwise the BK4819's tone generator on
  * its transmit audio path does, which can put a blip on the air (Sean, 2026-11-27). */
 extern bool (*gRadioBeepHook)(uint16_t hz, uint16_t ms);

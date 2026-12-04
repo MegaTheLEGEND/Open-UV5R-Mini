@@ -4,6 +4,7 @@
 #include "app/input.h"
 #endif
 #include "app/io.h"
+#include "app/rf.h"
 #include "app/serial.h"
 
 /* The rev of a table: the two bytes after its size (module/feature.h). Read as bytes, so no table is reached through
@@ -56,6 +57,21 @@ static const PerfFeature_t PERF_FEATURE = {
 	.level = PERF_Level,
 };
 
+/* Guarded RF for an APP_RF app (app/rf.c): every entry is refused unless the app's image declares it. */
+static const RfFeature_t RF_FEATURE = {
+	.size = sizeof(RfFeature_t),
+	.rev = RF_FEATURE_REV,
+	.request = RF_Request,
+	.prepare = RF_Prepare,
+	.key = RF_Key,
+	.release = RF_Release,
+	.session = RF_Session,
+	.overlay = RF_Overlay,
+	.sidetone = RF_Sidetone,
+	.cancel = RF_Cancel,
+	.why = RF_Why,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -66,6 +82,7 @@ static const struct {
 	{ SYS_FEATURE_SERIAL, &SERIAL_FEATURE },
 	{ SYS_FEATURE_IO, &IO_FEATURE },
 	{ SYS_FEATURE_PERF, &PERF_FEATURE },
+	{ SYS_FEATURE_RF, &RF_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

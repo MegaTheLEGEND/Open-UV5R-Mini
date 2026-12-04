@@ -133,3 +133,33 @@ sidetone until these are answered, and none of them may be guessed:
 6. **Real-time session.** The core would defer display, Bluetooth and serial parsing and hold `gSystemRest` off while
    an app holds the radio. Owner supplies: which services may be deferred and for how long, or "none; keep the loop as
    it is".
+
+## 7. What phase 4 ships, and the two deviations (2026-12-04)
+
+**The RF capability is in the module image, not a flags bit.** `ModHead_t.flags` has no free bit (all eight are
+assigned), and you ruled out changing the shared struct or `zero`. So an app declares `#define APP_RF "..."`, and the
+page builder writes `R` `F` `0` at offset 44 of the built header (`ModHead_t.modes`, 20 bytes that an app offering no
+modes leaves empty; `web/lib/userapp.js`, `putRf`). The core's one predicate is `MODULES_RfAllowed(def)`
+(`src/module/loader.c`), which reads exactly those bytes (`!(flags & MOD_F_MODE) && modes[0..1] == "RF"`). Every RF
+grant consults it. Consequences: an RF app cannot also use `APP_MODES`; **external builders must write the marker on
+rebuild** (an app built before this has no grant); an app built by the repo's own `modules.mk` would need the same
+three bytes written into its header. Nothing in `ModHead_t` changed, `zero` is untouched, `API_MAJOR` is still 1.
+
+**Sidetone cancel naming.** The goal names `FMRX_BeepCancel`, which does not exist in this tree (only
+`FMRX_BeepPrepare` is exported; the CW build's cancel is in the owner's p3 zip). Shipped instead: `RADIO_BeepCancel`
+(`src/radio/radio.c`: clears the `s_beep_ms` countdown and the beep amp) behind `RF_Cancel` in the RF table. That is
+the cancel the app sees; no residue, and no BK4819 register escapes.
+
+**What ships refused (the implemented defaults).** `RF_Request` refuses: an app whose image does not declare APP_RF;
+any `power` but `RF_POWER_CALIBRATED` (0, the channel's own calibrated power — no per-app calibration exists); any
+`mode` but `RF_MODE_AS_IS` (0) and every receive-overlay mode but off; `max_ms` 0 or over `APPTX_CEILING_MS`; a
+frequency the radio's TX lock/calibration/path refuses; a core that has the radio (programming, an update, a CHIRP
+session, the remote's picture); a radio already keyed; a second request while one holds it; and an app that holds
+PC6, the wire or the fast clock (`IO_Conflicting`). `RF_Session(true)` is refused: how long the core may defer the
+display, Bluetooth and serial parsing is not measured. Every refusal sets `why()`; nothing is clamped.
+
+**Owner data still outstanding:** (a) allowed power levels and their calibration source, or "channel power only"
+(the shipped default); (b) the receive overlay's mode, sound and interaction with scan/dual watch; (c) the real-time
+session's deferral budget; (d) confirmation of the `.ram2` budget used for the session state (the RF state lives in
+`.ram2.rf`, no bss); (e) the RF timings (4 ms down, 1 ms dead, 5 ms settle) as radio measurements. None of these
+blocks code: the shipped behaviour is the refusal above.

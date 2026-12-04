@@ -69,6 +69,8 @@ bool IO_AnalogStream(uint8_t pin, uint16_t rate, int16_t *ring, uint32_t n);
 int16_t IO_AnalogRead(uint8_t pin);
 void IO_AnalogStop(void);
 
+bool IO_Conflicting(void);            /* the app holds PC6, the wire or the fast clock (app/rf.c refuses then) */
+
 bool PERF_Set(uint8_t level);
 uint8_t PERF_Level(void);
 

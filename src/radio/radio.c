@@ -772,9 +772,8 @@ static uint32_t tx_freq(void)
 	return gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq;
 }
 
-const char *RADIO_TxRefusal(void)
+static const char *tx_refusal(uint32_t f, bool low, bool narrow)
 {
-	uint32_t f = tx_freq();
 	Band_t b = band_of(f);
 	const char *why;
 
@@ -788,7 +787,7 @@ const char *RADIO_TxRefusal(void)
 		return "NO TX IN AM/USB";
 	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
 		return "NO TX PATH HERE";
-	if ((why = TXLOCK_Check(f, gVfo.power == POWER_LOW, gVfo.narrow)) != 0)
+	if ((why = TXLOCK_Check(f, low, narrow)) != 0)
 		return why;
 	if (b == BAND_AIR || b == BAND_220)
 		return "NO TX PATH HERE";
@@ -797,6 +796,16 @@ const char *RADIO_TxRefusal(void)
 	if (CALIB_PaBias(f, gVfo.power) == 0)       /* no calibration for this frequency: no TX */
 		return "NO TX: CALIB 0";
 	return 0;
+}
+
+const char *RADIO_TxRefusal(void)
+{
+	return tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow);
+}
+
+const char *RADIO_TxRefusalAt(uint32_t freq)
+{
+	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow);
 }
 
 bool RADIO_TxAllowed(void) { return RADIO_TxRefusal() == 0; }
@@ -958,6 +967,12 @@ void RADIO_TxTail(void)
 
 /* A short local tone (key beep, errors), never sent over the air. */
 bool (*gRadioBeepHook)(uint16_t hz, uint16_t ms);
+
+void RADIO_BeepCancel(void)
+{
+	s_beep_ms = 0;
+	IO_Amp(AUDIO_BEEP, false);         /* the tone path off; the DAC's beep ends with its own count */
+}
 
 void RADIO_Beep(uint16_t hz, uint16_t ms)
 {

@@ -231,6 +231,11 @@ void IO_AnalogStop(void)
 		s_flags &= (uint8_t)~F_STREAM;
 }
 
+bool IO_Conflicting(void)
+{
+	return (s_flags & (F_CLAIM | F_STREAM | F_FAST)) != 0;
+}
+
 bool PERF_Set(uint8_t level)
 {
 	if (!(s_flags & F_OPEN) || !(s_flags & F_FG) || level > 1u)

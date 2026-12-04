@@ -213,6 +213,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 2 | `SerialFeature_t` (`app/serial.h`) | the cable as a session for the open app: claim, read, write, release |
 | 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the receive-audio wire (PC6) as a 24 kHz stream, and read |
 | 4 | `PerfFeature_t` (`app/io.h`) | two fixed clock levels: 0 the system's, 1 the FM receiver's 160 MHz |
+| 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -237,6 +238,16 @@ app reads only the edges since it opened, so the key that opened it is not one o
 nothing to claim or read. The power switch is not a contact at all, and neither it nor EXIT can be claimed: an app
 always has a way out. A claimed key stops right there, before the core acts on it, so nothing else on the radio sees it
 either. Edges carry the system's millisecond count (`gAppsUptimeMs`), the same one the rest of the interface uses. The top-level `key()` still gets every key nobody claimed.
+The RF feature is the **radio itself**, for an app that declares `#define APP_RF "..."` in its source (the page
+builder writes the capability marker into the app's header; an RF app cannot also use `APP_MODES`). Every entry is
+refused unless the core's `MODULES_RfAllowed` sees that marker, and every grant also passes the radio's own checks.
+`request(freq, power, mode, max_ms)` returns a handle (0 refused; `why()` says why) and **only** accepts the channel's
+calibrated power (`0`), the radio's current mode (`0`) and at most `APPTX_CEILING_MS`; a frequency the TX lock,
+calibration or path refuses; and it refuses a core that has the radio (programming, an update, the picture), a radio
+already keyed, a second request and an app that holds PC6, the wire or the fast clock. `prepare(h)` retunes with the
+PA off, `key(h, on)` keys and unkeys, `release(h)` puts the frequency back; the app's own deadline, a link takeover,
+leave, eviction and the power switch all end in receive. `session(true)` is refused (the loop's deferral is not
+measured), `overlay(mode)` only accepts 0 (off), and `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
 `web/examples/keys.c` is the example, and it works without the feature: it asks, gets nothing, and shows the keys
 `key()` delivers.
 

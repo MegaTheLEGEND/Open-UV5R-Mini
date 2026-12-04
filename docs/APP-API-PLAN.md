@@ -414,3 +414,21 @@ example app for the pins yet; phase 4's CW example is the next one.
 
 | Checks | `make check`, `make TOOLCHAIN=...` | 298 `ok` in `make check`; the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
 | Not done | a radio, and the screen/P25 boxes | PC6's output level and the wire's stream need a person at the pin; `testing.md` has the boxes |
+
+**Phase 4 — guarded RF, overlay, sidetone (2026-12-04, built; the real-time session and the p3 port are not).**
+`RfFeature_t` behind `SYS_Feature(SYS_FEATURE_RF, 1)` (id 5): `src/app/rf.c`/`rf.h`, with request/prepare/key/release,
+session, overlay, sidetone, cancel and `why()`. The app surface has no register, pin or timing symbol. The capability
+is the marker `"RF"` in `ModHead_t.modes` (offset 44), written by `web/lib/userapp.js` for a source with
+`#define APP_RF "..."` and no modes; `MODULES_RfAllowed` is the one predicate, and a marker-mutation test proves the
+gate. `RADIO_TxRefusal` was refactored to `tx_refusal(freq)` with `RADIO_TxRefusalAt`; `RADIO_BeepCancel` is the
+sidetone cancel (the goal's `FMRX_BeepCancel` is not in this tree). The state is 17 bytes in `.ram2.rf`, not bss;
+the target image links (24 modules, no overflow). app.c opens/resets/forwards the RF session beside IO, `RF_Tick`
+runs with `APPTX_Guard`, and `RF_LinkTaken` is called on both programming paths (app.c's monitor branch and
+`PROGRAM`'s start). `tests/rf_host.py` (in `make check`) proves: the grant; every refusal (no app, not APP_RF, power,
+mode, time, band, core busy, IO held, already keyed, second request); prepare/key; the deadline back to receive;
+link takeover; another app's reset not ending it; leave/evict/power restore; overlay off and its refusal; sidetone and
+cancel; session refusal. Fails-first (mutation: the APP_RF predicate removed from a copy of rf.c):
+`FAIL undeclared RF: refused` — the test fails, as it must.
+
+| Checks | `make check`, `make TOOLCHAIN=...` | 340 `ok` in `make check`; the real build exit 0, 24 modules, no bss overflow |
+| Not done | the real-time session (refused in the table), the p3 CW port (needs the owner's zip), the overlay's modes, and every radio test | the Level-C boxes are in `testing.md`; the shipped power/mode/time defaults are refusals |

@@ -35,6 +35,7 @@
 #include <stdbool.h>
 #include "app/program.h"
 #include "app/io.h"
+#include "app/rf.h"
 #include "app/serial.h"
 #include "driver/uart.h"
 #include "driver/extflash.h"
@@ -617,6 +618,7 @@ static int start(uint8_t link)
 	s_busy = true;
 	SERIAL_LinkTaken();                /* programming has the cable: an app's session ends here (app/serial.c) */
 	IO_LinkTaken();                   /* and its pin, stream and clock go with it (app/io.c) */
+	RF_LinkTaken();                   /* and the radio (app/rf.c) */
 	ack(true);
 	r = session();
 	s_busy = false;

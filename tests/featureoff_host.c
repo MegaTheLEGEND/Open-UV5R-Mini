@@ -6,6 +6,7 @@
 #include "module/feature.h"
 #include "app/input.h"
 #include "app/io.h"
+#include "app/rf.h"
 #include "app/serial.h"
 
 static int fails;
@@ -28,6 +29,18 @@ int16_t IO_AnalogRead(uint8_t pin) { (void)pin; return 0; }
 void IO_AnalogStop(void) { }
 bool PERF_Set(uint8_t level) { (void)level; return false; }
 uint8_t PERF_Level(void) { return 0; }
+
+/* app/rf.c's: this test asks what SYS_Feature hands out, not what the radio does (tests/rf_host.py tests RF) */
+uint8_t RF_Request(uint32_t f, uint8_t p, uint8_t m, uint16_t t) { (void)f; (void)p; (void)m; (void)t; return 0; }
+bool RF_Prepare(uint8_t h) { (void)h; return false; }
+bool RF_Key(uint8_t h, bool on) { (void)h; (void)on; return false; }
+void RF_Release(uint8_t h) { (void)h; }
+bool RF_Session(bool on) { (void)on; return false; }
+bool RF_Overlay(uint8_t m) { (void)m; return false; }
+bool RF_Sidetone(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; return false; }
+void RF_Cancel(void) { }
+const char *RF_Why(void) { return 0; }
+
 
 
 

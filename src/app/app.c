@@ -14,6 +14,7 @@
 #include "app/apps.h"
 #include "app/input.h"
 #include "app/io.h"
+#include "app/rf.h"
 #include "app/serial.h"
 #include "app/apptx.h"
 #include "app/scratch.h"
@@ -2572,12 +2573,14 @@ static void bg_run(bool run)
 #endif
 	SERIAL_Foreground(false);            /* nor has it a session on the cable (app/serial.c) */
 	IO_Foreground(false);                /* nor the pins, the wire or the clock (app/io.c) */
+	RF_Foreground(false);                /* nor the radio (app/rf.c) */
 	s_bg_tick(run);
 #if INPUT_ENABLE
 	INPUT_Foreground(true);
 #endif
 	SERIAL_Foreground(true);
 	IO_Foreground(true);
+	RF_Foreground(true);
 	gAppHeapMark = 2u;
 	bg_swap();
 }
@@ -2605,6 +2608,7 @@ void APP_Evicted(const AppDef_t *a)
 #endif
 	SERIAL_Reset(a);                     /* and the cable is not its session any more (app/serial.c) */
 	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	RF_Reset(a);
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2643,6 +2647,7 @@ static void app_leave(const AppDef_t *a)
 #endif
 	SERIAL_Reset(a);
 	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	RF_Reset(a);
 	if (a && s_bg != a)
 		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
@@ -2827,6 +2832,7 @@ static void app_open(const AppDef_t *a)
 #endif
 	SERIAL_Open(a);                      /* and the cable's session, if it claims it (app/serial.c) */
 	IO_Open(a);                          /* and the pins, the wire and the clock (app/io.c) */
+	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -4316,6 +4322,7 @@ static void sleep_enter(void)
 #endif
 		SERIAL_Reset(s_app);             /* nor is the cable its session (app/serial.c) */
 	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	RF_Reset(s_app);
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
@@ -4844,6 +4851,7 @@ static void call_tick(bool ptt)
 #endif
 	SERIAL_Open(s_app);                  /* and it may claim the cable again (app/serial.c) */
 	IO_Open(s_app);                      /* and the pins, the wire and the clock (app/io.c) */
+	RF_Open(s_app);                      /* and the radio, if it declares APP_RF (app/rf.c) */
 	s_app->enter();
 	s_redraw = true;
 }
@@ -4915,6 +4923,7 @@ void APP_Tick(void)
 		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE)
 			SERIAL_LinkTaken();          /* an update, a picture or a session (Bluetooth too) has the link (app/serial.c) */
 			IO_LinkTaken();              /* and the app's pin, stream and fast clock go with it (app/io.c) */
+			RF_LinkTaken();              /* and the radio (app/rf.c) */
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif
@@ -5110,6 +5119,7 @@ void APP_Tick(void)
 		RADIO_Beep(400, 300);
 	}
 	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */
+	RF_Tick();                           /* the app RF deadline, and the core taking the radio (app/rf.c) */
 	tscan_tick();
 	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
 		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
@@ -5383,6 +5393,7 @@ void APP_Tick(void)
 #endif
 		SERIAL_Reset(s_app);             /* and the cable is not its session (app/serial.c) */
 	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	RF_Reset(s_app);
 		s_paused = true;
 		s_pause_ms = 0;
 		if (s_asleep)

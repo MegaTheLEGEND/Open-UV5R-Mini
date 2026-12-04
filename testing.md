@@ -224,6 +224,13 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   with no pulls after EXIT, after an eviction and after the power switch
 - \[ \] WIRE (PC6): an app's 24 kHz stream on the soldered wire shows the receiver's audio; it stops on EXIT and does
   not clash with FM or WIRE
+- \[ \] RF (APP_RF): an app declaring `APP_RF` keys only inside the amateur bands, at the channel's calibrated power,
+  and `key off`, RELEASE, EXIT, an eviction, the power switch and a CHIRP session all end in receive; a second request
+  while it holds the radio is refused, and so is a request while it holds PC6, the wire or the fast clock
+- \[ \] RF sidetone: the beep is heard and CANCEL stops it at once, with no click or held audio; the receive overlay
+  refuses every mode but off, and off leaves the squelch as it was
+- \[ \] RF timings: `prepare` then `key` on a bench radio shows the CW build's 4 ms ramp down, 1 ms dead time and 5 ms
+  settle, and the PA is off while the display and the link are deferred
 - \[ \] PERF: measure the timer's rate at level 1 on a radio (SYSTEM_Ms against a stopwatch; the arithmetic is
   2.5 MHz, bcast.c measures its own), set `PERF_FAST_MEASURED`, then level 1 makes the app's timing faster and level 0
   puts it back; with the level on, it is refused while BT SERIAL is connected, while CHIRP programs, while an update
