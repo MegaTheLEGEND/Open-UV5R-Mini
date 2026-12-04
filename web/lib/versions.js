@@ -57,8 +57,9 @@ function findLocal(index, ref) {
 
 async function fromSite(base, c) {
   if (cache.has(c.sha)) return cache.get(c.sha);
-  const r = await fetch(base + 'versions/' + c.sha + '.json');
-  if (!r.ok) throw new Error(`versions/${c.sha}.json: ${r.status}`);
+  const file = c.same || c.sha;            // same: a commit that changed nothing in the build has that one's files
+  const r = await fetch(base + 'versions/' + file + '.json');
+  if (!r.ok) throw new Error(`versions/${file}.json: ${r.status}`);
   const j = await r.json();
   const v = { sha: c.sha, date: c.date, subject: c.subject, files: j.files, features: j.features, from: 'site' };
   cache.set(c.sha, v);

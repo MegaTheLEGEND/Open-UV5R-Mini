@@ -162,6 +162,15 @@ def make_versions(out, recent):
         total += len(body)
         with open(os.path.join(vd, sha + '.json'), 'w', encoding='utf-8') as f:
             f.write(body)
+    # the newest commits that changed nothing in the build (the site, docs, tests): no file of their own, but listed
+    # with `same`, the commit whose firmware they have. A radio built from one (it was HEAD once, or built on a PC)
+    # still finds its version after newer commits (1.0.21: "versions/9a191e9....json: 404").
+    for row in log('-n', str(recent), '--all'):
+        if row['sha'] in commits:
+            continue
+        src = git('log', '-1', '--format=%H', row['sha'], '--', 'Makefile', '*.mk', 'src', text=True).strip()
+        if src in commits:
+            commits[row['sha']] = {**row, 'same': src, 'fw': commits[src]['fw'], 'switches': commits[src]['switches']}
     index = {'repo': repo_name(), 'head': head, 'built': fw_build(), 'releases': releases,
              'branches': sorted(branches), 'commits': sorted(commits.values(), key=lambda c: c['time'], reverse=True)}
     with open(os.path.join(vd, 'index.json'), 'w', encoding='utf-8') as f:
