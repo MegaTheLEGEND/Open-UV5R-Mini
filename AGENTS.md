@@ -146,6 +146,9 @@ then `tools/lift/lift.py --variant nrfb`.
   an open session starting programming; needs `build/site`), and with the programming path itself `python
   tests/chirp_host.py`, `python tests/uart_host.py` and `python tests/cable_bridge_host.py` (that one needs pyserial).
   The cable's own bytes are programming's first: `PROGRAM_PollBytes` feeds the app only what is not a hello.
+- The pins, the analog wire or the clock for an app (`src/app/io.c`, `src/app/io.h`, `SYS_FEATURE_IO`/`SYS_FEATURE_PERF`,
+  the `IO_*` calls in `src/app/app.c`) changed: `python tests/io_host.py` (in `make check`; it compiles io.c for the PC
+  and includes the mutation: PB10 in the allow table must fail the pin table).
 - The app interface itself changed (a new `fn`/`var`, a shared header an app sees, the loader's rules): the apps of the
   apps repo still build and run: `node tests/oldapps_emu.mjs` (every app, opened from BUTTON MAP and left on EXIT, in
   the emulator; needs `build/site`; a few minutes).

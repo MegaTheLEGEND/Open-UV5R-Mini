@@ -173,6 +173,10 @@ while a session is open and idle), re-run `tests/uart_host.py`, `tests/chirp_hos
 
 ### Phase 3b: pins, analog, performance hint (plan section 13)
 
+**Built for PC6 and the wire (2026-12-04)**: `IoFeature_t` (`SYS_FEATURE_IO`, id 3) and `PerfFeature_t` (`SYS_FEATURE_PERF`,
+id 4) in `src/app/io.c`, `tests/io_host.c`/`.py` in `make check`, the allow table holding PC6 only, and the mutation in
+that test. Pins other than PC6 stay refused until a person measures them; the analog stream is the wire at 24 kHz.
+
 Work:
 1. A core-owned broker: `PIN_Claim(id, mode)`, `PIN_Read`, `PIN_Write`, `PIN_Release`, `ANALOG_Read(id)`, `ANALOG_Stream(id, rate,
    ring)`, over a table of pins that the core says are free. **Start with only PC6**, the one pin measured free (`docs/RE-NOTES.md`).

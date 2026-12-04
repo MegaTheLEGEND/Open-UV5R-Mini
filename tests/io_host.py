@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+r"""Build and run tests/io_host.c (app/io.c: the pins, the analog wire and the clock for the open app), check what the
+system hands an app (the tables behind SYS_Feature(SYS_FEATURE_IO/PERF), their baseline records), and run the mutation:
+an allow table with PB10 in it must make the pin test fail.
+
+    python tests/io_host.py
+
+Needs a host gcc (MSYS2 mingw64 on Windows: put C:\msys64\mingw64\bin on PATH).
+"""
+import os
+import subprocess
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'build', 'host')
+
+
+def read(*p):
+    with open(os.path.join(ROOT, *p), encoding='utf-8') as f:
+        return f.read().replace('\r\n', '\n')
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    env = dict(os.environ, TMPDIR=OUT, TEMP=OUT, TMP=OUT)
+    rc = 0
+
+    def ok(cond, what):
+        nonlocal rc
+        print('%s %s' % ('ok  ' if cond else 'FAIL', what))
+        if not cond:
+            rc = 1
+
+    src = [os.path.join(ROOT, 'tests', 'io_host.c'), os.path.join(ROOT, 'src', 'app', 'io.c')]
+    exe = os.path.join(OUT, 'io_host.exe' if os.name == 'nt' else 'io_host')
+    base = ['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-DIO_HOST_TEST', '-DAPP_FM_ENABLE=1',
+            '-I', os.path.join(ROOT, 'src')]
+    r = subprocess.run(base + src + ['-o', exe], env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout + r.stderr)
+        ok(False, 'tests/io_host.c builds')
+        return 1
+    r = subprocess.run([exe], env=env, capture_output=True, text=True)
+    print(r.stdout, end='')
+    ok(r.returncode == 0, 'app/io.c: the pin, analog and clock test')
+
+    # the tables are what SYS_Feature hands out, and the release step recorded them
+    fc = read('src', 'module', 'feature.c')
+    ok('#include "app/io.h"' in fc and '{ SYS_FEATURE_IO, &IO_FEATURE }' in fc and
+       '{ SYS_FEATURE_PERF, &PERF_FEATURE }' in fc,
+       'feature.c: both tables are among the ones SYS_Feature hands out')
+    fh = read('src', 'module', 'feature.h')
+    ok('#define SYS_FEATURE_IO 3u' in fh and '#define SYS_FEATURE_PERF 4u' in fh,
+       'feature.h: SYS_FEATURE_IO is 3 and SYS_FEATURE_PERF is 4')
+    base_lines = [ln for ln in read('tools', 'api.baseline').splitlines() if ln.startswith('table SYS_FEATURE_')]
+    ok(base_lines == [
+        'table SYS_FEATURE_INPUT 1 1 4 20 size rev down edges claim release',
+        'table SYS_FEATURE_SERIAL 2 1 4 20 size rev claim read write release',
+        'table SYS_FEATURE_IO 3 1 7 32 size rev pin_claim pin_read pin_write pin_release analog_stream '
+        'analog_read analog_stop',
+        'table SYS_FEATURE_PERF 4 1 2 12 size rev set level',
+    ], 'api.baseline: every table is recorded, with every field in order')
+    ok('IO_FEATURE_MEMBERS' not in read('src', 'app', 'io.h') and
+       'sizeof(IoFeature_t) == 32' in read('src', 'module', 'abi.h'),
+       'abi.h: the layout an app reads is pinned at build time')
+    ua = read('src', 'app', 'userapp.h')
+    ok('#include "app/io.h"' in ua, 'userapp.h: an app sees the tables')
+
+    # no new fn: the broker is behind SYS_Feature
+    fns = [ln.split()[1].partition('=')[0] for ln in read('src', 'module', 'modules.def').splitlines()
+           if ln.startswith('fn ')]
+    ok(len(fns) == 209 and fns[-1] == 'SYS_Feature',
+       'modules.def: still 209 functions, SYS_Feature last (%d)' % len(fns))
+
+    # mutation: PB10 in the allow table must make the pin test fail
+    copy = os.path.join(OUT, 'io_mut.c')
+    src_io = read('src', 'app', 'io.c')
+    mutated = src_io.replace('#define IO_ALLOWED PIN_WIRE', '#define IO_ALLOWED IO_PORTB(10)', 1)
+    if mutated == src_io:
+        ok(False, 'mutation: the allow table was not found')
+    else:
+        with open(copy, 'w', encoding='utf-8') as f:
+            f.write(mutated)
+        mex = os.path.join(OUT, 'io_mut.exe' if os.name == 'nt' else 'io_mut')
+        r = subprocess.run(base + [os.path.join(ROOT, 'tests', 'io_host.c'), copy, '-o', mex],
+                           env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            ok(False, 'mutation build: PB10 as the allowed pin compiles')
+        else:
+            r = subprocess.run([mex], env=env, capture_output=True, text=True)
+            ok(r.returncode != 0 and 'FAIL' in r.stdout,
+               'mutation: PB10 in the allow table makes the pin test fail')
+
+    print('%s: %s' % ('ok' if rc == 0 else 'FAIL', 'every check' if rc == 0 else 'a check failed'))
+    return rc
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

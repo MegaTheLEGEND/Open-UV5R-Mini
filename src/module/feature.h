@@ -18,6 +18,8 @@
 
 #define SYS_FEATURE_INPUT 1u          /* app/input.h: InputFeature_t, revision INPUT_FEATURE_REV */
 #define SYS_FEATURE_SERIAL 2u         /* app/serial.h: SerialFeature_t, revision SERIAL_FEATURE_REV */
+#define SYS_FEATURE_IO 3u             /* app/io.h: IoFeature_t, revision IO_FEATURE_REV */
+#define SYS_FEATURE_PERF 4u           /* app/io.h: PerfFeature_t, revision PERF_FEATURE_REV */
 
 /* The table for id, or NULL: no such feature, or its revision is older than min_rev. */
 const void *SYS_Feature(uint16_t id, uint16_t min_rev);

@@ -394,3 +394,17 @@ reported by the agent; these were run again after the work below, on the same co
 | Re-run | `uart_host.py`, `chirp_host.py`, `cable_bridge_host.py` | all pass (cable_bridge needs pyserial; chirp_host needs a CHIRP checkout and `USERPROFILE`) |
 | Checks | `make check`, `make TOOLCHAIN=...` | 234 `ok` in `make check`; the real build exit 0, 24 modules, stamps unchanged (no module calls the new table yet) |
 | Not done | a session on a radio, and the p3 CW port | a person has to try it over the cable; p3 is still the owner's zip and a port of its own |
+
+**Phase 3b — pins, analog and the clock (2026-12-04, built).** `IoFeature_t` and `PerfFeature_t` behind
+`SYS_Feature(SYS_FEATURE_IO, 1)` and `SYS_Feature(SYS_FEATURE_PERF, 1)`: `src/app/io.c`, an allow table with PC6 in it
+and nothing else, the wire (24000 Hz, the app's ring filled in the interrupt, `WIRE_Filled` accounting unchanged),
+and two fixed clock levels with the tick rate set and restored. The module's bss is 15 bytes (one flags byte, the
+owner and the ring): the image was at the RAM's edge, so the state is packed rather than readable. app.c opens and
+resets it beside the serial session (open, leave, eviction, the call, the sleep, resume) and gives a background app's
+tick nothing. `tests/io_host.c` (in `make check`) is table-driven over all 64 pin ids: one allowed pin and PC6, refused
+pins never configured, claim/read/write/release, the background tick, the analog stream and its refusals and wrap, the
+clock's refusals and restore, another app's reset, and the mutation (PB10 in the allow table fails it). No example app
+for the pins yet; phase 4's CW example is the next one.
+
+| Checks | `make check`, `make TOOLCHAIN=...` | 294 `ok` in `make check`; the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
+| Not done | a radio, and the screen/P25 boxes | PC6's output level and the wire's stream need a person at the pin; `testing.md` has the boxes |

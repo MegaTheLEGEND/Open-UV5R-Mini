@@ -3,6 +3,7 @@
 #if INPUT_ENABLE
 #include "app/input.h"
 #endif
+#include "app/io.h"
 #include "app/serial.h"
 
 /* The rev of a table: the two bytes after its size (module/feature.h). Read as bytes, so no table is reached through
@@ -35,6 +36,26 @@ static const SerialFeature_t SERIAL_FEATURE = {
 	.release = SERIAL_Release,
 };
 
+/* The pins, the wire and the clock (app/io.c). Always in the build: the allow table decides what an app may have. */
+static const IoFeature_t IO_FEATURE = {
+	.size = sizeof(IoFeature_t),
+	.rev = IO_FEATURE_REV,
+	.pin_claim = IO_Claim,
+	.pin_read = IO_Read,
+	.pin_write = IO_Write,
+	.pin_release = IO_Release,
+	.analog_stream = IO_AnalogStream,
+	.analog_read = IO_AnalogRead,
+	.analog_stop = IO_AnalogStop,
+};
+
+static const PerfFeature_t PERF_FEATURE = {
+	.size = sizeof(PerfFeature_t),
+	.rev = PERF_FEATURE_REV,
+	.set = PERF_Set,
+	.level = PERF_Level,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -43,6 +64,8 @@ static const struct {
 	{ SYS_FEATURE_INPUT, &INPUT_FEATURE },
 #endif
 	{ SYS_FEATURE_SERIAL, &SERIAL_FEATURE },
+	{ SYS_FEATURE_IO, &IO_FEATURE },
+	{ SYS_FEATURE_PERF, &PERF_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

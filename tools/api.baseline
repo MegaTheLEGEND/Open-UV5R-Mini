@@ -267,3 +267,5 @@ gap
 mod 40 taskman
 table SYS_FEATURE_INPUT 1 1 4 20 size rev down edges claim release
 table SYS_FEATURE_SERIAL 2 1 4 20 size rev claim read write release
+table SYS_FEATURE_IO 3 1 7 32 size rev pin_claim pin_read pin_write pin_release analog_stream analog_read analog_stop
+table SYS_FEATURE_PERF 4 1 2 12 size rev set level

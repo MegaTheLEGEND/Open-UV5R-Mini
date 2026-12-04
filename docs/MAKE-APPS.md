@@ -211,6 +211,8 @@ can check for it and do without at run time — but what that takes to *install*
 | --- | --- | --- |
 | 1 | `InputFeature_t` (`app/input.h`) | the keypad and both PTTs as levels and edges, and claiming a contact |
 | 2 | `SerialFeature_t` (`app/serial.h`) | the cable as a session for the open app: claim, read, write, release |
+| 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the receive-audio wire (PC6) as a 24 kHz stream, and read |
+| 4 | `PerfFeature_t` (`app/io.h`) | two fixed clock levels: 0 the system's, 1 the FM receiver's 160 MHz |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -250,6 +252,19 @@ radio does not transmit while the cable is active, session or not. A debug build
 commands are bytes like any other, so an open session sees them and the monitor sees the app's writes (a release build
 has no monitor). `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a line, and it
 says `NO FEATURE` on a system without the table, else `NO SESSION` when the link is programming's or refused.
+
+The pins feature is the **core's own table of free pins**, and it is short on purpose. Only **PC6** is measured free
+(the receive-audio wire may be soldered to it); every other pin — the power hold and switch, both PTTs, the external
+flash's select, the BK4819 bus, the LCD, the keypad — is refused, whether or not the build uses it. `claim(pin, mode)`
+takes PC6 as an input with no pulls (mode 0) or an output low or high (1, 2); `read()` follows the pin, `write()` only
+drives an output, and `release()` puts it back to an input. A claimed pin goes back to that input on leave, eviction
+and the power switch too, so a bug in an app cannot leave a pin driving.
+`analog_stream(pin, rate, ring, n)` is the wire: PC6, 24000 Hz, into the app's ring (it must hold a block of 32),
+filled in the interrupt; `analog_read()` is the last sample, and `analog_stop()` stops it. It is refused if the wire is
+already somebody's (FM, another app's `WIRE_*`) or if the app drives the pin. The battery is not an analog channel
+here: it stays behind `BATTERY_*`. `PERF_Set(level)` is the clock: level 0 is the system's own, level 1 the FM
+receiver's 160 MHz (`FMRX_ClockFast`) with the tick rate set for it; level 1 is refused while a Bluetooth link is up,
+while programming and while an update runs, because each set the clock up for itself. Both go back on leave.
 
 ### What happens when an app goes
 

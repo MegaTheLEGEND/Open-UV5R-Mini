@@ -220,6 +220,12 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   radio does not transmit while the cable is in use
 - \[ \] KEYS (`web/examples`): PTT-A and PTT-B count in the app and do not key the radio; EXIT with PTT held leaves
   nothing transmitting, and PTT does nothing until it is pressed again; after the app leaves, a fresh PTT keys the radio
+- \[ \] PINS (PC6): an app that claims PC6 as an output drives a meter on pin 34, reads it back, and leaves it an input
+  with no pulls after EXIT, after an eviction and after the power switch
+- \[ \] WIRE (PC6): an app's 24 kHz stream on the soldered wire shows the receiver's audio; it stops on EXIT and does
+  not clash with FM or WIRE
+- \[ \] PERF: level 1 makes the app's own timing six times faster and level 0 puts it back; level 1 is refused while
+  BT SERIAL is connected, while CHIRP programs and while an update runs; leaving the app restores the clock
   as voice again; the power switch still turns the radio off with the app open
 - \[ \] DODGE: keys are fast enough to play; MENU plays again
 - \[ \] REFLEX: green comes at random; the time looks right

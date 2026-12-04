@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stddef.h>
 #include "app/input.h"
+#include "app/io.h"
 #include "app/serial.h"
 #include "module/feature.h"
 
@@ -21,6 +22,19 @@ bool PROGRAM_Busy(void) { return false; }
 bool PROGRAM_Ready(void) { return true; }
 bool REMSET_Busy(void) { return false; }
 void UART_Send(const uint8_t *data, uint32_t len) { (void)data; (void)len; }
+
+/* app/io.c's: this test asks what SYS_Feature hands out, not what the pins do (tests/io_host.py tests the broker) */
+bool IO_Claim(uint8_t pin, uint8_t mode) { (void)pin; (void)mode; return false; }
+bool IO_Read(uint8_t pin) { (void)pin; return false; }
+bool IO_Write(uint8_t pin, bool high) { (void)pin; (void)high; return false; }
+void IO_Release(uint8_t pin) { (void)pin; }
+bool IO_AnalogStream(uint8_t pin, uint16_t rate, int16_t *ring, uint32_t n)
+{ (void)pin; (void)rate; (void)ring; (void)n; return false; }
+int16_t IO_AnalogRead(uint8_t pin) { (void)pin; return 0; }
+void IO_AnalogStop(void) { }
+bool PERF_Set(uint8_t level) { (void)level; return false; }
+uint8_t PERF_Level(void) { return 0; }
+
                       /* the app the feature is open for */
 
 static void ok(bool cond, const char *what)

@@ -15,6 +15,7 @@ extern "C" {
 #include "app/battery.h"
 #include "app/input.h"
 #include "app/keys.h"
+#include "app/io.h"
 #include "app/serial.h"
 #include "module/feature.h"
 #include "driver/st7735s.h"
