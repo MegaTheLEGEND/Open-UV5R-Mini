@@ -652,12 +652,11 @@ static void beep_end(void)
 }
 
 /* The squelch tail (Sean, 2026-12-02: a loud rush for half a second when the other station stops). The chip's squelch
- * closes late, and we wait 150 ms more before believing it, so the speaker played the noise all that time. While the
- * squelch is open, the audio alone is muted as soon as the signal looks gone for 30 ms: the chip's squelch closed and the
- * RSSI under the open level (1.0.20: the chip's squelch alone cut a fading station into pieces), or
- * (FM) the RSSI 8 dB under what was being heard and under the squelch's open level. The state stays open until the
- * 150 ms are over, so scan and dual watch see no difference, and a signal that comes back is heard again. A signal
- * that only got that much weaker is heard again after 600 ms. */
+ * closes late, and we wait 150 ms more before believing it, so the speaker played the noise all that time. Once the
+ * chip's squelch has closed, the audio alone is muted 30 ms later (unless the RSSI says a signal is still there), while
+ * the state stays open for the 150 ms so scan and dual watch see no difference. **Never while the chip's squelch is
+ * open**: an RSSI dip on a fading voice muted the audio for 30 ms and chopped a signal that was still there (the video
+ * of 2026-12-04 showed the green LED and "RX 0:0x" while the audio broke up). Stock lets the chip decide. */
 static void tail_cut(bool sq)
 {
 	uint8_t o, c;
@@ -665,15 +664,14 @@ static void tail_cut(bool sq)
 
 	sq_levels(&o, &c);
 	drop = s_demod == D_FM && s_rssi < o && s_rssi + 16u <= s_sig_avg / 8u;
-	if ((sq || s_rssi >= o) && !drop) {  /* the chip's squelch flickers on a fading signal (noise, glitch): not a tail */
+	if (sq) {                            /* squelch open: the signal is there, whatever the RSSI did for a moment */
+		s_gone = 0;
+		s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
+	} else if (s_rssi >= o && !drop) {   /* closed, but the level says a carrier is still there (a fade, not a tail) */
 		s_gone = 0;
 		s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 	} else if (s_gone < 255u)
 		s_gone++;
-	if (sq && drop && s_gone >= 60u) {
-		s_sig_avg = (uint16_t)(s_rssi * 8u);
-		s_gone = 0;
-	}
 	cut = s_gone >= 3u;
 	if (cut != s_cut) {
 		s_cut = cut;
