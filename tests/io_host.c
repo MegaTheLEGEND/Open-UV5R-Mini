@@ -70,8 +70,10 @@ void WIRE_Resume(bool was) { (void)was; }
 /* the clock, and what refuses it */
 static unsigned s_fast, s_back;
 static uint32_t s_tps;
-void FMRX_ClockFast(void) { s_fast++; }
-void FMRX_ClockBack(void) { s_back++; }
+static bool s_is_fast, s_leave;
+void FMRX_ClockFast(void) { s_fast++; if (!s_leave) s_is_fast = true; }
+bool FMRX_ClockIsFast(void) { return s_is_fast; }
+void FMRX_ClockBack(void) { s_back++; s_is_fast = false; }
 void SYSTEM_SetTicksPerSec(uint32_t tps) { s_tps = tps; }
 static bool s_bt, s_prog, s_upd;
 bool BT_IsConnected(void) { return s_bt; }
@@ -140,6 +142,10 @@ int main(void)
 	ok(PERF_Level() == 1, "level says 1");
 	ok(PERF_Set(0) && s_back == 1 && s_tps == 0, "level 0 puts the clock and the rate back");
 	ok(!PERF_Set(2), "there is no level 2");
+	s_leave = true;                     /* a build whose clock_fast leaves the clock alone */
+	ok(!PERF_Set(1), "level 1 is refused when the clock did not switch");
+	s_leave = false;
+	PERF_Set(0);
 
 	/* refusals while the link, the cable or an update runs */
 	{

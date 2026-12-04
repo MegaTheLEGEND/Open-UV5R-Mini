@@ -100,6 +100,7 @@ extern uint32_t gFmClkCon1Was;           /* CLK_CON1 as the bootloader left it, 
 uint32_t FMRX_SysMHz(void);      /* the CPU clock now, from the clock registers */
 /* the FM radio's fast clock (160 MHz, flash divider / 1), also for the Bluetooth controller (bt_le.c); back = as before */
 void     FMRX_ClockFast(void);
+bool     FMRX_ClockIsFast(void);   /* true: the clock really is the fast one (clock_fast may leave it) */
 void     FMRX_ClockBack(void);
 bool     FMRX_Open(uint32_t khz, uint32_t mode);   /* FMRX_DAC | FMRX_RX for the radio */
 void     FMRX_ToneFill(void);    /* DAC only: keep a 1 kHz test tone in the DAC buffer (call every tick) */

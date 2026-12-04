@@ -222,6 +222,8 @@ bool PERF_Set(uint8_t level)
 	if (BT_IsConnected() || PROGRAM_Busy() || UPD_Busy())
 		return false;                 /* the link, the cable or the update needs the clock it set up */
 	FMRX_ClockFast();
+	if (!FMRX_ClockIsFast())
+		return false;                 /* clock_fast left the clock as it was: not a level this build can give */
 	SYSTEM_SetTicksPerSec(2500000u);   /* 160 MHz / 64 (fmrx.c's clock_fast) */
 	s_flags |= F_FAST;
 	return true;
