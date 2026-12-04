@@ -1,5 +1,5 @@
-// Every app of the apps repo on the shelf in the built image in the emulator: each one opens from BUTTON MAP, runs on
-// the main screen (or as a mode) and leaves on EXIT. Plan section 4.4 ("old apps on the new system"), as close as this
+// Every app of the apps repo on the shelf in the built image in the emulator: each one opens from BUTTON MAP onto its
+// own screen and leaves on EXIT. Plan section 4.4 ("old apps on the new system"), as close as this
 // checkout can get: the apps are built here with the page's toolchain against this system's headers, because their
 // released binaries are not in the tree. An app that no longer builds or no longer runs shows up as a FAIL here.
 //   node tests/oldapps_emu.mjs            all of them
