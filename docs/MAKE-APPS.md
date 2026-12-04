@@ -128,7 +128,7 @@ Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (gr
 | `APPS_FormatMhz(b, f)` | `"145.520"` from a frequency |
 | `Random(6)` | 0 to 5 |
 | `TEXT_Start`, `TEXT_Key`, `TEXT_Line` | typing on the keypad ([`src/ui/textentry.h`](../src/ui/textentry.h)) |
-| `memcpy`, `memset` | as in C. There is no `printf` and no `malloc`. |
+| `memcpy`, `memset` | as in C. There is no `printf`; `malloc` and `free` are the app's own heap (`APP_Malloc`), given back when the app closes |
 
 ### Keys
 
@@ -161,6 +161,54 @@ Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 
 `RADIO_StartTx()` is false if the radio refuses, and `RADIO_TxRefusal()` says why; `RADIO_EndTx()` ends it. The TX lock counts for
 apps too. Always end it in `leave`, and try it into a dummy load first. An app that writes the BK4819's registers itself gets
 round those checks, so don't. You are the one who is on the air.
+
+## The interface, and what a system promises
+
+An app is not built with the system. It is linked against a table of fixed entries (`src/module/modules.def`, one
+jump per function at a fixed address) and a radio runs it when its major number matches and the system has at least
+as many entries as the app was built against (`src/module/loader.c`). That is what lets an app built last year run on
+today's firmware.
+
+### Never move, never remove
+
+- `fn` and `var` lines are numbered by position. A new one goes at the **end** of its list; nothing in front of it
+  moves. Removing one is the same as moving every one after it.
+- `fn NAME=TARGET` renames the function inside the system only: the modules keep calling `NAME`. This is how a system
+  function is renamed without breaking an app.
+- A variable never shrinks: an app's code was built with the room it had.
+- A new variable comes with a new function, in the same release. The loader counts functions only, so a `var` line
+  records how many the system had when the variable appeared (`tools/api.baseline`), and a module that uses one says
+  it needs at least that many: `tools/modstamp.py` stamps it. A variable added without a function could not be told
+  from one that is not there at all, so `--release` refuses it.
+- An app that leaves the firmware leaves a `gap` line where it was, so what follows keeps its place. The gap's id
+  (in its comment) is retired: a new app does not take it.
+- A function's arguments, or a struct an app sees (`Vfo_t`, `AppDef_t`, `Channel_t`, `BtLeStats_t`, `BtRaw_t` and
+  the rest in `src/module/abi.h`), changing is a new **major**: every app has to be built again. The owner decides
+  that, not a patch.
+
+### What holds it
+
+| Where | What it stops |
+| --- | --- |
+| `tools/api.baseline` | what the last release promised: every function and variable in order, every app slot. It is written only by `python tools/mkapi.py --release`, at release time |
+| `python tools/mkapi.py --check` (in `make check`) | an entry moved, renamed, resized or removed, a new major, an app put where a gap was. Adding at the end passes and says the release step is due |
+| `src/module/abi.h` (generated) | a field added, moved or resized in a struct an app sees; `sizeof(Vfo_t) <= 64` against `var gVfo 64`. `tests/abi_host.py` adds a field to each one and expects the build to stop |
+| `tools/modstamp.py` (the build) | an app claiming more of the table than it calls. It used to be stamped with the whole `API_COUNT`, so an app that calls one function needed the newest system; now its header says the last entry it uses: the last function it calls, plus one, or the release a variable it uses appeared in. A name it cannot place stamps the whole `API_COUNT` |
+
+Frozen and unsupported: `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and
+`le_hci_send_acl_packet`. They are in the table for the apps that were built with them and are not to be used by new
+ones; they are not removed (that would move everything after them). The system's own services are the ones documented
+above.
+
+### What happens when an app goes
+
+An app that keyed the radio and then left (EXIT, evicted from its place, the power switch, an empty battery) leaves
+nothing on the air: the system ends the transmission, closes the FM transmitter and puts the PA off after its
+`leave()` returns, whatever the app did or forgot. A transmission an app keyed also ends by itself at the ceiling:
+15 s × TX TIMEOUT while that is 1–3, else 60 s, even with TX TIMEOUT off (`APPTX_CEILING_MS` in `src/app/apptx.h`).
+The ceiling is the app's only: the radio's own voice PTT, a DTMF sequence, a repeater tail and a call tone follow the
+TX TIMEOUT setting alone, exactly as before, so TX TIMEOUT 4–12 still allows 60–180 s. An FM broadcast is not keyed,
+and is not cut.
 
 ## Examples
 

@@ -177,6 +177,13 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] WEATHER 1.1: opens on the strongest channel every time (each read three times)
 - \[ \] A fading station is no longer cut into pieces; the noise burst after a call is still gone (1.0.21 tail cut)
 - \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
+- \[ \] An app that transmits (SPECTRUM or a game keys through its own leave, TONECALL): left with EXIT while it is keyed, the
+  transmission ends with it, the red LED goes out and receive comes back
+- \[ \] TX TIMEOUT 0 (unlimited): a PTT held for two minutes is not cut, and the next PTT works
+- \[ \] TX TIMEOUT 3: a held PTT ends at 45 s; TX TIMEOUT 8: at 120 s, as before (the 60 s ceiling is the app's)
+- \[ \] An app's transmission (TONECALL, MORSE 1) ends by itself at 60 s with TX TIME OUT and a beep, with TX TIMEOUT
+  0, 3 and 8 alike; a PTT pressed under a `ptt_stays` app (SIGNAL METER) is still the radio's and keeps TX TIMEOUT
+- \[ \] FM RADIO's transmitter (`ENABLE_APP_FMTX`, dummy load): a broadcast is not cut after a minute
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
 - \[ \] FM RADIO (an app since 1.0.22): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before

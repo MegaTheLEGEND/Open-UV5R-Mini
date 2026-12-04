@@ -120,6 +120,14 @@ then `tools/lift/lift.py --variant nrfb`.
 - Web builder (`web/`), the Makefile or `features.mk` changed: `python tests/web_make_host.py`; `web/lib/ufw.js`: `python tests/web_ufw_host.py`; `web/lib/flasher.js`: `python tests/web_flasher_host.py`; the app list, cards or `web/tools/mkmarket.mjs`: `python tests/updater_host.py` and a look at the page; people's own apps (`web/make.js`, `web/lib/userapp.js`, `src/app/userapp.h`, `web/examples`): `node tests/userapp_host.mjs` (needs `build/site`; `--emu` too); apps from repositories (`web/lib/repos.js`): `node tests/repos_host.mjs`; our apps outside the build (github.com/MegaTheLEGEND/UV-5R-Mini-Apps, cloned next to this repository or in `UV5R_APPS`; raise `APP_VERSION` there): the same and `python tests/extra_host.py`, P25 (`p25/`): `python tests/p25_host.py`, NXDN (`nxdn/`): `python tests/nxdn_host.py`, P25 FM (`p25fm/`): `python tests/c4fm_host.py`, BITCHAT: `node tests/bitchat_host.mjs`, the apps' cryptography (`src/driver/crypt.c`): `node tests/crypt_host.mjs`, `ONLY=crypt node tests/userapp_host.mjs --emu`; the WebAssembly toolchain: `python tests/web_build_host.py` ([docs/WEB-FLASHER.md](docs/WEB-FLASHER.md)).
 - Lifter changed: `python tools/lift/insn_test.py` (0 must disagree) and
   `python tools/lift/func_test.py --steps 3000000` (all must match).
+- Module interface (`src/module/modules.def`, `src/module/abi.h`, `tools/mkapi.py`, `tools/modstamp.py`) changed:
+  `python tests/api_baseline_host.py`, `python tests/abi_host.py`, `python tests/stamp_host.py`,
+  `python tests/api_doc_host.py` (all in `make check`); a new entry at the end of a list also needs
+  `python tools/mkapi.py --release` at release time, and a new **variable** needs a new function in the same release
+  (the release step refuses one without: the loader counts functions, and a variable's count says when it appeared).
+- An app's `leave()` or the transmit ceiling (`src/app/apptx.c`) changed: `python tests/leave_host.py` (in
+  `make check`); what counts as the app's transmission is in `app.c` (`app_tx`), and the cases for the radio's own
+  transmissions (PTT, DTMF, the tail, a call tone) are there too.
 - `git status`: nothing from `build/` or `firmware/` staged.
 
 ## Contributing

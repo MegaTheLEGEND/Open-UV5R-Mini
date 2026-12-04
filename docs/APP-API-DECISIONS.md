@@ -1,0 +1,57 @@
+# App API: decisions the owner has to make
+
+The app interface is being turned from "held by discipline" into "held by checks" (see `CLAUDE.md`/`AGENTS.md`,
+`docs/MAKE-APPS.md`, and the goal file the work follows). Most of it is mechanical. These are the places where a
+decision is the owner's, not the code's. Nothing here is decided by writing it down: each one says what is done until
+then, and what the options are.
+
+## 1. Where an app's own settings go, and how many bytes (open)
+
+`APP_Load` / `APP_Save`, per app, were planned and are not written: where the bytes live and how many each app may
+keep is the owner's call.
+
+| Option | Room | Wear | Notes |
+| --- | --- | --- | --- |
+| A. `VM` (the stock settings area, `0x94000`–`0xFE000`) | ~400 KB, shared with every setting | 4 KB sectors, the same as the shelf | Never erased by us; a new key in it must not collide with a stock one, and a power cut in the middle must not lose the radio's settings |
+| B. `PRCT` | no | — | **No**: protected, calibration. Rule 6 of `AGENTS.md` forbids it |
+| C. The external flash's `STORE_LO` block (0xA800, `STORE_Put`) | a few sectors today | 4 KB sectors | Its own area, away from channels; `STORE_Put` is one value at a time and has no journal |
+| D. A part of the app's own RAM kept while the radio is on | 0 | none | Nothing survives a power cycle; the apps that need that already have it (`APP_Background`, `gFindHub`) |
+| E. The shelf's cache area (the external flash, per app) | the app's own sectors | 4 KB sectors, as the copies | The cache writes go round so that no sector wears first ("minimize flash wear", Sean 2026-12-03); app data would follow the same rule |
+
+Recommendation: **C or E, per app, 256 bytes at most**, written only when the app asks and not more than once every
+few seconds, with the shelf's wear rule (a ring over two sectors per app). Not started until the owner picks one.
+
+## 2. Who decides the band an app may transmit on (open)
+
+The core keeps every refusal check and the amateur-band limit (rule 5 of `AGENTS.md`). The plan's `APP_RF` card flag
+would let an app *narrow* that, never widen it. Until the owner says otherwise: hard-coded in the core, the flag only
+narrows. Nothing of `RF_Request`/`RF_Key` is written yet.
+
+## 3. The watchdog timeout (open, not measured)
+
+The plan wants a PA-off check that a hung app cannot get round. What is done today (`app/apptx.c`, `APPTX_Guard`) is
+called from the system's tick, so it covers an app that ends a transmission without `RADIO_EndTx`, but not one that
+never returns from its own `tick()`. How long the watchdog then takes, and whether that is short enough, is **not
+measured**; nobody should write a number for it until it is.
+
+## 4. Which pins an app may have (open)
+
+Only **PC6** is measured free (`docs/RE-NOTES.md`). `PIN_Claim` and the allow table are not written. Everything else
+stays refused, and a person has to measure a pin before it is added.
+
+## 5. Whether `SYSTEM_WatchdogClear` stays exported (open)
+
+It is in the table today. The plan lists it as frozen and unsupported: there for the apps built with it, not to be
+used by new ones, and not removed (removing an entry is a major bump). If the owner wants it gone from the *table*,
+that is a major bump and a decision here first.
+
+## 6. Two readings taken while doing the work (settled 2026-12-04)
+
+- **The TX ceiling** (`app/apptx.c`): the app's own transmissions only. 15 s × TX TIMEOUT while TX TIMEOUT is 1–3,
+  otherwise 60 s (`APPTX_CEILING_MS`). The first version counted every keyed transmission, and that cut the radio's
+  own voice PTT at 60 s with TX TIMEOUT 4–12, where 60–180 s is the setting's promise; `app.c` now says whether what
+  is keyed is the app's (`s_app || s_bg`, and not PTT, the tail or the PTT-ID code), so PTT, DTMF, the tail and a
+  call tone are the TX TIMEOUT's business alone, as before.
+- **What the ceiling counts**: keyed time, not broadcast time. An FM broadcast (FM RADIO's transmitter, off by
+  default) is not cut after 60 s; the Morse key (`FMTX_Key`) is. That is what the plan asked for ("app-owned TX and
+  FMTX only").
