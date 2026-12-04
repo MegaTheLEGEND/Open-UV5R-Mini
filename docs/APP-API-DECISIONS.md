@@ -1,14 +1,14 @@
-# App API: decisions the owner has to make
+# App API: owner decisions and open blockers
 
 The app interface is being turned from "held by discipline" into "held by checks" (see `CLAUDE.md`/`AGENTS.md`,
 `docs/MAKE-APPS.md`, and the goal file the work follows). Most of it is mechanical. These are the places where a
-decision is the owner's, not the code's. Nothing here is decided by writing it down: each one says what is done until
-then, and what the options are.
+decision is the owner's, not the code's. Sections 1-5 keep the options; section 10 records the owner's decisions. Until
+a measurement exists, the code keeps its safe refusal.
 
-## 1. Where an app's own settings go, and how many bytes (open)
+## 1. Where an app's own settings go, and how many bytes (decided 2026-12-04: E; see section 10)
 
 `APP_Load` / `APP_Save`, per app, were planned and are not written: where the bytes live and how many each app may
-keep is the owner's call.
+keep was the owner's call; section 10 decides it.
 
 | Option | Room | Wear | Notes |
 | --- | --- | --- | --- |
@@ -19,22 +19,23 @@ keep is the owner's call.
 | E. The shelf's cache area (the external flash, per app) | the app's own sectors | 4 KB sectors, as the copies | The cache writes go round so that no sector wears first ("minimize flash wear", Sean 2026-12-03); app data would follow the same rule |
 
 Recommendation: **C or E, per app, 256 bytes at most**, written only when the app asks and not more than once every
-few seconds, with the shelf's wear rule (a ring over two sectors per app). Not started until the owner picks one.
+few seconds, with the shelf's wear rule (a ring over two sectors per app). The owner picked E in section 10; the
+write path is not started.
 
-## 2. Who decides the band an app may transmit on (open)
+## 2. Who decides the band an app may transmit on (decided 2026-12-04: core; see section 10)
 
 The core keeps every refusal check and the amateur-band limit (rule 5 of `AGENTS.md`). The plan's `APP_RF` card flag
-would let an app *narrow* that, never widen it. Until the owner says otherwise: hard-coded in the core, the flag only
+would let an app *narrow* that, never widen it. The owner decided in section 10: hard-coded in the core, the flag only
 narrows. `RF_Request`/`RF_Key` are written and enforce it.
 
-## 3. The watchdog timeout (open, not measured)
+## 3. The watchdog timeout (decided 2026-12-04: no invented number; measurement still open)
 
 The plan wants a PA-off check that a hung app cannot get round. What is done today (`app/apptx.c`, `APPTX_Guard`) is
 called from the system's tick, so it covers an app that ends a transmission without `RADIO_EndTx`, but not one that
 never returns from its own `tick()`. How long the watchdog then takes, and whether that is short enough, is **not
 measured**; nobody should write a number for it until it is.
 
-## 4. Which pins an app may have (open)
+## 4. Which pins an app may have (decided 2026-12-04: PC6 only; see section 10)
 
 Only **PC6** is measured free (`docs/RE-NOTES.md`). The allow table is written and holds PC6 alone
 (`src/app/io.c`, `SYS_FEATURE_IO`); every other pin stays refused, and a person has to measure a pin before it is
@@ -42,11 +43,11 @@ added. `EXTFLASH_Program` is not limited to an app range: the flash has no per-a
 so it stays an unguarded export (as the goal allows when no argument-preserving range exists), and `MAKE-APPS.md`
 says so.
 
-## 5. Whether `SYSTEM_WatchdogClear` stays exported (open)
+## 5. Whether `SYSTEM_WatchdogClear` stays exported (decided 2026-12-04: stay frozen; see section 10)
 
 It is in the table today. The plan lists it as frozen and unsupported: there for the apps built with it, not to be
-used by new ones, and not removed (removing an entry is a major bump). If the owner wants it gone from the *table*,
-that is a major bump and a decision here first.
+used by new ones, and not removed (removing an entry is a major bump). The owner decided in section 10 to keep it
+exported, frozen and unsupported.
 
 ## 6. Two readings taken while doing the work (settled 2026-12-04)
 
@@ -112,27 +113,29 @@ old-apps test's card checks. Should the apps repo's cards be repaired?
 ## 8. Guarded RF: the questions phase 4 had to answer (written before it; each now has a shipped default)
 
 These were the open questions before the RF table existed. Phase 4 answered each with the safe default recorded in
-section 9; the owner's answer can widen the behaviour later. None blocks the code that ships now:
+section 9; the owner's decisions are now recorded in section 10. None blocks the code that ships now; where a decision
+widens a default, the implementation follows the decision. The answers to 1-6 are in section 10: power 10.8, pins
+10.10, timing 10.11, RAM 10.3, sidetone/p3 10.2, and real-time 10.3.
 
 1. **Power.** May an app ask for a power level at all? The radio has one calibrated power per band (the stock table),
    and no per-app calibration exists. Until the owner says otherwise the default is to refuse any `power` argument
-   except "the channel's calibrated power" (the same one `RADIO_TX` uses), so nothing uncalibrated is keyed. Owner
-   supplies: the allowed levels and their calibration source, or "channel power only".
+   except "the channel's calibrated power" (the same one `RADIO_TX` uses), so nothing uncalibrated is keyed. Decision
+   10.8: channel power only; no calibration table follows.
 2. **Pins.** Does the RF path need any app-selectable pin, or only the BK4819 bus and PA the core already owns? Default:
-   no pin is app-selectable; the IO allow table stays PC6 alone. Owner supplies: any pin measured free for RF and its
-   direction.
-3. **Timing.** The CW build's model is 4 ms ramp down, 1 ms dead time, 5 ms RX settle (10 ms plus overhead). Owner
-   supplies: whether those times hold for this board, and the longest bounded wait an app may request.
+   no pin is app-selectable; the IO allow table stays PC6 alone. Decision 10.10: PC6 only; a pin beyond it needs a
+   measured free/reachable entry and direction.
+3. **Timing.** The CW build's model is 4 ms ramp down, 1 ms dead time, 5 ms RX settle (10 ms plus overhead). Decision
+   10.11: those are provisional, a bounded wait is 20 ms, and a dummy-load key/unkey must confirm them.
 4. **RAM.** The image has no free bss: phase 3b's 15 bytes overflowed it by 16 before the state was packed. An RF
-   session (handle, deadline, overlay, tone) needs a budget. Owner supplies: bytes and where they come from, or
-   permission to reuse an existing buffer.
+   session (handle, deadline, overlay, tone) needs a budget. Decision 10.3: reuse the measured 28-byte RF state; add no
+   new `.bss`; the 340 bytes in `.ram2` are not a session budget.
 5. **Sidetone.** `FMRX_Beep`, `FMRX_BeepTick` and `FMRX_BeepCancel` are not exported; only `FMRX_BeepPrepare` is
    (`docs/APP-API-PLAN.md`, plan item 2). The goal names `FMRX_BeepCancel` as "the CW build's version", which is in
-   the owner's p3 zip, not in this tree. Owner supplies: the p3 zip, or permission to export the beep trio and a
-   sub-millisecond cancel implemented here.
+   the owner's p3 zip, not in this tree. Decision 10.2: keep the internal cancel; export the beep trio only with the
+   p3 port.
 6. **Real-time session.** The core would defer display, Bluetooth and serial parsing and hold `gSystemRest` off while
-   an app holds the radio. Owner supplies: which services may be deferred and for how long, or "none; keep the loop as
-   it is".
+   an app holds the radio. Decision 10.3: foreground `APP_RF` only, 20/10/5 ms deferrals, 5 ms edge-to-tick, 16 ms
+   service; never during programming or update.
 
 ## 9. What phase 4 ships, and the two deviations (2026-12-04)
 
@@ -165,33 +168,33 @@ fields back; `RF_Foreground(false)` only gates a background app's own calls whil
 the foreground app's transmission. `RF_Sidetone` refuses while the radio is transmitting, parked or probing, where `RADIO_Beep`
 would be silent. Every refusal sets `why()` (the last success sets `"OK"`); nothing is clamped.
 
-**Blocked on the owner - the exact input needed, and why it cannot be decided here:**
+**Inputs and follow-up after the phase-4 work.** The owner's decisions are in section 10; the items below keep the
+exact implementation follow-up and the two external inputs that remain:
 
 1. **p3 CW port.** `uv5r-mini-cw-1_0_15-p3-sean.zip`, containing `source.patch` and the two bench documents. It is not
    in the tree, and the plan forbids reconstructing it from this tree's code. Phase 4's p3 items (the ported
    `keyer`/`paddle`/`serialguard` tests and the MORSE move) therefore do not ship.
-2. **Real-time session deferral.** The longest time the core may defer the display, Bluetooth and serial parsing while
-   an app holds the radio, and the input latency the app may rely on. Plan section 12 has a 5 ms contact / 16 ms
-   service budget from p3, but it is unmeasured on this board. `RF_Session(true)` is refused until then.
-3. **Receive overlay.** Which mode (USB, a 700 Hz beat), how the squelch is held open, and what scan, dual watch, call
-   takeover and key beeps must do while it is up. `RF_Overlay(mode)` accepts only 0 (off) until then.
-4. **Power.** The allowed levels and their calibration source, or "the channel's own calibrated power" (the shipped
-   default). `RF_Request` refuses every other `power`.
-5. **RF timings on a radio.** 4 ms ramp down, 1 ms dead and 5 ms settle are the p3 build's requested times, not this
-   board's measurements. They are now enforced by `RF_Key` through `RF_GAP_MS` (10 ms) and host-tested with a stub
-   clock, but only a radio can confirm the PA and the receiver settle that fast. The owner must measure one key/unkey
-   on a dummy load (or accept the requested times) before `testing.md`'s timing box can be ticked.
-6. **FMTX and raw RADIO_StartTx ownership.** `FMTX_*` and `RADIO_StartTx` are v1 raw exports: apps can still call them
-   directly without `APP_RF`, and requiring the marker would break FM RADIO and installed apps. `RADIO_StartTx` is
-   covered by the phase-0 APPTX nets while the app reports its TX; raw `FMTX_*` is tracked by APPTX only when
-   `APP_FMTX_ENABLE=1`, and this build sets it to 0, so here it is outside both the ownership gate and the ceiling.
-   The owner must choose: keep them frozen and unsupported, or make them require `APP_RF` in a later major. Until then
-   the docs say so; the code does not silently change them.
+2. **Real-time session deferral.** Decision 10.3 sets 20/10/5 ms deferrals and 5 ms edge-to-tick; the implementation
+   is not written. Plan section 12's 5 ms contact / 16 ms service budget is still unmeasured on this board, so the
+   decision is a design budget, not a hardware claim. `RF_Session(true)` stays refused until the implementation is
+   tested.
+3. **Receive overlay.** Decision 10.4 chooses USB/700 Hz, squelch open, `gVfo` unchanged, and suppression/restore of
+   scan, dual watch, call takeover and key beeps. `RF_Overlay(mode)` still accepts only 0 (off) until that implementation
+   is written and tested.
+4. **Power.** Decision 10.8 chooses the channel's own calibrated power only. `RF_Request` already refuses every other
+   `power`; no widening follows.
+5. **RF timings on a radio.** Decision 10.11 accepts 4 ms ramp down, 1 ms dead and 5 ms settle as **provisional** and
+   caps a bounded key/unkey wait at 20 ms. `RF_Key` enforces the 10 ms sum through `RF_GAP_MS` and a stub-clock host
+   test; only a dummy-load measurement can confirm it. The timing box in `testing.md` stays unticked until then.
+6. **FMTX and raw RADIO_StartTx ownership.** Decision 10.5 keeps them frozen and unsupported in API major 1; a later
+   major may require `APP_RF`. `RADIO_StartTx` is covered by the phase-0 APPTX nets while the app reports its TX; raw
+   `FMTX_*` is tracked by APPTX only when `APP_FMTX_ENABLE=1`, and this build sets it to 0, so here it is outside both
+   the ownership gate and the ceiling. No code or export changes now.
 7. **A tick that never returns.** A genuinely hung app (one stuck inside `tick()` for ever) also stops the core loop, so
-   `RF_Tick` cannot end its RF session or put the PA off; `APPTX_Guard` has the same limit, and DECISIONS 3 leaves the
-   watchdog timeout to the owner ("do not change the watchdog" in the goal). The shipped RF deadline covers an app that
-   stops using the session while the core still runs; a real hung-tick cleanup needs the owner's watchdog timeout and a
-   power-on PA-off rule. No software in this tree can honestly claim the hung case beyond that.
+   `RF_Tick` cannot end its RF session or put the PA off; `APPTX_Guard` has the same limit. Decisions 10.6 and 10.7 keep
+   the watchdog timeout unmeasured, require a hardware PA-off default at reset/power-on and a PA-off assertion before
+   `APP_Init`, and make no software claim for the hung case. The shipped RF deadline covers an app that stops using the
+   session while the core still runs; the hung case stays an open bench item.
 **Shipped without owner input (not blocked):** phase 5's full documentation coverage, with the 31 supported
 exports named and the other 178 frozen, and `tests/api_scratch_host.py` walking the doc's append-only route; the RF
 example `web/examples/rf.c`, whose page-built marker bytes are asserted at offset 44, with the card RF warning in
@@ -201,3 +204,35 @@ The apps repo's own card data remains outside this tree, but nothing here blocks
 **Measured now:** the RF state is 28 bytes (`sizeof` 28; `s_rf` at 0x22458 in `.ram2`, zeroed by `RF_Init`), and
 `.bss` is 0xd910 after the TOT response (0xd908 at `c42b24f` and in phase 4: 2 bytes more). `.ram2` is 0x879c of its
 0x88F0 (340 bytes left).
+
+## 10. Owner decisions, recorded 2026-12-04
+
+These are the owner's decisions for the questions above. They are policy decisions, not claims that the code below is
+already written: where a decision needs a measurement, the safe refusal stays until that measurement exists. The
+option records in sections 1-5 and the phase-4 history in sections 8-9 remain; this section is the decision record
+where they differ.
+
+| # | Decision | Chosen option | Why | What it gates |
+| --- | --- | --- | --- | --- |
+| 1 | App storage | **E, the shelf cache**, 256 bytes per app, two 4 KB sectors as a ring, sequence number plus CRC, newest valid record wins, at most one save every 5 s; removed with the app, no writes from a background tick | The shelf already rotates its 4 KB sectors, keeps app data away from `VM`/`PRCT` and the channel store, and matches the existing "minimize flash wear" rule; 256 bytes is enough for an app's settings | The future `APP_Load`/`APP_Save`; both are absent today, so apps still keep state only in RAM |
+| 2 | p3 CW port and sidetone | Port only from the owner's `uv5r-mini-cw-1_0_15-p3-sean.zip` (`source.patch` and its two bench documents); do not reconstruct p3 from this tree. The existing internal `RADIO_BeepCancel`/`FMRX_BeepCancel` path stays; do not export the beep trio before the port | The goal requires the real source and tests, not a guessed rewrite; the internal cancel already meets the app-visible cancel need | Keyer/paddle/serialguard tests and the MORSE move; **open blocker until the zip is supplied** |
+| 3 | Real-time session and RAM | Foreground `APP_RF` only: keep the 2 ms loop, defer display up to 20 ms, Bluetooth up to 10 ms and serial parsing up to 5 ms, guarantee input edge-to-tick latency of 5 ms and app service of 16 ms; never defer while programming or updating; end on release, leave or the TX ceiling. Reuse the existing 28-byte RF state and add no new `.bss`; the 340 bytes left in `.ram2` are not a session budget | The CW work needs bounded service; the plan's 5/16 ms target is the budget, not a measurement of this board. The RF state is already measured, so a second session buffer would spend RAM without a need | `RF_Session(true)`, which still returns `TIME UNDECIDED`; the follow-up implementation is unblocked by policy, not written |
+| 4 | Receive overlay | USB with a 700 Hz beat, squelch held open, `gVfo` unchanged; suppress scan, dual watch, call takeover and key beeps, restore their previous states when it ends; no TX from the overlay; end on leave or release | A receive-only monitor that cannot alter the user's VFO or take over the receiver; suppression/restore is the least surprising behaviour | `RF_Overlay`, which still accepts only 0 (off); the follow-up implementation is unblocked by policy, not written |
+| 5 | Raw FMTX / `RADIO_StartTx` | **Frozen and unsupported in API major 1.** Keep the raw exports; require `APP_RF` only in a later major | Installed apps and FM RADIO use these v1 calls; removing or gating them now breaks the append-only API promise | `ENABLE_APP_FMTX=0`, `FMTX_*` and `RADIO_StartTx` in `modules.def`; no major-1 change |
+| 6 | Watchdog timeout | Do **not** invent a number. Keep the bootloader watchdog timeout until it is measured; no software claim for a tick that never returns | The goal forbids changing the watchdog and no timeout is measured in this tree; `APPTX_Guard` only covers a core that is still running | The hung-tick claim and `testing.md`; **open bench blocker** |
+| 7 | PA-off in a reset | The PA must be off by hardware default at reset/power-on; assert PA-off before `APP_Init`; do not claim the hung case until reset behavior is measured | A hung app must not leave the PA keyed; the PC6 boot guard proves an input, not the PA | Boot order and PA safety; **open bench blocker** for reset behavior |
+| 8 | Power and calibration | **Channel power only**: an app may request the channel's existing calibrated power; no per-app levels until a measured calibration table exists | The radio has one calibrated power per band and no per-app calibration source | `RF_Request`, which already refuses every other `RF_POWER_CALIBRATED` value; no widening |
+| 9 | Band policy | The **core owns the amateur-band limit**; `APP_RF` may narrow it, never widen it | Rule 5 of `AGENTS.md`; an app flag is not a licence decision | Every RF grant and `RADIO_TX` path; no widening |
+| 10 | Free pins | **PC6 only**. Any additional pin needs a measured free/reachable table and direction before it enters the allow table | PC6 is the only measured free pin; every other pin is still a hardware fact | `IO_ALLOWED` in `src/app/io.c` and the pin test; no extra pin without a measurement |
+| 11 | RF timing | Accept **4 ms ramp down, 1 ms dead time, 5 ms receive settle** as provisional; cap a bounded key/unkey wait at 20 ms; measure one key/unkey on a dummy load before calling it measured | The 4/1/5 ms figures are the p3 request, not this board's measurements | `RF_GAP_MS` (10 ms), the stub-clock host test and `testing.md`; **open bench blocker** for the real timing |
+| 12 | Fast clock and performance constants | Keep `PERF_FAST_MEASURED=0`: the fast clock stays refused until the Timer 2 rate and delay-loop constant are measured on a board | No measured rate or constant exists; enabling it would turn arithmetic into an unverified hardware claim | `PERF_Set`/`PERF_Level` and the fast-clock build; **open bench blocker** |
+| 13 | `SYSTEM_WatchdogClear` export | Keep it exported but **frozen and unsupported**; do not remove it from the v1 table | Removing an entry is a major bump and would break installed apps; the plan already marks it frozen | `modules.def` slot 102, `API_MAJOR` 1 and every app stamp; no removal |
+
+**The only external blockers are now the p3 zip and the bench measurements.** The follow-up code for storage, the
+real-time session and the overlay can be written from these decisions; it is not waiting for another owner choice.
+
+- **p3 zip:** `uv5r-mini-cw-1_0_15-p3-sean.zip`, with `source.patch` and both bench documents. Without it, the p3
+  keyer/paddle/serialguard tests and the MORSE move stay unported.
+- **Bench measurements:** the watchdog timeout and reset/PA-off behavior; one dummy-load RF key/unkey (to confirm or
+  replace the provisional 4/1/5 ms); the Timer 2 rate and delay-loop constant; and any pin beyond PC6 before it can be
+  allowed. No number above is a substitute for those measurements.

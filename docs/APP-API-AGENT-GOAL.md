@@ -253,8 +253,8 @@ add a trivial function, and show `make check` passes; then break the order and s
 
 - An argument or a shared struct would change (major bump), or a function would be removed.
 - A decision the plan leaves open: app storage location and size, the allowed RF band policy, the watchdog timeout, which pins
-  are free, whether `SYSTEM_WatchdogClear` stays exported. Write the options in `docs/APP-API-DECISIONS.md` and carry on with
-  other work.
+  are free, whether `SYSTEM_WatchdogClear` stays exported. All thirteen are now recorded in `docs/APP-API-DECISIONS.md`
+  section 10; stop only if a new decision opens.
 - A test can only pass by loosening a safety check.
 - You would need to flash a radio, run on a radio, or change the core or update mode.
 - The tree is not the one in section 3.
@@ -324,4 +324,31 @@ Do these before Phase 3.
    voice again after leave, the power switch still turns the radio off. Unticked.
 
 Then Phase 3 (serial session), leaving app storage for the owner.
+
+## 11. Owner decisions and current status (2026-12-04)
+
+The owner's thirteen decisions are recorded in `docs/APP-API-DECISIONS.md`, section 10. They close the policy
+questions that used to say "open"; they do not pretend that every follow-up implementation exists.
+
+**Decided:** app storage in the shelf cache (E, 256 bytes per app, a two-sector CRC ring and a 5 s save floor); the p3
+port uses only the owner's zip; the real-time session is foreground-`APP_RF` only with 20/10/5 ms deferrals and a 5 ms
+edge-to-tick budget; the receive overlay is USB/700 Hz with `gVfo` unchanged and scan/dual-watch/call/key beeps
+suppressed and restored; raw FMTX and `RADIO_StartTx` stay frozen and unsupported in API major 1; the watchdog timeout
+stays unmeasured and no number is invented; the PA must be off by hardware default at reset/power-on and is asserted
+off before `APP_Init`; RF power is channel-power-only; the core owns the amateur band and an app may only narrow it;
+PC6 is the only extra allowed pin; RF timing is the provisional 4/1/5 ms with a 20 ms bounded wait; the fast clock
+stays refused until the Timer 2 rate and delay-loop constant are measured; and `SYSTEM_WatchdogClear` stays exported,
+frozen and unsupported. The existing 28-byte RF state is reused; no new `.bss` budget is created.
+
+**Shipped and green:** Phases 0-3b and 5, the guarded RF surface, RF cleanup, FMTX/`RADIO_StartTx` freeze, the RF and
+pin examples, the Level A gate (528 `ok`), the Level B old-apps run, and the measured `.bss` 0xd910 / `.ram2` 0x879c.
+
+**Still blocked, not by code:** the p3 CW port needs `uv5r-mini-cw-1_0_15-p3-sean.zip` with `source.patch` and both
+bench documents. The bench needs the watchdog timeout and reset/PA-off behavior, one dummy-load RF key/unkey for the
+provisional 4/1/5 ms, the Timer 2 rate and delay-loop constant, and any free pin beyond PC6 before it can enter the
+allow table. The real-time session, overlay, storage and PA-off assert still need their follow-up implementations, but
+their policy is no longer an owner question.
+
+**Unchanged:** `API_MAJOR` is still 1 and the 209-function table is append-only; no export was moved, renamed, removed
+or resized by this decision record.
 

@@ -379,7 +379,7 @@ reported by the agent; these were run again after the work below, on the same co
 | `oldapps_emu.mjs` | now written: 42 apps of the apps repo built with the page's toolchain, ten at a time on the shelf, each opened from BUTTON MAP onto its own screen, drawing a first frame and left on EXIT; 126 `ok`, exit 0 |
 | The phase 2 exit above | `ENABLE_INPUT=0` builds the system without the feature (`src/app/input.c` left out, `SYS_Feature` there answering NULL): `featureoff_host.py` (in `make check`), `stamp_host.py` (an app stamped 209 installs on a system at 209 and is refused at 208), and `featureoff_emu.mjs`, where KEYS installs, draws NO FEATURE, takes keys through `key()` only and gives PTT back to the radio |
 | The leave net | `leave_emu.mjs`: CW BEACON puts the chip in transmit (register 0x52) and EXIT leaves with the radio receiving; `leave_host.py` covers the state level (leave, a `leave()` that does nothing, eviction, the power switch) |
-| Still open | App storage (decisions 1); the watchdog timeout (decisions 3) and `SYSTEM_WatchdogClear` (decisions 5); p3 (section 9, section 11) - the owner's zip is not in the tree; the `PADDLE_*`/physical-pin tiers (phase 3b); phase 4's RF session, example and cleanup are shipped, with its real-time/overlay/p3 items in DECISIONS 9 |
+| Status after owner decisions | All thirteen decisions are recorded in `docs/APP-API-DECISIONS.md` section 10; the external blockers are the p3 zip and the bench measurements. The real-time session, overlay, app storage and PA-off assert remain follow-up implementations; phase 4's guarded RF, example and cleanup are shipped |
 
 **2026-12-04, Phase 3: the serial session (as reported by the agent; run here).** On `buff`, not pushed.
 
@@ -416,7 +416,7 @@ members are `pin_claim`/`pin_read`/`pin_write`/`pin_release`/`analog_stream`/`an
 | Checks | `make check`, `make TOOLCHAIN=...` | 298 `ok` at that phase (the current count is 528); the real build exit 0, 24 modules; `input_emu`, `leave_emu` and `serial_emu` pass |
 | Not done | a radio and the screen/P25 boxes | PC6's output level and the wire's stream need a person at the pin; the boot guard is counted through `tests/io_host.c`; the emulator check is Level B and needs the input in the test limitation line; the timer rate and delay-loop constant are radio measurements; `testing.md` has the boxes |
 
-**Phase 4 — guarded RF, overlay, sidetone (2026-12-04, built; the real-time session and the p3 port are not).**
+**Phase 4 — guarded RF and sidetone (2026-12-04, built; receive overlay is off-only; the real-time session and the p3 port are not).**
 `RfFeature_t` behind `SYS_Feature(SYS_FEATURE_RF, 1)` (id 5): `src/app/rf.c`/`rf.h`, with request/prepare/key/release,
 session, overlay, sidetone, cancel and `why()`. The app surface has no register, pin or timing symbol. The capability
 is the marker `"RF"` in `ModHead_t.modes` (offset 44), written by `web/lib/userapp.js` for a source with
@@ -449,23 +449,14 @@ built header's `"RF\0"` at offset 44 and the card's RF flag; it does not cover r
 
 | Checks | `make check`, `make TOOLCHAIN=...` | 528 `ok` in `make check`; the real build exit 0, 24 modules, no overflow; `.bss` 0xd910 (0xd908 at `c42b24f`); `.ram2` 0x879c of 0x88F0 (340 left) |
 | Cleanup coverage | `tests/rf_host.c`, `tests/rf_cleanup_host.c`, `tests/input_host.c`, `tests/leave_host.c` in `make check` | the RF/input end that `app_leave`/`APP_Evicted` perform for EXIT, eviction and power-off, an APPTX ceiling, the real `TOT_AppTick` path (`TOT_Tick` timeout and `TOT_Response`: state, reason, beep, RF close, PTT claim; the host executes the production `TOT_Refusal`/`TOT_RefusalText`/`TOT_BottomLine` in `app/tot.c`, the exported `APP_TxRefused` moved there, and asserts the rendered `TX TIME OUT` and `COLOR_TX` screen fields), low battery, an app that stopped using the session while the core still ran (a truly hung tick needs the watchdog, DECISIONS 9.7), and a prepared-but-never-keyed deadline all end in receive (through `RADIO_Apply`), PA off, both `gVfo` fields back and the PTT claim released; the held-PTT case proves the claim bit free immediately, then the `s_mute` hold until let go after the app leaves; `rf_cleanup_host.py` also asserts all four app.c sequences (`app_leave`, `APP_Evicted`, sleep, a call) call `INPUT_Reset` before `RF_Reset`; its one TOT source check is only the `APP_Tick` call-site wiring, not behaviour; the `main_view` display call site itself is not host-executed, only the production reader it calls; the overlay-off case leaves the monitor alone |
-| Not done | the real-time session (refused), the p3 CW port (owner's zip), overlay modes, the radio measurement of the requested 4/1/5 ms timing, and a tick that never returns (the watchdog, DECISIONS 9.7) | the shipped power/mode/time defaults are refusals; DECISIONS 9 names each owner input; the timing itself is host-tested with a stub clock |
+| Not done | the real-time session, receive overlay, app storage and PA-off assert are follow-up implementations; the p3 CW port and the bench measurements are external | the owner decisions are recorded in `docs/APP-API-DECISIONS.md` section 10; the shipped defaults stay until the follow-up code is written |
 
-**Blocked, one line each — the exact missing input.** These are owner or radio facts, not code choices; the shipped build refuses or leaves them unchanged until the input exists. The code paths and host tests above remain exercised.
+**Owner decisions, recorded 2026-12-04.** All thirteen are in `docs/APP-API-DECISIONS.md` section 10. The policy blockers are closed; the shipped defaults stay until the follow-up implementation is written.
 
-| Goal item | Exact missing input | Shipped safe default |
-| --- | --- | --- |
-| App storage | Owner: where per-app bytes live and how many bytes each app gets (DECISIONS 1) | `APP_Load`/`APP_Save` absent; apps keep state only in RAM |
-| p3 CW port | Owner: `uv5r-mini-cw-1_0_15-p3-sean.zip` (`source.patch` and its two bench documents) | No p3 code or `PADDLE_*` table; the existing MORSE app is unchanged |
-| Real-time session | Owner: which services may be deferred and for how long, and the input latency an app may rely on (DECISIONS 9.2) | `RF_Session(true)` returns false with `TIME UNDECIDED`; the loop is unchanged |
-| Receive overlay | Owner: the mode/beat, squelch hold, and what scan, dual watch, call takeover and key beeps do while it is up (DECISIONS 9.3) | `RF_Overlay` accepts only off; the user's monitor is untouched |
-| Raw FMTX / `RADIO_StartTx` ownership | Owner: keep both frozen and unsupported, or require `APP_RF` in a later major (DECISIONS 9.6) | Both remain v1 raw calls; `APP_FMTX_ENABLE=0` means this build's APPTX does not track raw FMTX |
-| A tick that never returns | Owner: the watchdog timeout and the power-on PA-off rule; the goal forbids changing the watchdog (DECISIONS 3, 9.7) | `APPTX_Guard`/`RF_Tick` cover an app that stops using its session while the core runs; no hung-tick claim |
-| Power and calibration | Owner: the allowed power levels and their calibration source, or "channel power only" (DECISIONS 9.4) | `RF_Request` refuses every power but the channel's calibrated power |
-| Band policy | Owner: who decides the app's allowed band; rule 5 keeps the core's amateur-band limit (DECISIONS 2) | The core refuses anything outside its TX lock/calibration; the `APP_RF` flag only narrows |
-| Free pins | Owner: a measured table of free, reachable pins (only PC6 is measured; DECISIONS 4) | The IO allow table holds PC6 alone; every other pin is refused |
-| RF timing on this board | Owner: one measured key/unkey on a dummy load, or acceptance of the requested 4/1/5 ms times (DECISIONS 9.5) | The requested 4 + 1 + 5 ms is enforced and host-tested with a stub clock; radio timing is unmeasured |
-| Timer rate and delay constant | Owner/radio: the measured Timer 2 rate under the fast clock and the delay-loop constant on a board; the level behavior is already in `tests/io_host.c` | The fast level is refused until `PERF_FAST_MEASURED`; the crystal rate is unchanged |
+| Still external | Exact input |
+| --- | --- |
+| p3 CW port | `uv5r-mini-cw-1_0_15-p3-sean.zip` (`source.patch` and its two bench documents) |
+| Bench measurements | watchdog timeout and reset/PA-off behavior; one dummy-load RF key/unkey for the provisional 4/1/5 ms; Timer 2 rate and delay-loop constant; any free pin beyond PC6 |
 
 Test limitation: `emu/boot_chain.py` needs `../pi32v2-isa` and a freshly linked `build/fw/firmware.elf`; it is outside `make check`, while the host `IO_BootGuard` and `APP_Init` call-site assertions are counted.
 
