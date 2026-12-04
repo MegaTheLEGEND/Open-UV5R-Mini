@@ -345,7 +345,7 @@ uint16_t RADIO_ProbeRssi(uint32_t f, uint16_t settle_us)
 	BK4819_SetFrequency(f);
 	BK4819_RxOn();
 	s_rx_asleep = false;
-	SYSTEM_DelayUs(settle_us);
+	SYSTEM_WaitUs(settle_us);            /* real time: the loop delay ran 4x short at 160 MHz (no signal, 2026-12) */
 	for (unsigned guard = 50; guard && (BK4819_ReadRegister(0x63) & 0xFFu) >= 200u; guard--)
 		SYSTEM_DelayUs(1);
 	(void)BK4819_GetRSSI();

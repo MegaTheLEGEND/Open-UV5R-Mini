@@ -125,6 +125,29 @@ uint32_t SYSTEM_Ms(void)
 	return s_ms;
 }
 
+#ifndef CORE_BUILD
+/* A wait in real time on Timer 2, whatever the CPU clock: SYSTEM_DelayUs's loop runs about 4x short at 160 MHz
+ * (Bluetooth connected, FM RADIO), so the spectrum's 3.2 ms settle became under 1 ms and it read the noise everywhere.
+ * Without the timer: the loop. */
+void SYSTEM_WaitUs(uint32_t us)
+{
+	uint32_t need, got = 0;
+	uint16_t at;
+
+	if (!s_timer) {
+		SYSTEM_DelayUs(us);
+		return;
+	}
+	need = (us * (s_tps / 1000u) + 999u) / 1000u + 1u;   /* one more: the first count may be nearly done */
+	at = (uint16_t)T2_CNT;
+	while (got < need) {
+		uint16_t n = (uint16_t)T2_CNT;
+		got += (uint16_t)(n - at);
+		at = n;
+	}
+}
+#endif
+
 uint32_t SYSTEM_Raw(void)
 {
 	SYSTEM_Ms();
