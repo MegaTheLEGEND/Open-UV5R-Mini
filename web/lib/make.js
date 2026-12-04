@@ -212,8 +212,8 @@ export function runMake({ files, exists, cmdVars = {}, goal = 'all' }) {
         if (active()) rule.recipe.push(line.slice(1));
         continue;
       }
-      const l = stripComment(line).trim();
-      if (!l) continue;
+      const l = stripComment(line).replace(/^[ 	]+/, '');   // make keeps a value's trailing space
+      if (!l.trim()) continue;
       let m;
       if ((m = l.match(/^(ifeq|ifneq|ifdef|ifndef)\b\s*(.*)$/))) {
         const pa = active();
@@ -243,7 +243,7 @@ export function runMake({ files, exists, cmdVars = {}, goal = 'all' }) {
         continue;
       }
       if ((m = l.match(/^(override\s+)?(export\s+)?([A-Za-z_.][\w.-]*)\s*(::=|:=|\?=|\+=|=)\s?(.*)$/))) {
-        assign(vars, m[3], m[4], m[5].trim(), !!m[1], false);
+        assign(vars, m[3], m[4], m[5].replace(/^[ 	]+/, ''), !!m[1], false);   // make strips what is before the value, not after
         rule = null;
         continue;
       }
@@ -323,8 +323,8 @@ export function runMake({ files, exists, cmdVars = {}, goal = 'all' }) {
     for (const [name, op, value, ov] of targetVars.get(t) || []) assign(local, name, op, value, ov, true);
     const auto = { '@': t, '<': prereqs[0] || '', '^': [...new Set(prereqs)].join(' '), '*': stem };
     for (const line of recipe) {
-      const cmd = expand(line, local, auto).replace(/^[@+-]+/, '').trim();
-      if (cmd) commands.push(cmd);
+      const cmd = expand(line, local, auto).replace(/^[@+-]+/, '').replace(/^[ 	]+/, '');   // make keeps a variable's trailing space
+      if (cmd.trim()) commands.push(cmd);
     }
   }
   build(goal);
