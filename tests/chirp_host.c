@@ -66,6 +66,7 @@ static void put_out(uint8_t b) { q_out[out_w % Q] = b; out_w = out_w + 1; }
 
 void UART_Init(uint32_t baud) { (void)baud; }
 
+void IO_LinkTaken(void) { }
 bool UPD_Busy(void) { return false; }          /* no update is coming in: the serial session of app/serial.c */
 bool REMSET_Busy(void) { return false; }       /* nor a picture */
 static volatile uint32_t uart_sends;

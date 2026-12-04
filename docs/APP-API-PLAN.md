@@ -403,8 +403,10 @@ owner and the ring): the image was at the RAM's edge, so the state is packed rat
 resets it beside the serial session (open, leave, eviction, the call, the sleep, resume) and gives a background app's
 tick nothing. `tests/io_host.c` (in `make check`) is table-driven over all 64 pin ids: one allowed pin and PC6, refused
 pins never configured, claim/read/write/release, the background tick, the analog stream and its refusals and wrap, the
-clock's refusals and restore, another app's reset, the link takeover (`IO_LinkTaken`) and the mutation (PB10 in the
-allow table fails it). Level 1 is gated: the tick rate under the fast clock is arithmetic, not a measurement, so the
+clock's refusals and restore, another app's reset, the link takeover (`IO_LinkTaken`, called from both programming
+paths: app.c's monitor branch and `PROGRAM`'s own start) and the mutation (PB10 in the allow table fails it). The
+goal's pause/fill accounting for the wire's own `WIRE_Pause`/`WIRE_Resume` and a power-off/crash pin restore are not
+host-tested (the first lives in the timer interrupt, the second is the boot-time pc6_guard); they are Level C boxes. Level 1 is gated: the tick rate under the fast clock is arithmetic, not a measurement, so the
 shipped build refuses it and `PERF_FAST_MEASURED` turns it on after a radio measurement; the test builds both. The
 members are `pin_claim`/`pin_read`/`pin_write`/`pin_release`/`analog_stream`/`analog_read`/`analog_stop` and
 `set`/`level` rather than the goal's `PIN_*`/`ANALOG_*`/`SYS_Perf` names: one table, two revisions, is the design. No

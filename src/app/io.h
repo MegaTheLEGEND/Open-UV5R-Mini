@@ -12,11 +12,13 @@
  * leave a pin driving.
  *
  * Analog: only PC6, the wire (driver/wire.c): a 24 kHz stream of the radio chip's audio, written into the app's ring
- * in the interrupt. ANALOG_Read is the last sample. The battery is not here: it stays behind BATTERY_*.
+ * in the interrupt. analog_read is the last sample. The battery is not here: it stays behind BATTERY_*.
  *
- * Clock: SYS_Perf has two fixed levels, 0 (the system's own) and 1 (the FM receiver's 160 MHz, what FMRX_ClockFast
- * sets). Level 1 is refused while a Bluetooth link is up, while programming and while an update runs, and the tick
- * rate is set with it (SYSTEM_SetTicksPerSec). Leaving the app puts the clock and the tick rate back.
+ * Clock: PERF_Set has two fixed levels, 0 (the system's own) and 1 (the FM receiver's 160 MHz, what FMRX_ClockFast
+ * sets). Level 1 ships refused, because the rate its clock gives the timer is arithmetic (160 MHz / 64), not a
+ * measurement (PERF_FAST_MEASURED in io.c turns it on after a radio measurement). With the level on it is also
+ * refused while a Bluetooth link is up, while programming, while an update runs and while the wire samples, and the
+ * tick rate is set with it (SYSTEM_SetTicksPerSec). Leaving the app, a call or a link takeover puts it back.
  *
  * The broker belongs to the app that is open, as the input and serial claims do: app.c calls IO_Open with that app,
  * IO_Reset when it goes (leave, EXIT, eviction, the power switch, a call taking it, the sleep), and IO_Foreground for
