@@ -193,12 +193,37 @@ today's firmware.
 | `tools/api.baseline` | what the last release promised: every function and variable in order, every app slot. It is written only by `python tools/mkapi.py --release`, at release time |
 | `python tools/mkapi.py --check` (in `make check`) | an entry moved, renamed, resized or removed, a new major, an app put where a gap was. Adding at the end passes and says the release step is due |
 | `src/module/abi.h` (generated) | a field added, moved or resized in a struct an app sees; `sizeof(Vfo_t) <= 64` against `var gVfo 64`. `tests/abi_host.py` adds a field to each one and expects the build to stop |
+| `tests/input_host.py`, `tests/feature_host.py` (in `make check`) | a claimed contact that still reaches the radio, a claim that outlives its app, a table whose size or revision lies, an edge with the wrong time or order, and the example app not compiling |
 | `tools/modstamp.py` (the build) | an app claiming more of the table than it calls. It used to be stamped with the whole `API_COUNT`, so an app that calls one function needed the newest system; now its header says the last entry it uses: the last function it calls, plus one, or the release a variable it uses appeared in. A name it cannot place stamps the whole `API_COUNT` |
 
 Frozen and unsupported: `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and
 `le_hci_send_acl_packet`. They are in the table for the apps that were built with them and are not to be used by new
 ones; they are not removed (that would move everything after them). The system's own services are the ones documented
 above.
+
+### Features an app can do without
+
+One capability is not always one table entry. A **feature** is a table of functions an app asks for by id and
+revision, `SYS_Feature(id, min_rev)`, which returns a pointer or NULL. It grows without moving anything, and an app
+can check for it and do without.
+
+| id | the table | what it is |
+| --- | --- | --- |
+| 1 | `InputFeature_t` (`app/input.h`) | the keypad and both PTTs as levels and edges, and claiming a contact |
+
+Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
+compares `f->size` with the `sizeof` it was built against, and asks for the oldest `rev` it can use. The sizes an app
+reads are pinned by a static assert in the header, so the build stops if one changes.
+
+The input feature is why an app can treat PTT as a key. A **contact** is one bit (`INPUT_PTT_A`, `INPUT_PTT_B`, and the
+keypad's own codes, `KEY_1` and so on); `down()` is a mask of what is down now, and `edges()` gives the changes since
+the last call with a millisecond count that only grows. `claim()` takes contacts from the radio while the app is open:
+a claimed PTT does not key the radio and does not close the app, a claimed key is not delivered to `key()`, and no
+other claim can take them. Claims end when the app does (EXIT, MENU, eviction, the power switch), and a PTT still held
+then is the radio's again only after it has been let go, so EXIT with a finger on PTT does not start a transmission.
+The power switch is never a contact and cannot be claimed. The top-level `key()` still gets every key nobody claimed.
+`web/examples/keys.c` is the example, and it works without the feature: it asks, gets nothing, and shows the keys
+`key()` delivers.
 
 ### What happens when an app goes
 
@@ -221,6 +246,7 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | WATCH | borrowing the receiver, levels, bars |
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
+| KEYS | the input feature: every contact as a level and as edges, PTT claimed so it does not key the radio, and the fallback when the feature is not there |
 
 ### Our apps
 

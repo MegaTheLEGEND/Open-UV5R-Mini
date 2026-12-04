@@ -56,14 +56,17 @@ def main():
     fn = names()
     base_fn, base_var = baseline()
     var = {n: since for n, size, since in base_var}
-    ok(len(fn) == 208, 'modules.def: 208 functions (%d)' % len(fn))
+    ok(fn == base_fn, 'modules.def and api.baseline: the same %d functions' % len(fn))
     ok(all(len(w) == 3 for w in []) or all(0 < s <= len(base_fn) for _, _, s in base_var),
        'api.baseline: every variable says which release it appeared in')
 
     rc, out = run(['--names', fn[10]])
     ok(rc == 0 and out == '11', 'a module calling function 10 is stamped 11 (got %r)' % out)
-    rc, out = run(['--names', fn[207]])
-    ok(rc == 0 and out == '208', 'a module calling function 207 is stamped 208 (got %r)' % out)
+    rc, out = run(['--names', fn[-2]])
+    ok(rc == 0 and out == str(len(fn) - 1), 'a module calling the function before the newest is stamped %d (got %r)'
+       % (len(fn) - 1, out))
+    rc, out = run(['--names', 'SYS_Feature'])
+    ok(rc == 0 and out == str(len(fn)), 'an app calling SYS_Feature needs the newest system (%d, got %r)' % (len(fn), out))
     rc, out = run(['--names', '%s,%s' % (fn[3], fn[150])])
     ok(out == '151', 'the highest of what it calls counts (got %r)' % out)
     rc, out = run(['--names', ''])
@@ -81,7 +84,7 @@ def main():
 
     # a name the tool cannot place: the whole table, never less
     rc, out = run(['--names', 'not_a_system_function'])
-    ok(out == '208', 'a symbol it cannot resolve stamps 208 (got %r)' % out)
+    ok(out == str(len(fn)), 'a symbol it cannot resolve stamps the whole table (%d, got %r)' % (len(fn), out))
     rc, out = run(['--names', 'helper', '--defined', 'helper'])
     ok(out == '0', 'a name the module defines itself is not a system entry (got %r)' % out)
 

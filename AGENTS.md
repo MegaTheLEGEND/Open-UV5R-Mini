@@ -128,6 +128,10 @@ then `tools/lift/lift.py --variant nrfb`.
 - An app's `leave()` or the transmit ceiling (`src/app/apptx.c`) changed: `python tests/leave_host.py` (in
   `make check`); what counts as the app's transmission is in `app.c` (`app_tx`), and the cases for the radio's own
   transmissions (PTT, DTMF, the tail, a call tone) are there too.
+- The feature tables or the input claim (`src/module/feature.c`, `src/module/feature.h`, `src/app/input.c`,
+  `src/app/input.h`) changed: `python tests/input_host.py`, `python tests/feature_host.py` (in `make check`; the second
+  also compiles `web/examples/keys.c` against the real headers). A table that gains a member keeps its old members
+  where they are, raises its revision and grows its size: an app reads only what its `size` covers.
 - `git status`: nothing from `build/` or `firmware/` staged.
 
 ## Contributing

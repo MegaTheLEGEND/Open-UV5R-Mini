@@ -211,6 +211,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] ANTENNA: typing a frequency, `*` the factor
 - \[ \] TIMER: both keep counting while closed; the beep at zero is heard; `#` starts again by itself; PTT leaves it open
 - \[ \] HAM REF: all four sections scroll to the end
+- \[ \] KEYS (`web/examples`): PTT-A and PTT-B count in the app and do not key the radio; EXIT with PTT held leaves
+  nothing transmitting, and PTT does nothing until it is pressed again
 - \[ \] DODGE: keys are fast enough to play; MENU plays again
 - \[ \] REFLEX: green comes at random; the time looks right
 

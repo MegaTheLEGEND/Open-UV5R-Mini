@@ -12,6 +12,7 @@
 #include "app/battery.h"
 #include "app/flat.h"
 #include "app/apps.h"
+#include "app/input.h"
 #include "app/apptx.h"
 #include "app/scratch.h"
 #include "store/calib.h"
@@ -117,6 +118,7 @@ static int      s_ch = -1;               /* channel slot shown, 0-based */
 static char     s_ch_name[13];
 static bool     s_xf_ok;                 /* external flash answered */
 static bool     s_ptt_down, s_tx_refused;
+static bool     s_ptt_a, s_ptt_b;       /* the debounced PTT contacts, for the input feature (app/input.c) */
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
@@ -2584,6 +2586,7 @@ void APP_Evicted(const AppDef_t *a)
 	if (s_news == a)
 		s_news = 0;
 	APPTX_End();                         /* it is out of the run slot: out of the air too (app/apptx.c) */
+	INPUT_Reset();                       /* and its contacts are the radio's again (app/input.c) */
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2616,6 +2619,7 @@ static void app_leave(const AppDef_t *a)
 	}
 	if (a && s_bg != a)                  /* it has gone: nothing it keyed goes on without it (app/apptx.c) */
 		APPTX_End();
+	INPUT_Reset();                       /* and its contacts are the radio's again (app/input.c) */
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
 	s_paused = false;
 }
@@ -4928,6 +4932,12 @@ void APP_Tick(void)
 		said = ptt_a || ptt_b;
 		ptt_a = ptt_b = false;
 	}
+	s_ptt_a = ptt_a;                     /* the contacts as they are, for the input feature (app/input.c) */
+	s_ptt_b = ptt_b;
+	/* An app that claimed one reads it through INPUT_Read instead: it does not key the radio, leave the app or answer a
+	 * call, and one held since the app left (INPUT_Reset) is not the radio's until it has been let go. */
+	ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));
+	ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));
 	ptt = ptt_a || ptt_b;
 	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
 		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
@@ -5135,6 +5145,7 @@ void APP_Tick(void)
 	}
 
 	k = key_event();
+	INPUT_Tick(APP_TICK_MS, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
 	if (s_asleep && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
 		sleep_wake();                      /* the key that wakes the radio does nothing else */
 		k = KEY_INVALID;
@@ -5264,7 +5275,9 @@ void APP_Tick(void)
 			else if (s_fkey && a == KEY_ACT_DOWN)
 				a = KEY_STAR;
 			s_fkey = false;                      /* F is for one key, then off */
-			if (s_app && app_frozen()) {     /* a call: EXIT closes the app, MENU to the main screen; the rest waits */
+			if (s_app && (unsigned)a < 32u && INPUT_Taken(INPUT_BIT((unsigned)a)))
+				r = APPS_STAY;               /* its own key: read through INPUT_Read, not delivered here */
+			else if (s_app && app_frozen()) {     /* a call: EXIT closes the app, MENU to the main screen; the rest waits */
 				if (a == KEY_ACT_MENU)
 					s_app_from = SCREEN_MAIN;
 				r = a == KEY_ACT_EXIT || a == KEY_ACT_MENU ? APPS_EXIT : APPS_STAY;

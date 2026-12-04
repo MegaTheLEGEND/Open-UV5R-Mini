@@ -55,3 +55,24 @@ that is a major bump and a decision here first.
 - **What the ceiling counts**: keyed time, not broadcast time. An FM broadcast (FM RADIO's transmitter, off by
   default) is not cut after 60 s; the Morse key (`FMTX_Key`) is. That is what the plan asked for ("app-owned TX and
   FMTX only").
+
+## 7. The input claim (settled 2026-12-04, one gap)
+
+`SYS_Feature(SYS_FEATURE_INPUT, 1)` hands an app `InputFeature_t` (`app/input.h`): the keypad and both PTTs as one bit
+each, levels, edges with a millisecond count, and claims. The readings taken while doing it:
+
+- **One claim holder at a time.** A claim is refused while any of its contacts is claimed, so two apps cannot share
+  one: an app claims what it needs when it opens and releases on `leave()`. The core releases everything when the app
+  goes, whatever the app did.
+- **PTT is muted after the app, not after the core.** A PTT held while the app goes stays "not the radio's" until it
+  has been let go (`INPUT_Reset`), which is what the plan asked ("a held contact does not become PTT after EXIT").
+  Keys are not muted: a key held at EXIT is delivered to what comes next, as any key is.
+- **16 edges.** A reader slower than 16 changes loses the oldest ones, never the newest. An app that needs every edge
+  reads every tick (10 ms).
+- **The power switch is not a contact.** Its bit exists (`INPUT_POWER`) only to be refused, and it is not in
+  `INPUT_ALL`.
+- **Gap: installing on a system without the feature.** An app that calls `SYS_Feature` is stamped 209 by phase 1's
+  stamping (it is the newest entry), so a 209-entry system is needed to *install* it, even though the app would run
+  with the feature off. The runtime half is real (the example asks, gets NULL and falls back); the install half needs
+  the `APP_NEEDS`/optional-import rule from plan section 5, which is not built. Until then, an app that can do without
+  a feature should keep calling only entries it needs.

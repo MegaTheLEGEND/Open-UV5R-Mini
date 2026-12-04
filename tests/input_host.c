@@ -1,0 +1,112 @@
+/* PC test of app/input.c (tests/input_host.py builds and runs it): the contacts an app can read and claim.
+ *
+ * What it asserts:
+ *  - what is down is a bitmask, one bit per contact, PTT-A and PTT-B above the keypad's codes;
+ *  - every change is an edge: which contact, up or down, and a millisecond count that only grows;
+ *  - edges come oldest first, a read takes what it asks for and leaves the rest, and a reader slower than the ring
+ *    loses the oldest, never the newest;
+ *  - a claim is exclusive, the power switch can never be claimed, and a claim is released by INPUT_Reset (app.c runs
+ *    it when an app goes);
+ *  - a PTT held while the app goes is not the radio's again until it has been let go;
+ *  - the power switch never appears in what is down or in an edge. */
+#include <stdio.h>
+#include "app/input.h"
+
+static int fails;
+
+static void ok(bool cond, const char *what)
+{
+	printf("%s %s\n", cond ? "ok  " : "FAIL", what);
+	if (!cond)
+		fails++;
+}
+
+int main(void)
+{
+	InputEdge_t e[32];
+	uint8_t n;
+
+	ok((INPUT_ALL & INPUT_BIT(INPUT_POWER)) == 0, "the power switch is not a contact");
+	ok((INPUT_ALL & (INPUT_BIT(KEY_1) | INPUT_PTT)) == (INPUT_BIT(KEY_1) | INPUT_PTT), "the keypad and both PTTs are");
+
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(INPUT_Down() == 0, "nothing down: an empty mask");
+	ok(INPUT_Edges(e, 32) == 0, "and no edges");
+
+	/* PTT-A: down, then up */
+	INPUT_Tick(10, KEY_INVALID, true, false);
+	ok(INPUT_Down() == INPUT_BIT(INPUT_PTT_A), "PTT-A down is its bit");
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down && e[0].ms == 20, "the press: one edge, with the time");
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(INPUT_Down() == 0, "PTT-A up: nothing down");
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down && e[0].ms == 30, "the let-go: another edge, later");
+
+	/* a key is its own contact */
+	INPUT_Tick(10, KEY_1, false, false);
+	ok(INPUT_Down() == INPUT_BIT(KEY_1), "a key down is its code's bit");
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == KEY_1 && e[0].down && e[0].ms == 40, "the key's press is an edge at its time");
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == KEY_1 && !e[0].down, "and its let-go");
+
+	/* two contacts, oldest first */
+	INPUT_Tick(10, KEY_INVALID, true, false);
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down && e[0].ms == 60, "PTT-A down again, at its time");
+	INPUT_Tick(10, KEY_INVALID, true, true);
+	n = INPUT_Edges(e, 32);
+	ok(n == 1 && e[0].contact == INPUT_PTT_B && e[0].down && e[0].ms == 70, "a second contact's edge follows the first");
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	n = INPUT_Edges(e, 32);
+	ok(n == 2 && e[0].contact == INPUT_PTT_A && !e[0].down && e[1].contact == INPUT_PTT_B && !e[1].down,
+	   "two let-gos, oldest first");
+
+	/* claims */
+	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_A)), "claim PTT-A");
+	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "a claimed contact is not the radio's");
+	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "one nobody claimed is");
+	ok(!INPUT_Claim(INPUT_BIT(INPUT_PTT_A)), "the same contact cannot be claimed again");
+	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_B)), "another one can");
+	ok(!INPUT_Claim(INPUT_BIT(INPUT_POWER)), "the power switch cannot be claimed");
+	ok(!INPUT_Claim(0), "claiming nothing is refused");
+	INPUT_Release(INPUT_BIT(INPUT_PTT_B));
+	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "a released contact is the radio's again");
+	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "and the other stays");
+
+	/* a PTT held while the app goes: not the radio's until it is let go */
+	INPUT_Tick(10, KEY_INVALID, true, true);
+	INPUT_Reset();
+	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "a PTT held through the app's leave is not the radio's");
+	INPUT_Tick(10, KEY_INVALID, false, true);            /* A let go, B still down */
+	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_A)), "let go since: the radio may have it");
+	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "still down: still not");
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "and when it goes up");
+
+	/* a reader slower than the ring loses the oldest, not the newest */
+	for (int i = 0; i < 20; i++) {
+		INPUT_Tick(10, KEY_INVALID, true, false);
+		INPUT_Tick(10, KEY_INVALID, false, false);
+	}
+	n = INPUT_Edges(e, 32);
+	ok(n == INPUT_EDGE_MAX, "the ring keeps the newest 16 edges");
+	ok(n == INPUT_EDGE_MAX && !e[n - 1].down && e[n - 1].contact == INPUT_PTT_A, "the newest is the last let-go");
+
+	/* a read in pieces */
+	INPUT_Tick(10, KEY_INVALID, true, false);
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	n = INPUT_Edges(e, 1);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && e[0].down, "a read of one takes the oldest");
+	n = INPUT_Edges(e, 1);
+	ok(n == 1 && e[0].contact == INPUT_PTT_A && !e[0].down, "the next call takes the one after");
+
+	/* a contact held since power-on never became a contact of the power switch */
+	ok((INPUT_Down() & INPUT_BIT(INPUT_POWER)) == 0 && INPUT_Claim(INPUT_ALL & ~INPUT_PTT),
+	   "every contact at once can be claimed, and the power switch is not among them");
+
+	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
+	return fails != 0;
+}

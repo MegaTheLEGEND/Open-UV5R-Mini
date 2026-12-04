@@ -1,0 +1,19 @@
+/* Open-UV5R-Mini: the system's optional features, for apps (docs/MAKE-APPS.md).
+ *
+ * SYS_Feature is one entry in the app API's table, so an app that calls it needs a system that has it. What the table
+ * buys is a revision: a capability grows by adding members at its end, and an app says the oldest revision it can work
+ * with. An app that can do without asks and gets NULL.
+ *
+ * Every table starts with its own size, then its revision, both uint16_t. SYS_Feature reads the revision there without
+ * knowing the rest, and an app reads the members it knows only when size covers them. */
+#ifndef MODULE_FEATURE_H
+#define MODULE_FEATURE_H
+
+#include <stdint.h>
+
+#define SYS_FEATURE_INPUT 1u          /* app/input.h: InputFeature_t, revision INPUT_FEATURE_REV */
+
+/* The table for id, or NULL: no such feature, or its revision is older than min_rev. */
+const void *SYS_Feature(uint16_t id, uint16_t min_rev);
+
+#endif

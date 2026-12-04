@@ -215,6 +215,8 @@ check:
 	$(PYTHON) tests/stamp_host.py
 	$(PYTHON) tests/api_doc_host.py
 	$(PYTHON) tests/leave_host.py
+	$(PYTHON) tests/input_host.py
+	$(PYTHON) tests/feature_host.py
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Wno-int-to-pointer-cast -Isrc -DSPLIT_IMAGE=1 $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1 -DCORE_BUILD=1 $(CORE_SRC)

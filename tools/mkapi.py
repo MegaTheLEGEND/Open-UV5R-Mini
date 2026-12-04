@@ -191,7 +191,7 @@ def files(d):
               '--defsym=APP_RAM=0x%08X --defsym=APP_RAM_LEN=%d --defsym=APP_ID=%d --defsym=APP_FLAGS=%d --defsym=APP_VER=0x%04X'
               % (n, swt, m['at'], m['units'], m['ram_at'], m['ram_len'], m['id'], m['flags'], m['ver']),
               ('$(BUILD)/mod/%s.elf: $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))).rstrip(),
-              'MOD_OBJ_%s := $(BUILD)/src/app/%s.o %s' % (n, n, ' '.join('$(BUILD)/%so' % x[:-1] for x in m['more']))]
+              'MOD_OBJ_%s := %s' % (n, ' '.join(['$(BUILD)/src/app/%s.o' % n] + ['$(BUILD)/%so' % x[:-1] for x in m['more']]))]
     out['modules.mk'] = '\n'.join(s) + '\n'
     s = ['/* %s: the whole app slot: core, system, modules (map.h). The rest of the slot stays 0xFF. */' % NOTE,
          'SECTIONS {', '  .core 0x01E00100 : { *core*.bin(.data) }', '  .system 0x01E06000 : { *system*.bin(.data) }']

@@ -128,7 +128,9 @@ def main():
     v.insert(at('var gSystemIdle') + 1, 'var gNewThing 4\n')
     v.insert(at('var gAppTickMs'), 'fn ZZZ_NEW_ONE\n')
     rc, out, new = release(''.join(v), 'var_and_fn.def')
-    ok(rc == 0 and 'var gNewThing 4 209' in new, 'a new variable with a new function: the baseline says when it appeared')
+    fns = sum(1 for ln in v if ln.startswith('fn '))
+    ok(rc == 0 and 'var gNewThing 4 %d' % fns in new,
+       'a new variable with a new function: the baseline says when it appeared (%d functions)' % fns)
 
     print('FAIL: %d' % fails if fails else 'all ok')
     return 1 if fails else 0

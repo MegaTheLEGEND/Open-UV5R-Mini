@@ -1,6 +1,11 @@
 # tools/api.baseline: what the last release promised the apps (tools/mkapi.py). An entry may never move,
 # be renamed, resized or removed; new ones go at the end, and `python tools/mkapi.py --release` writes
 # them in. A module that goes leaves `gap` in its place: its id does not come back.
+#
+# A var line's last number is how many functions the system had when it first appeared: an app that uses
+# it needs a system of at least that many entries (tools/modstamp.py), because the loader only counts
+# functions. A variable cannot be added without a function in the same release, or the two are told
+# apart by nothing.
 major 1
 fn memcpy
 fn memset
@@ -210,6 +215,7 @@ fn FMTX_Second
 fn FMTX_SetAudio
 fn FMTX_SetPower
 fn FMTX_Tune
+fn SYS_Feature
 var gAppTickMs 4 125
 var gAppsUptimeMs 4 125
 var gAppsTune 4 125

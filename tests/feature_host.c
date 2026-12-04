@@ -1,0 +1,53 @@
+/* PC test of module/feature.c and the input table (tests/feature_host.py builds and runs it).
+ *
+ * What it asserts:
+ *  - SYS_Feature answers NULL for an id the system has not got, and for a revision newer than the one it has;
+ *  - the input table is handed out at its revision and at any older one (min_rev 0), and its size is its own size;
+ *  - the members in it are the system's: claiming through the table takes the contact from the radio, reading it
+ *    through the table gives the levels and the edges;
+ *  - the layout an app reads is pinned: the table's size does not change without the build saying so
+ *    (the static assert in app/input.h). */
+#include <stdio.h>
+#include <stddef.h>
+#include "app/input.h"
+#include "module/feature.h"
+
+static int fails;
+
+static void ok(bool cond, const char *what)
+{
+	printf("%s %s\n", cond ? "ok  " : "FAIL", what);
+	if (!cond)
+		fails++;
+}
+
+int main(void)
+{
+	const InputFeature_t *f = SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);
+	InputEdge_t e[4];
+
+	ok(SYS_Feature(99, 0) == 0, "an id the system has not got: NULL");
+	ok(SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV + 1) == 0, "a revision newer than this system's: NULL");
+	ok(f != 0, "the input feature, at its revision");
+	ok(SYS_Feature(SYS_FEATURE_INPUT, 0) == f, "and at any older one");
+	ok(f && f->rev == INPUT_FEATURE_REV, "its revision is the one it is asked for");
+	ok(f && f->size == sizeof(InputFeature_t), "its size is the size of the table");
+	ok(offsetof(InputFeature_t, size) == 0 && offsetof(InputFeature_t, rev) == 2,
+	   "size first, then the revision: SYS_Feature reads them without knowing the table");
+
+	/* the members are the system's */
+	INPUT_Tick(10, KEY_INVALID, false, false);
+	ok(f->down() == 0, "the table's down: the contacts as the core has them");
+	INPUT_Tick(10, KEY_3, false, true);
+	ok(f->down() == (INPUT_BIT(KEY_3) | INPUT_BIT(INPUT_PTT_B)), "a key and PTT-B, through the table");
+	ok(f->edges(e, 4) == 2 && e[0].contact == KEY_3 && e[0].down && e[1].contact == INPUT_PTT_B && e[1].down,
+	   "the edges, through the table");
+	ok(f->claim(INPUT_BIT(INPUT_PTT_B)), "claiming through the table");
+	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "the core sees the same claim");
+	ok(!f->claim(INPUT_BIT(INPUT_PTT_B)), "and refuses it twice");
+	f->release(INPUT_BIT(INPUT_PTT_B));
+	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "releasing through the table releases it for the core");
+
+	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
+	return fails != 0;
+}
