@@ -50,8 +50,24 @@ static volatile uint16_t s_cap, s_w;  /* the app's ring: its length and where th
 static volatile int16_t  s_last;      /* the last wire sample */
 static uint8_t           s_flags;
 
+/* The input-with-no-pulls configuration PC6 must have. The target and host paths call this same function; the host
+ * gives it a GPIO_Port_t in ordinary memory, so the test can inspect DIR, PU, PD and DIE. */
+static void pin_input(GPIO_Port_t *q, uint32_t m)
+{
+	q->DIR |= m;
+	q->PU &= ~m;
+	q->PD &= ~m;
+	q->DIE &= ~m;
+}
+
 #ifdef IO_HOST_TEST
+GPIO_Port_t io_host_ports[4];
 static void pin_apply(uint8_t pin, uint8_t mode) { IO_HostConfig(pin, mode); }
+static void pin_apply_input(uint8_t pin)
+{
+	IO_HostConfig(pin, IO_MODE_IN);
+	pin_input(&io_host_ports[pin >> 4], GPIO_PIN_TO_BIT(pin));
+}
 static bool pin_level(uint8_t pin) { return IO_HostRead(pin); }
 static void pin_drive(uint8_t pin, bool high) { IO_HostWrite(pin, high); }
 #else
@@ -62,18 +78,25 @@ static void pin_apply(uint8_t pin, uint8_t mode)
 	GPIO_Port_t *q = GPIO_PIN_TO_PORT(pin);
 	uint32_t     m = GPIO_PIN_TO_BIT(pin);
 
-	if (mode == IO_MODE_IN) {
-		q->DIR |= m;
-		q->PU &= ~m;
-		q->PD &= ~m;
-		q->DIE &= ~m;
-	} else
+	if (mode == IO_MODE_IN)
+		pin_input(q, m);
+	else
 		GPIO_ConfigOutput(pin, mode == IO_MODE_OUT_HI);
 }
+
+static void pin_apply_input(uint8_t pin) { pin_input(GPIO_PIN_TO_PORT(pin), GPIO_PIN_TO_BIT(pin)); }
 
 static bool pin_level(uint8_t pin) { return GPIO_CheckBit(pin); }
 static void pin_drive(uint8_t pin, bool high) { GPIO_Write(pin, high); }
 #endif
+
+/* At power-on, before any app: whatever ran before, PC6 is an input with no pulls and no digital input, so it can
+ * never drive against the radio chip's audio. app.c's APP_Init calls this; it is here with the pin broker so the host
+ * test can execute the same production function. */
+void IO_BootGuard(void)
+{
+	pin_apply_input(PIN_WIRE);
+}
 
 static void perf_back(void)
 {
@@ -112,7 +135,7 @@ void IO_Reset(const void *owner)
 	if (!(s_flags & F_OPEN) || owner != s_owner)
 		return;                       /* not the app it is open for: another app's pins stay as they are */
 	IO_AnalogStop();
-	pin_apply(IO_ALLOWED, IO_MODE_IN);   /* whatever ran before, PC6 is an input again (app.c's pc6_guard) */
+	pin_apply(IO_ALLOWED, IO_MODE_IN);   /* whatever ran before, PC6 is an input again (IO_BootGuard's state) */
 	perf_back();                      /* the clock is the system's again */
 	s_flags = 0;
 }

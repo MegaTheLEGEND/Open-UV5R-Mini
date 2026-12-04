@@ -36,6 +36,11 @@ static const char *const WHY[] = {
 #define WHY_COUNT (sizeof WHY / sizeof WHY[0])
 
 #define RF_HANDLE 1u
+#define RF_RAMP_DOWN_MS 4u             /* requested, CW build's bench budget: PA off */
+#define RF_DEAD_MS      1u             /* requested: neither transmit nor a new receive */
+#define RF_SETTLE_MS    5u             /* requested: receive settled before the next mark */
+#define RF_GAP_MS (RF_RAMP_DOWN_MS + RF_DEAD_MS + RF_SETTLE_MS)
+_Static_assert(RF_GAP_MS == 10u, "the CW build's 4 + 1 + 5 ms gap changed");
 #define S_OPEN    1u
 #define S_FG      2u
 #define S_PREP    4u
@@ -46,11 +51,11 @@ static const char *const WHY[] = {
 /* In .ram2, not bss: the image has no free bss (phase 3b's state was 15 bytes and still overflowed it). */
 static struct {
 	const void *owner;
-	uint32_t    freq, old, old_tx, deadline;
+	uint32_t    freq, old, old_tx, deadline, gap_until;
 	uint16_t    max_ms;
 	uint8_t     flags, why;
 } s_rf __attribute__((section(".ram2.rf")));
-_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 24, "the RF state's .ram2 budget changed");
+_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 28, "the RF state's .ram2 budget changed");
 
 static void why_set(uint8_t r) { s_rf.why = r; }
 
@@ -80,8 +85,10 @@ static uint8_t why_of_tx(AppTxRefusal_t r)
 /* The radio is the app's, and this is the one place that says so. */
 static void rf_stop(void)             /* receive again; the session stays until close */
 {
-	if (s_rf.flags & S_KEYED)
+	if (s_rf.flags & S_KEYED) {
 		RADIO_EndTx();
+		s_rf.gap_until = (uint32_t)gAppsUptimeMs + RF_GAP_MS;   /* requested 4 + 1 + 5 ms before a new key */
+	}
 	if (s_rf.flags & S_TONE)
 		RADIO_BeepCancel();
 	s_rf.flags &= (uint8_t)~(S_KEYED | S_TONE);
@@ -97,7 +104,7 @@ static void rf_close_apply(void)      /* the app is done with it: receive, and b
 
 static bool rf_close(void)            /* the app is done with it: both VFO fields go back */
 {
-	bool had = (s_rf.flags & S_PREP) && s_rf.old != 0;
+	bool had = (s_rf.flags & S_PREP) != 0;
 
 	rf_stop();
 	if (s_rf.flags & S_PREP) {
@@ -113,7 +120,7 @@ static bool rf_close(void)            /* the app is done with it: both VFO field
 void RF_Init(void)                    /* .ram2 is not cleared at start-up */
 {
 	s_rf.owner = 0;
-	s_rf.freq = s_rf.old = s_rf.old_tx = s_rf.deadline = 0;
+	s_rf.freq = s_rf.old = s_rf.old_tx = s_rf.deadline = s_rf.gap_until = 0;
 	s_rf.max_ms = 0;
 	s_rf.flags = 0;
 	s_rf.why = 0;
@@ -121,10 +128,10 @@ void RF_Init(void)                    /* .ram2 is not cleared at start-up */
 
 void RF_Open(const void *owner)
 {
-	(void)rf_close();                 /* an app opened over another: nothing of it stays */
+	rf_close_apply();                 /* an app opened over another: nothing of it stays, frequency included */
 	s_rf.owner = owner;
 	s_rf.flags = S_OPEN | S_FG;
-	s_rf.freq = s_rf.deadline = 0;
+	s_rf.freq = s_rf.deadline = 0;    /* gap_until stays: a new session does not erase the PA's settle; RF_Init clears it at boot */
 	s_rf.max_ms = 0;
 	why_set(REASON_NONE);
 }
@@ -187,7 +194,6 @@ void RF_Tick(void)
 
 uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 {
-	const char *band;
 	AppTxRefusal_t r;
 	uint8_t bad = owner_reason();
 
@@ -223,9 +229,8 @@ uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 		why_set(REASON_TIME);
 		return 0;                      /* no unbounded hold, and nothing past the app ceiling */
 	}
-	if ((band = RADIO_TxRefusalAt(freq)) != 0) {
-		why_set(REASON_BAND);
-		(void)band;                    /* the radio's own words are in RADIO_TxRefusal; the app gets a reason */
+	if (RADIO_TxRefusalAt(freq) != 0) {
+		why_set(REASON_BAND);         /* the radio's own words are in RADIO_TxRefusal; the app gets a reason */
 		return 0;
 	}
 	s_rf.old = gVfo.freq;
@@ -235,12 +240,14 @@ uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 	s_rf.deadline = (uint32_t)gAppsUptimeMs + max_ms;   /* a prepared session that never keys still ends */
 	s_rf.flags |= S_PREP;              /* the handle: prepare and key know it is this app's */
 	s_rf.flags &= (uint8_t)~S_TUNED;
+	/* gap_until is left alone: a request after release waits the same 4 + 1 + 5 ms; only RF_Init clears it. */
 	why_set(REASON_NONE);
 	return RF_HANDLE;
 }
 
 bool RF_Prepare(uint8_t h)
 {
+	AppTxRefusal_t r;
 	uint8_t bad = owner_reason();
 
 	if (h != RF_HANDLE || !(s_rf.flags & S_PREP) || (s_rf.flags & S_KEYED)) {
@@ -268,8 +275,8 @@ bool RF_Prepare(uint8_t h)
 		why_set(REASON_IO);
 		return false;
 	}
-	if (APP_TxRefusal() != APP_TX_OK) {
-		why_set(why_of_tx(APP_TxRefusal()));
+	if ((r = APP_TxRefusal()) != APP_TX_OK) {
+		why_set(why_of_tx(r));
 		return false;
 	}
 	if (RADIO_TxRefusalAt(s_rf.freq) != 0) {
@@ -299,9 +306,7 @@ bool RF_Key(uint8_t h, bool on)
 			why_set(bad);
 			return false;
 		}
-		if (s_rf.flags & S_KEYED)
-			RADIO_EndTx();
-		s_rf.flags &= (uint8_t)~S_KEYED;
+		rf_stop();                     /* PA off, and the requested 4 + 1 + 5 ms gap starts */
 		why_set(REASON_NONE);
 		return true;
 	}
@@ -314,10 +319,14 @@ bool RF_Key(uint8_t h, bool on)
 		why_set(REASON_UNPREPARED);   /* keying without prepare would transmit on the old frequency */
 		return false;
 	}
+	if (s_rf.gap_until && (int32_t)(gAppsUptimeMs - s_rf.gap_until) < 0) {
+		why_set(REASON_HELD);         /* the 4 + 1 + 5 ms gap after the last mark */
+		return false;
+	}
 	if (s_rf.flags & S_KEYED) {
 		if (RADIO_State() == RADIO_TX)
 			return true;
-		s_rf.flags &= (uint8_t)~S_KEYED;   /* APPTX ended it; not transmitting is not "on" */
+		rf_close_apply();            /* APPTX ended it: no stale session, and both VFO fields back */
 		why_set(REASON_TIMEOUT);
 		return false;
 	}

@@ -18,6 +18,7 @@
 #include "app/serial.h"
 #include "app/apptx.h"
 #include "app/scratch.h"
+#include "app/tot.h"
 #include "store/calib.h"
 #include "store/channels.h"
 #include "app/keys.h"
@@ -115,12 +116,12 @@ static uint16_t s_off_ticks, s_batt_ticks;   /* in ms */
 static uint32_t s_light_ms, s_tx_ms;     /* backlight on for, transmitting for */
 static uint32_t s_idle_ms;                /* main screen with no key, for auto lock */
 static uint32_t s_menu_ms;                /* menu with no key, for the menu time-out */
-static bool     s_light_on = true, s_tot_hit;
+static bool     s_light_on = true;
 static bool     s_mr;                    /* channel mode */
 static int      s_ch = -1;               /* channel slot shown, 0-based */
 static char     s_ch_name[13];
 static bool     s_xf_ok;                 /* external flash answered */
-static bool     s_ptt_down, s_tx_refused;
+static bool     s_ptt_down;
 #if INPUT_ENABLE
 static bool     s_ptt_a, s_ptt_b;       /* the debounced PTT contacts, for the input feature (app/input.c) */
 #endif
@@ -132,7 +133,6 @@ static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU ->
 static bool     s_boot_eq;               /* switched on with = held */
 static bool     s_duty_on;               /* the receiver's duty cycle is running (battery save or sleep) */
 static uint8_t  s_batt_show;             /* 0 icon, 1 percent, 2 volts; saved in gStock.ext[EXT_BATT] */
-static const char *s_tx_why;              /* what the bottom line says while PTT is refused */
 static const char *s_note;              /* a message on the bottom line for a few seconds (saving, loading) */
 static uint16_t s_note_color;
 static uint32_t s_note_ms;
@@ -803,9 +803,7 @@ static void main_view(UiMain_t *v)
 
 	/* bottom line, most important first */
 	v->bottom_color = COLOR_DIM;
-	if (s_tx_refused) {
-		copy_text(v->bottom, s_tx_why ? s_tx_why : "NO TX HERE", sizeof v->bottom);
-		v->bottom_color = COLOR_TX;
+	if (TOT_BottomLine(v->bottom, sizeof v->bottom, &v->bottom_color)) {
 	} else if (s_note_ms && s_note) {
 		copy_text(v->bottom, s_note, sizeof v->bottom);
 		v->bottom_color = s_note_color;
@@ -1976,16 +1974,6 @@ static struct {
 	uint8_t  n;
 } s_skip __attribute__((section(".ram2.scanskip")));
 
-/* PC6 (pin 34, MIC): a receive-audio wire from the radio chip may be soldered to it (docs/RE-NOTES.md). Whatever ran before,
- * it is an input from here on, with no pulls and no digital input, so it can never drive against the radio chip's audio. */
-static void pc6_guard(void)
-{
-	GPIOC->DIR |= 1u << 6;
-	GPIOC->PU &= ~(1u << 6);
-	GPIOC->PD &= ~(1u << 6);
-	GPIOC->DIE &= ~(1u << 6);
-}
-
 static void skip_clear(void)
 {
 	for (unsigned i = 0; i < sizeof s_skip.map; i++)
@@ -2430,8 +2418,6 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 	gVfo = keep;
 	return false;
 }
-
-const char *APP_TxRefused(void) { return s_tx_refused ? (s_tx_why ? s_tx_why : "NO TX HERE") : 0; }
 static Screen_t s_app_from;              /* the menu or ABOUT (SYSTEM INFO): EXIT goes back there, else to the main screen */
 static bool s_ptt_here;                  /* this PTT press transmits on the selected side (it left the spectrum) */
 
@@ -3931,7 +3917,7 @@ void APP_Init(void)
 	MODULES_Init();
 	APP_HeardClear();
 	BOARD_Init();
-	pc6_guard();
+	IO_BootGuard();                     /* PC6 input/no-pulls, before any app or the wire (app/io.c) */
 	ST7735S_KeepDark(true);             /* lit once, with the picture or the main screen (below) */
 	ST7735S_Init();
 	KEYBOARD_Init();
@@ -4062,28 +4048,6 @@ static bool tx_batt_locked(void)
 static bool tx_busy_locked(void)
 {
 	return !s_mr && gStock.raw[SET_BCL] && RADIO_State() == RADIO_RX_OPEN && (gVfo.squelch || RADIO_Carrier());
-}
-
-static void tot_tick(void)
-{
-	uint8_t tot = gStock.raw[SET_TOT];
-
-	if (RADIO_State() != RADIO_TX) {
-		s_tx_ms = 0;
-		return;
-	}
-	s_tot_left_s = 0;
-	if (tot && tot <= 12 && (s_tx_ms += APP_TICK_MS) + 10000u >= 15000u * tot && s_tx_ms < 15000u * tot) {
-		/* the last 10 s (K5 feature 4.23, visual): "TX ENDS 9S" and the red LED blinking */
-		s_tot_left_s = (uint8_t)((15000u * tot - s_tx_ms + 999u) / 1000u);
-		IO_LedTx((s_tx_ms / 250u) % 2u == 0);
-	}
-	if (tot && tot <= 12 && s_tx_ms >= 15000u * tot) {
-		RADIO_EndTx();
-		s_tot_hit = s_tx_refused = true;
-		s_tx_why = "TX TIME OUT";
-		RADIO_Beep(400, 300);
-	}
 }
 
 /* The = key: one press, two presses (the second within EQ_DOUBLE_MS of letting go) and held (EQ_HOLD_MS), each
@@ -5059,10 +5023,10 @@ void APP_Tick(void)
 			s_tx_swapped = !s_tx_swapped;
 		}
 		light_wake();
-		s_tot_hit = false;
-		s_tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
-		s_tx_refused = s_tx_why || !RADIO_StartTx();
-		if (s_tx_refused)
+		gTotTx.tot_hit = false;
+		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
+		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartTx();
+		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
 		else {
 			ptt_id_start(1);
@@ -5077,7 +5041,7 @@ void APP_Tick(void)
 			if (!s_eot)
 				tx_release();
 		}
-		s_tx_refused = s_tot_hit = false;
+		gTotTx.tx_refused = gTotTx.tot_hit = false;
 	}
 	s_ptt_down = ptt;
 	if (!ptt)
@@ -5128,14 +5092,14 @@ void APP_Tick(void)
 			s_trx_ms += APP_TICK_MS;
 		last = st;
 	}
-	tot_tick();
+	TOT_AppTick(&s_tx_ms, &s_tot_left_s, RADIO_State() == RADIO_TX, gStock.raw[SET_TOT], APP_TICK_MS);
 	/* What is keyed because an app asked for it: not while PTT is held (voice, even under a ptt_stays app) and not
 	 * through the tail or the PTT-ID code after it. That is what the ceiling counts, so the radio's own
 	 * transmissions keep the TX TIMEOUT rule and nothing else (app/apptx.c). */
 	bool app_tx = (s_app != 0 || s_bg != 0) && !s_ptt_down && !s_tail_ms && !s_eot;
 	if (APPTX_Tick(APP_TICK_MS, app_tx, gStock.raw[SET_TOT])) {
-		s_tot_hit = s_tx_refused = true;
-		s_tx_why = "TX TIME OUT";
+		gTotTx.tot_hit = gTotTx.tx_refused = true;
+		gTotTx.tx_why = "TX TIME OUT";
 		RADIO_Beep(400, 300);
 	}
 	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */

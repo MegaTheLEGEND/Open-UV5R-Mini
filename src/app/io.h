@@ -5,7 +5,7 @@
  * SYS_Feature(SYS_FEATURE_PERF, PERF_FEATURE_REV).
  *
  * Pins: a table of pins the core says are free. **PC6 is the only one measured free so far** (docs/RE-NOTES.md: the
- * receive-audio wire may be soldered to it; app.c's pc6_guard keeps it an input). Every other pin - the power hold and
+ * receive-audio wire may be soldered to it; IO_BootGuard keeps it an input). Every other pin - the power hold and
  * switch, both PTTs, the flash's select, the BK4819 bus, the LCD, the keypad, and every pin in board.h that is not in
  * the allow table - is refused, whether or not the build uses it. A claimed pin starts as an input with no pulls and
  * no digital input, and goes back to that on release, on leave, on eviction and on the power switch, so no app can
@@ -56,6 +56,7 @@ typedef struct {
 #define PERF_FEATURE_REV 1u
 
 void IO_Open(const void *owner);
+void IO_BootGuard(void);               /* PC6 input/no-pulls at power-on, before any app */
 void IO_Reset(const void *owner);
 void IO_Foreground(bool fg);
 void IO_LinkTaken(void);              /* programming, an update or the picture has the radio now */

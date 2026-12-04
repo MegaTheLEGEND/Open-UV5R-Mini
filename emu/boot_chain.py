@@ -449,6 +449,17 @@ def main():
         near = min(((n, cpu.pc - v) for n, v in s.items() if 0 <= cpu.pc - v < 0x4000), key=lambda t: t[1], default=('?', 0))
         print('stopped at pc %x (%s+%#x): %s' % (cpu.pc, near[0], near[1], err))
     ok = err is None and not outside
+    if not a.held:
+        # APP_Init's PC6 guard: the pin is an input with no pull-up, pull-down or digital input. The host executes the
+        # guard itself; this is the boot sequence around it, on the real image.
+        c = 0x1E5080
+        bit = 1 << 6
+        d, pu, pd, die = (p.regs.get(c + n, 0) for n in (8, 16, 20, 12))
+        pc6 = bool(d & bit) and not (pu & bit or pd & bit or die & bit)
+        print('PC6 after APP_Init: DIR %#x PU %#x PD %#x DIE %#x' % (d, pu, pd, die), flush=True)
+        if not pc6:
+            print('FAIL: PC6 is not an input with no pulls and no digital input after APP_Init', flush=True)
+        ok &= pc6
     if outside:
         print('writes outside: ' + str(outside[:4]))
     if a.patch and not a.held:

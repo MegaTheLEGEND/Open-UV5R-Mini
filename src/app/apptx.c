@@ -9,7 +9,7 @@
 #endif
 
 /* The time this transmission has been keyed, and only while it is the app's: an FM broadcast is not keyed (FMTX_Key
- * is the Morse key) and the radio's own voice PTT, tail and DTMF are the TX TIMEOUT's (app.c tot_tick). */
+ * is the Morse key) and the radio's own voice PTT, tail and DTMF are the TX TIMEOUT's (app/tot.c TOT_AppTick). */
 static uint32_t s_keyed_ms;
 static bool     s_keyed_was, s_keyed_fmtx;
 

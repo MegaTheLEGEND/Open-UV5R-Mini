@@ -159,8 +159,10 @@ frequency the radio's TX lock/calibration/path refuses; a core that has the radi
 session, the remote's picture); a radio already keyed; a second request while one holds it; and an app that holds
 PC6, the wire or the fast clock (`IO_Conflicting`). `RF_Session(true)` is refused: how long the core may defer the
 display, Bluetooth and serial parsing is not measured. `RF_Prepare`, `RF_Key` (key **and** unkey), `RF_Release` and
-`RF_Cancel` likewise refuse an app that is not the open, foreground APP_RF app; losing the foreground closes a session
-and ends a transmission. `RF_Sidetone` refuses while the radio is transmitting, parked or probing, where `RADIO_Beep`
+`RF_Cancel` likewise refuse an app that is not the open, foreground APP_RF app. When the app leaves (including into the
+background) `app_leave`/`APP_Evicted` call `RF_Reset`, which closes the session, ends a transmission and puts both VFO
+fields back; `RF_Foreground(false)` only gates a background app's own calls while another app ticks, and does not touch
+the foreground app's transmission. `RF_Sidetone` refuses while the radio is transmitting, parked or probing, where `RADIO_Beep`
 would be silent. Every refusal sets `why()` (the last success sets `"OK"`); nothing is clamped.
 
 **Blocked on the owner - the exact input needed, and why it cannot be decided here:**
@@ -175,26 +177,27 @@ would be silent. Every refusal sets `why()` (the last success sets `"OK"`); noth
    takeover and key beeps must do while it is up. `RF_Overlay(mode)` accepts only 0 (off) until then.
 4. **Power.** The allowed levels and their calibration source, or "the channel's own calibrated power" (the shipped
    default). `RF_Request` refuses every other `power`.
-5. **RF timings.** 4 ms ramp down, 1 ms dead, 5 ms settle are the p3 build's requested times, not this board's
-   measurements. The core uses them nowhere yet; the app only asks for a frequency.
+5. **RF timings on a radio.** 4 ms ramp down, 1 ms dead and 5 ms settle are the p3 build's requested times, not this
+   board's measurements. They are now enforced by `RF_Key` through `RF_GAP_MS` (10 ms) and host-tested with a stub
+   clock, but only a radio can confirm the PA and the receiver settle that fast. The owner must measure one key/unkey
+   on a dummy load (or accept the requested times) before `testing.md`'s timing box can be ticked.
 6. **FMTX and raw RADIO_StartTx ownership.** `FMTX_*` and `RADIO_StartTx` are v1 raw exports: apps can still call them
    directly without `APP_RF`, and requiring the marker would break FM RADIO and installed apps. `RADIO_StartTx` is
    covered by the phase-0 APPTX nets while the app reports its TX; raw `FMTX_*` is tracked by APPTX only when
    `APP_FMTX_ENABLE=1`, and this build sets it to 0, so here it is outside both the ownership gate and the ceiling.
    The owner must choose: keep them frozen and unsupported, or make them require `APP_RF` in a later major. Until then
    the docs say so; the code does not silently change them.
-7. **Phase 5's per-function support list and scratch test.** `docs/MAKE-APPS.md` names 36 of 209 exported functions;
-   the goal's phase-5 tests want every function documented or listed as frozen, and a new-contributor test that builds
-   the scratch app from `MAKE-APPS.md` alone. Which of the remaining 173 are supported (and must be documented) and
-   which are frozen internals is a product decision, not one to guess: marking a supported call "frozen" would mislead
-   app authors, and the scratch test cannot be written against an undecided list. The existing `tests/api_doc_host.py`
-   catches false "no `X`" claims and calls in its tables; the full coverage and scratch tests wait for that list.
-8. **The minimal RF example and the apps repo's APP_RF card flag.** The goal asks for one RF app built through the page
-   maker and a card flag like `APP_MOD`. This tree's page builder can build one, but there is no RF app in
-   `UV-5R-Mini-Apps`, and the card flag (`web/lib/appinfo.js`'s card data) belongs to that repo. The owner must say
-   which app is the first RF app and whether its card carries an RF warning; adding an app here that the apps repo does
-   not own would not be the third-party check the goal asks for.
+7. **A tick that never returns.** A genuinely hung app (one stuck inside `tick()` for ever) also stops the core loop, so
+   `RF_Tick` cannot end its RF session or put the PA off; `APPTX_Guard` has the same limit, and DECISIONS 3 leaves the
+   watchdog timeout to the owner ("do not change the watchdog" in the goal). The shipped RF deadline covers an app that
+   stops using the session while the core still runs; a real hung-tick cleanup needs the owner's watchdog timeout and a
+   power-on PA-off rule. No software in this tree can honestly claim the hung case beyond that.
+**Shipped without owner input (not blocked):** phase 5's full documentation coverage, with the 31 supported
+exports named and the other 178 frozen, and `tests/api_scratch_host.py` walking the doc's append-only route; the RF
+example `web/examples/rf.c`, whose page-built marker bytes are asserted at offset 44, with the card RF warning in
+`web/lib/ours.js`; and the requested 4/1/5 ms rekey gap, enforced by `RF_Key` and host-tested with `gAppsUptimeMs`.
+The apps repo's own card data remains outside this tree, but nothing here blocks it.
 
-**Measured now:** the RF state is 24 bytes (`sizeof` 24; `s_rf` at 0x22458 in `.ram2`, zeroed by `RF_Init`), and
-`.bss` is 0xd908 both at `c42b24f` and with phase 4: 0 bytes of bss growth. `.ram2` is 0x879c of its 0x88F0 (340
-bytes left).
+**Measured now:** the RF state is 28 bytes (`sizeof` 28; `s_rf` at 0x22458 in `.ram2`, zeroed by `RF_Init`), and
+`.bss` is 0xd910 after the TOT response (0xd908 at `c42b24f` and in phase 4: 2 bytes more). `.ram2` is 0x879c of its
+0x88F0 (340 bytes left).

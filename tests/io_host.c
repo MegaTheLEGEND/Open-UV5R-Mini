@@ -2,11 +2,12 @@
  * (tests/io_host.py builds and runs it).
  *
  * What it asserts:
+ *  - the production boot guard configures PC6 as an input with no pulls before any app;
  *  - every pin of every port bit is refused but PC6, and no refused pin is configured;
  *  - PC6: an input claim, read, write refused; an output claim drives; release and leave put it back to an input with
  *    no pulls; a second claim is refused;
  *  - a background app's tick claims, writes, samples and changes nothing;
- *  - the analog stream: only PC6, only 24000 Hz, only into a ring that holds a block, refused when the wire is
+ *  - the analog stream: only PC6, not the battery channel, only 24000 Hz, only into a ring that holds a block, refused when the wire is
  *    busy or the pin is an output; it fills the app's ring in order (and wraps), reads the last sample, and stops;
  *  - the clock: level 2 refused; level 1 refused while a Bluetooth link is up, while programming and while an update
  *    runs; otherwise it fast-forwards the clock and the tick rate, and leaving puts both back;
@@ -17,7 +18,11 @@
 #include <string.h>
 #include "app/io.h"
 #include "board.h"
+#include "driver/adc.h"
+#include "driver/gpio.h"
 #include "driver/wire.h"
+
+extern GPIO_Port_t io_host_ports[4];   /* the production host path's ordinary-memory GPIO ports */
 
 static int fails;
 static void ok(bool cond, const char *what)
@@ -85,6 +90,21 @@ int main(void)
 {
 	static int app_a, app_b;
 	(void)app_b;
+
+	/* power-on, before any app: the production boot guard leaves PC6 an input with no pulls */
+	s_mode[PIN_WIRE] = 0xFFu;
+	{
+		unsigned cfg0 = s_cfg;
+		GPIO_Port_t *p = &io_host_ports[PIN_WIRE >> 4];
+		uint32_t m = GPIO_PIN_TO_BIT(PIN_WIRE);
+
+		p->DIR = 0;
+		p->PU = p->PD = p->DIE = m;    /* a wrong configuration the guard must clear */
+		IO_BootGuard();
+		ok(s_mode[PIN_WIRE] == IO_MODE_IN && s_cfg == cfg0 + 1, "boot guard: PC6 is an input, configured once, before any app");
+		ok((p->DIR & m) && !(p->PU & m) && !(p->PD & m) && !(p->DIE & m),
+		   "boot guard: PC6 has no pull-up, no pull-down and no digital input");
+	}
 
 	/* open: every pin of every port bit is refused but one, and refused pins are never configured */
 	IO_Open(&app_a);
@@ -175,6 +195,7 @@ int main(void)
 
 	/* the wire: refused for what it is not, in order and wrapping for what it is */
 	ok(!IO_AnalogStream(PIN_BK4819_SCK, WIRE_RATE, (int16_t[32]){ 0 }, 32), "analog: only PC6");
+	ok(!IO_AnalogStream(ADC_CH_BATTERY, WIRE_RATE, (int16_t[32]){ 0 }, 32), "analog: the battery channel is not here (BATTERY_* only)");
 	ok(!IO_AnalogStream(PIN_WIRE, 8000u, (int16_t[32]){ 0 }, 32), "analog: only the wire's 24000 Hz");
 	ok(!IO_AnalogStream(PIN_WIRE, WIRE_RATE, 0, 32), "analog: no ring, no stream");
 	ok(!IO_AnalogStream(PIN_WIRE, WIRE_RATE, (int16_t[8]){ 0 }, 8), "analog: a ring that cannot hold a block is refused");

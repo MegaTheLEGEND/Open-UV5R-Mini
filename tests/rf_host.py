@@ -60,8 +60,8 @@ def main():
        'the page writes "RF\\0" exactly where the loader reads it')
     ok('rfOf(code) && modeOf(code)' in js and 'APP_RF cannot be used with APP_MODE' in js,
        'the page refuses APP_RF with APP_MODE/APP_MODES instead of writing a marker the loader denies')
-    ok('_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 24' in read('src', 'app', 'rf.c'),
-       'the 24-byte RF state is pinned')
+    ok('_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 28' in read('src', 'app', 'rf.c'),
+       'the 28-byte RF state is pinned')
     app_c = read('src', 'app', 'app.c')
     ok('if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE) {' in app_c
        and app_c.index('RF_LinkTaken();') > app_c.index('if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE) {'),
@@ -79,6 +79,15 @@ def main():
        'RADIO_BeepCancel calls the DAC path, not only the BK4819 countdown')
     ok('RF_Init();' in app_c and 'void RF_Init(void)' in read('src', 'app', 'rf.c'),
        'RF_Init clears the .ram2 state at power-on')
+    ok('RF_RAMP_DOWN_MS 4u' in read('src', 'app', 'rf.c') and 'RF_DEAD_MS      1u' in read('src', 'app', 'rf.c')
+       and 'RF_SETTLE_MS    5u' in read('src', 'app', 'rf.c'),
+       'the requested CW gap is 4 ms ramp down, 1 ms dead and 5 ms receive settle')
+    example = read('web', 'examples', 'rf.c')
+    ok('#define APP_RF "' in example and 'SYS_FEATURE_RF' in example,
+       'the RF example asks for the RF table and declares APP_RF')
+    ours = read('web', 'lib', 'ours.js')
+    ok('RF_WARN' in ours and 'rf: !!rf' in ours and "rf && RF_WARN" in ours,
+       'an APP_RF app card gets the RF flag beside APP_MOD')
     ok('APP_TxRefusal' in app_c and 'APP_TxRefusal' in read('src', 'app', 'apps.h'),
        'APP_TxRefusal is the core gate the RF table asks')
 

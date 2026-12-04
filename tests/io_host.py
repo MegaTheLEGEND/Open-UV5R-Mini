@@ -54,6 +54,12 @@ def main():
         ok(r.returncode == 0, 'app/io.c: the fast level once measured (refusals, tick rate, restore)')
 
     # the tables are what SYS_Feature hands out, and the release step recorded them
+    app_c = read('src', 'app', 'app.c')
+    init = app_c.index('void APP_Init(void)')
+    init_end = app_c.index('\n}', init)
+    guard_call = app_c.find('IO_BootGuard();')
+    ok(guard_call != -1 and init < guard_call < init_end,
+       'app.c: APP_Init calls IO_BootGuard before any app opens')
     fc = read('src', 'module', 'feature.c')
     ok('#include "app/io.h"' in fc and '{ SYS_FEATURE_IO, &IO_FEATURE }' in fc and
        '{ SYS_FEATURE_PERF, &PERF_FEATURE }' in fc,

@@ -183,7 +183,7 @@ Work:
    Everything else is refused until a person measures it.
 2. Pins that must always be refused: PB10 (power hold), PB11 (power switch), PA4 and PA12 (PTT), PA3 (external flash select), the
    BK4819 bus (PA10, PC0, PC1), the LCD, the keypad, and every pin in `src/board.h` that is not in the allow table.
-3. A claimed pin starts as an input with no pulls and goes back to that state on leave, power-off and crash (what `pc6_guard` does).
+3. A claimed pin starts as an input with no pulls and goes back to that state on leave, power-off and crash (what `IO_BootGuard` in app/io.c does).
 4. `SYS_Perf(level)` in a feature table: fixed tested levels only, refused during a Bluetooth link, programming or an update, the
    core fixes the timer and delays itself, and the clock is restored on leave and power-off. No raw clock function.
 5. Document `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*`, `le_hci_send_acl_packet` as
@@ -197,8 +197,8 @@ Tests:
 - `tests/analog_host.c`: a stream never drops a sample when `ADC_Sum` pauses it (the existing wire logic fills the gap; assert the
   filled count equals the missed count), refusing a channel that is not on the list, and the battery channel readable only through
   the existing battery functions.
-- `tests/perf_host.c`: refused during a link, programming and an update; restored on leave and power-off; the timer rate and the
-  delay-loop constant are right after each change.
+- `tests/io_host.c`: the clock is refused during a link, programming and an update; restored on leave and power-off. The timer
+  rate and the delay-loop constant are radio measurements, not host facts.
 - Re-run `python emu/boot_chain.py --isa ../pi32v2-isa` (AGENTS.md asks for it after wire or ADC changes). Real sampling quality is
   a Level C check: add boxes to `testing.md`.
 
@@ -227,10 +227,11 @@ Tests to build:
   `serialguard_host.c/.py`, the CW parts of `radio_host.c`, `program_busy_host.py`, `cw_package_host.py` and
   `tools/check_cw_package.py`. Keep a table in your report: each p3 test, the new test that replaces it, and whether it passes. A p3
   test you drop needs a written reason.
-- `tests/rf_refusal_host.c`, table-driven: every refusal reason above, one case each, asserts no RF and the right message; then the
-  one case where all checks pass.
-- `tests/rf_cleanup_host.c`: an RF session left by EXIT, eviction, power-off, ceiling, TOT, low battery and a hung app each ends with
-  PA off and the receive overlay gone; a claim on PTT is released.
+- `tests/rf_host.c`, table-driven: every refusal reason above, one case each, asserts no RF and the right message; then the one
+  case where all checks pass.
+- `tests/rf_cleanup_host.c`: an RF session left by EXIT, eviction, power-off, ceiling, the real TOT module, low battery
+  and an app that stopped using the session each ends with PA off and the receive overlay gone; a claim on PTT is
+  released. A tick that never returns needs the watchdog (DECISIONS 3).
 - Timing: with a stub clock, check the requested waits against the CW build's budget (4 ms ramp down, 1 ms dead time, 5 ms RX
   settle, so 10 ms plus overhead) and that contacts are sampled during each wait. These are requested times only: say so.
 - Mutation: remove one refusal check on a copy and expect the table test to fail.

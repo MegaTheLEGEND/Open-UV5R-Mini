@@ -100,6 +100,13 @@ several files at once, with their `manifest.json` if there is one.
 
 ## What an app can use
 
+There are three tiers. A **tier 1** call is a stable system function: it is in the tables below and keeps its meaning
+across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, pins, the clock, RF):
+an app checks the pointer and can draw without it, but installation still needs a system whose entry exists (the optional import is not built yet), and members are only added at the end. A
+**tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
+below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3.
+
+
 Everything in the list at the top of [`src/module/modules.def`](../src/module/modules.def); what each one takes is in its header
 file in [`src/`](../src). Anything else gives "apps can't use this one". These will do for most:
 
@@ -246,13 +253,14 @@ refused unless the core's `MODULES_RfAllowed` sees that marker, and every grant 
 calibrated power (`0`), the radio's current mode (`0`) and at most `APPTX_CEILING_MS`; a frequency the TX lock,
 calibration or path refuses; and it refuses a core that has the radio (programming, an update, the picture), a radio
 already keyed, a second request and an app that holds PC6, the wire or the fast clock. `prepare(h)` retunes with the
-PA off, `key(h, on)` keys and unkeys, `release(h)` puts the frequency back; the app's own deadline, a link takeover,
+PA off, `key(h, on)` keys and unkeys (a new mark inside the 4 + 1 + 5 ms gap after an unkey is refused with
+`RADIO HELD`; `RF_GAP_MS` is 10), `release(h)` puts the frequency back; the app's own deadline, a link takeover,
 leave, eviction and the power switch all end in receive. `session(true)` is refused (the loop's deferral is not
 measured), `overlay(mode)` only accepts 0 (off), and `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
 `RADIO_StartTx`/`RADIO_EndTx` and `FMTX_*` remain v1 raw calls: APP_RF does not gate them, because installed apps
 (and FM RADIO) call them without it. The phase-0 APPTX nets end an app's raw TX on leave and at the ceiling; this
 build's `APP_FMTX_ENABLE=0` means raw `FMTX_*` is not tracked by APPTX here. See DECISIONS 9.6 for the owner's
-compatibility choice. There is no RF example app yet (DECISIONS 9.8); `keys.c` is the input example, not an RF one.
+compatibility choice. The RF example is `web/examples/rf.c`: it takes `SYS_FEATURE_RF`, requests 145.500 MHz at the channel's calibrated power, shows `why()` when the core refuses, and MENU prepares and keys. A source with `#define APP_RF` gets the page builder's `"RF\0"` marker and its card shows an RF warning beside the `APP_MOD` hardware warning; `web/lib/ours.js` builds that flag from the same marker.
 
 The serial feature is the **cable** as a session, for a serial tool on the K1 jack (not a second programming path).
 The open app claims it, then `read()` gets the bytes that came since the claim or the last read and `write()` sends
@@ -282,7 +290,7 @@ rate its clock gives the timer is arithmetic (160 MHz / 64) and not a measuremen
 (`bcast.c`); `PERF_FAST_MEASURED` in `io.c` turns it on once a person has measured it. With the level on, it is also
 refused while a Bluetooth link is up, while programming, while an update runs and while the wire samples, because each
 set the clock up for itself. Both go back on leave, and a programming session, an update or the remote's picture taking
-the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`).
+the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`). `web/examples/pin.c` is the example: it samples PC6, MENU switches it to a driven output, EXIT releases it, and a wire another user has says `NO WIRE`; its `APP_MOD` card says the pad is a hardware change.
 
 ### What happens when an app goes
 
@@ -305,6 +313,10 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | WATCH | borrowing the receiver, levels, bars |
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
+| KEYS | the keypad and both PTTs as levels and edges, and a claim |
+| SERIAL | the cable as a session |
+| RF | the guarded radio: `APP_RF`, request, prepare, key, why |
+| PIN | the one free pin, PC6: sample the wire, drive it from MENU, release on EXIT; an `APP_MOD` card because it needs the pad |
 | KEYS | the input feature: every contact as a level and as edges, PTT claimed so it does not key the radio, and the fallback when the feature is not there |
 | SERIAL | the serial session: reads and writes the cable, MENU sends a line, and `NO SESSION` while programming has it |
 
@@ -445,5 +457,51 @@ screen's bottom for 8 s, as other radios show who talks or an APRS station. Say 
 
 The same shape in every mode app: `vm_start()` from `enter()`, `vm_tick(run)` given to `APP_Background` in `leave()`, `vm_end()`
 for `tick(false)`, `vm_regs()` every 250 ms for the chip registers the mode needs (the system may set them back), `vm_who()` for
-the line. APRS (in this repository, `src/app/aprs.c`), P25 and NXDN do this.
+the line. APRS (in this repository, `src/radio/aprs.c`), P25 and NXDN do this.
 
+## Adding an API entry
+
+The jump table is append-only. To add one:
+
+1. Append a `fn NAME` line at the end of the `fn` list in `src/module/modules.def`; never insert it in the middle and never move an existing line. A rename is `fn NAME=TARGET`.
+2. Put the function's implementation in `src/`, and add it to the app-facing list only if it is meant to be supported.
+3. Run `python tools/mkapi.py --check`. A new entry passes and says "a release step is due"; a moved, renamed or removed one fails.
+4. At release time run `python tools/mkapi.py --release`; nothing else writes `tools/api.baseline`.
+5. Document it here, or list it as frozen below, and run `make check`.
+
+## Frozen calls
+
+These are exported so an installed app that already calls one keeps working, but they are **not supported** for new apps:
+no promise is made about their arguments, behaviour or staying in a future major. The 178 names below are frozen. The other 31 exports (named above, outside this list) are the supported surface. A function is frozen, not removed: `API_MAJOR` is still 1.
+
+- `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`
+- `APP_Heard`, `APP_HeardClear`, `APP_HoldSaves`, `APP_OwnSide`, `APP_SetAprsConf`, `APP_SetChannelMode`
+- `APP_Side`, `APP_Step`, `APP_TuneChannel`, `APP_TxRefused`, `APP_Vfo`, `AX25_BuildUi`
+- `AX25_ParseCall`, `AX25_ToText`, `BATTERY_Millivolts`, `BATTERY_Raw`, `BK4819_CssScanRead`, `BK4819_CssScanStart`
+- `BK4819_GetRSSI`, `BK4819_ReadRegister`, `BK4819_WriteRegister`, `BTPAIR_Enter`, `BTPAIR_Key`, `BTPAIR_Leave`
+- `BTPAIR_Tick`, `BT_Backend`, `BT_Caps`, `BT_GetAddress`, `BT_Init`, `BT_IsAvailable`
+- `BT_IsConnected`, `BT_LeAdvStart`, `BT_LeAdvStop`, `BT_LePoll`, `BT_LeScanStart`, `BT_LeScanStop`
+- `BT_Send`, `CALIB_Present`, `CHANNEL_Load`, `CHANNEL_Next`, `CRASH_Restarted`, `CRASH_Safe`
+- `FLASH_Read`, `FSKRX_Poll`, `FSKRX_Start`, `FSKRX_Stat`, `FSKRX_Stop`, `MON_BtReceive`
+- `MON_Event`, `MON_Line`, `MORSE_DecReset`, `MORSE_DecTick`, `MORSE_DecWpm`, `MORSE_SendStart`
+- `MORSE_SendTick`, `PROGRAM_BtReceive`, `PROGRAM_PollBt`, `RADIO_CwKey`, `RADIO_SendAfsk`, `RADIO_State`
+- `RADIO_TxTone`, `RADIO_TxToneOff`, `RADIO_TxToneSilence`, `SYSTEM_DelayMs`, `SYSTEM_DelayUs`, `SYSTEM_Ms`
+- `SYSTEM_Raw`, `SYSTEM_TicksPerSec`, `TEXT_End`, `TEXT_ModeName`, `TONE_Format`, `TONE_FromCtcss`
+- `TONE_FromDcsWord`, `TONE_Kind`, `TXLOCK_Mode`, `TXLOCK_ModeName`, `TXLOCK_Region`, `TXLOCK_RegionName`
+- `UI_FormatDec`, `UI_FormatFreq`, `UI_FormatHex`, `UI_GameCell`, `UI_GameFrame`, `UI_GameScore`
+- `UI_InfoDraw`, `UI_MenuDraw`, `UI_MeterDraw`, `UI_PrintPadded`, `UI_SpectrumBar`, `UI_SpectrumFrame`
+- `UI_SpectrumPeak`, `UI_TitleBar`, `VERSION_Build`, `RADIO_StepAt`, `RADIO_StepN`, `FSKRX_Inverted`
+- `FSKRX_Raw`, `FSKRX_SetSync`, `BTLE_Reports`, `ST7735S_SetWindow`, `ST7735S_PushPixel`, `ST7735S_End`
+- `APP_TimerSet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
+- `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `BT_Raw`, `CRYPT_Sha256`, `CRYPT_Hmac`, `CRYPT_EdKey`
+- `CRYPT_EdSign`, `CRYPT_EdCheck`, `CRYPT_X25519`, `CRYPT_Seal`, `CRYPT_Open`, `FMRX_Open`
+- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`
+- `WIRE_Stop`, `WIRE_On`, `WIRE_Count`, `WIRE_Filled`, `FMRX_PcmStart`, `FMRX_PcmPut`
+- `FMRX_PcmQueued`, `FMRX_PcmStop`, `AUDIO_Start`, `AUDIO_Stop`, `AUDIO_On`, `MODULES_Head`
+- `MODULES_Row`, `SCAN_Active`, `SHELF_Free`, `TASKS_Mem`, `TASKS_Go`, `APP_FmKhz`
+- `APP_FmVolume`, `APP_SetFm`, `BCAST_ClockCheck`, `FMDIAG_Last`, `FMDIAG_Live`, `FMDIAG_Open`
+- `FMRX_Stereo`, `FMRX_ToneFill`, `FMRX_TooFast`, `RDS_CallSign`, `RDS_Info`, `RDS_Poll`
+- `RDS_PtyName`, `UI_FmDraw`, `UI_RdsDraw`, `FMTX_Close`, `FMTX_Key`, `FMTX_Open`
+- `FMTX_RateHz`, `FMTX_Second`, `FMTX_SetAudio`, `FMTX_SetPower`, `FMTX_Tune`
+- `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_Start`
+- `ll_hci_create_conn`, `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `le_hci_send_acl_packet`

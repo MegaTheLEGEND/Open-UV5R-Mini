@@ -10,7 +10,7 @@ import { installOwn, radioApps, radioHave, ourNames, marketVersion } from './app
 
 const $ = id => document.getElementById(id);
 const STORE = 'uv5r-own-apps';                      // {draft, apps: {NAME: code}}
-const EXAMPLES = { hello: 'HELLO: the smallest one', dice: 'DICE: drawing and random numbers', watch: 'WATCH: the receiver', coin: 'COIN: three files of C', ball: 'BALL: C++', keys: 'KEYS: the keypad and both PTTs as levels and edges', serial: 'SERIAL: the cable as a session' };
+const EXAMPLES = { hello: 'HELLO: the smallest one', dice: 'DICE: drawing and random numbers', watch: 'WATCH: the receiver', coin: 'COIN: three files of C', ball: 'BALL: C++', keys: 'KEYS: the keypad and both PTTs as levels and edges', serial: 'SERIAL: the cable as a session', rf: 'RF: the guarded radio (APP_RF)', pin: 'PIN: the PC6 pad as an input or output (APP_MOD)' };
 const PARTS = { coin: ['coin.c', 'face.c', 'face.h'], ball: ['ball.cpp', 'shape.cpp', 'shape.hpp'] };     // of the examples that are folders
 let busy = false, loaded = '';
 let files = [{ name: 'app.c', text: '' }], cur = 0, found = [];      // the app's files, the one in the editor; the compiler's complaints

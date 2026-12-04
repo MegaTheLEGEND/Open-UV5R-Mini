@@ -9,6 +9,7 @@
 #include "radio/radio.h"
 
 static int fails;
+static int app_a, app_b;
 static void ok(bool c, const char *w)
 {
 	printf("%s %s\n", c ? "ok  " : "FAIL", w);
@@ -40,16 +41,17 @@ void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; s_beep++; }
 void RADIO_BeepCancel(void) { s_cancel++; }
 void RADIO_Monitor(bool on) { if (!on) s_monitor++; }
 
+static void open_a(void) { gAppsUptimeMs += 100u; RF_Open(&app_a); }
+
 int main(void)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
-	static int app_a, app_b;
 	uint8_t h;
 	(void)app_b;
 
 	ok(!RF_Request(14500000u, 0, 0, 1000u) && s_start == 0, "no app: refused, nothing keyed");
 	ok(!strcmp(RF_Why(), "NO APP"), "no app: the reason");
-	RF_Open(&app_a);
+	open_a();
 	ok(!RF_Request(14500000u, 0, 0, 1000u), "undeclared RF: refused");
 	ok(!strcmp(RF_Why(), "NOT APP_RF"), "undeclared RF: the reason");
 	s_allowed = true;
@@ -92,16 +94,18 @@ int main(void)
 	ok(RF_Prepare(h), "prepare: tuned and ready");
 	ok(s_apply == 1 && gVfo.freq == 14500000u, "prepare: the app's frequency");
 	ok(RF_Key(h, true) && s_start == 1, "key: the radio transmits");
-	gAppsUptimeMs = 1001u;
+	gAppsUptimeMs += 1000u;
 	RF_Tick();
 	ok(s_end == 1 && s_state == RADIO_RX, "deadline: back to receive");
 	ok(!strcmp(RF_Why(), "TIMEOUT"), "deadline: the reason");
 	ok(gVfo.freq == 43350000u, "deadline: receive, and the app's frequency back");
+	gAppsUptimeMs += 100u;           /* the 4 + 1 + 5 ms gap after the mark */
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	ok(h && RF_Prepare(h) && RF_Key(h, true), "key again after the timeout (a new request)");
 	RF_LinkTaken();
 	ok(s_end == 2 && s_state == RADIO_RX, "link taken: back to receive");
 	ok(!strcmp(RF_Why(), "RADIO TAKEN"), "link taken: the reason");
+	gAppsUptimeMs += 100u;           /* the gap after that mark */
 
 	h = RF_Request(14500000u, 0, 0, 2000u);
 	ok(h && RF_Prepare(h) && RF_Key(h, true), "a session for the leave cases");
@@ -112,7 +116,7 @@ int main(void)
 	   "leave/evict/power: receive, both VFO fields back");
 	ok(!RF_Request(14500000u, 0, 0, 1000u) && !strcmp(RF_Why(), "NO APP"), "closed: refused");
 
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 2000u);
 	ok(h && RF_Prepare(h) && RF_Key(h, true) && RADIO_State() == RADIO_TX, "keyed again: the tick cases");
 	{
@@ -124,7 +128,7 @@ int main(void)
 		s_blocked = APP_TX_OK;
 	}
 	ok(RF_Overlay(0) && s_monitor == 0, "overlay off: the user's monitor is untouched");
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 5000u);
 	ok(h && RF_Prepare(h) && RF_Key(h, true), "background: a session that must survive");
 	RF_Foreground(false);
@@ -135,7 +139,7 @@ int main(void)
 	RF_Foreground(true);
 	ok(RF_Key(h, false) && s_state == RADIO_RX, "foreground again: the owner can unkey");
 	RF_Reset(&app_a);
-	RF_Open(&app_a);
+	open_a();
 	ok(!RF_Overlay(1) && !strcmp(RF_Why(), "OVERLAY UNDECIDED"), "overlay on: refused, no residue");
 	ok(RF_Sidetone(700u, 100u) && s_beep == 1, "sidetone: beep");
 	RF_Cancel();
@@ -144,43 +148,96 @@ int main(void)
 	s_state = RADIO_TX;
 	ok(!RF_Sidetone(700u, 100u) && !strcmp(RF_Why(), "RADIO HELD"), "a tone while transmitting: refused");
 	s_state = RADIO_RX;
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	ok(h, "prepared, never keyed");
-	gAppsUptimeMs = 3000u;
+	gAppsUptimeMs += 2000u;
 	RF_Tick();
 	ok(!strcmp(RF_Why(), "TIMEOUT") && !RF_Key(h, true) && gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
 	   "prepared deadline: the radio goes back, timeout");
 	RF_Reset(&app_a);
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 3000u);
 	ok(h && RF_Prepare(h) && RF_Key(h, true), "a session the core will end");
 	RADIO_EndTx();                       /* APPTX's ceiling does this; RF must notice */
 	RF_Tick();
 	ok(!strcmp(RF_Why(), "TIMEOUT") && gVfo.freq == 43350000u, "an externally ended TX is a timeout, frequency back");
+	gAppsUptimeMs += 100u;           /* the gap after that mark */
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	ok(h && RF_Prepare(h) && RF_Key(h, true), "and the app may key again with a new request");
 	RADIO_EndTx();
-	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "TIMEOUT") && s_state == RADIO_RX,
-	   "key before the tick: the stale keyed state is not trusted");
+	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "TIMEOUT") && s_state == RADIO_RX
+	   && gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "key before the tick: the stale keyed session is closed and both VFO fields are back");
 	RF_Reset(&app_a);
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 1000u);
-	gAppsUptimeMs = 5000u;
+	gAppsUptimeMs += 2000u;
 	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "TIMEOUT") && gVfo.freq == 43350000u,
 	   "prepare after the prepared deadline: closed, not keyed");
-	RF_Open(&app_a);
+	open_a();
+	gAppsUptimeMs = 100000u;
+	h = RF_Request(14500000u, 0, 0, 5000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true) && RF_Key(h, false), "a mark to time the gap from");
+	{
+		bool early = true;
+		for (unsigned t = 0; t < 10u; t++) {
+			gAppsUptimeMs = 100000u + t;
+			early = early && !RF_Key(h, true) && !strcmp(RF_Why(), "RADIO HELD") && s_state == RADIO_RX;
+		}
+		ok(early, "the requested 4 + 1 + 5 ms gap: a new mark before 10 ms is refused");
+		gAppsUptimeMs = 100010u;
+		ok(RF_Key(h, true), "a new mark at 10 ms is allowed");
+		gAppsUptimeMs = 100011u;
+		ok(RF_Key(h, false), "unkey starts the gap again");
+		RF_Release(h);
+		h = RF_Request(14500000u, 0, 0, 5000u);
+		ok(h && RF_Prepare(h), "a new request and prepare after the release");
+		gAppsUptimeMs = 100020u;
+		ok(!RF_Key(h, true) && !strcmp(RF_Why(), "RADIO HELD"),
+		   "a request does not erase the gap");
+		gAppsUptimeMs = 100021u;
+		ok(RF_Key(h, true), "the request's mark at 10 ms is allowed");
+		gAppsUptimeMs = 100022u;
+		ok(RF_Key(h, false), "unkey before the session change");
+		RF_Reset(&app_a);
+		RF_Open(&app_a);
+		h = RF_Request(14500000u, 0, 0, 5000u);
+		ok(h && RF_Prepare(h), "the next session's request");
+		gAppsUptimeMs = 100026u;
+		ok(!RF_Key(h, true) && !strcmp(RF_Why(), "RADIO HELD"), "a new session does not erase the gap");
+		gAppsUptimeMs = 100032u;
+		ok(RF_Key(h, true), "the new session's mark after 10 ms");
+		RF_Release(h);
+	}
+	open_a();
+	h = RF_Request(14500000u, 0, 0, 5000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "a keyed session to open over");
+	open_a();
+	ok(s_state == RADIO_RX && gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "RF_Open over a keyed session ends it and puts both VFO fields back");
+	open_a();
+	h = RF_Request(14500000u, 0, 0, 5000u);
+	ok(h && RF_Prepare(h), "a prepared session to open over");
+	open_a();
+	ok(gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "RF_Open over a prepared session puts both VFO fields back");
+	gAppsUptimeMs += 200u;
+	h = RF_Request(14500000u, 0, 0, 5000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "the new opener can key after the gap");
+	RF_Release(h);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "NOT PREPARED") && s_state == RADIO_RX,
 	   "key without prepare: refused, nothing keyed");
 	ok(RF_Prepare(h), "prepare after the refused key");
 	s_state = RADIO_TX;
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "RADIO HELD") && gVfo.freq == 43350000u,
 	   "prepare while another transmission is up: refused, frequency untouched");
 	s_state = RADIO_RX;
-	RF_Open(&app_a);
+	open_a();
 	h = RF_Request(14500000u, 0, 0, 1000u);
 	s_blocked = APP_TX_BATTERY;
 	ok(!RF_Prepare(h) && !strcmp(RF_Why(), "BATTERY LOW"), "prepare after the battery dropped: refused");

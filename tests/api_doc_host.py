@@ -56,6 +56,22 @@ def main():
     ok(not missing, 'every call the doc names in its tables is one apps have%s'
        % (': ' + ', '.join(missing) if missing else ''))
 
+    # Phase 5: every exported function is either documented before the frozen list (named anywhere there) or in it.
+    frozen = set()
+    if '## Frozen calls' in doc:
+        for ln in doc.split('## Frozen calls', 1)[1].splitlines():
+            if ln.startswith('- '):
+                frozen.update(re.findall(r'`([A-Za-z_]\w*)`', ln))
+    before = doc.split('## Frozen calls', 1)[0]
+    unnamed = [n for n in exported if n not in frozen and not re.search(r'\b%s\b' % re.escape(n), before)]
+    ok(not unnamed, 'every exported function is documented or frozen%s'
+       % (': ' + ', '.join(unnamed[:12]) + ('...' if len(unnamed) > 12 else '') if unnamed else ''))
+    ok(bool(frozen), 'the frozen list is present')
+    ok(len(frozen) == 178 and len(set(exported) - frozen) == 31,
+       'the frozen/supported split is the documented 178/31')
+    ok(not (frozen - set(exported)), 'the frozen list names only exported functions%s'
+       % (': ' + ', '.join(sorted(frozen - set(exported))[:8]) if frozen - set(exported) else ''))
+
     print('FAIL: %d' % fails if fails else 'all ok')
     return 1 if fails else 0
 

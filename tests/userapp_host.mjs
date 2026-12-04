@@ -48,9 +48,15 @@ const ex = n => EXTRA.includes(n) ? appCode(n) : ['coin', 'ball'].includes(n) ? 
 const hello = ex('hello');
 
 const built = {};
-for (const n of ['hello', 'dice', 'watch', 'coin', 'ball', 'keys', 'serial']) {
+for (const n of ['hello', 'dice', 'watch', 'coin', 'ball', 'keys', 'serial', 'rf']) {
   const r = built[n] = await make(ex(n));
   check(r.m && r.m.name === n.toUpperCase() && r.m.id === 30 && r.m.ver === 0x100 && !complaints(r.log).length, `${n}: ${r.m ? r.m.size + ' bytes at ' + r.m.at.toString(16) : r.err + '\n' + r.log.join('\n')}`);
+}
+check(built.rf.m && built.rf.m.data[44] === 0x52 && built.rf.m.data[45] === 0x46 && built.rf.m.data[46] === 0,
+  'the RF example carries the APP_RF marker at the header modes offset');
+{
+  const e = entry(ex('rf'), 'rf.c');
+  check(e.rf && /RF/.test(e.warn), 'the RF example has the RF card flag: ' + e.warn);
 }
 // ours, from the apps repository: each for the external flash
 const STD = APPS.filter(a => !a.moved).map(a => a.name), ents = EXTRA.map(n => entry(ex(n), `${n}/${sourcesOfApp(n)[0]}`, readdirSync(`${APPS_DIR}/${n}`)));

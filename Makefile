@@ -214,6 +214,7 @@ check:
 	$(PYTHON) tests/abi_host.py
 	$(PYTHON) tests/stamp_host.py
 	$(PYTHON) tests/api_doc_host.py
+	$(PYTHON) tests/api_scratch_host.py
 	$(PYTHON) tests/leave_host.py
 	$(PYTHON) tests/input_host.py
 	$(PYTHON) tests/feature_host.py
@@ -221,6 +222,12 @@ check:
 	$(PYTHON) tests/serial_session_host.py
 	$(PYTHON) tests/io_host.py
 	$(PYTHON) tests/rf_host.py
+	$(PYTHON) tests/rf_cleanup_host.py
+	node tests/rf_example_host.mjs
+	node tests/pin_example_host.mjs
+	python tests/pin_host.py
+	python tests/analog_host.py
+	python tests/adc_host.py
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Wno-int-to-pointer-cast -Isrc -DSPLIT_IMAGE=1 $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1 -DCORE_BUILD=1 $(CORE_SRC)
