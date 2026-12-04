@@ -1,6 +1,7 @@
 # App API: compatibility contract and roadmap
 
-In `docs/` since 2026-12-04. Updated for **v1.0.21** (`API_COUNT` 208). Re-checked on 2026-12-03 against the uploaded
+In `docs/` since 2026-12-04. Updated for **v1.0.21** (`API_COUNT` 208); branch `buff` has moved past it —
+209 with `SYS_Feature`, unreleased — see the progress log in section 14. Re-checked on 2026-12-03 against the uploaded
 `Open-UV5R-Mini-main` tree: it is still 1.0.21 with 208 `fn` lines, 22 `gap` lines and 412 bytes of `var`, so the numbers in
 sections 1 and 2 stand. What the re-check changed is marked "(re-checked)". The first version was written against 1.0.15 plus the p3 CW
 patch. Facts about the code are from `src/module/modules.def`, `tools/mkapi.py`, `src/module/module.ld`, the loader and
@@ -52,6 +53,8 @@ variables**, and a struct is never exported when an accessor will do.
    `appver.txt` checks versions. I found no check that a `fn` line was not moved or removed. (re-checked) One struct is
    guarded: `src/module/shelf.c` has a `_Static_assert` on `sizeof(AppDef_t)` and the offset of `ptt_stays`. `Vfo_t`,
    `Channel_t` and `BtLeStats_t` have no such assert, and there is no baseline file or `SYS_Feature`, so this gap is open.
+   (Now closed: the baseline and `abi.h` are in the tree, `SYS_Feature` is slot 209, and `tests/api_baseline_host.py`
+   and `tests/abi_host.py` fail on a moved line. Section 14.)
 3. **Doc drift.** `MAKE-APPS.md` still says "there is no `malloc`" (line 131), but `modules.def` exports
    `malloc=APP_Malloc` (`tests/heap_host.c` exists). Small, but it is what third-party authors read. (re-checked: still
    there.)
@@ -91,7 +94,7 @@ the end. `APP_NEEDS` stays for apps that cannot work without something.
 | Tier | Capability | Sketch | Notes |
 | --- | --- | --- | --- |
 | 1 | App storage | `APP_Load(key, buf, len)` / `APP_Save(...)`, per app, journaled by the core | Apps still lose all variables on close. `STORE_Put` is the channel store (`STORE_LO` in the external flash), not this |
-| 1 | Input claim | `INPUT_Ptt()` debounced bitmask; `INPUT_Claim(mask)` / release, auto-released on app leave and power-off | Needed by anything that treats PTT as a key |
+| 1 | Input claim | `INPUT_Ptt()` debounced bitmask; `INPUT_Claim(mask)` / release, auto-released on app leave and power-off | Needed by anything that treats PTT as a key. **Built** as `InputFeature_t` behind `SYS_Feature(1)` (`src/app/input.h`): `down()`, `edges()`, `claim()`, `release()` — one table, not one slot per call |
 | 2 | Serial session | `SERIAL_Claim()`, `Read`, `Write`, `Release`, refused while `PROGRAM_Busy()` or an update runs | Must never starve the programming path |
 | 2 | Guarded RF | `RF_Request(freq, power, mode, max_ms)` returns a handle; `RF_Key(h, on)`. The core runs the refusal checks, owns PA sequencing and forces PA off on leave, power-off, TOT or low battery | `FMTX_*` is already exported, so there are two RF paths to cover. Add an `APP_RF "..."` card flag like `APP_MOD`. Needs a `RF_Prepare(h)` (PA-off retune during the gap before a mark, so a following `RF_Key` is fast), or the core does it on its own. The refusal checks are core state and must be listed: programming, updating, serial activity, TX already active, busy channel, key lock, low battery, band and calibrated power |
 | 2 | Real-time session | While a claim or RF session is open the core keeps the loop at `APP_TICK_MIN_MS` (2 ms), holds `gSystemRest` off, defers slow work (display, Bluetooth, serial parsing) and delivers input as timestamped edges | Section 12: the CW build needs 5 ms contact filtering and about 16 ms service. The 10 ms default tick, the 20 ms rest loop and the 20 ms "don't wait" rule are all too slow or too tight for it |
@@ -119,7 +122,10 @@ source, here is what holds today:
 | PA-off watchdog independent of the app's tick | **Not found** | no code in `src/app` or `src/module` |
 | Restart if an app function does not return | **Likely holds, timeout unknown.** The system clears the watchdog only inside its wait loops (`SYSTEM_WaitUntil`, `SYSTEM_DelayMs`, the rest loop in `system.c`), so a tick that never returns stops the clears and the radio restarts. The timeout is not set in this tree (the bootloader's setting is used). **Gap:** `SYSTEM_WatchdogClear` is exported (slot 102), so an app that loops while calling it defeats the restart. Section 6 lists "watchdog control" under Never, so this export contradicts it | `system.c`; `main.c`; `modules.def`; `MAKE-APPS.md` line 68 |
 
-So of the four nets this section asked for, one holds, one is partial and two are missing (and the restart has a hole). Proposed order:
+So of the four nets this section asked for, one holds, one is partial and two are missing (and the restart has a hole).
+Since 2026-12-04 the first three are in the core (`src/app/apptx.c`, `APPTX_End`, `APPTX_Guard`, the ceiling), and the
+table above is the state the work started from; the watchdog timeout is still unmeasured (section 14, decisions 3).
+Proposed order:
 
 1. In `app_leave`, after the app's `leave()`: end TX if the radio is transmitting, close FMTX if open, and (later) release
    input and serial claims. This is core code, adds no API, and fixes the most likely failure, an app whose `leave` is wrong.
@@ -339,3 +345,17 @@ Open points from reviewing the report, now also in `APP-API-AGENT-GOAL.md` secti
 
 Next: give the agent the toolchain (pi32v2-isa and pi32v2-llvm) so the emulator tests and a real link can run, the p3 zip, and
 answers to the decisions in `docs/APP-API-DECISIONS.md`. Then Phase 2 (feature discovery and input claim).
+
+**2026-12-04, Phases 0-2 on `buff` (208 -> 209 functions, unreleased).** The toolchain arrived, so the items the first
+report could not run now do. What is true of this tree:
+
+| Item | Now |
+| --- | --- |
+| `make check` | 166 `ok` lines, no FAIL (the checks below, the web builder, the API/ABI/stamp tests) |
+| Real link | `make TOOLCHAIN=/e/toolchains/pi32v2-llvm/bin`: exit 0, 24 modules; stamps 125 (HEARD, SYSINFO, WEATHER), 174 (20 apps), 183 (TASK MANAGER), 208 (FM RADIO), 209 where `SYS_Feature` is used; major 1 |
+| Emulator | `keys_emu`, `call_emu`, `mode_emu`, `bg_emu` pass on that image (the checks `AGENTS.md` asks for after touching `app.c`) |
+| Section 7 nets | `app_leave` ends TX and FMTX on leave and eviction (`APPTX_End`); the ceiling counts app-owned TX and FMTX keyed time only (PTT, DTMF, the tail and a call tone stay the TX TIMEOUT's); `APPTX_Guard` runs each tick. A tick that never returns is still the watchdog's business, timeout unmeasured |
+| Section 3/4 tooling | `tools/api.baseline` (209 `fn`, 22 `gap`, vars with the function count they appeared at), `src/module/abi.h`, `tools/modstamp.py` (functions and variables), `tests/api_baseline_host.py`, `abi_host.py`, `stamp_host.py` |
+| Phase 2 | `SYS_Feature` at 209; `InputFeature_t` (`down`, `edges` with sequence numbers and ms, `claim`, `release`) owned by the open app; `web/examples/keys.c`; `tests/input_host.c`, `feature_host.py`, `input_emu.mjs` (the emulator presses PTT-A and PTT-B through a port hook) |
+| Section 4.4 old apps | `node tests/oldapps_emu.mjs` builds every app of the apps repo with the page's toolchain, puts ten at a time on the shelf in the built image, and opens each from BUTTON MAP and leaves it on EXIT. It uses the current sources, not the released binaries: those are not in the tree |
+| Still open | App storage (decisions 1), the optional import that would let a feature-using app install on an older system (decisions 7, gap), the watchdog timeout (decisions 3), `SYSTEM_WatchdogClear` (decisions 5), p3 (section 9, section 11), the `PADDLE_*`/serial/RF/physical-pin tiers (phases 3-4) |
