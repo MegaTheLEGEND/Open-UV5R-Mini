@@ -378,4 +378,3 @@ it can enter the allow table. No number is substituted for any of these.
 
 **Unchanged:** `API_MAJOR` is still 1 and the 209-function table is append-only; no export was moved, renamed, removed
 or resized by this decision record.
-
