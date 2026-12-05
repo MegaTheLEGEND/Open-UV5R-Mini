@@ -104,7 +104,9 @@ There are three tiers. A **tier 1** call is a stable system function: it is in t
 across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, storage, pins, the clock, RF):
 an app checks the pointer and can draw without it, but installation still needs a system whose entry exists (the optional import is not built yet), and members are only added at the end. A
 **tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
-below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3.
+below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3. Every call a new app may use is
+in one of the tables in this section, each with an example: the supported system functions and the helpers in
+`app/userapp.h` first, then the feature-table members.
 
 
 Everything in the list at the top of [`src/module/modules.def`](../src/module/modules.def); what each one takes is in its header
@@ -114,60 +116,130 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 
 128 × 128 pixels; `0, 0` is the top left. The title bar is the top 11 rows.
 
-| Call | What |
-| --- | --- |
-| `Clear(title, right)` | the screen empty, with a title bar; `right` is a short text at its right, or `""` |
-| `Print(row, text, color)` | a line of up to 21 characters on row 0 to 9; clears the rest of the line |
-| `PrintBig(y, text, color)` | large text, 10 characters, at pixel row `y` |
-| `ST7735S_FillRect(x, y, w, h, color)` | a filled rectangle |
-| `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 |
-| `UI_TitleRight(text, color)` | changes the text at the right of the title bar |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `Clear(title, right)` | the screen empty, with a title bar; `right` is a short text at its right, or `""` | `Clear("MY APP", "1/2");` |
+| `Print(row, text, color)` | a line of up to 21 characters on row 0 to 9; clears the rest of the line | `Print(2, "READY", COLOR_TEXT);` |
+| `PrintBig(y, text, color)` | large text, 10 characters, at pixel row `y` | `PrintBig(40, "12:34", COLOR_ACCENT);` |
+| `ST7735S_FillRect(x, y, w, h, color)` | a filled rectangle | `ST7735S_FillRect(0, 96, 128, 8, COLOR_BG);` |
+| `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 | `UI_PrintString("HI", 4, 30, COLOR_TEXT, COLOR_BG, 2);` |
+| `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
 Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (green), `COLOR_TX` (red), `COLOR_WARN` (yellow),
 `COLOR_FAINT`, `COLOR_BG`, or your own with `RGB565(red, green, blue)`, 0 to 255 each.
 
 ### Text and numbers
 
-| Call | What |
-| --- | --- |
-| `o = Put(b, "X ")` | copies a text to `b`; `o` is its end, where the next one goes |
-| `o = PutInt(o, 42)` | a number |
-| `APPS_FormatMhz(b, f)` | `"145.520"` from a frequency |
-| `Random(6)` | 0 to 5 |
-| `TEXT_Start`, `TEXT_Key`, `TEXT_Line` | typing on the keypad ([`src/ui/textentry.h`](../src/ui/textentry.h)) |
-| `memcpy`, `memset` | as in C. There is no `printf`; `malloc` and `free` are the app's own heap (`APP_Malloc`), given back when the app closes |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `Put(b, "X ")` | copies a text to `b`; the result is its end, where the next one goes | `char line[22]; char *o = Put(line, "A ");` |
+| `PutInt(o, 42)` | a number at `o` | `o = PutInt(o, 42);` |
+| `APPS_FormatMhz(b, f)` | `"145.520"` from a frequency | `char mhz[12]; APPS_FormatMhz(mhz, 14552000);` |
+| `Random(6)` | 0 to 5 | `int roll = 1 + Random(6);` |
+| `TEXT_Start(&t, buf, max, kind)` | starts typing in `buf`; `kind` is `TEXT_CALL`, `TEXT_NAME` or `TEXT_FREE` ([`src/ui/textentry.h`](../src/ui/textentry.h)) | `TextEntry_t t; char name[9]; TEXT_Start(&t, name, 8, TEXT_NAME);` |
+| `TEXT_Key(&t, k, now_ms)` | one key press: `TEXT_EDITING`, `TEXT_DONE` or `TEXT_CANCEL` | `if (TEXT_Key(&t, k, gAppsUptimeMs) == TEXT_DONE) ...` |
+| `TEXT_Line(&t, out, cols)` | the last `cols` characters with a cursor, to show | `char shown[22]; TEXT_Line(&t, shown, 21);` |
+| `memcpy(to, from, n)` | as in C | `memcpy(buf, "ABC", 4);` |
+| `memset(to, v, n)` | as in C | `memset(buf, 0, sizeof buf);` |
+
+There is no `printf`; `malloc` and `free` are the app's own heap (see [The app itself](#the-app-itself)).
 
 ### Keys
 
 `KEY_ACT_MENU`, `KEY_ACT_UP`, `KEY_ACT_DOWN`, `KEY_ACT_EXIT`, `KEY_0` to `KEY_9`, `KEY_STAR`, `KEY_HASH`, `KEY_VM`, `KEY_AB`.
-`KEY_Digit(k)` is 0 to 9, or -1.
+
+| Call | What it does | Example |
+| --- | --- | --- |
+| `KEY_Digit(k)` | 0 to 9, or -1 for another key | `int d = KEY_Digit(k); if (d >= 0) ...` |
 
 ### Time and sound
 
-| Call | What |
-| --- | --- |
-| `gAppsUptimeMs` | milliseconds since power-on |
-| `RADIO_Beep(hz, ms)` | a beep |
-| `BATTERY_Percent()` | 0 to 100 |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `gAppsUptimeMs` | milliseconds since power-on | `if (gAppsUptimeMs >= s_next) { s_next = gAppsUptimeMs + 500; ... }` |
+| `RADIO_Beep(hz, ms)` | a beep | `RADIO_Beep(1200, 60);` |
+| `BATTERY_Percent()` | 0 to 100 | `int pct = BATTERY_Percent();` |
 
 ### The receiver
 
 Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 2 - 160`.
 
-| Call | What |
-| --- | --- |
-| `RADIO_Rssi()` | the level on the radio's own frequency |
-| `gVfo.freq` | that frequency (look, don't write) |
-| `APP_TuneFreq(f)` | tunes the selected side; false if it can't |
-| `RADIO_ProbeBegin()`, `RADIO_ProbeEnd()` | borrow the receiver, in `enter`, and give it back, in `leave` |
-| `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level |
-| `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence. `RADIO_ProbeLevel()` reads the level there |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `RADIO_Rssi()` | the level on the radio's own frequency | `int dbm = RADIO_Rssi() / 2 - 160;` |
+| `gVfo.freq` | that frequency (look, don't write) | `uint32_t f = gVfo.freq;` |
+| `APP_TuneFreq(f)` | tunes the selected side; false if it can't | `if (!APP_TuneFreq(14552000)) ...` |
+| `RADIO_Carrier()` | a signal is there, whether or not its tone matches | `if (RADIO_Carrier()) ...` |
+| `RADIO_Apply()` | re-tunes the radio after a change to `gVfo` | `RADIO_Apply();` |
+| `RADIO_ProbeBegin()` | borrows the receiver, in `enter` | `RADIO_ProbeBegin();` |
+| `RADIO_ProbeEnd()` | gives it back, in `leave` | `RADIO_ProbeEnd();` |
+| `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level | `int raw = RADIO_ProbeRssi(14550000, 10000);` |
+| `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence | `RADIO_ProbeListen(14550000);` |
+| `RADIO_ProbeLevel()` | the level where `RADIO_ProbeListen` tuned | `int raw = RADIO_ProbeLevel();` |
 
 ### Transmitting
+
+| Call | What it does | Example |
+| --- | --- | --- |
+| `RADIO_StartTx()` | keys the radio; false if it refuses | `if (RADIO_StartTx()) { ... }` |
+| `RADIO_EndTx()` | ends it, back to receive | `RADIO_EndTx();` |
+| `RADIO_TxRefusal()` | why it would refuse now, or 0 | `const char *why = RADIO_TxRefusal();` |
 
 `RADIO_StartTx()` is false if the radio refuses, and `RADIO_TxRefusal()` says why; `RADIO_EndTx()` ends it. The TX lock counts for
 apps too. Always end it in `leave`, and try it into a dummy load first. An app that writes the BK4819's registers itself gets
 round those checks, so don't. You are the one who is on the air.
+
+### The app itself
+
+| Call | What it does | Example |
+| --- | --- | --- |
+| `APP_Background(tick)` | keeps the app going after EXIT; call it from `leave`; the system calls `tick` each tick and once at the end | `static void leave(void) { APP_Background(tick); }` |
+| `APP_Notify()` | there is news: the screen on, the green LED three times, the envelope in the top bar | `APP_Notify();` |
+| `APP_ModeSay(text, color)` | from a mode: one line (21 characters) on the main screen's bottom for 8 s | `APP_ModeSay("TG 1201 FROM 4417", COLOR_INFO);` |
+| `SCRATCH_Get(&len)` | the 16 KB scratch buffer and its length, from `app/scratch.h`; another app that asks ends a background app | `uint32_t len; uint8_t *buf = SCRATCH_Get(&len);` |
+| `SYS_Feature(id, rev)` | the feature table for `id`, or 0; its members are in the table below | `const InputFeature_t *in = SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);` |
+| `BT_AclSend(data, len, first)` | one Bluetooth ACL packet of up to 27 bytes: 1 on its way, 0 no room, -1 no link | `BT_AclSend(buf, 20, true);` |
+| `malloc(n)` | a block from the app's own heap (`APP_Malloc`), given back when the app closes; the declaration is in `bt/bt.h` | `char *p = malloc(64);` |
+| `free(p)` | gives it back | `if (p) free(p);` |
+
+### The feature tables, member by member
+
+`SYS_Feature` gives one of these tables, or 0 where the system has not got it: check it, and let the app run without it.
+Each member is called through the pointer, as the examples do. The tables are in `app/input.h`, `app/serial.h`,
+`app/io.h` (IO and PERF), `app/rf.h` (RF) and `app/appdata.h` (store); `app/userapp.h` includes all but `app/rf.h`, which
+an **APP_RF** app includes itself. The full behaviour of a table is under
+[Features an app can do without](#features-an-app-can-do-without).
+
+| Table | Call | What it does | Example |
+| --- | --- | --- | --- |
+| `input` | `down` | every contact down now, one bit each | `if (in->down() & INPUT_PTT) ...` |
+| `input` | `edges` | the changes since the last call, oldest first, up to `max` | `InputEdge_t e[4]; uint8_t n = in->edges(e, 4);` |
+| `input` | `claim` | takes contacts from the radio; false if one is claimed already | `in->claim(INPUT_PTT);` |
+| `input` | `release` | gives them back | `in->release(INPUT_PTT);` |
+| `serial` | `claim` | takes the cable as this app's session | `if (ser->claim()) ...` |
+| `serial` | `read` | the bytes since the claim or the last read | `uint8_t b[32]; uint16_t n = ser->read(b, sizeof b);` |
+| `serial` | `write` | sends bytes; 0 when the session is not this app's | `ser->write((const uint8_t *)"AT\n", 3);` |
+| `serial` | `release` | gives the cable back | `ser->release();` |
+| `io` | `pin_claim` | takes PC6 (`PIN_WIRE`, `#include "board.h"`) as `IO_MODE_IN`, `IO_MODE_OUT_LO` or `IO_MODE_OUT_HI` | `io->pin_claim(PIN_WIRE, IO_MODE_IN);` |
+| `io` | `pin_read` | the pin's level | `bool high = io->pin_read(PIN_WIRE);` |
+| `io` | `pin_write` | drives an output | `io->pin_write(PIN_WIRE, true);` |
+| `io` | `pin_release` | puts it back to an input | `io->pin_release(PIN_WIRE);` |
+| `io` | `analog_stream` | the wire into `ring` at `WIRE_RATE`, filled in the interrupt | `int16_t ring[32]; io->analog_stream(PIN_WIRE, WIRE_RATE, ring, 32);` |
+| `io` | `analog_read` | the newest sample | `int16_t s = io->analog_read(PIN_WIRE);` |
+| `io` | `analog_stop` | stops the stream | `io->analog_stop();` |
+| `perf` | `set` | 0 the system's clock, 1 the FM receiver's 160 MHz (refused in the shipped build) | `perf->set(0);` |
+| `perf` | `level` | the level now | `uint8_t l = perf->level();` |
+| `rf` | `request` | a handle, or 0 refused (`why` says why) | `uint8_t h = rf->request(14550000, RF_POWER_CALIBRATED, RF_MODE_AS_IS, 60000);` |
+| `rf` | `prepare` | retunes with the PA off, ready to key | `rf->prepare(h);` |
+| `rf` | `key` | keys or unkeys; in `RF_MODE_CW` it is one mark | `rf->key(h, true);` |
+| `rf` | `release` | puts the frequency back | `rf->release(h);` |
+| `rf` | `session` | the open APP_RF app keeps the 2 ms loop | `rf->session(true);` |
+| `rf` | `overlay` | `RF_OVERLAY_USB`: USB, 700 Hz, squelch open | `rf->overlay(RF_OVERLAY_USB);` |
+| `rf` | `sidetone` | a beep with the mark | `rf->sidetone(700, 200);` |
+| `rf` | `cancel` | stops it now | `rf->cancel();` |
+| `rf` | `why` | the last reason: `"OK"` or the refusal | `const char *why = rf->why();` |
+| `store` | `load` | the bytes kept under `key`, or 0 | `uint32_t kept; st->load(0x4B455953u, &kept, sizeof kept);` |
+| `store` | `save` | keeps them (at most one save every 5 s) | `st->save(0x4B455953u, &kept, sizeof kept);` |
 
 ## The interface, and what a system promises
 
