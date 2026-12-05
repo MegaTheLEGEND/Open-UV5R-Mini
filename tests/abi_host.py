@@ -15,6 +15,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'build', 'abi')
 PROBE = r"""#include <stddef.h>
+#include <stdint.h>
 #if __SIZEOF_POINTER__ != 4
 #error not 32-bit
 #endif
