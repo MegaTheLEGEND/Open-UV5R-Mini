@@ -41,7 +41,7 @@ static void squelch_levels(void);
 /* the end of a transmission (squelch tail): the audio cut ahead of the squelch closing, see tail_cut() */
 static bool     s_cut;
 static uint16_t s_sig_avg;                    /* the RSSI of what is being heard, 8ths */
-static uint8_t  s_gone;                       /* 10 ms steps it has looked gone */
+static uint8_t  s_gone;                       /* 10 ms steps it has looked gone (under the open level, the chip open: a dip) */
 
 /* ------------------------------------------------------------------------------------------- bands
  * The stock app sorts a frequency into five bands (sub_01E3F682 / sub_01E3F6AA) and switches the front end by band
@@ -696,9 +696,11 @@ static void beep_end(void)
 /* The squelch tail (Sean, 2026-12-02: a loud rush for half a second when the other station stops). The chip's squelch
  * closes late, and we wait 150 ms more before believing it, so the speaker played the noise all that time. Once the
  * chip's squelch has closed, the audio alone is muted 30 ms later (unless the RSSI says a signal is still there), while
- * the state stays open for the 150 ms so scan and dual watch see no difference. Never while the chip's squelch is open
- * (2026-12-04: the audio broke up on a fading voice while the green LED said RX; stock lets the chip decide). That cut
- * also hid the chip's late close, so the rush after a call may be back: see testing.md. */
+ * the state stays open for the 150 ms so scan and dual watch see no difference. While the chip's squelch is open the
+ * level has to stay under the open one for 100 ms before the audio is muted: a dip of a few ticks is a fading voice
+ * (2026-12-04: 30 ms of it chopped a signal that was still there, while the green LED said RX), a loss that lasts is
+ * the station gone and the chip not caught up yet. A signal back above the level is heard again. */
+#define TAIL_LOSS_TICKS 10u
 static void tail_cut(bool sq)
 {
 	uint8_t o, c;
@@ -706,15 +708,18 @@ static void tail_cut(bool sq)
 
 	sq_levels(&o, &c);
 	drop = s_demod == D_FM && s_rssi < o && s_rssi + 16u <= s_sig_avg / 8u;
-	if (sq) {                            /* squelch open: the signal is there, whatever the RSSI did for a moment */
-		s_gone = 0;
+	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
 		s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
-	} else if (s_rssi >= o && !drop) {   /* closed, but the level says a carrier is still there (a fade, not a tail) */
-		s_gone = 0;
-		s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
-	} else if (s_gone < 255u)
-		s_gone++;
-	cut = s_gone >= 3u;
+		s_gone = s_rssi < o ? (s_gone < 255u ? (uint8_t)(s_gone + 1u) : s_gone) : 0;
+		cut = s_gone >= TAIL_LOSS_TICKS;
+	} else {
+		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */
+			s_gone = 0;
+			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
+		} else if (s_gone < 255u)
+			s_gone++;
+		cut = s_gone >= 3u;
+	}
 	if (cut != s_cut) {
 		s_cut = cut;
 		if (!s_beep_ms)

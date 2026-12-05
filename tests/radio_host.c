@@ -329,11 +329,21 @@ int main(void)
 		CHECK(RADIO_State() == RADIO_RX && af == BK4819_AF_MUTE, "then the squelch closes");
 		rssi = 180;
 		ticks(10);
-		rssi = (uint16_t)(reg78 & 0xFFu);    /* far weaker, the chip's squelch still open */
+		rssi = (uint16_t)(reg78 & 0xFFu);    /* a dip: under the open level, the chip's squelch still open */
 		ticks(3);
-		CHECK(af == BK4819_AF_FM, "a dip under the open level is not cut while the chip's squelch is open");
+		CHECK(af == BK4819_AF_FM, "a dip under the open level is not cut");
+		rssi = 180;
 		ticks(60);
-		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "and stays heard while the chip's squelch is open");
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "and a signal back is heard again");
+		rssi = (uint16_t)(reg78 & 0xFFu);    /* a loss that lasts: the level stays down, the chip's squelch still open */
+		ticks(9);
+		CHECK(af == BK4819_AF_FM, "nine ticks under the open level are still a dip");
+		ticks(2);
+		CHECK(af == BK4819_AF_MUTE && RADIO_State() == RADIO_RX_OPEN,
+		      "a loss that lasts mutes the audio while the chip's squelch is open");
+		rssi = 180;
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "a signal back above the level is heard again");
 		rssi = 20;
 		ticks(20);
 	}
