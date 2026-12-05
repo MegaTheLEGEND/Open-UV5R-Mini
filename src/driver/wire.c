@@ -5,12 +5,22 @@
 #include "driver/irq.h"
 #include "driver/system.h"
 
+#ifdef WIRE_HOST_TEST
+/* tests/analog_host.c: the timer and ADC registers are words in the test, not the chip's. Nothing else changes. */
+static volatile uint32_t s_t1_con, s_t1_cnt, s_t1_prd, s_adc_con, s_adc_res;
+#define T1_CON  s_t1_con
+#define T1_CNT  s_t1_cnt
+#define T1_PRD  s_t1_prd
+#define ADC_CON s_adc_con
+#define ADC_RES s_adc_res
+#else
 #define T1_CON  REG32(0x001E0500u)       /* as Timer 2 and 3 (driver/system.c): bit 0 count, bits 2-3 = 2 the crystal, 4-7 divider, */
 #define T1_CNT  REG32(0x001E0504u)       /* bit 14 clears the interrupt */
 #define T1_PRD  REG32(0x001E0508u)
-#define IRQ_TIMER1 5
 #define ADC_CON REG32(0x001E3100u)
 #define ADC_RES REG32(0x001E3104u)
+#endif
+#define IRQ_TIMER1 5
 #define PC6     IO_PORTC(6)
 #define CH      11u                      /* PC6's SAR channel (JieLi's adc_api.h) */
 #define WORD    (0x004Au | CH << 8)      /* no start delay, divider 2: 4 us a conversion (tests/p25live_app.c) */
@@ -51,6 +61,11 @@ static IRQ_HANDLER void t1_irq(void)
 
 static void adc_on(void)
 {
+#ifdef WIRE_HOST_TEST
+	ADC_CON = WORD;
+	ADC_CON |= 0x10u;
+	ADC_CON |= 0x40u;
+#else
 	GPIO_Port_t *q = GPIO_PIN_TO_PORT(PC6);
 	uint32_t m = GPIO_PIN_TO_BIT(PC6);
 
@@ -61,6 +76,7 @@ static void adc_on(void)
 	ADC_CON = WORD;
 	ADC_CON |= 0x10u;
 	ADC_CON |= 0x40u;
+#endif
 }
 
 bool WIRE_Start(WireTap_t tap)

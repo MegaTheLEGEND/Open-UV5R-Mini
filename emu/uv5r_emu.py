@@ -416,22 +416,42 @@ def add_spi1(periph, bus, lcd, ext):
 
 def add_p33_pr(periph, lcd):
     """Our own P33 access (src/bsp/ac695n.h): CON 0x1E3E08 (bit 0 select, bit 8 second bank, bit 4 send a byte), DAT
-    0x1E3E0C. A write of PR_OUT (0x8099: bytes 0x00, 0x99, value with bit 8 set) sets the LCD's D/C from bit 1. The
-    stock app's own P33 routines are followed by the observer on 0x01E5714E instead."""
+    0x1E3E0C. The three bytes are direction | 0x80 (read), | 0x20 (or) or | 0x40 (and), the register's low byte, and
+    the value. The register file is kept so that IO_LedTx's read-modify-write of PR_OUT (0x8099) and PR_DIR (0x809A)
+    behaves as on the chip; a write of PR_OUT's bit 1 sets the LCD's D/C. The stock app's own P33 routines are followed
+    by the observer on 0x01E5714E instead."""
     CON, DAT = 0x1E3E08, 0x1E3E0C
     seq = []
+    regs = {}
 
     def con_w(a, v):
-        old = periph.regs.get(a, 0)
         if v & 0x10:
             seq.append(periph.regs.get(DAT, 0) & 0xFF)
-            if len(seq) == 3 and seq[0] & 0xE3 == 0 and seq[1] == 0x99 and old & 0x100:
-                lcd.dc = (seq[2] >> 1) & 1
+            if len(seq) == 3:
+                cmd, low, val = seq
+                reg = (0x8000 if v & 0x100 else 0) | ((cmd & 0x03) << 8) | low
+                kind = cmd & 0xE0
+                if kind == 0x80:            # read: the answer goes back in DAT
+                    periph.regs[DAT] = regs.get(reg, 0)
+                elif kind == 0x20:          # P33_Or
+                    regs[reg] = regs.get(reg, 0) | val
+                elif kind == 0x40:          # P33_And (not used yet, but the byte says what it is)
+                    regs[reg] = regs.get(reg, 0) & val
+                else:
+                    regs[reg] = val
+                if reg == 0x8099:
+                    value = regs.get(reg, 0)
+                    lcd.dc = (value >> 1) & 1
+                    watch = getattr(periph, 'p33_watch', None)
+                    if watch:
+                        watch(reg, value)
+                seq.clear()
             v &= ~0x12                      # the byte is done at once
         if not v & 1:
             seq.clear()
         periph.regs[a] = v
     periph.write_hooks[CON] = con_w
+    periph.p33 = regs
 
 
 def load_core(isa):

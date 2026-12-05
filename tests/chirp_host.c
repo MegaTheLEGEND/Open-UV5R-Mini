@@ -2,6 +2,7 @@
  * behaves like NOR (program only clears bits, erase sets a 4 KB sector to FF) and refuses what the real driver
  * refuses, and a fake UART (with PROGRAM_BT also a fake SPP link) as two byte queues the Python side fills and
  * empties while PROGRAM_Poll runs. */
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #ifdef _WIN32
@@ -64,6 +65,10 @@ static volatile uint32_t in_w, in_r, out_w, out_r;
 static void put_out(uint8_t b) { q_out[out_w % Q] = b; out_w = out_w + 1; }
 
 void UART_Init(uint32_t baud) { (void)baud; }
+
+void IO_LinkTaken(void) { }
+bool UPD_Busy(void) { return false; }          /* no update is coming in: the serial session of app/serial.c */
+bool REMSET_Busy(void) { return false; }       /* nor a picture */
 static volatile uint32_t uart_sends;
 void UART_Send(const uint8_t *p, uint32_t n)
 {

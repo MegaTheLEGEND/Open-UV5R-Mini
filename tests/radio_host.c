@@ -24,6 +24,9 @@ static BK4819_AF_t af;
 
 static uint16_t regs[128] = { [0x3D] = 0x2AAB, [0x73] = 0x4691, [0x7E] = 0x302E, [0x13] = 0x03BE };
 static int gain_writes;
+static unsigned reg_writes, beeps, cw_polls, beep_hook_calls;
+void APP_ContactPoll(void) { cw_polls++; }   /* radio.c's weak call, during the CW waits */
+static bool cw_beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; beep_hook_calls++; return true; }
 static bool front;                       /* the level follows the gain: rssi is the signal's, as with the usual gain */
 static int gain_db(uint16_t r)           /* as the chip's gain bits are described, against 0x03BE */
 {
@@ -45,11 +48,12 @@ bool BK4819_SquelchOpen(void)
 		chip_sq = !chip_sq;
 	return chip_sq;
 }
-void BK4819_WriteRegister(uint8_t r, uint16_t v) { if (r == 0x78) reg78 = v; gain_writes += r == 0x13; regs[r & 127] = v; }
+void BK4819_WriteRegister(uint8_t r, uint16_t v) { if (r == 0x78) reg78 = v; gain_writes += r == 0x13; reg_writes++; regs[r & 127] = v; }
 void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len) { (void)addr; while (len--) *buf++ = 0xFF; }
 int EXTFLASH_Erase4K(uint32_t addr) { (void)addr; return -1; }
 int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len) { (void)addr; (void)buf; (void)len; return -1; }
-void BK4819_SetFrequency(uint32_t f) { (void)f; }
+uint32_t tuned_freq;
+void BK4819_SetFrequency(uint32_t f) { tuned_freq = f; }
 void BK4819_SetFilterBandwidth(bool n) { (void)n; }
 void BK4819_SetVolume(uint8_t v) { (void)v; }
 void BK4819_SetGpio(uint8_t m, bool on) { reg33 = (uint16_t)(on ? (reg33 | m) : (reg33 & ~m)); }
@@ -89,13 +93,15 @@ void BK4819_TxTonePair(uint16_t a, uint16_t b)
 void BK4819_TxTonesOff(void) { tx_tones_on = 0; tx_w1 = tx_w2 = 0; }
 void BK4819_TxMonitor(bool on) { tx_mon = on; reg30 = on ? 0xC3FA : 0xC1FE; }
 void SYSTEM_DelayMs(uint32_t ms) { delay_ms += ms; }
-static uint32_t raw_clock;
-uint32_t SYSTEM_Raw(void) { return raw_clock += 50u; }     /* RADIO_SendAfsk waits on it */
-uint32_t SYSTEM_TicksPerSec(void) { return 375000u; }
+static uint32_t raw_clock, raw_step = 50u;
+static bool     clock_frozen;
+static uint32_t tps = 375000u;
+uint32_t SYSTEM_Raw(void) { return clock_frozen ? raw_clock : (raw_clock += raw_step); }   /* RADIO_SendAfsk and CW wait on it */
+uint32_t SYSTEM_TicksPerSec(void) { return tps; }
 void SYSTEM_WatchdogClear(void) {}
 static int tail_mode = -1;     /* -1 none, 0 55 Hz, 1 DCS */
 void BK4819_TailTone(bool dcs, uint8_t level) { (void)level; tail_mode = dcs; }
-void BK4819_Beep(uint16_t hz) { if (hz) reg30 = 0x0302; }
+void BK4819_Beep(uint16_t hz) { if (hz) { reg30 = 0x0302; beeps++; } }
 void IO_Init(void) {}
 void IO_Amp(uint8_t who, bool on) { (void)who; amp = on; }
 void IO_LedRx(bool on) { led_rx = on; }
@@ -323,11 +329,27 @@ int main(void)
 		CHECK(RADIO_State() == RADIO_RX && af == BK4819_AF_MUTE, "then the squelch closes");
 		rssi = 180;
 		ticks(10);
-		rssi = (uint16_t)(reg78 & 0xFFu);    /* far weaker, the chip's squelch still open */
+		rssi = (uint16_t)(reg78 & 0xFFu);    /* a dip: under the open level, the chip's squelch still open */
 		ticks(3);
-		CHECK(af == BK4819_AF_MUTE, "a sudden drop under the open level mutes");
+		CHECK(af == BK4819_AF_FM, "a dip under the open level is not cut");
+		rssi = 180;
 		ticks(60);
-		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a signal that only got weaker is heard again");
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "and a signal back is heard again");
+		rssi = (uint16_t)(reg78 & 0xFFu);    /* a loss that lasts: the level stays down, the chip's squelch still open */
+		ticks(9);
+		CHECK(af == BK4819_AF_FM, "nine ticks under the open level are still a dip");
+		ticks(2);
+		CHECK(af == BK4819_AF_MUTE && RADIO_State() == RADIO_RX_OPEN,
+		      "a loss that lasts mutes the audio while the chip's squelch is open");
+		rssi = 180;
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "a signal back above the level is heard again");
+		rssi = (uint16_t)(reg78 >> 8);        /* at the open level: the chip opens */
+		ticks(5);
+		rssi = (uint16_t)((reg78 >> 8) - 1);  /* a radio's RSSI read sat under that level with a strong signal (2026-12-05) */
+		ticks(30);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM,
+		      "a steady signal a step under the open level is heard (the two are not one scale)");
 		rssi = 20;
 		ticks(20);
 	}
@@ -571,6 +593,8 @@ int main(void)
 		gVfo.freq = 14600000u;   /* RX outside the TX bands */
 		gVfo.tx_freq = 14552000u;
 		RADIO_Apply();
+		CHECK(!!RADIO_TxRefusal() == !!RADIO_TxRefusalAt(14552000u) && RADIO_TxRefusalAt(10070000u),
+		      "RADIO_TxRefusalAt: the same checks for a frequency the VFO is not on");
 		CHECK(RADIO_StartTx() == RADIO_ENABLE_TX, "TX on the channel's TX frequency");
 		RADIO_EndTx();
 		gVfo.freq = 14552000u;
@@ -662,6 +686,9 @@ int main(void)
 		at(14552000u);
 		RADIO_Beep(1000, 40);
 		CHECK(reg30 == 0x0302, "beep: tone path on (%04X)", reg30);
+		RADIO_Beep(1000, 400);
+		RADIO_BeepCancel();
+		CHECK(reg30 == 0xBFF1, "cancel: the beep ends now, receive back (%04X)", reg30);
 		ticks(5);
 		CHECK(reg30 == 0xBFF1, "beep over: receive back (%04X)", reg30);
 		RADIO_Beep(1000, 400);
@@ -874,6 +901,124 @@ int main(void)
 		memcpy(r2, rec, 32);
 		r2[1] = 0xA2;
 		CHECK(!CHANNEL_Decode(r2, &ch), "bad BCD refused");
+	}
+
+	/* CW keying (radio/radio.c RADIO_CwPrepare/RADIO_CwKeyTx, the p3 build's path; app/rf.c asks it as RF_MODE_CW). */
+	if (!RADIO_ENABLE_TX) {
+		CHECK(!RADIO_CwPrepare() && !RADIO_CwActive() && !RADIO_CwKeyTx(true),
+		      "CW: a build without transmit refuses before any change");
+	} else {
+		uint8_t saved;
+
+		raw_step = 1u;                  /* the ramp's lateness is half a millisecond: poll it at the timer's count */
+		CALIB_Set(cal);
+		at(14552000u);
+		gVfo.power = POWER_LOW;
+		gVfo.tx_freq = 0;
+		gVfo.rx_only = false;
+		rssi = 60;
+		ticks(20);
+		CHECK(!RADIO_CwKeyTx(true) && !RADIO_CwActive(), "CW: an edge with no prepared path is refused");
+		CHECK(!RADIO_CwTxRefusalAt(14552000u), "CW: an amateur frequency with calibration is allowed");
+		CHECK(RADIO_CwTxRefusalAt(12000000u) != 0, "CW: no transmit path in the airband");
+		saved = cal[0x080 + 0x10 + 5];   /* 145 MHz, the LOW frame: the p3 build's erased endpoint */
+		cal[0x080 + 0x10 + 5] = 0xFF;
+		CALIB_Set(cal);
+		CHECK(RADIO_CwTxRefusalAt(14552000u) && !strcmp(RADIO_CwTxRefusalAt(14552000u), "NO CW: CALIB FF"),
+		      "CW: an erased calibration endpoint is refused");
+		CHECK(!RADIO_TxRefusalAt(14552000u), "voice admits an erased endpoint, as before: the CW check only");
+		cal[0x080 + 0x10 + 5] = 0;
+		CALIB_Set(cal);
+		CHECK(RADIO_CwTxRefusalAt(14552000u) && !strcmp(RADIO_CwTxRefusalAt(14552000u), "NO TX: CALIB 0"),
+		      "CW: a zero calibration entry is refused");
+		cal[0x080 + 0x10 + 5] = saved;
+		cal[0] = 0xFF;
+		CALIB_Set(cal);
+		CHECK(RADIO_CwTxRefusalAt(14552000u) && !strcmp(RADIO_CwTxRefusalAt(14552000u), "NO TX: NO CALIB"),
+		      "CW: absent calibration is refused");
+		cal[0] = 0xD2;
+		CALIB_Set(cal);
+		gVfo.rx_only = true;
+		CHECK(RADIO_CwTxRefusalAt(14552000u) && !strcmp(RADIO_CwTxRefusalAt(14552000u), "RX ONLY CHANNEL"),
+		      "CW: an RX-only channel is refused");
+		gVfo.rx_only = false;
+		gVfo.tx_freq = 12000000u;
+		CHECK(!RADIO_CwPrepare() && !RADIO_CwActive(),
+		      "CW: the split TX frequency is checked, not the receive one");
+		gVfo.tx_freq = 0;
+
+		RADIO_Overlay(true);            /* the app asks for it with the CW grant (app/rf.c) */
+		CHECK(tuned_freq == 14552000u + 70u, "overlay: 700 Hz beside the channel, not 70 kHz (%u)",
+		      (unsigned)(tuned_freq - 14552000u));
+		regs[0x40] = 0x1234;
+		regs[0x50] = 0x5678;
+		regs[0x58] = 0x9ABC;
+		cw_polls = 0;
+		CHECK(RADIO_CwPrepare() && RADIO_CwActive() && RADIO_State() == RADIO_TX && !led_tx && reg36 == 0x7F &&
+		      !(regs[0x30] & BK4819_REG30_PA_GAIN) && cw_polls > 0,
+		      "CW prepare: the transmitter's path up, PA off, gate closed, contacts polled in its waits");
+		beep_hook_calls = 0;
+		gRadioBeepHook = cw_beep;
+		RADIO_Beep(700, 20);
+		gRadioBeepHook = 0;
+		CHECK(beep_hook_calls == 1, "CW prepared: the sidetone plays before the mark (the keyer asks first)");
+		CHECK(!(regs[0x40] & BK4819_REG40_TX_DEVIATION) && regs[0x50] == (0x5678 | 0x8000) && regs[0x58] == 0x9ABC,
+		      "CW prepare: no TX deviation, CSS off, the saved registers read in");
+		RADIO_Apply();
+		CHECK(RADIO_CwActive() && RADIO_State() == RADIO_TX, "CW prepared: a retune request does not disturb it");
+		CHECK(RADIO_CwKeyTx(false), "CW: an up edge on an unkeyed path changes nothing");
+		{
+			uint32_t t0 = raw_clock;
+			CHECK(RADIO_CwKeyTx(true) && led_tx && (regs[0x30] & BK4819_REG30_PA_GAIN) &&
+			      regs[0x36] == (uint16_t)(CALIB_PaBias(14552000u, POWER_LOW) << 8 | CALIB_PaGain(POWER_LOW)),
+			      "CW key: the gate opens and the bias ramps to the calibrated value (REG_36 %04X)", regs[0x36]);
+			CHECK(raw_clock - t0 >= 1500u, "CW key: the requested 4 ms ramp is waited out (%u counts)",
+			      (unsigned)(raw_clock - t0));
+		}
+		beeps = 0;
+		RADIO_Beep(700, 20);
+		CHECK(beeps == 0, "CW keyed: no BK4819 tone (it would go out on the carrier)");
+		beep_hook_calls = 0;
+		gRadioBeepHook = cw_beep;
+		RADIO_Beep(700, 20);
+		gRadioBeepHook = 0;
+		CHECK(beep_hook_calls == 1, "CW keyed: the sidetone goes to the MCU DAC hook");
+		CHECK(!RADIO_StartTx(), "CW keyed: the voice transmitter is refused");
+		CHECK(!RADIO_TxTone(1, false), "CW keyed: no DTMF on the carrier");
+		{
+			uint32_t t0 = raw_clock;
+			CHECK(RADIO_CwKeyTx(false) && !led_tx && reg36 == 0x7F && RADIO_State() == RADIO_RX_OPEN && amp,
+			      "CW unkey: PA off, receive open again");
+			CHECK(raw_clock - t0 >= 3750u, "CW unkey: the 4 ms fall, 1 ms dead time and 5 ms settle (%u counts)",
+			      (unsigned)(raw_clock - t0));
+		}
+		CHECK(RADIO_CwActive() && !RADIO_CwReady(), "CW: the session stays up between marks, the transmitter is not");
+		CHECK(tuned_freq == gVfo.freq + 70u, "CW receive gap: the overlay's 700 Hz beside the channel");
+		CHECK(RADIO_CwPrepare() && RADIO_CwReady(), "CW: the next mark's PA-off prepare in the gap");
+		CHECK(RADIO_CwKeyTx(true), "CW: keyed again");
+		RADIO_EndTx();
+		CHECK(!RADIO_CwActive() && RADIO_State() != RADIO_TX && !led_tx && reg36 == 0x7F &&
+		      regs[0x40] == 0x1234 && regs[0x50] == 0x5678 && regs[0x58] == 0x9ABC,
+		      "CW end: nothing keyed, and the receive registers back");
+		RADIO_Overlay(false);
+		CHECK(tuned_freq == gVfo.freq, "overlay off: the channel's own frequency back");
+		raw_clock = 0xFFFFFF00u;
+		CHECK(RADIO_CwPrepare() && RADIO_CwKeyTx(true) && RADIO_CwKeyTx(false),
+		      "CW: a mark across the timer's wrap");
+		RADIO_EndTx();
+		CHECK(RADIO_StartTx(), "CW end: the voice transmitter is the radio's again");
+		RADIO_EndTx();
+		tps = 0;
+		CHECK(!RADIO_CwPrepare() && !RADIO_CwActive(), "CW: an unusable timer rate refuses before any change");
+		tps = 375000u;
+		CHECK(RADIO_CwPrepare(), "CW: prepared before a frozen clock");
+		clock_frozen = true;
+		CHECK(!RADIO_CwKeyTx(true) && !RADIO_CwActive() && !led_tx,
+		      "CW: a stopped timer fails closed, the PA off");
+		clock_frozen = false;
+		raw_step = 50u;
+		CHECK(RADIO_StartTx(), "CW: the voice path is back after the failure");
+		RADIO_EndTx();
 	}
 
 	printf(fails ? "radio_host (TX %d): %d FAILED\n" : "radio_host (TX %d): all passed\n", RADIO_ENABLE_TX, fails);

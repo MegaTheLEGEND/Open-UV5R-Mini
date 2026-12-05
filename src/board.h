@@ -4,6 +4,9 @@
 
 #include "bsp/ac695n.h"
 
+/* PC6 (pin 34, MIC): the receive-audio wire may be soldered to it (docs/RX-WIRE.md); measured free */
+#define PIN_WIRE         IO_PORTC(6)
+
 /* BK4819 3-wire bus (bit-banged) */
 #define PIN_BK4819_SCK   IO_PORTA(10)
 #define PIN_BK4819_SDATA IO_PORTC(0)

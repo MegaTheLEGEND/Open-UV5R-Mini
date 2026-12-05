@@ -563,6 +563,7 @@ static void clock_back(void)
 }
 
 void FMRX_ClockFast(void) { if (!s_fast) clock_fast(); }
+bool FMRX_ClockIsFast(void) { return s_fast; }
 void FMRX_ClockBack(void) { clock_back(); }
 
 /* The real FM interrupt period, with the interrupt off: wait for its pending flag (HF_CON1 bit 7, seen set in the
@@ -1316,6 +1317,13 @@ void FMRX_BeepTick(uint16_t dt_ms)
 		if (!s_bms)
 			IO_Amp(AUDIO_BEEP, false);
 	}
+}
+
+void FMRX_BeepCancel(void)
+{
+	s_bleft = 0;
+	s_bms = 0;
+	IO_Amp(AUDIO_BEEP, false);
 }
 
 bool FMRX_Beeping(void) { return s_beep && s_bms; }

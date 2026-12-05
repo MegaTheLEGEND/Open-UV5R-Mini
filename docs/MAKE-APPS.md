@@ -100,6 +100,18 @@ several files at once, with their `manifest.json` if there is one.
 
 ## What an app can use
 
+There are three tiers. A **tier 1** call is a stable system function: it is in the tables below and keeps its meaning
+across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, storage, pins, the clock, RF,
+lights):
+an app checks the pointer and can draw without it, but installation still needs a system whose entry exists (the optional import is not built yet), and members are only added at the end. A
+**tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
+below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3. Every call a new app may use is
+in one of the tables in this section, each with an example: the supported system functions and the helpers in
+`app/userapp.h` first, then the feature-table members. The examples are fragments: the variables are your app's, except
+where a block declares them. The frozen calls are still exported for apps already built with them, but they are not given
+examples: new code must not use them.
+
+
 Everything in the list at the top of [`src/module/modules.def`](../src/module/modules.def); what each one takes is in its header
 file in [`src/`](../src). Anything else gives "apps can't use this one". These will do for most:
 
@@ -107,60 +119,319 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 
 128 × 128 pixels; `0, 0` is the top left. The title bar is the top 11 rows.
 
-| Call | What |
-| --- | --- |
-| `Clear(title, right)` | the screen empty, with a title bar; `right` is a short text at its right, or `""` |
-| `Print(row, text, color)` | a line of up to 21 characters on row 0 to 9; clears the rest of the line |
-| `PrintBig(y, text, color)` | large text, 10 characters, at pixel row `y` |
-| `ST7735S_FillRect(x, y, w, h, color)` | a filled rectangle |
-| `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 |
-| `UI_TitleRight(text, color)` | changes the text at the right of the title bar |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `Clear(title, right)` | the screen empty, with a title bar; `right` is a short text at its right, or `""` | `Clear("MY APP", "1/2");` |
+| `Print(row, text, color)` | a line of up to 21 characters on row 0 to 9; clears the rest of the line | `Print(2, "READY", COLOR_TEXT);` |
+| `PrintBig(y, text, color)` | large text, 10 characters, at pixel row `y` | `PrintBig(40, "12:34", COLOR_ACCENT);` |
+| `ST7735S_FillRect(x, y, w, h, color)` | a filled rectangle | `ST7735S_FillRect(0, 96, 128, 8, COLOR_BG);` |
+| `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 | `UI_PrintString("HI", 4, 30, COLOR_TEXT, COLOR_BG, 2);` |
+| `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
 Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (green), `COLOR_TX` (red), `COLOR_WARN` (yellow),
 `COLOR_FAINT`, `COLOR_BG`, or your own with `RGB565(red, green, blue)`, 0 to 255 each.
 
 ### Text and numbers
 
-| Call | What |
-| --- | --- |
-| `o = Put(b, "X ")` | copies a text to `b`; `o` is its end, where the next one goes |
-| `o = PutInt(o, 42)` | a number |
-| `APPS_FormatMhz(b, f)` | `"145.520"` from a frequency |
-| `Random(6)` | 0 to 5 |
-| `TEXT_Start`, `TEXT_Key`, `TEXT_Line` | typing on the keypad ([`src/ui/textentry.h`](../src/ui/textentry.h)) |
-| `memcpy`, `memset` | as in C. There is no `printf` and no `malloc`. |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `Put(b, "X ")` | copies a text to `b`; the result is its end, where the next one goes | `char line[22]; char *o = Put(line, "A ");` |
+| `PutInt(o, 42)` | a number at `o` | `o = PutInt(o, 42);` |
+| `APPS_FormatMhz(b, f)` | `"145.520"` from a frequency | `char mhz[12]; APPS_FormatMhz(mhz, 14552000);` |
+| `Random(6)` | 0 to 5 | `int roll = 1 + Random(6);` |
+| `TEXT_Start(&t, buf, max, kind)` | starts typing in `buf`; `kind` is `TEXT_CALL`, `TEXT_NAME` or `TEXT_FREE` ([`src/ui/textentry.h`](../src/ui/textentry.h)) | `TextEntry_t t; char name[9]; TEXT_Start(&t, name, 8, TEXT_NAME);` |
+| `TEXT_Key(&t, k, now_ms)` | one key press: `TEXT_EDITING`, `TEXT_DONE` or `TEXT_CANCEL` | `if (TEXT_Key(&t, k, gAppsUptimeMs) == TEXT_DONE) ...` |
+| `TEXT_Line(&t, out, cols)` | the last `cols` characters with a cursor while there is room, to show | `char shown[22]; TEXT_Line(&t, shown, 21);` |
+| `memcpy(to, from, n)` | as in C | `memcpy(buf, "ABC", 4);` |
+| `memset(to, v, n)` | as in C | `memset(buf, 0, sizeof buf);` |
+
+There is no `printf`; `malloc` and `free` are the app's own heap (see [The app itself](#the-app-itself)).
 
 ### Keys
 
 `KEY_ACT_MENU`, `KEY_ACT_UP`, `KEY_ACT_DOWN`, `KEY_ACT_EXIT`, `KEY_0` to `KEY_9`, `KEY_STAR`, `KEY_HASH`, `KEY_VM`, `KEY_AB`.
-`KEY_Digit(k)` is 0 to 9, or -1.
+
+| Call | What it does | Example |
+| --- | --- | --- |
+| `KEY_Digit(k)` | 0 to 9, or -1 for another key | `int d = KEY_Digit(k); if (d >= 0) ...` |
 
 ### Time and sound
 
-| Call | What |
-| --- | --- |
-| `gAppsUptimeMs` | milliseconds since power-on |
-| `RADIO_Beep(hz, ms)` | a beep |
-| `BATTERY_Percent()` | 0 to 100 |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `gAppsUptimeMs` | milliseconds since power-on | `if (gAppsUptimeMs >= s_next) { s_next = gAppsUptimeMs + 500; ... }` |
+| `RADIO_Beep(hz, ms)` | a beep | `RADIO_Beep(1200, 60);` |
+| `BATTERY_Percent()` | 0 to 100 | `int pct = BATTERY_Percent();` |
 
 ### The receiver
 
 Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 2 - 160`.
 
-| Call | What |
-| --- | --- |
-| `RADIO_Rssi()` | the level on the radio's own frequency |
-| `gVfo.freq` | that frequency (look, don't write) |
-| `APP_TuneFreq(f)` | tunes the selected side; false if it can't |
-| `RADIO_ProbeBegin()`, `RADIO_ProbeEnd()` | borrow the receiver, in `enter`, and give it back, in `leave` |
-| `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level |
-| `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence. `RADIO_ProbeLevel()` reads the level there |
+| Call | What it does | Example |
+| --- | --- | --- |
+| `RADIO_Rssi()` | the level on the radio's own frequency | `int dbm = RADIO_Rssi() / 2 - 160;` |
+| `gVfo.freq` | that frequency (look, don't write) | `uint32_t f = gVfo.freq;` |
+| `APP_TuneFreq(f)` | tunes the selected side; false if it can't | `if (!APP_TuneFreq(14552000)) ...` |
+| `RADIO_Carrier()` | a signal is there, whether or not its tone matches | `if (RADIO_Carrier()) ...` |
+| `RADIO_Apply()` | applies `gVfo` to the radio again (after a change to it, or after a mode app changed the chip's registers) | `RADIO_Apply();` |
+| `RADIO_ProbeBegin()` | borrows the receiver, in `enter` | `RADIO_ProbeBegin();` |
+| `RADIO_ProbeEnd()` | gives it back, in `leave` | `RADIO_ProbeEnd();` |
+| `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level | `int raw = RADIO_ProbeRssi(14550000, 10000);` |
+| `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence | `RADIO_ProbeListen(14550000);` |
+| `RADIO_ProbeLevel()` | the level where `RADIO_ProbeListen` tuned | `int raw = RADIO_ProbeLevel();` |
 
 ### Transmitting
+
+| Call | What it does | Example |
+| --- | --- | --- |
+| `RADIO_StartTx()` | keys the radio; false if it refuses | `if (RADIO_StartTx()) { ... }` |
+| `RADIO_EndTx()` | ends it, back to receive | `RADIO_EndTx();` |
+| `RADIO_TxRefusal()` | why it would refuse now, or 0 | `const char *why = RADIO_TxRefusal();` |
 
 `RADIO_StartTx()` is false if the radio refuses, and `RADIO_TxRefusal()` says why; `RADIO_EndTx()` ends it. The TX lock counts for
 apps too. Always end it in `leave`, and try it into a dummy load first. An app that writes the BK4819's registers itself gets
 round those checks, so don't. You are the one who is on the air.
+
+### The app itself
+
+| Call | What it does | Example |
+| --- | --- | --- |
+| `APP_Background(bg)` | keeps the app going after EXIT: call it from `leave`; `bg` gets `true` each tick and `false` when Bluetooth or the scratch RAM needs the app to let go, then `true` again; a regular background app keeps at most 256 bytes, a mode app all of its RAM; false if the background can't start | `static void bg(bool run) { (void)run; } if (!APP_Background(bg)) ...` |
+| `APP_Notify()` | there is news: the screen on, the green LED three times, the envelope in the top bar until it is opened, if it runs in the background | `APP_Notify();` |
+| `APP_ModeSay(text, color)` | from a mode: one line (21 characters, in capitals) on the main screen's bottom for 8 s | `APP_ModeSay("TG 1201 FROM 4417", COLOR_INFO);` |
+| `SCRATCH_Get(&len)` | the 16 KB scratch buffer and its length, from `app/scratch.h`; another app that asks ends a background app | `uint32_t len; uint8_t *buf = SCRATCH_Get(&len);` |
+| `SYS_Feature(id, rev)` | the feature table for `id`, or 0; its members are in the table below | `const InputFeature_t *in = (const InputFeature_t *)SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);` |
+| `BT_AclSend(data, len, first)` | one Bluetooth ACL packet of up to 27 bytes (`#include "bt/bt.h"`): 1 on its way, 0 no room, -1 no link | `BT_AclSend((const uint8_t *)buf, 20, true);` |
+| `malloc(n)` | a block from the app's own heap (`APP_Malloc`), given back when the app closes; the declaration is in `bt/bt.h` | `char *p = malloc(64);` |
+| `free(p)` | gives it back | `if (p) free(p);` |
+
+### The feature tables, member by member
+
+`SYS_Feature` gives one of these tables, or 0 where the system has not got it: check it, and let the app run without it.
+Each member is called through the pointer, as the examples do. The tables are in `app/input.h`, `app/serial.h`,
+`app/io.h` (IO and PERF), `app/rf.h` (RF), `app/appdata.h` (store) and `app/light.h` (lights); `app/userapp.h` includes
+all but `app/rf.h`, which an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
+
+```c
+#include "app/userapp.h"
+#include "app/rf.h"    /* RfFeature_t */
+#include "board.h"     /* PIN_WIRE */
+const InputFeature_t   *in   = (const InputFeature_t *)SYS_Feature(SYS_FEATURE_INPUT,  INPUT_FEATURE_REV);
+const SerialFeature_t  *ser  = (const SerialFeature_t *)SYS_Feature(SYS_FEATURE_SERIAL, SERIAL_FEATURE_REV);
+const IoFeature_t      *io   = (const IoFeature_t *)SYS_Feature(SYS_FEATURE_IO,     IO_FEATURE_REV);
+const PerfFeature_t    *perf = (const PerfFeature_t *)SYS_Feature(SYS_FEATURE_PERF,   PERF_FEATURE_REV);
+const RfFeature_t      *rf   = (const RfFeature_t *)SYS_Feature(SYS_FEATURE_RF,     RF_FEATURE_REV);
+const StorageFeature_t *st   = (const StorageFeature_t *)SYS_Feature(SYS_FEATURE_STORE,  APPDATA_FEATURE_REV);
+const LightFeature_t   *light = (const LightFeature_t *)SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV);
+```
+
+The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
+
+| Table | Call | What it does | Example |
+| --- | --- | --- | --- |
+| `input` | `down` | every contact down now, one bit each | `if (in->down() & INPUT_PTT) ...` |
+| `input` | `edges` | the changes since the last call, oldest first, up to `max` | `InputEdge_t e[4]; uint8_t n = in->edges(e, 4);` |
+| `input` | `claim` | takes contacts from the radio; false if one is claimed already or no app is open | `in->claim(INPUT_PTT);` |
+| `input` | `release` | gives them back | `in->release(INPUT_PTT);` |
+| `serial` | `claim` | takes the cable as this app's session; false while programming, an update or the remote's picture is coming in | `if (ser->claim()) ...` |
+| `serial` | `read` | the bytes since the claim or the last read | `uint8_t b[32]; uint16_t n = ser->read(b, sizeof b);` |
+| `serial` | `write` | sends bytes; 0 when the session is not this app's | `ser->write((const uint8_t *)"AT\n", 3);` |
+| `serial` | `release` | gives the cable back | `ser->release();` |
+| `io` | `pin_claim` | takes PC6 (`PIN_WIRE`, `#include "board.h"`) as `IO_MODE_IN`, `IO_MODE_OUT_LO` or `IO_MODE_OUT_HI`; true if the app has it | `io->pin_claim(PIN_WIRE, IO_MODE_IN);` |
+| `io` | `pin_read` | the pin's level | `bool high = io->pin_read(PIN_WIRE);` |
+| `io` | `pin_write` | drives an output | `io->pin_write(PIN_WIRE, true);` |
+| `io` | `pin_release` | puts it back to an input | `io->pin_release(PIN_WIRE);` |
+| `io` | `analog_stream` | the wire into `ring` at `WIRE_RATE` (`driver/wire.h`), filled in the interrupt | `int16_t ring[32]; io->analog_stream(PIN_WIRE, WIRE_RATE, ring, 32);` |
+| `io` | `analog_read` | the newest sample | `int16_t s = io->analog_read(PIN_WIRE);` |
+| `io` | `analog_stop` | stops the stream | `io->analog_stop();` |
+| `perf` | `set` | 0 the system's clock, 1 the FM receiver's 160 MHz (refused in the shipped build) | `perf->set(0);` |
+| `perf` | `level` | the level now | `uint8_t l = perf->level();` |
+| `rf` | `request` | a handle, or 0 refused (`why` says why) | `uint8_t h = rf->request(14550000, RF_POWER_CALIBRATED, RF_MODE_AS_IS, 60000);` |
+| `rf` | `prepare` | retunes with the PA off, ready to key | `rf->prepare(h);` |
+| `rf` | `key` | keys or unkeys; in `RF_MODE_CW` it is one mark | `rf->key(h, true);` |
+| `rf` | `release` | puts the frequency back | `rf->release(h);` |
+| `rf` | `session` | the open APP_RF app keeps the 2 ms loop | `rf->session(true);` |
+| `rf` | `overlay` | `RF_OVERLAY_USB`: USB, 700 Hz, squelch open | `rf->overlay(RF_OVERLAY_USB);` |
+| `rf` | `sidetone` | a beep with the mark | `rf->sidetone(700, 200);` |
+| `rf` | `cancel` | stops it now | `rf->cancel();` |
+| `rf` | `why` | the last reason: `"OK"` or the refusal | `const char *why = rf->why();` |
+| `store` | `load` | how many bytes were read into `buf` from `key`; 0: nothing there or refused | `uint32_t kept; st->load(0x4B455953u, &kept, sizeof kept);` |
+| `store` | `save` | how many bytes were written; 0: refused. The open app only, at most one save every 5 s | `st->save(0x4B455953u, &kept, sizeof kept);` |
+| `light` | `flashlight` | on or off: PB6, the LAMP light | `light->flashlight(true);` |
+| `light` | `backlight` | on or off: PB7, the LCD light; no brightness | `light->backlight(false);` |
+| `light` | `led` | red and green, each on or off (PR0, PB9) | `light->led(true, true);` |
+
+## The interface, and what a system promises
+
+An app is not built with the system. It is linked against a table of fixed entries (`src/module/modules.def`, one
+jump per function at a fixed address) and a radio runs it when its major number matches and the system has at least
+as many entries as the app was built against (`src/module/loader.c`). That is what lets an app built last year run on
+today's firmware.
+
+### Never move, never remove
+
+- `fn` and `var` lines are numbered by position. A new one goes at the **end** of its list; nothing in front of it
+  moves. Removing one is the same as moving every one after it.
+- `fn NAME=TARGET` renames the function inside the system only: the modules keep calling `NAME`. This is how a system
+  function is renamed without breaking an app.
+- A variable never shrinks: an app's code was built with the room it had.
+- A new variable comes with a new function, in the same release. The loader counts functions only, so a `var` line
+  records how many the system had when the variable appeared (`tools/api.baseline`), and a module that uses one says
+  it needs at least that many: `tools/modstamp.py` stamps it. A variable added without a function could not be told
+  from one that is not there at all, so `--release` refuses it.
+- An app that leaves the firmware leaves a `gap` line where it was, so what follows keeps its place. The gap's id
+  (in its comment) is retired: a new app does not take it.
+- A function's arguments, or a struct an app sees (`Vfo_t`, `AppDef_t`, `Channel_t`, `BtLeStats_t`, `BtRaw_t` and
+  the rest in `src/module/abi.h`), changing is a new **major**: every app has to be built again. The owner decides
+  that, not a patch.
+
+### What holds it
+
+| Where | What it stops |
+| --- | --- |
+| `tools/api.baseline` | what the last release promised: every function and variable in order, every app slot. It is written only by `python tools/mkapi.py --release`, at release time |
+| `python tools/mkapi.py --check` (in `make check`) | an entry moved, renamed, resized or removed, a new major, an app put where a gap was. Adding at the end passes and says the release step is due |
+| `src/module/abi.h` (generated) | a field added, moved or resized in a struct an app sees — the size and every field's offset, so a swap of two members is caught too; `sizeof(Vfo_t) <= 64` against `var gVfo 64`. `tests/abi_host.py` adds a field to each one, swaps two members of the input structs, and expects the build to stop |
+| `tests/input_host.py`, `tests/feature_host.py` (in `make check`) | a claimed contact that still reaches the radio, a claim that outlives its app, a table whose size or revision lies, an edge with the wrong time or order, and the example app not compiling |
+| `tools/modstamp.py` (the build) | an app claiming more of the table than it calls. It used to be stamped with the whole `API_COUNT`, so an app that calls one function needed the newest system; now its header says the last entry it uses: the last function it calls, plus one, or the release a variable it uses appeared in. A name it cannot place stamps the whole `API_COUNT` |
+
+Frozen and unsupported: `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and
+`le_hci_send_acl_packet`. They are in the table for the apps that were built with them and are not to be used by new
+ones; they are not removed (that would move everything after them). The system's own services are the ones documented
+above.
+
+### Features an app can do without
+
+One capability is not always one table entry. A **feature** is a table of functions an app asks for by id and
+revision, `SYS_Feature(id, min_rev)`, which returns a pointer or NULL. It grows without moving anything, and an app
+can check for it and do without at run time — but what that takes to *install* is below.
+
+| id | the table | what it is |
+| --- | --- | --- |
+| 1 | `InputFeature_t` (`app/input.h`) | the keypad and both PTTs as levels and edges, and claiming a contact |
+| 2 | `SerialFeature_t` (`app/serial.h`) | the cable as a session for the open app: claim, read, write, release |
+| 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the receive-audio wire (PC6) as a 24 kHz stream, and read |
+| 4 | `PerfFeature_t` (`app/io.h`) | two fixed clock levels: 0 the system's, 1 the FM receiver's 160 MHz |
+| 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel, and `why()` for the last refusal |
+| 6 | `StorageFeature_t` (`app/appdata.h`) | an app's own 256 bytes in the external flash: load and save |
+| 7 | `LightFeature_t` (`app/light.h`) | the flashlight, the LCD backlight and the red/green LEDs, driven directly |
+
+Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
+compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
+`web/examples/keys.c` does), not with the whole of its own header, and asks for the oldest `rev` it can use. The sizes
+an app reads are pinned by a static assert in the header, so the build stops if one changes.
+
+**To install, the system needs the entry.** `SYS_Feature` is an ordinary system function, so an app that calls it is
+stamped with a system that has it (209 entries at the time of writing) and is refused by an older one before it runs:
+its "ask and do without" code never gets the chance. An optional import (an app installed without the entry, and
+`SYS_Feature` answering 0) is what the plan asks for and is not built yet; until it is, a feature-using app needs a
+build whose system has the entry.
+
+The input feature is why an app can treat PTT as a key. A **contact** is one bit (`INPUT_PTT_A`, `INPUT_PTT_B`, and the
+keypad's own codes, `KEY_1` and so on); `down()` is a mask of what is down now, and `edges()` gives the changes since
+the last call with a millisecond count that only grows. `claim()` takes contacts from the radio while the app is open:
+a claimed PTT does not key the radio and does not close the app, a claimed key is not delivered to `key()`, and no
+other claim can take them. Claims end when the app goes — EXIT, a call's MENU, eviction, the power switch, or into the
+background, where it has no contacts at all — and only that app ends them: another app's eviction leaves them alone. A
+PTT still held then is the radio's again only after it has been let go, so EXIT with a finger on PTT does not start a transmission.
+The feature is the **open app's**. `app.c` calls `INPUT_Open` when one opens: claims from before end there, and an
+app reads only the edges since it opened, so the key that opened it is not one of its own. A background app's tick has
+nothing to claim or read. The power switch is not a contact at all, and neither it nor EXIT can be claimed: an app
+always has a way out. A claimed key stops right there, before the core acts on it, so nothing else on the radio sees it
+either. Edges carry the system's millisecond count (`gAppsUptimeMs`), the same one the rest of the interface uses. The top-level `key()` still gets every key nobody claimed.
+The RF feature is the **radio itself**, for an app that declares `#define APP_RF "..."` in its source (the page
+builder writes the capability marker into the app's header; an RF app cannot also use `APP_MODE` or `APP_MODES`, and an app built
+outside this page must write `"RF\0"` at offset 44 of its header itself). Every entry is
+refused unless the core's `MODULES_RfAllowed` sees that marker, and every grant also passes the radio's own checks.
+`request(freq, power, mode, max_ms)` returns a handle (0 refused; `why()` says why) and **only** accepts the channel's
+calibrated power (`0`), the radio's current mode (`0`) and at most `APPTX_CEILING_MS`; a frequency the TX lock,
+calibration or path refuses; and it refuses a core that has the radio (programming, an update, the picture), a radio
+already keyed, a second request and an app that holds PC6, the wire or the fast clock. `prepare(h)` retunes with the
+PA off, `key(h, on)` keys and unkeys (a new mark inside the 4 + 1 + 5 ms gap after an unkey is refused with
+`RADIO HELD`; `RF_GAP_MS` is 10), `release(h)` puts the frequency back; the app's own deadline, a link takeover,
+leave, eviction and the power switch all end in receive. `session(true)` is for the open, foreground APP_RF app: the
+core keeps the 2 ms loop and defers display to 20 ms, Bluetooth to 10 ms and serial parsing to 5 ms; those are the
+requested figures, not measurements. `overlay(1)` is the receive overlay: USB with a 700 Hz beat and the squelch held
+open, `gVfo` unchanged, with scan, dual watch, call takeover and key beeps suppressed and restored when the overlay
+ends (`overlay(0)`, reset or leave). `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
+**CW is a mode of the request (table revision 2).** `request(freq, RF_POWER_CALIBRATED, RF_MODE_CW, max_ms)` asks for
+the channel's own frequency and power as a CW carrier: `prepare(h)` puts the PA-off path up, `key(h, on)` is one mark
+(the 4 ms ramp, 1 ms dead time and 5 ms settle are inside `RADIO_CwKeyTx`, and the radio is receiving again when it
+returns), so an app prepares again in the gap before its next mark. The band, calibration and serial checks are the
+radio's own (`RADIO_CwTxRefusalAt`), and `why()` carries that message itself: a channel whose calibration endpoint is
+erased is refused (`NO CW: CALIB FF`) while voice still admits it, and cable bytes are refused as `SERIAL WAIT` (a
+remote's command as `CABLE ACTIVE`) for either mode. A mark may take a
+`sidetone` (the MCU's DAC; the BK4819's generator would go out on the carrier), and `cancel()` ends it at the falling
+edge. MORSE's CW RADIO screen (`5` in the app, in UV-5R-Mini-Apps) is the worked example: it claims PTT-A and PTT-B as
+paddles, keys the channel, and every run passes the same transmit gates as a voice PTT.
+`RADIO_StartTx`/`RADIO_EndTx` and `FMTX_*` remain v1 raw calls: APP_RF does not gate them, because installed apps
+(and FM RADIO) call them without it. The phase-0 APPTX nets end an app's raw TX on leave and at the ceiling; this
+build's `APP_FMTX_ENABLE=0` means raw `FMTX_*` is not tracked by APPTX here. See DECISIONS 9.6 for the owner's
+compatibility choice. The RF example is `web/examples/rf.c`: it takes `SYS_FEATURE_RF`, requests 145.500 MHz at the channel's calibrated power, shows `why()` when the core refuses, and MENU prepares and keys. A source with `#define APP_RF` gets the page builder's `"RF\0"` marker and its card shows an RF warning beside the `APP_MOD` hardware warning; `web/lib/ours.js` builds that flag from the same marker.
+
+The serial feature is the **cable** as a session, for a serial tool on the K1 jack (not a second programming path).
+The open app claims it, then `read()` gets the bytes that came since the claim or the last read and `write()` sends
+its own. **Programming always comes first:** every byte still goes through the programming path, a CHIRP hello starts a
+programming session and ends the app's claim at once, and only what programming did not take reaches the app. A claim
+is refused while an update is coming in, the remote's picture is coming in or a programming session runs, and every
+write checks the same three: an update's bytes are not the app's either.
+Like the contacts, the session is the open app's: it ends when the app goes (EXIT, eviction, the power switch, an empty
+battery) or into the background, and only that app ends it. A byte that comes while nothing is claimed is dropped. The
+radio does not transmit while the cable is active, session or not. A debug build's monitor shares the cable: its `!`
+commands are bytes like any other, so an open session sees them and the monitor sees the app's writes (a release build
+has no monitor). `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a line, and it
+says `NO FEATURE` on a system without the table, else `NO SESSION` when the link is programming's or refused.
+
+The storage feature is an app's **own 256 bytes**, kept in the external flash (the owner's option E, `docs/APP-API-DECISIONS.md`).
+It is `SYS_FEATURE_STORE`: `load(key, buf, len)` and `save(key, buf, len)`, both returning the bytes read or written (0:
+nothing there, or refused). `key` is the app's own tag for the bytes, so an app that changes its layout can start again.
+Only an app of the external flash has the two 4 KB sectors after its image; one built into the system gets 0 from both.
+Each save writes the sector that does not hold the newest valid record, so a power cut in the middle leaves the one
+before it; a sequence number and a CRC pick the newest, and at most one save happens every 5 s for each app
+(opening the app again does not buy another, and one app's save does not spend another's). Nothing is saved while the app is in the background, and taking the app off the shelf erases its
+sectors with the rest of it. A system without the table answers NULL and the app runs without storage: `web/examples/keys.c`
+shows the count it keeps, or `NO STORE`.
+
+The pins feature is the **core's own table of free pins**, and it is short on purpose. Only **PC6** is measured free
+(the receive-audio wire may be soldered to it); every other pin — the power hold and switch, both PTTs, the external
+flash's select, the BK4819 bus, the LCD, the keypad — is refused, whether or not the build uses it. `claim(pin, mode)`
+takes PC6 as an input with no pulls (mode 0) or an output low or high (1, 2); `read()` follows the pin, `write()` only
+drives an output, and `release()` puts it back to an input. A claimed pin goes back to that input on leave, eviction
+and the power switch too, so a bug in an app cannot leave a pin driving.
+`analog_stream(pin, rate, ring, n)` is the wire: PC6, 24000 Hz, into the app's ring (it must hold a block of 32),
+filled in the interrupt; `analog_read()` is the last sample, and `analog_stop()` stops it. It is refused if the wire is
+already somebody's (FM, another app's `WIRE_*`) or if the app drives the pin. The battery is not an analog channel
+here: it stays behind `BATTERY_*`. `PERF_Set(level)` is the clock: level 0 is the system's own, level 1 the FM
+receiver's 160 MHz (`FMRX_ClockFast`) with the tick rate set for it. **Level 1 is refused in the shipped build**: the
+rate its clock gives the timer is arithmetic (160 MHz / 64) and not a measurement, and the FM radio measures its own
+(`bcast.c`); `PERF_FAST_MEASURED` in `io.c` turns it on once a person has measured it. With the level on, it is also
+refused while a Bluetooth link is up, while programming, while an update runs and while the wire samples, because each
+set the clock up for itself. Both go back on leave, and a programming session, an update or the remote's picture taking
+the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`). `web/examples/pin.c` is the example: it samples PC6, MENU switches it to a driven output, EXIT releases it, and a wire another user has says `NO WIRE`; its `APP_MOD` card says the pad is a hardware change.
+
+### Lights
+
+The lights feature is **direct control of the radio's three lights**: the flashlight (PB6, the LAMP light), the LCD
+backlight (PB7) and the two LEDs (red PR0, green PB9), through `SYS_FEATURE_LIGHT` (`LightFeature_t`). `flashlight(on)`
+and `backlight(on)` each switch one on or off, and `led(red, green)` sets both LEDs in one call. **The backlight has no
+brightness or dimming:** PB7 is a plain GPIO, and no PWM pin is known on this board (`docs/ROADMAP.md` 2.6); a later
+revision of the table can add a level member if a person measures one.
+The radio drives the LEDs itself too — red while transmitting, green while the squelch is open — so it can write them
+back while an app holds one; set them again when it matters (FKEY does it every tick while the key is down).
+`LIGHT_Reset` is the core's: when the app goes (EXIT, eviction, a call, sleep, the power switch) the flashlight and
+both LEDs are off and the backlight goes back to the state the core's timer has (on if it was on), so an app cannot
+leave it lit past that timer. `web/examples/fkey.c` is the example: it claims the F key, keeps both LEDs on while the
+key is held, and puts them out when it is let go.
+
+### What happens when an app goes
+
+An app that keyed the radio and then left (EXIT, evicted from its place, the power switch, an empty battery) leaves
+nothing on the air: the system ends the transmission, closes the FM transmitter and puts the PA off after its
+`leave()` returns, whatever the app did or forgot. A transmission an app keyed also ends by itself at the ceiling:
+15 s × TX TIMEOUT while that is 1–3, else 60 s, even with TX TIMEOUT off (`APPTX_CEILING_MS` in `src/app/apptx.h`).
+The ceiling is the app's only: the radio's own voice PTT, a DTMF sequence, a repeater tail and a call tone follow the
+TX TIMEOUT setting alone, exactly as before, so TX TIMEOUT 4–12 still allows 60–180 s. An FM broadcast is not keyed,
+and is not cut.
 
 ## Examples
 
@@ -173,6 +444,13 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | WATCH | borrowing the receiver, levels, bars |
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
+| KEYS | the keypad and both PTTs as levels and edges, and a claim |
+| FKEY | the F (#) key claimed: the radio's F modifier is off, both LEDs are on while it is held, and the screen says `# PRESSED` |
+| SERIAL | the cable as a session |
+| RF | the guarded radio: `APP_RF`, request, prepare, key, why |
+| PIN | the one free pin, PC6: sample the wire, drive it from MENU, release on EXIT; an `APP_MOD` card because it needs the pad |
+| KEYS | the input feature: every contact as a level and as edges, PTT claimed so it does not key the radio, and the fallback when the feature is not there |
+| SERIAL | the serial session: reads and writes the cable, MENU sends a line, and `NO SESSION` while programming has it |
 
 ### Our apps
 
@@ -269,7 +547,10 @@ version's own Makefile and puts other files and another place in. An app of seve
 are not in a build; the page picks a free one and writes it into the header. With a shelf ([PATCH-UPDATE](PATCH-UPDATE.md)) it links
 once, for the run slot. Without one it links twice, first for the size, and picks a place that no site app wants, then one of an app
 that is off by default, then any free one. It builds against the newest version whose interface the radio has. `node tests/userapp_host.mjs` builds the
-examples with the site's compiler (`--emu`: and puts one into the built image in the emulator). Repositories: `web/sources.js`,
+examples with the site's compiler (`--emu`: and puts one into the built image in the emulator); `node tests/input_emu.mjs`
+opens KEYS in the emulator and checks what a claimed key does (`web/examples/keys.c`); `node tests/oldapps_emu.mjs`
+builds every app of the apps repo and opens and leaves each one in the emulator, which is what a change to this
+interface has to keep working. Repositories: `web/sources.js`,
 `web/lib/repos.js` (`node tests/repos_host.mjs`), `web/lib/ownbuild.js`.
 
 ## In the background
@@ -308,5 +589,51 @@ screen's bottom for 8 s, as other radios show who talks or an APRS station. Say 
 
 The same shape in every mode app: `vm_start()` from `enter()`, `vm_tick(run)` given to `APP_Background` in `leave()`, `vm_end()`
 for `tick(false)`, `vm_regs()` every 250 ms for the chip registers the mode needs (the system may set them back), `vm_who()` for
-the line. APRS (in this repository, `src/app/aprs.c`), P25 and NXDN do this.
+the line. APRS (in this repository, `src/radio/aprs.c`), P25 and NXDN do this.
 
+## Adding an API entry
+
+The jump table is append-only. To add one:
+
+1. Append a `fn NAME` line at the end of the `fn` list in `src/module/modules.def`; never insert it in the middle and never move an existing line. A rename is `fn NAME=TARGET`.
+2. Put the function's implementation in `src/`, and add it to the app-facing list only if it is meant to be supported.
+3. Run `python tools/mkapi.py --check`. A new entry passes and says "a release step is due"; a moved, renamed or removed one fails.
+4. At release time run `python tools/mkapi.py --release`; nothing else writes `tools/api.baseline`.
+5. Document it here, or list it as frozen below, and run `make check`.
+
+## Frozen calls
+
+These are exported so an installed app that already calls one keeps working, but they are **not supported** for new apps:
+no promise is made about their arguments, behaviour or staying in a future major. The 179 names below are frozen. The other 31 exports (named above, outside this list) are the supported surface. A function is frozen, not removed: `API_MAJOR` is still 1.
+
+- `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`
+- `APP_Heard`, `APP_HeardClear`, `APP_HoldSaves`, `APP_OwnSide`, `APP_SetAprsConf`, `APP_SetChannelMode`
+- `APP_Side`, `APP_Step`, `APP_TuneChannel`, `APP_TxRefused`, `APP_Vfo`, `AX25_BuildUi`
+- `AX25_ParseCall`, `AX25_ToText`, `BATTERY_Millivolts`, `BATTERY_Raw`, `BK4819_CssScanRead`, `BK4819_CssScanStart`
+- `BK4819_GetRSSI`, `BK4819_ReadRegister`, `BK4819_WriteRegister`, `BTPAIR_Enter`, `BTPAIR_Key`, `BTPAIR_Leave`
+- `BTPAIR_Tick`, `BT_Backend`, `BT_Caps`, `BT_GetAddress`, `BT_Init`, `BT_IsAvailable`
+- `BT_IsConnected`, `BT_LeAdvStart`, `BT_LeAdvStop`, `BT_LePoll`, `BT_LeScanStart`, `BT_LeScanStop`
+- `BT_Send`, `CALIB_Present`, `CHANNEL_Load`, `CHANNEL_Next`, `CRASH_Restarted`, `CRASH_Safe`
+- `FLASH_Read`, `FSKRX_Poll`, `FSKRX_Start`, `FSKRX_Stat`, `FSKRX_Stop`, `MON_BtReceive`
+- `MON_Event`, `MON_Line`, `MORSE_DecReset`, `MORSE_DecTick`, `MORSE_DecWpm`, `MORSE_SendStart`
+- `MORSE_SendTick`, `PROGRAM_BtReceive`, `PROGRAM_PollBt`, `RADIO_CwKey`, `RADIO_SendAfsk`, `RADIO_State`
+- `RADIO_TxTone`, `RADIO_TxToneOff`, `RADIO_TxToneSilence`, `SYSTEM_DelayMs`, `SYSTEM_DelayUs`, `SYSTEM_Ms`
+- `SYSTEM_Raw`, `SYSTEM_TicksPerSec`, `TEXT_End`, `TEXT_ModeName`, `TONE_Format`, `TONE_FromCtcss`
+- `TONE_FromDcsWord`, `TONE_Kind`, `TXLOCK_Mode`, `TXLOCK_ModeName`, `TXLOCK_Region`, `TXLOCK_RegionName`
+- `UI_FormatDec`, `UI_FormatFreq`, `UI_FormatHex`, `UI_GameCell`, `UI_GameFrame`, `UI_GameScore`
+- `UI_InfoDraw`, `UI_MenuDraw`, `UI_MeterDraw`, `UI_PrintPadded`, `UI_SpectrumBar`, `UI_SpectrumFrame`
+- `UI_SpectrumPeak`, `UI_TitleBar`, `VERSION_Build`, `RADIO_StepAt`, `RADIO_StepN`, `FSKRX_Inverted`
+- `FSKRX_Raw`, `FSKRX_SetSync`, `BTLE_Reports`, `ST7735S_SetWindow`, `ST7735S_PushPixel`, `ST7735S_End`
+- `APP_TimerSet`, `APP_TimerGet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
+- `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `BT_Raw`, `CRYPT_Sha256`, `CRYPT_Hmac`, `CRYPT_EdKey`
+- `CRYPT_EdSign`, `CRYPT_EdCheck`, `CRYPT_X25519`, `CRYPT_Seal`, `CRYPT_Open`, `FMRX_Open`
+- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`
+- `WIRE_Stop`, `WIRE_On`, `WIRE_Count`, `WIRE_Filled`, `FMRX_PcmStart`, `FMRX_PcmPut`
+- `FMRX_PcmQueued`, `FMRX_PcmStop`, `AUDIO_Start`, `AUDIO_Stop`, `AUDIO_On`, `MODULES_Head`
+- `MODULES_Row`, `SCAN_Active`, `SHELF_Free`, `TASKS_Mem`, `TASKS_Go`, `APP_FmKhz`
+- `APP_FmVolume`, `APP_SetFm`, `BCAST_ClockCheck`, `FMDIAG_Last`, `FMDIAG_Live`, `FMDIAG_Open`
+- `FMRX_Stereo`, `FMRX_ToneFill`, `FMRX_TooFast`, `RDS_CallSign`, `RDS_Info`, `RDS_Poll`
+- `RDS_PtyName`, `UI_FmDraw`, `UI_RdsDraw`, `FMTX_Close`, `FMTX_Key`, `FMTX_Open`
+- `FMTX_RateHz`, `FMTX_Second`, `FMTX_SetAudio`, `FMTX_SetPower`, `FMTX_Tune`
+- `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_Start`
+- `ll_hci_create_conn`, `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `le_hci_send_acl_packet`

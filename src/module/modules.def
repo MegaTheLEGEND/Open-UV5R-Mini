@@ -216,6 +216,12 @@ fn FMTX_SetAudio
 fn FMTX_SetPower
 fn FMTX_Tune
 
+# the optional features (module/feature.h): tables an app asks for by id and revision
+fn SYS_Feature
+
+# TIMER's clocks as the system keeps them while the app is closed (app/apps.h)
+fn APP_TimerGet
+
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
 var gAppsUptimeMs 4

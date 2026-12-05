@@ -100,6 +100,7 @@ extern uint32_t gFmClkCon1Was;           /* CLK_CON1 as the bootloader left it, 
 uint32_t FMRX_SysMHz(void);      /* the CPU clock now, from the clock registers */
 /* the FM radio's fast clock (160 MHz, flash divider / 1), also for the Bluetooth controller (bt_le.c); back = as before */
 void     FMRX_ClockFast(void);
+bool     FMRX_ClockIsFast(void);   /* true: the clock really is the fast one (clock_fast may leave it) */
 void     FMRX_ClockBack(void);
 bool     FMRX_Open(uint32_t khz, uint32_t mode);   /* FMRX_DAC | FMRX_RX for the radio */
 void     FMRX_ToneFill(void);    /* DAC only: keep a 1 kHz test tone in the DAC buffer (call every tick) */
@@ -110,6 +111,7 @@ bool     FMRX_BeepPrepare(void);
 void     FMRX_BeepOff(void);
 bool     FMRX_Beep(uint16_t hz, uint16_t ms);
 void     FMRX_BeepTick(uint16_t dt_ms);
+void     FMRX_BeepCancel(void);    /* the beep off now, the DAC stays open for the next one */
 bool     FMRX_Beeping(void);
 /* An app's own sound, 8 000 samples a second (decoded digital voice): FMRX_PcmStart opens the DAC as for the beeps and turns the
  * amp on; FMRX_PcmPut queues samples (returns how many fitted: 512 at most are queued, 64 ms; keep the rest and put it in as FMRX_PcmQueued falls); FMRX_PcmStop ends it. The DAC is

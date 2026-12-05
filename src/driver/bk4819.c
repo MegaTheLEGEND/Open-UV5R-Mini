@@ -80,6 +80,9 @@ void BK4819_Init(void)
 	 * only pull SDATA low when it answers a read: without the pull-up the 1-bits float, and on a radio
 	 * (2026-11-21) the RSSI read as about 6 (-157 dBm) with a strong signal and the squelch only blinked open. */
 	GPIO_SetPullUp(PIN_BK4819_SDATA, true);
+	/* The PA is off before any radio setting or app runs. A reset must not leave the previous session's PA
+	 * keyed; this is the hardware default the app API relies on. */
+	BK4819_SetPa(0, 0);
 
 	BK4819_WriteRegister(BK4819_REG_00, 0x8000);
 	BK4819_WriteRegister(BK4819_REG_00, 0x0000);
@@ -114,6 +117,11 @@ void BK4819_Init(void)
 	BK4819_WriteRegister(BK4819_REG_77, 0x88EF);
 	BK4819_WriteRegister(BK4819_REG_4F, 0x3732);
 	BK4819_WriteRegister(BK4819_REG_26, 0x13A0);
+	/* The registers only this kind's stock init writes (variant/nrfb.c for V0.04): the V0.27-derived sequence above
+	 * has no values for them, and the chip stayed at its reset state, which is not how the radio's own firmware has
+	 * it. */
+	for (unsigned i = 0; i < gVariantInitExtraN; i++)
+		BK4819_WriteRegister(gVariantInitExtra[i][0], gVariantInitExtra[i][1]);
 }
 
 void BK4819_SetMode(BK4819_Mode_t mode)
@@ -478,11 +486,15 @@ void BK4819_SetPa(uint8_t bias, uint8_t gain)
 	BK4819_WriteRegister(BK4819_REG_36, bias ? (uint16_t)(bias << 8 | gain) : 0x007F);
 }
 
-/* Mic gain: REG_7D low 5 bits, as stock sets it when transmit starts (0x01E504FE: (REG_7D & ~0x1F) | (calibration
- * 0xF210 & 0x1F)). */
+/* Mic gain: REG_7D bits 0..4 on NRF and bits 0..5 on NRFB, as stock sets it when transmit starts (stock NRFB
+ * 0x01E507E2: (REG_7D & ~0x3F) | (calibration 0xF210 & 0x3F); NRF 0x01E504FE the same with 0x1F). The mask is the
+ * variant's: a 6-bit calibration byte cut to 5 bits made the microphone much quieter (2026-12-05). */
 void BK4819_SetMicGain(uint8_t gain)
 {
-	BK4819_WriteRegister(BK4819_REG_7D, (uint16_t)((BK4819_ReadRegister(BK4819_REG_7D) & ~0x1Fu) | (gain & 0x1Fu)));
+	uint16_t m = gVariant.mic_mask;
+
+	BK4819_WriteRegister(BK4819_REG_7D,
+		(uint16_t)((BK4819_ReadRegister(BK4819_REG_7D) & (uint16_t)~m) | (gain & m)));
 }
 
 void BK4819_TxMute(bool on)
