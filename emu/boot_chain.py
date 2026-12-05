@@ -46,6 +46,7 @@ def main():
     ap.add_argument('--ext')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
+    ap.add_argument('--pins', action='store_true', help='with --serve: changes of the lamp/backlight/LED pins and the P33 red LED, as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--add', action='append', default=[], metavar='ADDR=FILE', help='a module put into the flash at an address')
     ap.add_argument('--limit', type=int, default=120_000_000)
@@ -371,8 +372,8 @@ def main():
         if a.calib:
             for n, v in (('CALIB_Present', lambda c: 1), ('CALIB_PaBias', lambda c: 40 if c.R[1] & 255 else 100), ('CALIB_PaGain', lambda c: 0x80)):
                 m.observe[sysm[n]] = lambda c, v=v: ret(v(c))
-        for n in sysm:                           # not drawn: it takes most of the time
-            if n.startswith('ST7735S_') or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
+        for n in sysm:                           # not drawn: it takes most of the time. The backlight is a pin: keep it real when pins are watched
+            if (n.startswith('ST7735S_') and not (a.pins and n == 'ST7735S_SetBacklight')) or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
                 m.observe[sysm[n]] = lambda c: ret()
         if a.texts:
             def text(c):
@@ -408,6 +409,25 @@ def main():
         p.write_hooks[0x1E4300] = aes_con
         p.write_hooks[0x1E4308] = lambda base, v: ak.append(v.to_bytes(4, 'little'))
         p.write_hooks[0x1E4304] = lambda base, v: ad.append(v.to_bytes(4, 'little'))
+        if a.pins:                               # the lights an app drives: PB6 lamp, PB7 backlight, PB9 green; PR0 red
+            pb_last = [None]
+            pb_old = p.write_hooks.get(0x1E5040)
+
+            def pb_watch(base, v):
+                if pb_old:
+                    pb_old(base, v)
+                mask = (1 << 6) | (1 << 7) | (1 << 9)
+                if pb_last[0] is None or (v ^ pb_last[0]) & mask:
+                    pb_last[0] = v
+                    print('#pb %04x' % (v & 0xFFFF), flush=True)
+            p.write_hooks[0x1E5040] = pb_watch
+            pr_last = [-1]
+
+            def pr_watch(reg, v):
+                if (v ^ pr_last[0]) & 1:
+                    print('#pr %02x' % v, flush=True)
+                pr_last[0] = v
+            p.p33_watch = pr_watch
         seed = [1]
 
         def rand(base):
