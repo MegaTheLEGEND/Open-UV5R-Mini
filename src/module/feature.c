@@ -5,6 +5,7 @@
 #endif
 #include "app/appdata.h"
 #include "app/io.h"
+#include "app/light.h"
 #include "app/rf.h"
 #include "app/serial.h"
 
@@ -81,6 +82,16 @@ static const StorageFeature_t STORE_FEATURE = {
 	.save = APP_Save,
 };
 
+/* The flashlight, the LCD backlight and the two LEDs (app/light.c). Always in the build: the core resets them when
+ * the app goes, so an app cannot leave the screen dark or an LED on. */
+static const LightFeature_t LIGHT_FEATURE = {
+	.size = sizeof(LightFeature_t),
+	.rev = LIGHT_FEATURE_REV,
+	.flashlight = LIGHT_Flashlight,
+	.backlight = LIGHT_Backlight,
+	.led = LIGHT_Led,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -93,6 +104,7 @@ static const struct {
 	{ SYS_FEATURE_PERF, &PERF_FEATURE },
 	{ SYS_FEATURE_RF, &RF_FEATURE },
 	{ SYS_FEATURE_STORE, &STORE_FEATURE },
+	{ SYS_FEATURE_LIGHT, &LIGHT_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

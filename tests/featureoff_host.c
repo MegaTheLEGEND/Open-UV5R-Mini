@@ -7,6 +7,7 @@
 #include "app/appdata.h"
 #include "app/input.h"
 #include "app/io.h"
+#include "app/light.h"
 #include "app/rf.h"
 #include "app/serial.h"
 
@@ -46,6 +47,11 @@ bool RF_Sidetone(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; return false; }
 void RF_Cancel(void) { }
 const char *RF_Why(void) { return 0; }
 
+/* app/light.c's: the lights are in every build (the core resets them); this test only asks that the table is there */
+void LIGHT_Flashlight(bool on) { (void)on; }
+void LIGHT_Backlight(bool on) { (void)on; }
+void LIGHT_Led(bool red, bool green) { (void)red; (void)green; }
+
 
 
 
@@ -64,6 +70,7 @@ int main(void)
 	ok(SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV + 1) == 0, "a newer revision: NULL");
 	ok(SYS_Feature(0, 0) == 0 && SYS_Feature(99, 0) == 0, "no other id resolves either");
 	ok(SYS_Feature(SYS_FEATURE_SERIAL, SERIAL_FEATURE_REV) != 0, "the cable's session is in every build (it is not the input feature)");
+	ok(SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV) != 0, "so are the lights, so the core can always clear them");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails ? 1 : 0;

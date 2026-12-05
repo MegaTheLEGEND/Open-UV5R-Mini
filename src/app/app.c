@@ -15,6 +15,7 @@
 #include "app/appdata.h"
 #include "app/input.h"
 #include "app/io.h"
+#include "app/light.h"
 #include "app/rf.h"
 #include "app/serial.h"
 #include "app/serialguard.h"
@@ -2601,6 +2602,7 @@ void APP_Evicted(const AppDef_t *a)
 #endif
 	SERIAL_Reset(a);                     /* and the cable is not its session any more (app/serial.c) */
 	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset();                     /* the flashlight and LEDs off, the screen lit (app/light.c) */
 	RF_Reset(a);
 	APPDATA_Reset(a);                    /* nor does its record follow it out of the run slot (app/appdata.c) */
 }
@@ -2641,6 +2643,7 @@ static void app_leave(const AppDef_t *a)
 #endif
 	SERIAL_Reset(a);
 	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset();                     /* the flashlight and LEDs off, the screen lit (app/light.c) */
 	RF_Reset(a);
 	APPDATA_Reset(a);                    /* its bytes stay in the flash, but not open to it any more (app/appdata.c) */
 	if (a && s_bg != a)
@@ -4336,6 +4339,7 @@ static void sleep_enter(void)
 #endif
 		SERIAL_Reset(s_app);             /* nor is the cable its session (app/serial.c) */
 	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset();                     /* and the lights (app/light.c) */
 		RF_Reset(s_app);
 		APPDATA_Reset(s_app);
 		s_paused = s_sleep_paused = true;
@@ -5415,6 +5419,7 @@ void APP_Tick(void)
 #endif
 		SERIAL_Reset(s_app);             /* and the cable is not its session (app/serial.c) */
 	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset();                     /* and the lights (app/light.c) */
 		RF_Reset(s_app);
 		APPDATA_Reset(s_app);
 		s_paused = true;

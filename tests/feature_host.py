@@ -51,6 +51,7 @@ def main():
     rc |= ok('#include "app/input.h"' in ua and '#include "app/serial.h"' in ua and '#include "module/feature.h"' in ua,
              'userapp.h: an app sees the feature, the input table and the serial session')
     rc |= ok('#include "app/appdata.h"' in ua, 'userapp.h: and the storage table (app/appdata.h)')
+    rc |= ok('#include "app/light.h"' in ua, 'userapp.h: and the lights table (app/light.h)')
     ih = read('src', 'app', 'input.h')
     rc |= ok('sizeof(InputEdge_t) == 8' in ih and 'sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS' in ih,
              'input.h: the table and an edge keep their size where an app reads them')

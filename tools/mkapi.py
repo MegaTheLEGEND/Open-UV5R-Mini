@@ -73,6 +73,8 @@ ABI = [
      [('size', 0), ('rev', 2), ('request', 4), ('prepare', 8), ('key', 12), ('release', 16), ('session', 20),
       ('overlay', 24), ('sidetone', 28), ('cancel', 32), ('why', 36)]),
     ('StorageFeature_t', 'app/appdata.h', 12, [('size', 0), ('rev', 2), ('load', 4), ('save', 8)]),
+    ('LightFeature_t', 'app/light.h', 16,
+     [('size', 0), ('rev', 2), ('flashlight', 4), ('backlight', 8), ('led', 12)]),
     ('ModRow_t', 'module/loader.h', 16,
      [('def', 0), ('name', 4), ('ver', 8), ('size', 10), ('id', 12), ('flags', 13), ('shelf', 14)]),
     ('TextEntry_t', 'ui/textentry.h', 16,
@@ -87,7 +89,8 @@ ABI_VARS = [('Vfo_t', 'gVfo'), ('BtLeStats_t', 'gBtLe'), ('BtRaw_t', 'gBtRaw')] 
 # taken away).
 TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t'), ('SYS_FEATURE_SERIAL', 2, 'SerialFeature_t'),
           ('SYS_FEATURE_IO', 3, 'IoFeature_t'), ('SYS_FEATURE_PERF', 4, 'PerfFeature_t'),
-          ('SYS_FEATURE_RF', 5, 'RfFeature_t'), ('SYS_FEATURE_STORE', 6, 'StorageFeature_t')]
+          ('SYS_FEATURE_RF', 5, 'RfFeature_t'), ('SYS_FEATURE_STORE', 6, 'StorageFeature_t'),
+          ('SYS_FEATURE_LIGHT', 7, 'LightFeature_t')]
 ABI_PTR = {'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
 
 
