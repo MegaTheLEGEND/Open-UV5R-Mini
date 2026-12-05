@@ -645,6 +645,15 @@ void APP_TimerSet(uint8_t which, const AppTimer_t *v)
 		s_timer_end_ms = s_timer_beeps = 0;
 }
 
+/* The other way: TIMER's RAM is cleared when its app is loaded, so an app opened again takes the clocks back from here. */
+bool APP_TimerGet(uint8_t which, AppTimer_t *v)
+{
+	if (which > 1u || !v)
+		return false;
+	*v = s_timer[which];
+	return true;
+}
+
 static uint32_t timer_passed(const AppTimer_t *w) { return w->sum + (w->on ? gAppsUptimeMs - w->from : 0u); }
 
 /* true: the countdown has just ended */

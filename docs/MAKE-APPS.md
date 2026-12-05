@@ -604,7 +604,7 @@ The jump table is append-only. To add one:
 ## Frozen calls
 
 These are exported so an installed app that already calls one keeps working, but they are **not supported** for new apps:
-no promise is made about their arguments, behaviour or staying in a future major. The 178 names below are frozen. The other 31 exports (named above, outside this list) are the supported surface. A function is frozen, not removed: `API_MAJOR` is still 1.
+no promise is made about their arguments, behaviour or staying in a future major. The 179 names below are frozen. The other 31 exports (named above, outside this list) are the supported surface. A function is frozen, not removed: `API_MAJOR` is still 1.
 
 - `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`
 - `APP_Heard`, `APP_HeardClear`, `APP_HoldSaves`, `APP_OwnSide`, `APP_SetAprsConf`, `APP_SetChannelMode`
@@ -624,7 +624,7 @@ no promise is made about their arguments, behaviour or staying in a future major
 - `UI_InfoDraw`, `UI_MenuDraw`, `UI_MeterDraw`, `UI_PrintPadded`, `UI_SpectrumBar`, `UI_SpectrumFrame`
 - `UI_SpectrumPeak`, `UI_TitleBar`, `VERSION_Build`, `RADIO_StepAt`, `RADIO_StepN`, `FSKRX_Inverted`
 - `FSKRX_Raw`, `FSKRX_SetSync`, `BTLE_Reports`, `ST7735S_SetWindow`, `ST7735S_PushPixel`, `ST7735S_End`
-- `APP_TimerSet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
+- `APP_TimerSet`, `APP_TimerGet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
 - `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `BT_Raw`, `CRYPT_Sha256`, `CRYPT_Hmac`, `CRYPT_EdKey`
 - `CRYPT_EdSign`, `CRYPT_EdCheck`, `CRYPT_X25519`, `CRYPT_Seal`, `CRYPT_Open`, `FMRX_Open`
 - `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`

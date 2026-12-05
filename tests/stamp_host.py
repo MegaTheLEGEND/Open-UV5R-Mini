@@ -66,7 +66,8 @@ def main():
     ok(rc == 0 and out == str(len(fn) - 1), 'a module calling the function before the newest is stamped %d (got %r)'
        % (len(fn) - 1, out))
     rc, out = run(['--names', 'SYS_Feature'])
-    ok(rc == 0 and out == str(len(fn)), 'an app calling SYS_Feature needs the newest system (%d, got %r)' % (len(fn), out))
+    ok(rc == 0 and out == str(fn.index('SYS_Feature') + 1),
+       'an app calling SYS_Feature needs the system that has it (%d, got %r)' % (fn.index('SYS_Feature') + 1, out))
     rc, out = run(['--names', '%s,%s' % (fn[3], fn[150])])
     ok(out == '151', 'the highest of what it calls counts (got %r)' % out)
     rc, out = run(['--names', ''])
@@ -122,7 +123,7 @@ def main():
         e = e.replace('h->api_count', str(count)).replace('API_COUNT', str(sys_count))
         return bool(eval(e.replace('&&', ' and ')))   # the loader's own expression, with the case's numbers in it
 
-    newest = len(fn)                      # 209: what a module calling SYS_Feature is stamped
+    newest = fn.index('SYS_Feature') + 1  # 209: what a module calling SYS_Feature is stamped
     ok(installs(1, newest, 1, newest), 'an app that calls SYS_Feature (%d) installs on a system that has it (%d)' % (newest, newest))
     ok(not installs(1, newest, 1, newest - 1),
        'and is refused by the release before SYS_Feature (a system at %d, as it must be)' % (newest - 1))

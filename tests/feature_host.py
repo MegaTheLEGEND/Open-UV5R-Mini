@@ -39,10 +39,10 @@ def main():
         print('%s %s' % ('ok  ' if cond else 'FAIL', what))
         return 0 if cond else 1
 
-    # the entry is at the end of the table, and the baseline has it (the release step was run)
+    # the entry keeps the place app code calls, and the baseline has it (the release step was run)
     fns = [ln.split()[1].partition('=')[0] for ln in read('src', 'module', 'modules.def').splitlines()
            if ln.startswith('fn ')]
-    rc |= ok(fns and fns[-1] == 'SYS_Feature', 'modules.def: SYS_Feature is the last entry')
+    rc |= ok(len(fns) == 210 and fns[208] == 'SYS_Feature', 'modules.def: SYS_Feature keeps its place (entry 208)')
     base = [ln.split()[1] for ln in read('tools', 'api.baseline').splitlines() if ln.startswith('fn ')]
     rc |= ok(base == fns, 'api.baseline: the release with SYS_Feature is written (%d functions)' % len(fns))
 

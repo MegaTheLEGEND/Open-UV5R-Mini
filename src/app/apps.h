@@ -185,6 +185,7 @@ const AppDef_t *APP_BackgroundDef(void); /* the system: the app going on in the 
 void APP_Evicted(const AppDef_t *a);     /* the system: the run slot (module/shelf.h) is about to be written, and it is in there */
 /* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
+bool        APP_TimerGet(uint8_t which, AppTimer_t *t);   /* the clocks as the system has them; an app opened again adopts them */
 
 /* Set by app.c for the apps to read */
 extern bool     gAppsFlashOk;            /* the external flash answered (channels can be read) */
