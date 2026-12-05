@@ -4,8 +4,9 @@
     python tests/abi_host.py
 
 Compiles abi.h as a 32-bit target (the radio's pointers are 4 bytes) and then, on a copy of src/, adds a field to each
-struct in turn: every one must stop the build. Without a 32-bit compiler the header is checked for the structs that
-have no pointers (their layout is the same either way), and the rest is left to a radio build.
+struct in turn: every one must stop the build. Without a 32-bit compiler the header is still compiled, but abi.h's
+size asserts never fire, so the mutation checks are skipped (they would pass or fail for the wrong reason) and the
+structs with pointers are left to a radio build.
 """
 import os
 import shutil
@@ -30,6 +31,10 @@ def ok(cond, what):
     print('%s %s' % ('ok  ' if cond else 'FAIL', what))
     if not cond:
         fails += 1
+
+
+def skip(what):
+    print('skip %s' % what)
 
 
 def gcc(src, include, bits32=True):
@@ -70,7 +75,10 @@ def main():
         shutil.rmtree(src)
     shutil.copytree(os.path.join(ROOT, 'src'), src)
 
-    for name, header in types:
+    if not bits32:
+        skip('a field added to each of the %d structs in the ABI list: abi.h asserts their sizes only in a 32-bit build'
+             % len(types))
+    for name, header in ([] if not bits32 else types):
         p = os.path.join(src, header)
         with open(p, encoding='utf-8') as f:
             orig = f.read()
@@ -90,7 +98,9 @@ def main():
         ('app/input.h', 'InputEdge_t', 'uint8_t  contact;', 'bool     down;'),
         ('app/input.h', 'InputFeature_t', 'uint32_t (*down)(void);', 'uint8_t  (*edges)(InputEdge_t *out, uint8_t max);'),
     ]
-    for header, name, a, b in swaps:
+    if not bits32:
+        skip('two members of a struct swapped, the size unchanged: the same reason')
+    for header, name, a, b in ([] if not bits32 else swaps):
         p = os.path.join(src, header)
         with open(p, encoding='utf-8') as f:
             orig = f.read()
