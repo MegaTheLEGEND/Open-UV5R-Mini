@@ -101,7 +101,8 @@ several files at once, with their `manifest.json` if there is one.
 ## What an app can use
 
 There are three tiers. A **tier 1** call is a stable system function: it is in the tables below and keeps its meaning
-across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, storage, pins, the clock, RF):
+across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, storage, pins, the clock, RF,
+lights):
 an app checks the pointer and can draw without it, but installation still needs a system whose entry exists (the optional import is not built yet), and members are only added at the end. A
 **tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
 below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3. Every call a new app may use is
@@ -208,8 +209,8 @@ round those checks, so don't. You are the one who is on the air.
 
 `SYS_Feature` gives one of these tables, or 0 where the system has not got it: check it, and let the app run without it.
 Each member is called through the pointer, as the examples do. The tables are in `app/input.h`, `app/serial.h`,
-`app/io.h` (IO and PERF), `app/rf.h` (RF) and `app/appdata.h` (store); `app/userapp.h` includes all but `app/rf.h`, which
-an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
+`app/io.h` (IO and PERF), `app/rf.h` (RF), `app/appdata.h` (store) and `app/light.h` (lights); `app/userapp.h` includes
+all but `app/rf.h`, which an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
 
 ```c
 #include "app/userapp.h"
@@ -221,6 +222,7 @@ const IoFeature_t      *io   = (const IoFeature_t *)SYS_Feature(SYS_FEATURE_IO, 
 const PerfFeature_t    *perf = (const PerfFeature_t *)SYS_Feature(SYS_FEATURE_PERF,   PERF_FEATURE_REV);
 const RfFeature_t      *rf   = (const RfFeature_t *)SYS_Feature(SYS_FEATURE_RF,     RF_FEATURE_REV);
 const StorageFeature_t *st   = (const StorageFeature_t *)SYS_Feature(SYS_FEATURE_STORE,  APPDATA_FEATURE_REV);
+const LightFeature_t   *light = (const LightFeature_t *)SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV);
 ```
 
 The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
@@ -255,6 +257,9 @@ The full behaviour of a table is under [Features an app can do without](#feature
 | `rf` | `why` | the last reason: `"OK"` or the refusal | `const char *why = rf->why();` |
 | `store` | `load` | how many bytes were read into `buf` from `key`; 0: nothing there or refused | `uint32_t kept; st->load(0x4B455953u, &kept, sizeof kept);` |
 | `store` | `save` | how many bytes were written; 0: refused. The open app only, at most one save every 5 s | `st->save(0x4B455953u, &kept, sizeof kept);` |
+| `light` | `flashlight` | on or off: PB6, the LAMP light | `light->flashlight(true);` |
+| `light` | `backlight` | on or off: PB7, the LCD light; no brightness | `light->backlight(false);` |
+| `light` | `led` | red and green, each on or off (PR0, PB9) | `light->led(true, true);` |
 
 ## The interface, and what a system promises
 
@@ -308,6 +313,8 @@ can check for it and do without at run time — but what that takes to *install*
 | 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the receive-audio wire (PC6) as a 24 kHz stream, and read |
 | 4 | `PerfFeature_t` (`app/io.h`) | two fixed clock levels: 0 the system's, 1 the FM receiver's 160 MHz |
 | 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel, and `why()` for the last refusal |
+| 6 | `StorageFeature_t` (`app/appdata.h`) | an app's own 256 bytes in the external flash: load and save |
+| 7 | `LightFeature_t` (`app/light.h`) | the flashlight, the LCD backlight and the red/green LEDs, driven directly |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -402,6 +409,19 @@ refused while a Bluetooth link is up, while programming, while an update runs an
 set the clock up for itself. Both go back on leave, and a programming session, an update or the remote's picture taking
 the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`). `web/examples/pin.c` is the example: it samples PC6, MENU switches it to a driven output, EXIT releases it, and a wire another user has says `NO WIRE`; its `APP_MOD` card says the pad is a hardware change.
 
+### Lights
+
+The lights feature is **direct control of the radio's three lights**: the flashlight (PB6, the LAMP light), the LCD
+backlight (PB7) and the two LEDs (red PR0, green PB9), through `SYS_FEATURE_LIGHT` (`LightFeature_t`). `flashlight(on)`
+and `backlight(on)` each switch one on or off, and `led(red, green)` sets both LEDs in one call. **The backlight has no
+brightness or dimming:** PB7 is a plain GPIO, and no PWM pin is known on this board (`docs/ROADMAP.md` 2.6); a later
+revision of the table can add a level member if a person measures one.
+The radio drives the LEDs itself too — red while transmitting, green while the squelch is open — so it can write them
+back while an app holds one; set them again when it matters (FKEY does it every tick while the key is down).
+`LIGHT_Reset` is the core's: when the app goes (EXIT, eviction, a call, sleep, the power switch) the flashlight and
+both LEDs are off and the backlight is on, so an app cannot leave the screen dark. `web/examples/fkey.c` is the
+example: it claims the F key, keeps both LEDs on while the key is held, and puts them out when it is let go.
+
 ### What happens when an app goes
 
 An app that keyed the radio and then left (EXIT, evicted from its place, the power switch, an empty battery) leaves
@@ -424,7 +444,7 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
 | KEYS | the keypad and both PTTs as levels and edges, and a claim |
-| FKEY | the F (#) key claimed: the radio's F modifier is off, and each press shows `# PRESSED` |
+| FKEY | the F (#) key claimed: the radio's F modifier is off, both LEDs are on while it is held, and the screen says `# PRESSED` |
 | SERIAL | the cable as a session |
 | RF | the guarded radio: `APP_RF`, request, prepare, key, why |
 | PIN | the one free pin, PC6: sample the wire, drive it from MENU, release on EXIT; an `APP_MOD` card because it needs the pad |
