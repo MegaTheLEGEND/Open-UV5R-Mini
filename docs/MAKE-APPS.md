@@ -419,8 +419,9 @@ revision of the table can add a level member if a person measures one.
 The radio drives the LEDs itself too — red while transmitting, green while the squelch is open — so it can write them
 back while an app holds one; set them again when it matters (FKEY does it every tick while the key is down).
 `LIGHT_Reset` is the core's: when the app goes (EXIT, eviction, a call, sleep, the power switch) the flashlight and
-both LEDs are off and the backlight is on, so an app cannot leave the screen dark. `web/examples/fkey.c` is the
-example: it claims the F key, keeps both LEDs on while the key is held, and puts them out when it is let go.
+both LEDs are off and the backlight goes back to the state the core's timer has (on if it was on), so an app cannot
+leave it lit past that timer. `web/examples/fkey.c` is the example: it claims the F key, keeps both LEDs on while the
+key is held, and puts them out when it is let go.
 
 ### What happens when an app goes
 

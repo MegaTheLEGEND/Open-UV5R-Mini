@@ -13,13 +13,12 @@ void LIGHT_Led(bool red, bool green)
 	IO_LedRx(green);
 }
 
-/* Leave, eviction, a call, sleep or the power switch: nothing an app set stays on. The backlight comes back on so
- * the screen is not left dark; the sleep path turns it off a few lines later, and the radio's own light timer then
- * owns it as usual. */
-void LIGHT_Reset(void)
+/* Leave, eviction, a call, sleep or the power switch: nothing an app set stays on. The backlight goes back to the
+ * state the core's own timer has (on if it was on), not always on: an app cannot make it stay lit past that timer. */
+void LIGHT_Reset(bool backlight)
 {
 	IO_Lamp(false);
 	IO_LedTx(false);
 	IO_LedRx(false);
-	ST7735S_SetBacklight(true);
+	ST7735S_SetBacklight(backlight);
 }

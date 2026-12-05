@@ -30,8 +30,8 @@ typedef struct {
 } LightFeature_t;
 
 /* The core's side: after an app goes (or the radio takes over), the flashlight and both LEDs are off and the
- * backlight is on, so a screen that an app left dark comes back. */
-void LIGHT_Reset(void);
+ * backlight is put back as the core had it (on if it was on), so an app cannot leave it in the other state. */
+void LIGHT_Reset(bool backlight);
 void LIGHT_Flashlight(bool on);
 void LIGHT_Backlight(bool on);
 void LIGHT_Led(bool red, bool green);
