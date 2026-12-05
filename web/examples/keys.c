@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include "app/userapp.h"
 
-#define APP_VERSION "1.1"   // raise it when you change the app
+#define APP_VERSION "1.2"   // raise it when you change the app
 #define KEPT_KEY    0x4B455953u   // the app's own tag for the bytes it keeps
 
 static const InputFeature_t *s_in;   // the system's input feature, or 0 on one without it
@@ -90,13 +90,13 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 		Print(5, b, COLOR_TEXT);
 		o = PutInt(Put(b, "KEY "), s_ev);
 		o = PutInt(Put(o, "  KEYS "), s_keys);
-		Print(7, b, COLOR_TEXT);
+		Print(6, b, COLOR_TEXT);
 		o = PutInt(Put(b, "AT "), (int)(s_ms % 100000u));
-		Print(9, b, COLOR_TEXT);
+		Print(7, b, COLOR_TEXT);
 		o = PutInt(Put(b, "KEPT "), (int)s_kept);
 		Put(o, s_store ? "" : "  NO STORE");
-		Print(11, b, COLOR_TEXT);
-		Print(13, "EXIT   LEAVE", COLOR_DIM);
+		Print(8, b, COLOR_TEXT);
+		Print(9, "EXIT   LEAVE", COLOR_DIM);
 	}
 	return APPS_STAY;
 }

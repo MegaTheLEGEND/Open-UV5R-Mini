@@ -188,7 +188,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
 - \[ \] FM RADIO (an app since 1.0.22): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before
-- \[ \] KEYS 1.1 (an example, on the page): the KEPT count goes up by one each time it opens and is still there after
+- \[ \] KEYS 1.2 (an example, on the page): the KEPT count goes up by one each time it opens — wait at least 5 s after
+  the previous save, or the save is refused and the screen's count leads the stored one — and is still there after
   EXIT and a restart (its own two sectors of the external flash); taking it off the shelf removes the count with it
 - \[ \] KEYS (an example, on the page): PTT and MENU are the app's — A and B count on PTT and the radio does not
   transmit, MENU counts and the app stays, EXIT leaves; with PTT held at EXIT, the radio is still receiving and the next
