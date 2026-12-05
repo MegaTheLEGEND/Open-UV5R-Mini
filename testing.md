@@ -178,6 +178,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] A fading station is no longer cut into pieces: a dip under what was being heard is not cut (2026-12-05)
 - \[ \] The noise burst after a call is still gone: 100 ms of the level staying 8 dB under what was being heard mutes it, before the chip closes
 - \[ \] A strong signal is still heard on a radio whose RSSI reads under the squelch's open level: the two are never compared (2026-12-05, it went silent)
+- \[ \] Squelch 1 opens on a weak station the monitor hears (162.400 read -118 dBm), stays open while it is there and closes when it goes; 2 to 9 open on progressively stronger signals (2026-12-05: no level but 0 opened on it)
 - \[ \] TIMER: start it, EXIT, open TIMER again: it shows the time still running and keeps counting (the app takes the clocks back)
 - \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
 - \[ \] An app that transmits (SPECTRUM or a game keys through its own leave, TONECALL): left with EXIT while it is keyed, the

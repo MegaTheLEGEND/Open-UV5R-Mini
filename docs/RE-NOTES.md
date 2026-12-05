@@ -386,6 +386,15 @@ one radio: High 0xD7 / Low 0x96 at 145 MHz, High 0xD2 / Low 0x96 at 446 MHz, not
 an RSSI count of 108 at 145 MHz (about −106 dBm if the count is in the RSSI register's 0.5 dB steps). It is unique
 to each radio: our code writes nothing near it (`src/driver/extflash.c` refuses all but three areas).
 
+Read again on 2026-12-05 over the link (`!set put 5 N` then `!bk 78`, the channel's squelch and its register), the
+thresholds are a one-count staircase: `0x0000` at level 0, then `0x6A69`, `0x6B6A` … `0x7271` at levels 1 to 9 — one
+count a level, 106 to 114, which with the RSSI register's 0.5 dB steps and count 0 at −160 dBm is −107 to −103 dBm. A
+station on 162.400 that the receiver measured at −118 dBm (count 84) opened no level but 0, and squelch 0 wrote `0x0000`
+with the audio heard (`0x6140`) — the RF, audio and register paths were all fine. Whatever the stock code makes of
+`0xF0C0`, those bytes are not a set of thresholds a level can be picked from on this radio, so `CALIB_Squelch` uses
+stock's own formula (level 1 at −122 dBm, 2.5 dB a level, 3 counts of close hysteresis) whenever the nine levels span
+fewer than 16 counts, and the calibrated table otherwise.
+
 Internal flash `0x93000` (the sector before `VM`) is 4 KB of high-entropy data, not this table, and the app
 never reads it directly. It may be JieLi's own factory data. `VM` itself holds only a few short JieLi records
 (`0x94000`–`0x94174` on this radio). Keep both untouched (AGENTS.md rule 6).

@@ -128,8 +128,8 @@ static void make_cal(void)
 		cal[0x110 + i] = 0x1E;
 	}
 	for (int l = 0; l < 10; l++) {
-		cal[0xC0 + l] = l ? (uint8_t)(0x69 + l) : 0;
-		cal[0xD0 + l] = l ? (uint8_t)(0x68 + l) : 0;
+		cal[0xC0 + l] = l ? (uint8_t)(0x63 + 3 * l) : 0;   /* a table that separates the levels, as most radios' do */
+		cal[0xD0 + l] = l ? (uint8_t)(0x62 + 3 * l) : 0;
 	}
 }
 
@@ -301,9 +301,25 @@ int main(void)
 		CALIB_Squelch(14552000u, 3, &o, &c);    /* VHF offset index (145 - 130) / 5 = 3 */
 		CHECK(o == 0x6C - 3 && c == 0x6B - 3, "VHF squelch 3: %u %u", o, c);
 		CALIB_Squelch(44600000u, 1, &o, &c);    /* UHF offset index 4 */
-		CHECK(o == 0x6A - 0x17 && c == 0x69 - 0x17, "UHF squelch 1: %u %u", o, c);
+		CHECK(o == 0x66 - 0x17 && c == 0x65 - 0x17, "UHF squelch 1: %u %u", o, c);
 		CALIB_Squelch(12000000u, 1, &o, &c);    /* airband: level 9 entry, close = open - 3 */
-		CHECK(o == 0x72 && c == 0x72 - 3, "airband squelch: %u %u", o, c);
+		CHECK(o == 0x7E && c == 0x7E - 3, "airband squelch: %u %u", o, c);
+		{   /* a calibration that steps one count a level, as the radio read on 2026-12-05 does (RE-NOTES) */
+			uint8_t ramp[CALIB_LEN];
+			memcpy(ramp, cal, sizeof ramp);
+			for (int l = 0; l < 10; l++) {
+				ramp[0xC0 + l] = l ? (uint8_t)(0x69 + l) : 0;
+				ramp[0xD0 + l] = l ? (uint8_t)(0x68 + l) : 0;
+			}
+			CALIB_Set(ramp);
+			CALIB_Squelch(16240000u, 1, &o, &c);
+			CHECK(o == 76 && c == 70, "a one-count table: level 1 at the noise floor: %u %u", o, c);
+			CALIB_Squelch(16240000u, 9, &o, &c);
+			CHECK(o == 156 && c == 150, "and level 9 at -82 dBm: %u %u", o, c);
+			CALIB_Squelch(16240000u, 0, &o, &c);
+			CHECK(o == 0 && c == 0, "squelch 0 stays open: %u %u", o, c);
+			CALIB_Set(cal);
+		}
 		gVfo.squelch = 3;
 		at(14552000u);
 		CHECK(reg78 == (uint16_t)((0x6C - 3) << 8 | (0x6B - 3)), "REG_78 written: %04X", reg78);
