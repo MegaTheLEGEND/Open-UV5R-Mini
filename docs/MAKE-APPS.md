@@ -212,8 +212,9 @@ Each member is called through the pointer, as the examples do. The tables are in
 an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
 
 ```c
-#include "app/rf.h"    /* RfFeature_t; app/userapp.h has the rest */
-#include "board.h"     /* PIN_WIRE, WIRE_RATE */
+#include "app/userapp.h"
+#include "app/rf.h"    /* RfFeature_t */
+#include "board.h"     /* PIN_WIRE */
 const InputFeature_t   *in   = (const InputFeature_t *)SYS_Feature(SYS_FEATURE_INPUT,  INPUT_FEATURE_REV);
 const SerialFeature_t  *ser  = (const SerialFeature_t *)SYS_Feature(SYS_FEATURE_SERIAL, SERIAL_FEATURE_REV);
 const IoFeature_t      *io   = (const IoFeature_t *)SYS_Feature(SYS_FEATURE_IO,     IO_FEATURE_REV);
@@ -230,7 +231,7 @@ The full behaviour of a table is under [Features an app can do without](#feature
 | `input` | `edges` | the changes since the last call, oldest first, up to `max` | `InputEdge_t e[4]; uint8_t n = in->edges(e, 4);` |
 | `input` | `claim` | takes contacts from the radio; false if one is claimed already or no app is open | `in->claim(INPUT_PTT);` |
 | `input` | `release` | gives them back | `in->release(INPUT_PTT);` |
-| `serial` | `claim` | takes the cable as this app's session; false while programming or an update is coming in | `if (ser->claim()) ...` |
+| `serial` | `claim` | takes the cable as this app's session; false while programming, an update or the remote's picture is coming in | `if (ser->claim()) ...` |
 | `serial` | `read` | the bytes since the claim or the last read | `uint8_t b[32]; uint16_t n = ser->read(b, sizeof b);` |
 | `serial` | `write` | sends bytes; 0 when the session is not this app's | `ser->write((const uint8_t *)"AT\n", 3);` |
 | `serial` | `release` | gives the cable back | `ser->release();` |
@@ -238,7 +239,7 @@ The full behaviour of a table is under [Features an app can do without](#feature
 | `io` | `pin_read` | the pin's level | `bool high = io->pin_read(PIN_WIRE);` |
 | `io` | `pin_write` | drives an output | `io->pin_write(PIN_WIRE, true);` |
 | `io` | `pin_release` | puts it back to an input | `io->pin_release(PIN_WIRE);` |
-| `io` | `analog_stream` | the wire into `ring` at `WIRE_RATE`, filled in the interrupt | `int16_t ring[32]; io->analog_stream(PIN_WIRE, WIRE_RATE, ring, 32);` |
+| `io` | `analog_stream` | the wire into `ring` at `WIRE_RATE` (`driver/wire.h`), filled in the interrupt | `int16_t ring[32]; io->analog_stream(PIN_WIRE, WIRE_RATE, ring, 32);` |
 | `io` | `analog_read` | the newest sample | `int16_t s = io->analog_read(PIN_WIRE);` |
 | `io` | `analog_stop` | stops the stream | `io->analog_stop();` |
 | `perf` | `set` | 0 the system's clock, 1 the FM receiver's 160 MHz (refused in the shipped build) | `perf->set(0);` |
