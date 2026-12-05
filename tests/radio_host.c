@@ -344,6 +344,12 @@ int main(void)
 		rssi = 180;
 		ticks(1);
 		CHECK(af == BK4819_AF_FM, "a signal back above the level is heard again");
+		rssi = (uint16_t)(reg78 >> 8);        /* at the open level: the chip opens */
+		ticks(5);
+		rssi = (uint16_t)((reg78 >> 8) - 1);  /* a radio's RSSI read sat under that level with a strong signal (2026-12-05) */
+		ticks(30);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM,
+		      "a steady signal a step under the open level is heard (the two are not one scale)");
 		rssi = 20;
 		ticks(20);
 	}

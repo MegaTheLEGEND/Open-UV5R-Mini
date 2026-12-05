@@ -175,8 +175,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - \[ \] WEATHER: finds the strongest channel; keys 1–7, up and down
 - \[ \] WEATHER 1.1: opens on the strongest channel every time (each read three times)
-- \[ \] A fading station is no longer cut into pieces: a dip under the squelch's open level is not cut (2026-12-05)
-- \[ \] The noise burst after a call is still gone: 100 ms of the level staying under the open one mutes it, before the chip closes
+- \[ \] A fading station is no longer cut into pieces: a dip under what was being heard is not cut (2026-12-05)
+- \[ \] The noise burst after a call is still gone: 100 ms of the level staying 8 dB under what was being heard mutes it, before the chip closes
+- \[ \] A strong signal is still heard on a radio whose RSSI reads under the squelch's open level: the two are never compared (2026-12-05, it went silent)
 - \[ \] TIMER: start it, EXIT, open TIMER again: it shows the time still running and keeps counting (the app takes the clocks back)
 - \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
 - \[ \] An app that transmits (SPECTRUM or a game keys through its own leave, TONECALL): left with EXIT while it is keyed, the
