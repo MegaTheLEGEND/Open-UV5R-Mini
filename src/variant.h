@@ -9,6 +9,7 @@
  * at the same external-flash addresses (Codeplug Studio traced them on V0.04). What differs:
  *   - the internal flash's VM area (settings store; the update loader is parked at its top, update/update.h);
  *   - BK4819 REG_37 (the TX/RX switch and init): all three stock writes;
+ *   - the BK4819 init: the registers V0.04's stock init writes and V0.27's does not (`gVariantInitExtra`);
  *   - the mic sensitivity calibration byte (external 0xF210): 5 bits on V0.27, 6 on V0.04. */
 #ifndef VARIANT_H
 #define VARIANT_H
@@ -25,6 +26,11 @@ typedef struct {
 
 extern const Variant_t gVariant;
 extern const uint32_t  gVariantKind;     /* SYS_KIND_* (module/map.h), also in the system header: the core compares them */
+
+/* BK4819 init writes only this kind's stock firmware has (see driver/bk4819.c): NRF has none. Not in Variant_t on
+ * purpose: the core links this file too and its bytes are fixed (tools/devtool.py pins the core's md5). */
+extern const uint16_t (*const gVariantInitExtra)[2];
+extern const uint8_t  gVariantInitExtraN;
 
 /* Read by tools/uv5r_flasher.py before it sends an image (roadmap 1.9): this app has our update mode, and these are
  * the only flash windows its code can erase or program. Must match WRITABLE in driver/flash.c (the core's):

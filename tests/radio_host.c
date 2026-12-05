@@ -331,9 +331,9 @@ int main(void)
 		ticks(10);
 		rssi = (uint16_t)(reg78 & 0xFFu);    /* far weaker, the chip's squelch still open */
 		ticks(3);
-		CHECK(af == BK4819_AF_MUTE, "a sudden drop under the open level mutes");
+		CHECK(af == BK4819_AF_FM, "a dip under the open level is not cut while the chip's squelch is open");
 		ticks(60);
-		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a signal that only got weaker is heard again");
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "and stays heard while the chip's squelch is open");
 		rssi = 20;
 		ticks(20);
 	}

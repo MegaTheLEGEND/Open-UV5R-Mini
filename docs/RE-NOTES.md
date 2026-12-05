@@ -579,7 +579,14 @@ Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`)
   channels and settings are at the same external-flash addresses (Codeplug Studio traced its maps on V0.04; the
   settings immediates 0x8010, 0x9010, 0x9000, 0xF230 appear as often in both apps). REG_37 is 0x9D1F at all three
   stock writes (`0x01E40D20`, `0x01E470E2`, `0x01E4F804`). The mic sensitivity byte (0xF210) has 6 bits on V0.04
-  (Codeplug Studio). Not used yet: the V0.04-only audio filter selectors at 0xF21B-0xF21E, and `KEYBOARD_Poll`'s
+  (Codeplug Studio), and `REG_7D` bits 0-5 take it at TX start (`0x01E507E2`; ours masked it to 5 bits until
+  2026-12-05, which made the microphone quieter). The V0.04 init (`0x01E4701C`, `0x01E4713A`-`0x01E47242`) also writes
+  16 registers our V0.27-derived sequence does not, now in `init_extra` (`src/variant/nrfb.c`): 0x17 0x7829,
+  0x1C 0x0422, 0x1D 0x2AAB, 0x1E 0x4C58, 0x25 0x6DBA, 0x29 0xAA00, 0x2C 0x0022, 0x2F 0x9890, 0x3A 0x9A7C,
+  0x46 0x6050, 0x4C 0xE520, 0x4D 0xA015, 0x4E 0x5C10, 0x53 0x2028, 0x73 0x6681, 0x7E 0x303E (0x4D/0x4E are
+  rewritten by the squelch set-up). It gives 15 registers we do write different values (0x10-0x14, 0x1F, 0x28, 0x2A,
+  0x3E, 0x40, 0x48, 0x49, 0x4F, 0x7B, 0x7D: e.g. 0x7D is 0xE912, ours 0xE952) and leaves out 8 NRF writes (0x21,
+  0x26, 0x54, 0x55, 0x5C, 0x5D, 0x72, 0x75); neither is settled. Not used yet: the V0.04-only audio filter selectors at 0xF21B-0xF21E, and `KEYBOARD_Poll`'s
   extra constant 0x309. MM9PDY's NRFB to-stock patch 1.0.0 gives the flashable base (his L1-v2 loader, which
   refuses a radio of the other layout with 0x8F).
 - **Version numbers are two separate lines**, not one sequence: there's no evidence which is newer, and neither

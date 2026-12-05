@@ -175,7 +175,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - \[ \] WEATHER: finds the strongest channel; keys 1–7, up and down
 - \[ \] WEATHER 1.1: opens on the strongest channel every time (each read three times)
-- \[ \] A fading station is no longer cut into pieces; the noise burst after a call is still gone (1.0.21 tail cut)
+- \[ \] A fading station is no longer cut into pieces: the audio is not cut while the chip's squelch is open (2026-12-05)
+- \[ \] The noise burst after a call is still gone: the chip closes its squelch quickly enough (if not, `tail_cut` needs a cut while the chip is still open, on a loss that lasts, not a dip)
 - \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
 - \[ \] An app that transmits (SPECTRUM or a game keys through its own leave, TONECALL): left with EXIT while it is keyed, the
   transmission ends with it, the red LED goes out and receive comes back
@@ -467,4 +468,5 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[-\] NRFB radio (stock V0.04): flash from the page with NRFB picked, then the same list from section 1. A user did: it starts, CALIB OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03); the rest of the list not reported yet
+- \[ \] NRFB: the microphone is as loud as on stock V0.04 (the 6-bit gain), and the V0.04-only init registers did not make receive or transmit worse
 - \[ \] NRFB: back to stock V0.04 from the page
