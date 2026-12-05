@@ -7,6 +7,7 @@
 #include "app/input.h"
 #include "app/rf.h"
 #include "driver/io.h"
+#include "module/feature.h"
 #include "radio/radio.h"
 #include "ui/theme.h"
 
@@ -84,5 +85,7 @@ void TOT_Response(void)
 	gTotTx.tx_why = "TX TIME OUT";
 	RADIO_Beep(400, 300);
 	RF_Tick();                       /* the keyed session closes; ownership stays with the app */
+#if INPUT_ENABLE
 	INPUT_Release(INPUT_PTT);        /* the app keeps its other contacts; PTT can be claimed again */
+#endif
 }

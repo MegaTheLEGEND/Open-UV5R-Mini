@@ -12,6 +12,7 @@
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/system.h"
+#include "module/feature.h"
 #include "variant.h"
 
 Vfo_t gVfo;
@@ -902,7 +903,9 @@ bool RADIO_StartTx(void)
 #define CW_RAMP_STEPS 16u
 #define CW_RAMP_MS    4u
 
+#if INPUT_ENABLE
 void APP_ContactPoll(void) __attribute__((weak));   /* app.c, with INPUT_ENABLE: the core's contacts in a bounded wait */
+#endif
 
 static uint32_t cw_ticks(uint32_t tps, uint32_t ms)
 {
@@ -919,8 +922,10 @@ static bool cw_wait(uint32_t start, uint32_t after, uint32_t late)
 
 	for (;;) {
 		uint32_t now = SYSTEM_Raw(), elapsed = now - start;
+#if INPUT_ENABLE
 		if (APP_ContactPoll)
 			APP_ContactPoll();
+#endif
 		if (now == previous) {
 			if (++stalled >= 4096u)
 				return false;
