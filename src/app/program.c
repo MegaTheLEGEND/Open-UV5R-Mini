@@ -34,6 +34,10 @@
  */
 #include <stdbool.h>
 #include "app/program.h"
+#include "app/io.h"
+#include "app/rf.h"
+#include "app/serial.h"
+#include "app/serialguard.h"
 #include "driver/uart.h"
 #include "driver/extflash.h"
 #include "store/settings.h"
@@ -106,6 +110,7 @@ static uint32_t s_in_n;
 static uint8_t  s_sec[SECTOR];
 static int32_t  s_sec_addr = -1;
 static bool     s_sec_dirty, s_failed, s_written;
+static bool     s_up;                /* PROGRAM_Init ran: the cable's pins are set up (PROGRAM_Ready, app/serial.c) */
 
 #ifndef PROGRAM_HOST_TEST
 /* ------------------------------------------------------------------------------------------- pin clash finder
@@ -188,6 +193,7 @@ static void lcd_step(const char *label)
  * (shows only if the fix works). The "CHIRP CABLE" result screen shows only when the pin check found a problem. */
 void PROGRAM_Init(void)
 {
+	s_up = true;
 #if PROGRAM_SCREEN_TEST
 	lcd_step("T1 BOOT");
 #endif
@@ -599,11 +605,25 @@ static bool hello(uint8_t *window, const uint8_t *b, int got)
 	return false;
 }
 
+static bool s_busy;                    /* inside a session: PROGRAM_Busy, for the app's serial session */
+
+bool PROGRAM_Busy(void) { return s_busy; }
+
+bool PROGRAM_Ready(void) { return PROGRAM_ENABLE && s_up && !s_off; }
+
 static int start(uint8_t link)
 {
+	int r;
+
 	s_link = link;
+	s_busy = true;
+	SERIAL_LinkTaken();                /* programming has the cable: an app's session ends here (app/serial.c) */
+	IO_LinkTaken();                   /* and its pin, stream and clock go with it (app/io.c) */
+	RF_LinkTaken();                   /* and the radio (app/rf.c) */
 	ack(true);
-	return session();
+	r = session();
+	s_busy = false;
+	return r;
 }
 
 int PROGRAM_Poll(void)
@@ -637,6 +657,7 @@ int PROGRAM_PollBytes(const uint8_t *b, int got)
 {
 	if (s_off)
 		return PROGRAM_IDLE;
+	SERIALGUARD_Feed(b, (unsigned)got, SYSTEM_Ms());   /* cable, or noise on an unplugged plug (app/serialguard.c) */
 #ifndef PROGRAM_HOST_TEST
 	if (++s_check_ms >= 200u) {          /* every 200 polls: has something else broken the flash since start-up? */
 		s_check_ms = 0;
@@ -653,5 +674,6 @@ int PROGRAM_PollBytes(const uint8_t *b, int got)
 #endif
 	if (hello(s_window, b, got))
 		return start(LINK_UART);
+	SERIAL_Feed(b, (uint16_t)got);     /* not programming's: the open app's session, if it has one (app/serial.c) */
 	return PROGRAM_IDLE;
 }

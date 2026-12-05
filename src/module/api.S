@@ -416,6 +416,10 @@
 	goto FMTX_SetPower
 	.balign 4
 	goto FMTX_Tune
+	.balign 4
+	goto SYS_Feature
+	.balign 4
+	goto APP_TimerGet
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -830,5 +834,9 @@ FMTX_SetAudio:
 FMTX_SetPower:
 	.weak FMTX_Tune
 FMTX_Tune:
+	.weak SYS_Feature
+SYS_Feature:
+	.weak APP_TimerGet
+APP_TimerGet:
 	r0 = 0
 	rts

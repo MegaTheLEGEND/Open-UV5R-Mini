@@ -13,6 +13,7 @@ Check which kind your radio is first (README, "Which radio").
 | MSYS2 | `make` and the small Unix tools it calls | msys2.org; then in the MSYS2 shell: `pacman -S make` |
 | pi32v2-llvm | the compiler for the radio's CPU | [releases](https://github.com/jvitkauskas/pi32v2-llvm/releases) (Windows x64); unzip, e.g. to `E:\toolchains\pi32v2-llvm` |
 | a host gcc (optional) | `make check` and the PC tests | MSYS2: `pacman -S mingw-w64-x86_64-gcc` |
+| Node.js (optional) | the page-builder marker check in `make check`; `python web/tools/mksite.py` must have made `build/site` | nodejs.org |
 
 ## 2. Get the stock files (once)
 
@@ -67,7 +68,7 @@ Other targets:
 | `make TOOLCHAIN=...` | only `build/fw/firmware.bin` |
 | `make ufw TOOLCHAIN=...` | the update file for the cable, `build/open-uv5r-mini.ufw` |
 | `make flashimg TOOLCHAIN=... BACKUP=firmware/backups/internal-....bin` | the whole-flash image for the rescue route, `build/open-uv5r-mini-flash.bin`: your own backup with our app put in (only the app area changes) |
-| `make check` | a quick syntax check with the host gcc; no pi32v2 compiler needed |
+| `make check` | the host tests with gcc and node; no pi32v2 compiler needed, but `python web/tools/mksite.py` must have made `build/site` (the RF marker check fails loudly without its toolchain) |
 | `make clean` | deletes `build/fw` |
 | `make ufw-nrfb TOOLCHAIN=...` | an **NRFB (stock V0.04)** build, `build/open-uv5r-mini-nrfb.ufw` (below) |
 

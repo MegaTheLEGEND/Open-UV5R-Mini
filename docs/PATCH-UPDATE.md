@@ -16,7 +16,7 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
 | --- | --- | --- | --- |
 | Core | `0x01E00100`–`0x01E06000` | 24 KB (13 KB used) | the full cable update only |
 | System | `0x01E06000`–`0x01E39000` | 204 KB (185 KB used) | the core, from a patch |
-| App modules | `0x01E39000`–`0x01E52000` | 100 KB in 50 units of 2 KB, 16 KB of it the run slot; 38 of the other 42 units used (FIND HUB with them) | the running system |
+| App modules | `0x01E39000`–`0x01E52000` | 100 KB in 50 units of 2 KB, 16 KB of it the run slot; 9 units of built-in apps and 33 `gap` units, the places of apps that moved to the apps repo (a radio that still has one there keeps it; the cache uses the units that are empty) | the running system |
 | … its run slot | `0x01E42000`–`0x01E46000` | 16 KB: the app of the external flash that was opened last; since 1.0.19 all of the free modules area is a cache of them (below) | the running system |
 | Journal | `0x01E52000` | 4 KB | both |
 | Spare sector | `0x01E53000` | 4 KB | the core |
@@ -30,6 +30,11 @@ All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01
   entry, interface version, build name).
 - **App modules**: each app is linked alone for its own place, with a header (`MOD1`). The loader
   (`src/module/loader.c`) finds them at power-on. An app that isn't there isn't in the menu.
+- **Deleting an app.** EXIT held on an app in the APPS or BLUETOOTH menu asks `DELETE?`; MENU deletes it
+  (`UPD_Delete`), from the main flash or the external flash, without a restart. A built-in app goes too: it is only
+  the copy the image carries, and what the system needs of it (FM RADIO's receiver, RDS and the VFO's WFM) is in
+  the system.
+- **Getting one back.** A full cable update puts the built-in apps back; so does **Install** on the Apps page, then **Apply**, when the chosen version has it as an app (FM RADIO is one); or over the cable alone, `python tools/radio_update.py apps --port COM5 --image build/fw/firmware.bin --only "FM RADIO"` (the radio asks, MENU, then it restarts).
 
 A small app takes one unit and may share its 4 KB flash sector with one other small app; a bigger one has whole sectors.
 Writing a small app rewrites its sector with the neighbour's bytes as they were. A power cut in that moment can lose
@@ -57,7 +62,7 @@ needs the slot, and started again when no app is open.
 - The old copy of an app goes only after the new one is whole: with the power gone at any step one of them is there.
 - The image's CRC is checked before it is copied, and again as the CPU sees it.
 - After the copy the CPU's cache is told to forget the slot (`FLASH_DropCache`, [RE-NOTES](RE-NOTES.md)).
-- In the menu, BUTTON MAP (ids up to 39) and TASK MANAGER (with a `+`) they are like the others; holding EXIT deletes them.
+- In the menu, BUTTON MAP (ids up to 39) and TASK MANAGER (with a `+`) they are like the others.
 - An app of the main flash that still sits in the slot, from before there was one, stays and works, and the others say `DELETE NAME`.
   The Apps page moves ours out of there (**Move**).
 
@@ -86,7 +91,35 @@ the big slot while no patch needs it. An app can run from any of them.
 - Apps built before 1.0.19 have no list and run only where they were linked. Installing one again from the Apps page makes it movable.
 - `@shelf` says `cache=1`.
 
-**A whole system must fit the stage.** A system patch that can't build on the radio's old system carries all of it, deflated. In 1.0.19 that grew past the 140 KB stage, so TASK MANAGER became a module of the main flash (`app/taskman.c`, id 40; its system part is `app/tasksys.c`) and more files are built with `-Oz` (the Makefile's `SMALL`). `tests/updater_host.py` checks it.
+**A whole system must fit the stage.** A system patch that can't build on the radio's old system carries all of it, deflated. In 1.0.19 that grew past the 140 KB stage, so TASK MANAGER became a module of the main flash (`app/taskman.c`, id 40; its system part is `app/tasksys.c`) and more files are built with `-Oz` (the Makefile's `SMALL`). `tests/updater_host.py` checks it. **2026-12-05: over again** — the whole system deflates to 147,231 bytes in a release build (147,597 with the debug switches) against the 143,360-byte stage, so a radio running an unknown build needs the full cable update. A patch from the image a radio ran a day earlier was 25,115 bytes and fits.
+
+### When the whole system won't fit
+
+Whole-system patch, release build, 2026-12-05. The packer is already the page's `cheapest`, and the window is `PATCH_WINDOW` (8 KB) in the core, so the deflate can't be made smaller.
+
+| Build | Bytes | vs the stage |
+| --- | --- | --- |
+| as built | 147,231 | +3,871 |
+| `--icf=all` | 147,105 | +3,745 |
+| `-Oz` on every file | 146,907 | +3,547 |
+| both | 146,661 | +3,301 |
+| LTO, the app/UI/radio/module code | 147,483 | +4,123 |
+| LTO, all but the timing-critical drivers (1) | 147,216 | +3,856 |
+| LTO, everything | 143,062 | -298 |
+
+(1) `driver/system.c` (the calibrated delay loop), `driver/wire.c`, `driver/st7735s.c` (bit-banged), `platform/jl_sdk/fmrx.c`, `fm_glue.c`.
+The three LTO rows also grow `.bss` (+16, +160 and +48 bytes as the linker reports): none of them links with the RAM as it is.
+
+Only the last fits, and only by recompiling the bit-banged drivers and the calibrated delay loop into their callers; it leaves 298 bytes. So there is no safe cut. Nor is there 6 KB that isn't a feature: the FM radio is `fmrx` 4,583 + `fm_glue` 1,798 + `rds` 3,628, the apps' crypto `crypt` 6,648, the updater 8,753, the remote's `monpic`+`remset`+`monitor` 7,112.
+
+**Change instead, in order:**
+
+1. The release check patches from the released images. The page patches from the image a radio runs; an unknown build keeps the cable update that already exists. (The check is `tools/devtool.py`'s strict build, which is not in this repo. The rule itself is `tools/mkpatch.py`'s `make`: it refuses a patch over `STAGE_LEN`; `tests/updater_host.py` runs the whole-system path.)
+2. A layout 4 with a 176,128-byte stage:
+   - The modules area ends at `0x01E4A000`, with the 33 `gap` lines gone from `modules.def` (with them the area is exactly full and `tools/mkapi.py` refuses a smaller one): 34 units, weather, heard and sysinfo before the 16 KB run slot, taskman and fmradio after it (`0x01E47000`, `0x01E48000`), and 17 free units (34 KB) for the cache. The journal and the spare sector take `0x01E4A000` and `0x01E4B000`; the stage is `0x01E4C000`–`0x01E77000` (+32 KB), its big-run slot `0x01E4C000`–`0x01E58000`.
+   - The 32 KB above `0x01E4A000` is the journal (4 KB), the spare sector (4 KB) and the stage's first 24 KB; the old journal and spare are stage too. With the gaps gone, an old main-flash app has no place kept for it: the first patch or a cache write takes it (all of them are in the apps repo). The system then fits with 28,897 to spare.
+   - If the old apps must keep their places: the journal and the spare sector in the core's unused tail (`0x01E04000`, `0x01E05000`; the core ends at `0x01E0355C`) give a stage of 151,552 (`0x01E52000`–`0x01E77000`), 4,321 to spare, with the core's write guard reaching those two sectors and no further.
+   - Either way `map.h` changes in the core too, `tools/mkpatch.py`'s `STAGE_LEN` follows it and `tools/mkapi.py` places the apps again: one full cable update for every radio.
 
 ### The interface between system and apps
 
@@ -142,7 +175,8 @@ A new system that starts and then crashes: hold PTT-A + `=` at power-on and do a
 
 Raw deflate, 8 KB window (`src/patch/patch.h`). Steps, one sector each: new bytes, copies from the old system, and
 copies with differences (most calls only shift a little). Copies may only read sectors not replaced yet. The whole
-system without the old one is about 131 KB, which fits the stage.
+system without the old one was about 131 KB when this was written; on 2026-12-05 it is over the stage (the paragraph
+above).
 
 | Change (real builds, PC) | Size |
 | --- | --- |
@@ -150,7 +184,7 @@ system without the old one is about 131 KB, which fits the stage.
 | One number in the system | about 0.3 KB |
 | One extra call | about 5 KB |
 | Several features | 15 to 25 KB |
-| Whole system, old build not known | about 131 KB (about a minute by cable, 1 to 2 minutes by Bluetooth; estimates) |
+| Whole system, old build not known | over the stage on 2026-12-05 (the paragraph above): the updater refuses it and the full cable update is needed |
 
 ## The commands
 
@@ -182,8 +216,8 @@ On the remote's link (`src/app/monitor.c`), in builds with `ENABLE_REMOTE`. Ever
   [--from OLD.bin]`. Over Bluetooth, `tools/ble_serial.py` and `--port socket://localhost:PORT`.
 - **The cable on another computer**: `tools/cable_bridge.py` (its first lines say how), then `--port socket://localhost:5006`.
 - **Bluetooth**: BLUETOOTH on in the radio's menu, so the link is there on every screen.
-- **On the radio**: hold EXIT on an app in the menu, then MENU: it is deleted, without a restart (battery at 20 % or more;
-  only the radio's own MENU key counts). The menu shows each app's version under OPEN.
+- **On the radio**: deleting an app is done as **Deleting an app** above says (the radio's own MENU key;
+  battery at 20 % or more). The menu shows each app's version under OPEN.
 - **A whole system that would not fit** is packed again with the slower packer (`cheapest` in `web/lib/patch.js`, 1 % smaller;
   `mkpatch.py` uses it through node). If it still does not fit: more `-Oz` (Makefile `SMALL`) or less code.
 - **On the radio**: SYSTEM → TASK MANAGER shows memory, flash, what runs and the apps.

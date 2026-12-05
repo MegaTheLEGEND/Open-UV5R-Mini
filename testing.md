@@ -175,11 +175,29 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - \[ \] WEATHER: finds the strongest channel; keys 1–7, up and down
 - \[ \] WEATHER 1.1: opens on the strongest channel every time (each read three times)
-- \[ \] A fading station is no longer cut into pieces; the noise burst after a call is still gone (1.0.21 tail cut)
+- \[ \] A fading station is no longer cut into pieces: a dip under what was being heard is not cut (2026-12-05)
+- \[ \] The noise burst after a call is still gone: 100 ms of the level staying 8 dB under what was being heard mutes it, before the chip closes
+- \[ \] A strong signal is still heard on a radio whose RSSI reads under the squelch's open level: the two are never compared (2026-12-05, it went silent)
+- \[ \] Squelch 1 opens on a weak station the monitor hears (162.400 read -118 dBm), stays open while it is there and closes when it goes; 2 to 9 open on progressively stronger signals (2026-12-05: no level but 0 opened on it)
+- \[ \] TIMER: start it, EXIT, open TIMER again: it shows the time still running and keeps counting (the app takes the clocks back)
 - \[ \] DTMF: hold PTT and press a digit, * or #: the tone goes out while the key is down (1.0.20 sent none)
+- \[ \] An app that transmits (SPECTRUM or a game keys through its own leave, TONECALL): left with EXIT while it is keyed, the
+  transmission ends with it, the red LED goes out and receive comes back
+- \[ \] TX TIMEOUT 0 (unlimited): a PTT held for two minutes is not cut, and the next PTT works
+- \[ \] TX TIMEOUT 3: a held PTT ends at 45 s; TX TIMEOUT 8: at 120 s, as before (the 60 s ceiling is the app's)
+- \[ \] An app's transmission (TONECALL, MORSE 1) ends by itself with TX TIME OUT and a beep: at 15 s X TX TIMEOUT when
+  that is 1 to 3 (45 s at 3), else at 60 s (so the same at TX TIMEOUT 0 and 8); a PTT pressed under a `ptt_stays` app
+  (SIGNAL METER) is still the radio's and keeps TX TIMEOUT
+- \[ \] FM RADIO's transmitter (`ENABLE_APP_FMTX`, dummy load): a broadcast is not cut after a minute
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
 - \[ \] FM RADIO (an app since 1.0.22): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before
+- \[ \] KEYS 1.2 (an example, on the page): the KEPT count goes up by one each time it opens — wait at least 5 s after
+  the previous save, or the save is refused and the screen's count leads the stored one — and is still there after
+  EXIT and a restart (its own two sectors of the external flash); taking it off the shelf removes the count with it
+- \[ \] KEYS (an example, on the page): PTT and MENU are the app's — A and B count on PTT and the radio does not
+  transmit, MENU counts and the app stays, EXIT leaves; with PTT held at EXIT, the radio is still receiving and the next
+  PTT is the radio's
 - \[ \] HEARD: lists calls; MENU goes to one; 0 clears
 - \[ \] FREQ COPY: frequency and tone of a nearby radio; the tone scan can be left with EXIT; MENU saves
 - \[ \] MORSE: reads code off the air; typing; 1 transmits; 2 plays; 3 practice
@@ -204,6 +222,39 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] ANTENNA: typing a frequency, `*` the factor
 - \[ \] TIMER: both keep counting while closed; the beep at zero is heard; `#` starts again by itself; PTT leaves it open
 - \[ \] HAM REF: all four sections scroll to the end
+- \[ \] SERIAL (an example, on the page): the PC's terminal sees the line MENU sends, and what is typed there counts
+  in the app; with the app open, a CHIRP read over the cable still starts (its hello ends the app's session) and the
+  radio does not transmit while the cable is in use
+- \[ \] KEYS (`web/examples`): PTT-A and PTT-B count in the app and do not key the radio; EXIT with PTT held leaves
+  nothing transmitting, and PTT does nothing until it is pressed again; after the app leaves, a fresh PTT keys the radio
+- \[ \] PINS (PC6): an app that claims PC6 as an output drives a meter on pin 34, reads it back, and leaves it an input
+  with no pulls after EXIT, after an eviction and after the power switch
+- \[ \] WIRE (PC6): an app's 24 kHz stream on the soldered wire shows the receiver's audio; it stops on EXIT and does
+  not clash with FM or WIRE
+- \[ \] RF (APP_RF): an app declaring `APP_RF` keys only inside the amateur bands, at the channel's calibrated power,
+  and `key off`, RELEASE, EXIT, an eviction, the power switch and a CHIRP session all end in receive; a second request
+  while it holds the radio is refused, and so is a request while it holds PC6, the wire or the fast clock; a
+  transmission ended by the ceiling, TOT or low battery, and an app that stopped using the session, all leave receive and the
+  frequency back (a tick that never returns needs the watchdog, DECISIONS 3)
+- \[ \] RF sidetone: the beep is heard and CANCEL stops it at once, with no click or held audio; the receive overlay
+  refuses every mode but off, and off leaves the squelch as it was
+- \[ \] CW (MORSE → 5 → 1, a system with RF revision 2): PTT-A is a dit, PTT-B a dah, 7 flips iambic A/B, 8 swaps the
+  paddles, UP/DOWN sets 5-40 WPM; every mark is a carrier on the channel's own frequency and power, the sidetone is
+  heard on the speaker only, and between marks the receiver is back (QSK). 2 is local practice and never transmits
+- \[ \] CW without a permit to transmit: a channel outside the amateur bands, a receive-only channel, an erased
+  calibration endpoint (`NO CW: CALIB FF`), low battery and an open cable session (`SERIAL WAIT`) each refuse before a
+  mark, and the screen says which; plugging the programming cable in during QSK stops it and the next mark needs both
+  paddles released
+- \[ \] CW capacity: hold PTT-A at 5 WPM for a minute (60 s ceiling), stop with the TOT, and EXIT mid-mark: each ends
+  in receive with the PA off, and EXIT gives the paddles back without a voice PTT
+- \[ \] RF timings: `prepare` then `key` on a bench radio shows the CW build's 4 ms ramp down, 1 ms dead time and 5 ms
+  settle (the requested 10 ms gap; the host test uses a stub clock), and the PA is off; the display and link are not
+  deferred because the real-time session is refused (DECISIONS 9.2), so this box only confirms the PA and receive timing
+- \[ \] PERF: measure the timer's rate at level 1 on a radio (SYSTEM_Ms against a stopwatch; the arithmetic is
+  2.5 MHz, bcast.c measures its own), set `PERF_FAST_MEASURED`, then level 1 makes the app's timing faster and level 0
+  puts it back; with the level on, it is refused while BT SERIAL is connected, while CHIRP programs, while an update
+  runs and while the wire samples; leaving the app, a call, programming taking the radio all restore the clock
+  as voice again; the power switch still turns the radio off with the app open
 - \[ \] DODGE: keys are fast enough to play; MENU plays again
 - \[ \] REFLEX: green comes at random; the time looks right
 
@@ -420,4 +471,5 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[x\] FM broadcast transmit (`ENABLE_APP_FMTX`), into a dummy load only
 - \[ \] `ENABLE_DEBUGGING=1` build starts
 - \[-\] NRFB radio (stock V0.04): flash from the page with NRFB picked, then the same list from section 1. A user did: it starts, CALIB OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03); the rest of the list not reported yet
+- \[ \] NRFB: the microphone is as loud as on stock V0.04 (the 6-bit gain), and the V0.04-only init registers did not make receive or transmit worse
 - \[ \] NRFB: back to stock V0.04 from the page

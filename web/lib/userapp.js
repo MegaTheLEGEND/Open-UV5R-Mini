@@ -61,7 +61,11 @@ export const modesOf = code => {
   return n;
 };
 export const modeOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_MODE[ \t]+1/m.test(code) || !!modesOf(code);
+// #define APP_RF "TX": the RF capability (phase 4). It is not a flags bit (all eight are used), so it goes in the
+// header's modes area, which an app that offers no modes leaves empty; the core's MODULES_RfAllowed reads it.
+export const rfOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_RF[ \t]+"/m.test(code);
 const MOD_MODES = 44;                                   // ModHead_t modes: 20 bytes
+const putRf = bin => { bin[MOD_MODES] = 0x52; bin[MOD_MODES + 1] = 0x46; bin[MOD_MODES + 2] = 0; return bin; };
 const putModes = (bin, names) => { let o = MOD_MODES; for (const x of names) { for (const c of x) bin[o++] = c.charCodeAt(0); bin[o++] = 0; } return bin; };
 // #define APP_TITLE "..." and the like, or ''
 export const word = (code, what, most = 60) => new RegExp(`^[ \\t]*#[ \\t]*define[ \\t]+APP_${what}[ \\t]+"([^"\\n]{1,${most}})"`, 'm').exec(code)?.[1] || '';
@@ -180,10 +184,11 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   if (own.filter(f => nameOf(f.text)).length > 1) throw new Error('USER_APP is in two files: an app has one');
   if (own.length > 1 && name && !nameOf(mainOf(own).text)) throw new Error('USER_APP has to be in a .c or .cpp file');
   if (!name) throw new Error('USER_APP("NAME", enter, key, tick, leave, "HELP"); is missing at the end');
+  if (rfOf(code) && modeOf(code)) throw new Error('APP_RF cannot be used with APP_MODE or APP_MODES: the header has one modes area');
   if (!hasNeeds(files, code)) throw Object.assign(new Error(`${name} needs a newer system than this radio's`), { needs: code });
   if (taken.includes(name)) throw new Error(`there is an app called ${name} already: choose another name`);
   if (!have?.shelf && mods?.some(m => m.name === name && m.id < ID_MIN)) throw new Error(`the radio has an older ${name} of another kind: delete that one first`);
-  const { jobs, step } = planUser(files, code), objs = {}, modes = modesOf(code);
+  const { jobs, step } = planUser(files, code), objs = {}, modes = modesOf(code), rf = rfOf(code) && !modeOf(code);
   for (const job of jobs) {
     const c = await compile(job);
     for (const l of c.log) log(l);
@@ -199,6 +204,7 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
       throw new Error('the app could not be put together');
     }
     let bin = modes ? putModes(r.bin, modes) : r.bin;
+    if (rf) bin = putRf(bin);
     if (anywhere && r.elf) {
       bin = withRelocs(bin, r.elf, at);
       if (bin.length > units * UNIT) { s_tooBig = true; throw new Error('the app could not be put together'); }

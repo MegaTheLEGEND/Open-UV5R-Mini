@@ -29,6 +29,18 @@ The whole set of emulator tests takes many minutes: run the slow ones once, side
 - The stock app boots part way (about 8 million instructions, into its display set-up). Its RTOS is replaced by stand-ins that don't
   switch tasks, so it never shows a screen. That is enough to trace single routines, which is what it is for.
 
+## Runtime tests and pin events
+
+`tests/lights_emu.mjs` runs a throw-away LIGHTS app and FKEY through `boot_chain.py --serve --pins`. `--pins` reports
+each change of the lamp (PB6), backlight (PB7) and green LED (PB9) as `#pb`, and the P33 red LED (PR0) as `#pr`; the
+test reads those events, so it checks the driver writes, not a host table. The display functions are stubbed for speed
+except `ST7735S_SetBacklight`: the backlight is a pin, and stubbing it would hide the core's own backlight writes.
+
+    node tests/lights_emu.mjs
+
+It covers the app's flashlight, backlight and both LEDs, FKEY's held LEDs, teardown after EXIT and after the core's
+own 5 s backlight timer, and the next key lighting the backlight through the core again.
+
 ## How it is built
 
 | Memory | What |

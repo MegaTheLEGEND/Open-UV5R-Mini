@@ -3,8 +3,8 @@
 import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf } from './lib/repos.js';
 import { buildAll, versionHas } from './lib/ownbuild.js';
 import { APPS, appPicture } from './lib/appinfo.js';
-import { OURS } from './lib/ours.js';
-import { warnOf } from './lib/userapp.js';
+import { OURS, RF_WARN } from './lib/ours.js';
+import { rfOf, warnOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
 import { installOwn, removeOwn, radioApps, radioHave, ourNames, marketVersion, chooseNewer } from './apps.js';
 
@@ -102,7 +102,7 @@ function card(x) {
   const c = el('article', 'app-card'), b = el('div', 'app-body'), head = el('div', 'app-head');
   head.append(el('h3', null, x.a.name));
   if (x.state === 'installed' || x.state === 'update') head.append(el('span', 'badge ' + x.state, x.state === 'update' ? 'Update' : 'Installed'));
-  const warn = warnOf(x.a.code);
+  const warn = [warnOf(x.a.code), rfOf(x.a.code) && RF_WARN].filter(Boolean).join(' ');
   b.append(head, ...(warn ? [el('p', 'app-warn', warn)] : []), el('p', 'app-text', x.a.about.charAt(0).toUpperCase() + x.a.about.slice(1)));
   const bits = [x.state === 'update' ? `${verText(x.mod.ver)} → ${verText(x.a.ver)}` : 'version ' + verText(x.a.ver), ...(x.a.path ? [x.a.path] : [])];
   if (x.state === 'taken') bits.push('has the name of one of the site\'s apps, so it can\'t be installed');

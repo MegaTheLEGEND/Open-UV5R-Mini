@@ -10,10 +10,16 @@
 extern "C" {
 #endif
 #include "app/app.h"
+#include "app/appdata.h"
 #include "app/apps.h"
 #include "app/audiolink.h"
 #include "app/battery.h"
+#include "app/input.h"
 #include "app/keys.h"
+#include "app/io.h"
+#include "app/light.h"
+#include "app/serial.h"
+#include "module/feature.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
 #include "driver/wire.h"

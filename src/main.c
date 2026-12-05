@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: bare-metal entry (the fully open build). */
 #include "app/app.h"
+#include "app/rf.h"
 #include "app/taskman.h"
 #include "driver/system.h"
 
@@ -21,7 +22,8 @@ int main(void)
 			from = SYSTEM_Raw();
 			busy = 0;
 		}
-		SYSTEM_WaitUntil(last + (gSystemRest ? SYSTEM_REST_MS : APP_TICK_MIN_MS));
+		/* An APP_RF real-time session keeps the 2 ms loop, whatever the sleep state says. */
+		SYSTEM_WaitUntil(last + (RF_SessionActive() || !gSystemRest ? APP_TICK_MIN_MS : SYSTEM_REST_MS));
 		now = SYSTEM_Ms();               /* the next tick is told how long this one really was */
 		gAppTickMs = (uint16_t)(now - last > 250u ? 250u : now - last);
 		last = now;

@@ -19,6 +19,7 @@
 #define MOD_DEF_PTT_STAYS 21u
 #define SHELF_MAX     64            /* 32 until 1.0.18 */
 #define SHELF_SECTORS 255u              /* for apps */
+#define SHELF_DATA    2u                /* sectors after the image: the app's own 256 bytes (app/appdata.h) */
 #define SHELF_MAGIC   0x31504158u       /* "XAP1" */
 
 typedef struct {
@@ -43,6 +44,9 @@ typedef struct {
 void              SHELF_Init(void);      /* at power-on: what is there */
 const ShelfApp_t *SHELF_App(int i);      /* 0 after the last */
 uint32_t          SHELF_Free(void);      /* sectors */
+/* The two sectors an app keeps its own bytes in (app/appdata.h), and its id, or false: not an app of the shelf, or one
+ * put there before there were data sectors (install it again). They are inside the app's own sectors and go with it. */
+bool              SHELF_DataOf(const void *def, uint32_t *lo, uint32_t *hi, uint8_t *id);
 void              SHELF_ReadHead(const ShelfApp_t *a, uint32_t off, void *to, uint32_t n);   /* bytes of its ModHead_t */
 /* These return 0, or why not */
 const char       *SHELF_Put(const uint8_t *image, uint32_t size, uint32_t crc);   /* one that SHELF_Fits */

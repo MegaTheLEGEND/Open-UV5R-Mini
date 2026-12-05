@@ -9,3 +9,7 @@ build/
 # local: the desktop app's settings, and the preview's contact sheet (tests/ui_preview.py)
 .claude/
 docs/screenshots/_sheet.png
+
+# local: stock files unpacked by hand into -o/, and a zipped build tree
+-o/
+build.zip

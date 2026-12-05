@@ -144,6 +144,11 @@ void        APP_Step(int dir);              /* next / previous channel, or one f
 bool        APP_TuneChannel(int n);         /* false: an empty slot */
 bool        APP_TuneFreq(uint32_t f);       /* VFO mode; false: outside 18-660 and 840-1300 MHz */
 const char *APP_TxRefused(void);            /* why the last PTT was refused, or 0 */
+/* APP_TX_CABLE: a cable session is there (the serial guard confirms bytes that are more than isolated contact noise).
+ * APP_TX_SERIAL: bytes just came in and are not yet qualified, so an app waits them out (app/serialguard.h). */
+typedef enum { APP_TX_OK = 0, APP_TX_UPDATING, APP_TX_BUSY, APP_TX_BATTERY, APP_TX_LOCK, APP_TX_CABLE,
+               APP_TX_SERIAL } AppTxRefusal_t;
+AppTxRefusal_t APP_TxRefusal(void);        /* why an app may not key the radio now (app/rf.c asks) */
 char        APP_Side(void);                 /* the selected side, 'A' or 'B' */
 const Vfo_t *APP_Vfo(void);                 /* its VFO (gVfo is the other side's while dual watch looks there) */
 void        APP_OwnSide(void);              /* back on the selected side: before an app transmits by itself */
@@ -180,6 +185,7 @@ const AppDef_t *APP_BackgroundDef(void); /* the system: the app going on in the 
 void APP_Evicted(const AppDef_t *a);     /* the system: the run slot (module/shelf.h) is about to be written, and it is in there */
 /* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);
+bool        APP_TimerGet(uint8_t which, AppTimer_t *t);   /* the clocks as the system has them; an app opened again adopts them */
 
 /* Set by app.c for the apps to read */
 extern bool     gAppsFlashOk;            /* the external flash answered (channels can be read) */

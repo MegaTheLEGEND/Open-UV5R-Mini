@@ -4,8 +4,15 @@
 #include "driver/gpio.h"
 #include "driver/wire.h"
 
+#ifdef ADC_HOST_TEST
+/* tests/adc_host.c: ADC_Sum and the caller's pause/resume, with the polled registers as words. */
+static volatile uint32_t s_adc_con, s_adc_res;
+#define ADC_CON s_adc_con
+#define ADC_RES s_adc_res
+#else
 #define ADC_CON REG32(0x001E3100u)
 #define ADC_RES REG32(0x001E3104u)
+#endif
 
 static void analog_pin(uint8_t pin)
 {
@@ -27,10 +34,14 @@ void ADC_Init(void)
 
 static int wait_ready(void)
 {
+#ifdef ADC_HOST_TEST
+	return 1;
+#else
 	for (uint32_t i = 0; i < 100000u; i++)
 		if (ADC_CON & 0x80u)
 			return 1;
 	return 0;
+#endif
 }
 
 static uint32_t sum_of(uint8_t channel, uint8_t n)

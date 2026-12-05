@@ -46,6 +46,7 @@ def main():
     ap.add_argument('--ext')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
+    ap.add_argument('--pins', action='store_true', help='with --serve: changes of the lamp/backlight/LED pins and the P33 red LED, as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--add', action='append', default=[], metavar='ADDR=FILE', help='a module put into the flash at an address')
     ap.add_argument('--limit', type=int, default=120_000_000)
@@ -143,8 +144,10 @@ def main():
             rom_call(c)
     m.rom.call = ram
     low = ()
+    ptt = [0]                                    # the PTT switches: PA4 and PA12, held low
     for at in (0x1E5004, 0x1E5044, 0x1E5084, 0x1E50C4):      # the ports' inputs: nothing pressed
         p.read_hooks[at] = lambda base: 0xFFFF
+    p.read_hooks[0x1E5004] = lambda base: 0xFFFF & ~ptt[0]
     p.read_hooks[0x1E3100] = lambda base: p.regs[base] | 0x80
     if a.equals:                                 # = alone held at power-on: the menu at its hidden items
         p.read_hooks[0x1E5084] = lambda base: 0xFFFB
@@ -224,6 +227,10 @@ def main():
                     raise StopIteration
                 if line.startswith('KEY '):      # KEY n: a key of the radio's own held for a while, once the keys are read
                     held[:] = [int(line[4:]), 60]
+                    line = ''
+                if line.startswith('PTT '):      # PTT a|b|ab|-: the PTT switches, held as a finger does (PA4, PA12 low)
+                    w = line[4:].strip()
+                    ptt[0] = (0x10 if 'a' in w else 0) | (0x1000 if 'b' in w else 0)   # PA4, PA12
                     line = ''
                 if line.startswith('KEYLATER '):  # as KEY, once the power-hold latch is low
                     later[0] = int(line[9:])
@@ -365,8 +372,8 @@ def main():
         if a.calib:
             for n, v in (('CALIB_Present', lambda c: 1), ('CALIB_PaBias', lambda c: 40 if c.R[1] & 255 else 100), ('CALIB_PaGain', lambda c: 0x80)):
                 m.observe[sysm[n]] = lambda c, v=v: ret(v(c))
-        for n in sysm:                           # not drawn: it takes most of the time
-            if n.startswith('ST7735S_') or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
+        for n in sysm:                           # not drawn: it takes most of the time. The backlight is a pin: keep it real when pins are watched
+            if (n.startswith('ST7735S_') and not (a.pins and n == 'ST7735S_SetBacklight')) or n in ('UI_PrintString', 'UI_MainDraw', 'UI_PrintPadded'):
                 m.observe[sysm[n]] = lambda c: ret()
         if a.texts:
             def text(c):
@@ -402,6 +409,25 @@ def main():
         p.write_hooks[0x1E4300] = aes_con
         p.write_hooks[0x1E4308] = lambda base, v: ak.append(v.to_bytes(4, 'little'))
         p.write_hooks[0x1E4304] = lambda base, v: ad.append(v.to_bytes(4, 'little'))
+        if a.pins:                               # the lights an app drives: PB6 lamp, PB7 backlight, PB9 green; PR0 red
+            pb_last = [None]
+            pb_old = p.write_hooks.get(0x1E5040)
+
+            def pb_watch(base, v):
+                if pb_old:
+                    pb_old(base, v)
+                mask = (1 << 6) | (1 << 7) | (1 << 9)
+                if pb_last[0] is None or (v ^ pb_last[0]) & mask:
+                    pb_last[0] = v
+                    print('#pb %04x' % (v & 0xFFFF), flush=True)
+            p.write_hooks[0x1E5040] = pb_watch
+            pr_last = [-1]
+
+            def pr_watch(reg, v):
+                if (v ^ pr_last[0]) & 1:
+                    print('#pr %02x' % v, flush=True)
+                pr_last[0] = v
+            p.p33_watch = pr_watch
         seed = [1]
 
         def rand(base):
@@ -443,6 +469,17 @@ def main():
         near = min(((n, cpu.pc - v) for n, v in s.items() if 0 <= cpu.pc - v < 0x4000), key=lambda t: t[1], default=('?', 0))
         print('stopped at pc %x (%s+%#x): %s' % (cpu.pc, near[0], near[1], err))
     ok = err is None and not outside
+    if not a.held:
+        # APP_Init's PC6 guard: the pin is an input with no pull-up, pull-down or digital input. The host executes the
+        # guard itself; this is the boot sequence around it, on the real image.
+        c = 0x1E5080
+        bit = 1 << 6
+        d, pu, pd, die = (p.regs.get(c + n, 0) for n in (8, 16, 20, 12))
+        pc6 = bool(d & bit) and not (pu & bit or pd & bit or die & bit)
+        print('PC6 after APP_Init: DIR %#x PU %#x PD %#x DIE %#x' % (d, pu, pd, die), flush=True)
+        if not pc6:
+            print('FAIL: PC6 is not an input with no pulls and no digital input after APP_Init', flush=True)
+        ok &= pc6
     if outside:
         print('writes outside: ' + str(outside[:4]))
     if a.patch and not a.held:

@@ -12,7 +12,16 @@
 #include "app/battery.h"
 #include "app/flat.h"
 #include "app/apps.h"
+#include "app/appdata.h"
+#include "app/input.h"
+#include "app/io.h"
+#include "app/light.h"
+#include "app/rf.h"
+#include "app/serial.h"
+#include "app/serialguard.h"
+#include "app/apptx.h"
 #include "app/scratch.h"
+#include "app/tot.h"
 #include "store/calib.h"
 #include "store/channels.h"
 #include "app/keys.h"
@@ -110,13 +119,19 @@ static uint16_t s_off_ticks, s_batt_ticks;   /* in ms */
 static uint32_t s_light_ms, s_tx_ms;     /* backlight on for, transmitting for */
 static uint32_t s_idle_ms;                /* main screen with no key, for auto lock */
 static uint32_t s_menu_ms;                /* menu with no key, for the menu time-out */
-static bool     s_light_on = true, s_tot_hit;
+static bool     s_light_on = true;
 static bool     s_mr;                    /* channel mode */
 static int      s_ch = -1;               /* channel slot shown, 0-based */
 static char     s_ch_name[13];
 static bool     s_xf_ok;                 /* external flash answered */
-static bool     s_ptt_down, s_tx_refused;
+static bool     s_ptt_down;
+#if INPUT_ENABLE
+static bool     s_ptt_a, s_ptt_b;       /* the debounced PTT contacts, for the input feature (app/input.c) */
+#endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
+#if INPUT_ENABLE
+static void contact_poll(void);         /* the contacts inside a CW wait, below */
+#endif
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
 static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
@@ -124,7 +139,6 @@ static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU ->
 static bool     s_boot_eq;               /* switched on with = held */
 static bool     s_duty_on;               /* the receiver's duty cycle is running (battery save or sleep) */
 static uint8_t  s_batt_show;             /* 0 icon, 1 percent, 2 volts; saved in gStock.ext[EXT_BATT] */
-static const char *s_tx_why;              /* what the bottom line says while PTT is refused */
 static const char *s_note;              /* a message on the bottom line for a few seconds (saving, loading) */
 static uint16_t s_note_color;
 static uint32_t s_note_ms;
@@ -631,6 +645,15 @@ void APP_TimerSet(uint8_t which, const AppTimer_t *v)
 		s_timer_end_ms = s_timer_beeps = 0;
 }
 
+/* The other way: TIMER's RAM is cleared when its app is loaded, so an app opened again takes the clocks back from here. */
+bool APP_TimerGet(uint8_t which, AppTimer_t *v)
+{
+	if (which > 1u || !v)
+		return false;
+	*v = s_timer[which];
+	return true;
+}
+
 static uint32_t timer_passed(const AppTimer_t *w) { return w->sum + (w->on ? gAppsUptimeMs - w->from : 0u); }
 
 /* true: the countdown has just ended */
@@ -795,9 +818,7 @@ static void main_view(UiMain_t *v)
 
 	/* bottom line, most important first */
 	v->bottom_color = COLOR_DIM;
-	if (s_tx_refused) {
-		copy_text(v->bottom, s_tx_why ? s_tx_why : "NO TX HERE", sizeof v->bottom);
-		v->bottom_color = COLOR_TX;
+	if (TOT_BottomLine(v->bottom, sizeof v->bottom, &v->bottom_color)) {
 	} else if (s_note_ms && s_note) {
 		copy_text(v->bottom, s_note, sizeof v->bottom);
 		v->bottom_color = s_note_color;
@@ -1968,16 +1989,6 @@ static struct {
 	uint8_t  n;
 } s_skip __attribute__((section(".ram2.scanskip")));
 
-/* PC6 (pin 34, MIC): a receive-audio wire from the radio chip may be soldered to it (docs/RE-NOTES.md). Whatever ran before,
- * it is an input from here on, with no pulls and no digital input, so it can never drive against the radio chip's audio. */
-static void pc6_guard(void)
-{
-	GPIOC->DIR |= 1u << 6;
-	GPIOC->PU &= ~(1u << 6);
-	GPIOC->PD &= ~(1u << 6);
-	GPIOC->DIE &= ~(1u << 6);
-}
-
 static void skip_clear(void)
 {
 	for (unsigned i = 0; i < sizeof s_skip.map; i++)
@@ -2422,8 +2433,6 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 	gVfo = keep;
 	return false;
 }
-
-const char *APP_TxRefused(void) { return s_tx_refused ? (s_tx_why ? s_tx_why : "NO TX HERE") : 0; }
 static Screen_t s_app_from;              /* the menu or ABOUT (SYSTEM INFO): EXIT goes back there, else to the main screen */
 static bool s_ptt_here;                  /* this PTT press transmits on the selected side (it left the spectrum) */
 
@@ -2560,7 +2569,21 @@ static void bg_run(bool run)
 	s_bg_runs = run;
 	bg_swap();
 	gAppHeapMark = 3u;
+#if INPUT_ENABLE
+	INPUT_Foreground(false);             /* the contacts are the open app's, not the background's (app/input.c) */
+#endif
+	SERIAL_Foreground(false);            /* nor has it a session on the cable (app/serial.c) */
+	IO_Foreground(false);                /* nor the pins, the wire or the clock (app/io.c) */
+	RF_Foreground(false);                /* nor the radio (app/rf.c) */
+	APPDATA_Foreground(false);           /* nor the open app's bytes (app/appdata.c) */
 	s_bg_tick(run);
+#if INPUT_ENABLE
+	INPUT_Foreground(true);
+#endif
+	SERIAL_Foreground(true);
+	IO_Foreground(true);
+	RF_Foreground(true);
+	APPDATA_Foreground(true);
 	gAppHeapMark = 2u;
 	bg_swap();
 }
@@ -2582,6 +2605,15 @@ void APP_Evicted(const AppDef_t *a)
 		APP_BackgroundEnd();
 	if (s_news == a)
 		s_news = 0;
+	APPTX_End();                         /* it is out of the run slot: out of the air too (app/apptx.c) */
+#if INPUT_ENABLE
+	INPUT_Reset(a);                      /* and its contacts are the radio's again, not another app's (app/input.c) */
+#endif
+	SERIAL_Reset(a);                     /* and the cable is not its session any more (app/serial.c) */
+	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset(s_light_on);          /* the flashlight and LEDs off, the backlight as it was (app/light.c) */
+	RF_Reset(a);
+	APPDATA_Reset(a);                    /* nor does its record follow it out of the run slot (app/appdata.c) */
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2612,6 +2644,19 @@ static void app_leave(const AppDef_t *a)
 		if (s_bg == a)
 			bg_swap();
 	}
+	/* Its contacts are the radio's again whether it has gone or gone to the background: a background app has no
+	 * contacts (app/input.c, and the owner is this app, so only its own end). What it keyed goes on only for one that
+	 * keeps running there (app/apptx.c). */
+#if INPUT_ENABLE
+	INPUT_Reset(a);
+#endif
+	SERIAL_Reset(a);
+	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset(s_light_on);          /* the flashlight and LEDs off, the backlight as it was (app/light.c) */
+	RF_Reset(a);
+	APPDATA_Reset(a);                    /* its bytes stay in the flash, but not open to it any more (app/appdata.c) */
+	if (a && s_bg != a)
+		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
 	s_paused = false;
 }
@@ -2789,6 +2834,13 @@ static void app_open(const AppDef_t *a)
 		s_bg = 0;
 	} else
 		MODULES_Open(a);
+#if INPUT_ENABLE
+	INPUT_Open(a);                       /* the contacts are this app's from here (app/input.c) */
+#endif
+	SERIAL_Open(a);                      /* and the cable's session, if it claims it (app/serial.c) */
+	IO_Open(a);                          /* and the pins, the wire and the clock (app/io.c) */
+	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
+	APPDATA_Open(a);                     /* and its own bytes in the flash, if it is on the shelf (app/appdata.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -3887,7 +3939,7 @@ void APP_Init(void)
 	MODULES_Init();
 	APP_HeardClear();
 	BOARD_Init();
-	pc6_guard();
+	IO_BootGuard();                     /* PC6 input/no-pulls, before any app or the wire (app/io.c) */
 	ST7735S_KeepDark(true);             /* lit once, with the picture or the main screen (below) */
 	ST7735S_Init();
 	KEYBOARD_Init();
@@ -3898,6 +3950,9 @@ void APP_Init(void)
 	}
 #endif
 	CRASH_Init();               /* exception handlers, the restart record, a safe start after restarts in a row */
+	RF_Init();                  /* .ram2 is not cleared: no stale session at power-on */
+	APPDATA_Init();             /* nor a stale record owner (app/appdata.c) */
+	SERIALGUARD_Reset();        /* no cable session at power-on (app/serialguard.c) */
 #if APP_FM_ENABLE
 	gRadioBeepHook = FMRX_Beep;  /* key beeps on the MCU's DAC, as stock; not the BK4819 (it blipped on the air) */
 #endif
@@ -4016,29 +4071,7 @@ static bool tx_batt_locked(void)
 
 static bool tx_busy_locked(void)
 {
-	return !s_mr && gStock.raw[SET_BCL] && RADIO_State() == RADIO_RX_OPEN && gVfo.squelch;
-}
-
-static void tot_tick(void)
-{
-	uint8_t tot = gStock.raw[SET_TOT];
-
-	if (RADIO_State() != RADIO_TX) {
-		s_tx_ms = 0;
-		return;
-	}
-	s_tot_left_s = 0;
-	if (tot && tot <= 12 && (s_tx_ms += APP_TICK_MS) + 10000u >= 15000u * tot && s_tx_ms < 15000u * tot) {
-		/* the last 10 s (K5 feature 4.23, visual): "TX ENDS 9S" and the red LED blinking */
-		s_tot_left_s = (uint8_t)((15000u * tot - s_tx_ms + 999u) / 1000u);
-		IO_LedTx((s_tx_ms / 250u) % 2u == 0);
-	}
-	if (tot && tot <= 12 && s_tx_ms >= 15000u * tot) {
-		RADIO_EndTx();
-		s_tot_hit = s_tx_refused = true;
-		s_tx_why = "TX TIME OUT";
-		RADIO_Beep(400, 300);
-	}
+	return !s_mr && gStock.raw[SET_BCL] && RADIO_State() == RADIO_RX_OPEN && (gVfo.squelch || RADIO_Carrier());
 }
 
 /* The = key: one press, two presses (the second within EQ_DOUBLE_MS of letting go) and held (EQ_HOLD_MS), each
@@ -4201,6 +4234,43 @@ static void eq_tick(bool ptt)
 
 static uint32_t s_cable_ms;             /* when bytes last came in on the cable */
 static bool     s_cable_used;
+
+/* Every core refusal that applies to an app's own transmission, in the voice PTT's order, and the cable and key
+ * lock too (the goal's phase 4 list). app/rf.c calls this for a request and for every key, the same checks the PTT
+ * path runs in this file. A string is the reason; 0 means the radio's own checks are the only ones left.
+ *
+ * The cable is the serial guard's (app/serialguard.h), not "any byte in 5 s": an unplugged plug's isolated 00/FF is
+ * contact noise and must not stop a CW session, while a programming hello or a monitor command (and any other byte,
+ * while it is unqualified) must. The voice PTT keeps the plain 5 s rule below, as before. */
+AppTxRefusal_t APP_TxRefusal(void)
+{
+	if (UPD_Busy())
+		return APP_TX_UPDATING;
+	if (tx_busy_locked())
+		return APP_TX_BUSY;
+	if (tx_batt_locked())
+		return APP_TX_BATTERY;
+	if (gStock.raw[SET_KEY_LOCK])
+		return APP_TX_LOCK;
+	if (SERIALGUARD_Confirmed(SYSTEM_Ms()))
+		return APP_TX_CABLE;
+	if (SERIALGUARD_Blocked(SYSTEM_Ms()))
+		return APP_TX_SERIAL;
+	return APP_TX_OK;
+}
+
+#if INPUT_ENABLE
+/* radio.c's weak call: the contacts inside a CW wait. */
+void APP_ContactPoll(void) { contact_poll(); }
+
+/* The core's contacts during a bounded radio wait (radio.h, APP_ContactPoll): a CW session's tick is 2 ms, but a mark's
+ * 4 ms ramp and its 1 + 5 ms settle run inside RADIO_CwKeyTx, and a tap there must still reach the app. Reads the
+ * keyboard only: no UART, display or BK4819 work. An edge seen here carries the current tick's time. */
+static void contact_poll(void)
+{
+	INPUT_Tick(gAppsUptimeMs, s_key_held, KEYBOARD_IsPttPressed(), KEYBOARD_IsPtt2Pressed());
+}
+#endif
 static bool     s_asleep;
 static uint32_t s_idle_sleep_ms;        /* how long nothing has happened (sleep_tick) */
 static uint16_t s_blink_ms;
@@ -4273,6 +4343,14 @@ static void sleep_enter(void)
 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && sleep_rx_free()) {
 		TEXT_End();
 		s_app->leave();
+#if INPUT_ENABLE
+		INPUT_Reset(s_app);              /* asleep is not open: its contacts are the radio's (app/input.c) */
+#endif
+		SERIAL_Reset(s_app);             /* nor is the cable its session (app/serial.c) */
+	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset(s_light_on);          /* the lights, and the backlight as it was (app/light.c) */
+		RF_Reset(s_app);
+		APPDATA_Reset(s_app);
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
@@ -4796,6 +4874,13 @@ static void call_tick(bool ptt)
 	s_paused = false;
 	dw_end();
 	BCAST_Stop();
+#if INPUT_ENABLE
+	INPUT_Open(s_app);                   /* back from the call or the sleep: the contacts are its own (app/input.c) */
+#endif
+	SERIAL_Open(s_app);                  /* and it may claim the cable again (app/serial.c) */
+	IO_Open(s_app);                      /* and the pins, the wire and the clock (app/io.c) */
+	RF_Open(s_app);                      /* and the radio, if it declares APP_RF (app/rf.c) */
+	APPDATA_Open(s_app);                 /* and its own bytes again (app/appdata.c) */
 	s_app->enter();
 	s_redraw = true;
 }
@@ -4836,6 +4921,8 @@ void APP_Tick(void)
 	bool ptt;
 
 	SYSTEM_WatchdogClear();
+	if (RF_SessionActive())
+		gSystemRest = false;              /* the real-time session keeps the 2 ms loop; never rest */
 	if (UPD_WantsScreen() && RADIO_State() != RADIO_TX) {   /* the PC has an update: ask (app/updater.h) */
 		if (s_app && s_app != &APP_UPDATE)
 			app_close(APPS_EXIT);
@@ -4846,10 +4933,12 @@ void APP_Tick(void)
 		}
 	}
 #if BT_LE_ENABLE
-	BTLE_Tick();                         /* the Bluetooth controller, while an app has it on */
+	if (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_BT))
+		BTLE_Tick();                     /* the Bluetooth controller, while an app has it on (10 ms while in a session) */
 #endif
 
-	if (PROGRAM_ENABLE && s_xf_ok && RADIO_State() != RADIO_TX) {
+	if (PROGRAM_ENABLE && s_xf_ok && RADIO_State() != RADIO_TX
+	    && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_SERIAL))) {
 #if MON_ENABLE
 		uint8_t mb[32];
 		int mn = UART_Receive(mb, sizeof mb, 0);
@@ -4864,6 +4953,11 @@ void APP_Tick(void)
 			MON_Feed(mb, mn);
 		}
 		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
+		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE) {
+			SERIAL_LinkTaken();          /* an update, a picture or a session (Bluetooth too) has the link (app/serial.c) */
+			IO_LinkTaken();              /* and the app's pin, stream and fast clock go with it (app/io.c) */
+			RF_LinkTaken();              /* and the radio (app/rf.c) */
+		}
 #else
 		int p = PROGRAM_Poll();          /* a whole CHIRP session runs inside this call */
 #endif
@@ -4924,6 +5018,15 @@ void APP_Tick(void)
 		said = ptt_a || ptt_b;
 		ptt_a = ptt_b = false;
 	}
+#if INPUT_ENABLE
+	s_ptt_a = ptt_a;                     /* the contacts as they are, for the input feature (app/input.c) */
+	s_ptt_b = ptt_b;
+	/* An app that claimed one reads it through the feature's down() and edges() instead: it does not key the radio,
+	 * leave the app or answer a call, and one held since the app left (INPUT_Reset) is not the radio's until it has been
+	 * let go. */
+	ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));
+	ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));
+#endif
 	ptt = ptt_a || ptt_b;
 	if (ptt && s_screen == SCREEN_APP && s_app && s_call_ms && !s_ptt_down && !RADIO_Probing())
 		s_ptt_call = true;               /* answering a call shown on the app's bar: each PTT its side, the app stays */
@@ -4970,10 +5073,10 @@ void APP_Tick(void)
 			s_tx_swapped = !s_tx_swapped;
 		}
 		light_wake();
-		s_tot_hit = false;
-		s_tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
-		s_tx_refused = s_tx_why || !RADIO_StartTx();
-		if (s_tx_refused)
+		gTotTx.tot_hit = false;
+		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
+		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartTx();
+		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
 		else {
 			ptt_id_start(1);
@@ -4988,7 +5091,7 @@ void APP_Tick(void)
 			if (!s_eot)
 				tx_release();
 		}
-		s_tx_refused = s_tot_hit = false;
+		gTotTx.tx_refused = gTotTx.tot_hit = false;
 	}
 	s_ptt_down = ptt;
 	if (!ptt)
@@ -5039,7 +5142,18 @@ void APP_Tick(void)
 			s_trx_ms += APP_TICK_MS;
 		last = st;
 	}
-	tot_tick();
+	TOT_AppTick(&s_tx_ms, &s_tot_left_s, RADIO_State() == RADIO_TX, gStock.raw[SET_TOT], APP_TICK_MS);
+	/* What is keyed because an app asked for it: not while PTT is held (voice, even under a ptt_stays app) and not
+	 * through the tail or the PTT-ID code after it. That is what the ceiling counts, so the radio's own
+	 * transmissions keep the TX TIMEOUT rule and nothing else (app/apptx.c). */
+	bool app_tx = (s_app != 0 || s_bg != 0) && !s_ptt_down && !s_tail_ms && !s_eot;
+	if (APPTX_Tick(APP_TICK_MS, app_tx, gStock.raw[SET_TOT])) {
+		gTotTx.tot_hit = gTotTx.tx_refused = true;
+		gTotTx.tx_why = "TX TIME OUT";
+		RADIO_Beep(400, 300);
+	}
+	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */
+	RF_Tick();                           /* the app RF deadline, and the core taking the radio (app/rf.c) */
 	tscan_tick();
 	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
 		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
@@ -5064,10 +5178,10 @@ void APP_Tick(void)
 	bc_tick();
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
-	s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
+		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
 	            || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
-	if (!s_duty_on)                      /* not while broadcast FM plays or the other side is on it */
+	if (!s_duty_on && !RADIO_OverlayOn()) /* not while broadcast FM or the APP_RF overlay owns receive */
 		dw_tick(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]   /* a mode keeps its side */
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
@@ -5079,12 +5193,12 @@ void APP_Tick(void)
 		light_wake();
 	if (ptt)
 		SCAN_Stop();
-	else if (SCAN_Active() && s_sweep)
+	else if (!RADIO_OverlayOn() && SCAN_Active() && s_sweep)
 		scan_hop();
-	else if (SCAN_Active() && !SCAN_Holding() && RADIO_State() == RADIO_RX && gVfo.rx_tone && s_scan_wait < 400u
+	else if (!RADIO_OverlayOn() && SCAN_Active() && !SCAN_Holding() && RADIO_State() == RADIO_RX && gVfo.rx_tone && s_scan_wait < 400u
 	         && RADIO_Carrier())
 		s_scan_wait = (uint16_t)(s_scan_wait + APP_TICK_MS);   /* a carrier: time for its tone to be heard */
-	else if ((SCAN_SetTick(APP_TICK_MS), SCAN_Tick(RADIO_State() == RADIO_RX_OPEN)) == SCAN_HOP)
+	else if (!RADIO_OverlayOn() && (SCAN_SetTick(APP_TICK_MS), SCAN_Tick(RADIO_State() == RADIO_RX_OPEN)) == SCAN_HOP)
 		scan_hop();
 	if (!SCAN_Active())
 		sweep_end();
@@ -5121,6 +5235,13 @@ void APP_Tick(void)
 	}
 
 	k = key_event();
+#if INPUT_ENABLE
+	INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
+	/* a key an app claimed is that app's: it is read through the feature's down() and edges() and goes no further here
+	 * (EXIT cannot be claimed). s_key_held still knows it is down, and the feature has its edge. */
+	if (k != KEY_INVALID && (unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k))))
+		k = KEY_INVALID;
+#endif
 	if (s_asleep && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
 		sleep_wake();                      /* the key that wakes the radio does nothing else */
 		k = KEY_INVALID;
@@ -5206,7 +5327,8 @@ void APP_Tick(void)
 	bg_tick();
 	if (k != KEY_INVALID || ptt)
 		s_call_app = 0;
-	call_tick(ptt);
+	if (!RADIO_OverlayOn())
+		call_tick(ptt);
 	if (timer_tick()) {
 		sleep_wake();
 		light_wake();
@@ -5288,7 +5410,7 @@ void APP_Tick(void)
 		saving = s_save_due;             /* a change still to be written: stay awake until it is */
 #endif
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
-		sleep_tick(UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
+		sleep_tick(RF_SessionActive() || UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
 		           || s_entry_len || s_eot || s_tail_ms || saving);
 	}
 	if (s_news_ms) {
@@ -5301,6 +5423,14 @@ void APP_Tick(void)
 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && incoming()) {   /* a call: the receiver goes to it */
 		TEXT_End();
 		s_app->leave();
+#if INPUT_ENABLE
+		INPUT_Reset(s_app);              /* the call takes the app away: its claims end with it (app/input.c) */
+#endif
+		SERIAL_Reset(s_app);             /* and the cable is not its session (app/serial.c) */
+	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
+	LIGHT_Reset(s_light_on);          /* the lights, and the backlight as it was (app/light.c) */
+		RF_Reset(s_app);
+		APPDATA_Reset(s_app);
 		s_paused = true;
 		s_pause_ms = 0;
 		if (s_asleep)
@@ -5324,7 +5454,7 @@ void APP_Tick(void)
 		return;
 	} else if (s_asleep)
 		;                                  /* the panel is off: nothing drawn */
-	else if (s_screen == SCREEN_MAIN) {
+	else if (s_screen == SCREEN_MAIN && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_DISPLAY))) {
 		static uint16_t drawn_ms;        /* while sweeping, the screen only now and then: it takes longer than a look */
 		if (!s_sweep || s_redraw || (drawn_ms = (uint16_t)(drawn_ms + APP_TICK_MS)) >= 80u) {
 			drawn_ms = 0;

@@ -66,26 +66,39 @@ uint8_t CALIB_PaGain(uint8_t power)
 	return power == POWER_LOW ? 0xD7 : 0xFF;
 }
 
+/* The nine sensitivity levels have to land in different places, and a calibration whose levels span less than this
+ * cannot do it. One count is half a dB, so this is 8 dB across levels 1 to 9. The radio read on 2026-12-05 stepped a
+ * single count per level (106 to 114, i.e. -107 to -103 dBm) and would not open on a station it could hear with the
+ * monitor held (docs/RE-NOTES.md): such a table is not a set of thresholds, and stock's own formula below is used
+ * instead, exactly as on a radio with no calibration at all. */
+#define CAL_SQ_SPREAD_MIN 16
+
 void CALIB_Squelch(uint32_t freq_10hz, uint8_t level, uint8_t *open, uint8_t *close)
 {
 	int mhz = (int)(freq_10hz / 100000u), off, o, c;
 
 	if (level > 9)
 		level = 9;
-	if (mhz >= 400)
-		off = s_cal[0xE0 + clampi((mhz - 400) / 10, 0, 12)];
-	else if (mhz >= 300)
-		off = s_cal[0x110 + clampi((mhz - 350) / 5, 0, 9)];
-	else if (mhz >= 200)
-		off = s_cal[0x100 + clampi((mhz - 200) / 5, 0, 12)];
-	else
-		off = s_cal[0xF0 + clampi((mhz - 130) / 5, 0, 9)];
-	if (mhz < 130 || (mhz >= 180 && mhz < 200)) {
-		o = s_cal[0xC9] - off;
-		c = o - 3;
+	if ((int)s_cal[0xC9] - (int)s_cal[0xC1] < CAL_SQ_SPREAD_MIN) {
+		/* level 1 at -122 dBm, 2.5 dB a level, and 1.5 dB of close hysteresis */
+		o = level ? (-127 + 5 * level + 160) * 2 : 0;
+		c = level ? o - 6 : 0;
 	} else {
-		o = s_cal[0xC0 + level] - off;
-		c = s_cal[0xD0 + level] - off;
+		if (mhz >= 400)
+			off = s_cal[0xE0 + clampi((mhz - 400) / 10, 0, 12)];
+		else if (mhz >= 300)
+			off = s_cal[0x110 + clampi((mhz - 350) / 5, 0, 9)];
+		else if (mhz >= 200)
+			off = s_cal[0x100 + clampi((mhz - 200) / 5, 0, 12)];
+		else
+			off = s_cal[0xF0 + clampi((mhz - 130) / 5, 0, 9)];
+		if (mhz < 130 || (mhz >= 180 && mhz < 200)) {
+			o = s_cal[0xC9] - off;
+			c = o - 3;
+		} else {
+			o = s_cal[0xC0 + level] - off;
+			c = s_cal[0xD0 + level] - off;
+		}
 	}
 	*open = (uint8_t)clampi(o, 0, 255);
 	*close = (uint8_t)clampi(c, 0, 255);

@@ -1,0 +1,275 @@
+# tools/api.baseline: what the last release promised the apps (tools/mkapi.py). An entry may never move,
+# be renamed, resized or removed; new ones go at the end, and `python tools/mkapi.py --release` writes
+# them in. A module that goes leaves `gap` in its place: its id does not come back.
+#
+# A var line's last number is how many functions the system had when it first appeared: an app that uses
+# it needs a system of at least that many entries (tools/modstamp.py), because the loader only counts
+# functions. A variable cannot be added without a function in the same release, or the two are told
+# apart by nothing.
+#
+# A table line is a feature table an app reads through SYS_Feature: its id, revision, members and size,
+# then every field's name in order. The id and the order never change; a revision, members and size only
+# grow. A table that grew since the baseline is a release step (python tools/mkapi.py --release).
+major 1
+fn memcpy
+fn memset
+fn APPS_FormatMhz
+fn APPS_PutInt
+fn APP_AprsConf
+fn APP_Channel
+fn APP_ChannelMode
+fn APP_ChannelName
+fn APP_CopySave
+fn APP_Heard
+fn APP_HeardClear
+fn APP_HoldSaves
+fn APP_OwnSide
+fn APP_SetAprsConf
+fn APP_SetChannelMode
+fn APP_Side
+fn APP_Step
+fn APP_TuneChannel
+fn APP_TuneFreq
+fn APP_TxRefused
+fn APP_Vfo
+fn AX25_BuildUi
+fn AX25_ParseCall
+fn AX25_ToText
+fn BATTERY_Millivolts
+fn BATTERY_Percent
+fn BATTERY_Raw
+fn BK4819_CssScanRead
+fn BK4819_CssScanStart
+fn BK4819_GetRSSI
+fn BK4819_ReadRegister
+fn BK4819_WriteRegister
+fn BTPAIR_Enter
+fn BTPAIR_Key
+fn BTPAIR_Leave
+fn BTPAIR_Tick
+fn BT_Backend
+fn BT_Caps
+fn BT_GetAddress
+fn BT_Init
+fn BT_IsAvailable
+fn BT_IsConnected
+fn BT_LeAdvStart
+fn BT_LeAdvStop
+fn BT_LePoll
+fn BT_LeScanStart
+fn BT_LeScanStop
+fn BT_Send
+fn CALIB_Present
+fn CHANNEL_Load
+fn CHANNEL_Next
+fn CRASH_Restarted
+fn CRASH_Safe
+fn FLASH_Read
+fn FSKRX_Poll
+fn FSKRX_Start
+fn FSKRX_Stat
+fn FSKRX_Stop
+fn MON_BtReceive
+fn MON_Event
+fn MON_Line
+fn MORSE_DecReset
+fn MORSE_DecTick
+fn MORSE_DecWpm
+fn MORSE_SendStart
+fn MORSE_SendTick
+fn PROGRAM_BtReceive
+fn PROGRAM_PollBt
+fn RADIO_Apply
+fn RADIO_Beep
+fn RADIO_CwKey
+fn RADIO_EndTx
+fn RADIO_ProbeBegin
+fn RADIO_ProbeEnd
+fn RADIO_ProbeLevel
+fn RADIO_ProbeListen
+fn RADIO_ProbeRssi
+fn RADIO_Rssi
+fn RADIO_SendAfsk
+fn RADIO_StartTx
+fn RADIO_State
+fn RADIO_TxRefusal
+fn RADIO_TxTone
+fn RADIO_TxToneOff
+fn RADIO_TxToneSilence
+fn SCRATCH_Get
+fn ST7735S_FillRect
+fn SYSTEM_DelayMs
+fn SYSTEM_DelayUs
+fn SYSTEM_Ms
+fn SYSTEM_Raw
+fn SYSTEM_TicksPerSec
+fn SYSTEM_WatchdogClear
+fn TEXT_End
+fn TEXT_Key
+fn TEXT_Line
+fn TEXT_ModeName
+fn TEXT_Start
+fn TONE_Format
+fn TONE_FromCtcss
+fn TONE_FromDcsWord
+fn TONE_Kind
+fn TXLOCK_Mode
+fn TXLOCK_ModeName
+fn TXLOCK_Region
+fn TXLOCK_RegionName
+fn UI_FormatDec
+fn UI_FormatFreq
+fn UI_FormatHex
+fn UI_GameCell
+fn UI_GameFrame
+fn UI_GameScore
+fn UI_InfoDraw
+fn UI_MenuDraw
+fn UI_MeterDraw
+fn UI_PrintPadded
+fn UI_PrintString
+fn UI_SpectrumBar
+fn UI_SpectrumFrame
+fn UI_SpectrumPeak
+fn UI_TitleBar
+fn UI_TitleRight
+fn VERSION_Build
+fn RADIO_StepAt
+fn RADIO_StepN
+fn FSKRX_Inverted
+fn FSKRX_Raw
+fn FSKRX_SetSync
+fn BTLE_Reports
+fn ST7735S_SetWindow
+fn ST7735S_PushPixel
+fn ST7735S_End
+fn APP_TimerSet
+fn EXTFLASH_Read
+fn EXTFLASH_Program
+fn BK4819_TakeFlags
+fn BT_AclSend
+fn NAME_Set
+fn STORE_Put
+fn ll_hci_create_conn
+fn ll_hci_create_conn_cancel
+fn ll_hci_disconnect
+fn le_hci_send_acl_packet
+fn malloc
+fn APP_Notify
+fn APP_Background
+fn BT_Raw
+fn free
+fn CRYPT_Sha256
+fn CRYPT_Hmac
+fn CRYPT_EdKey
+fn CRYPT_EdSign
+fn CRYPT_EdCheck
+fn CRYPT_X25519
+fn CRYPT_Seal
+fn CRYPT_Open
+fn FMRX_Open
+fn FMRX_Close
+fn FMRX_Tune
+fn FMRX_Rssi
+fn FMRX_SetVolume
+fn FMRX_BeepPrepare
+fn FMRX_Tap
+fn WIRE_Start
+fn WIRE_Stop
+fn WIRE_On
+fn WIRE_Count
+fn WIRE_Filled
+fn FMRX_PcmStart
+fn FMRX_PcmPut
+fn FMRX_PcmQueued
+fn FMRX_PcmStop
+fn APP_ModeSay
+fn RADIO_Carrier
+fn AUDIO_Start
+fn AUDIO_Stop
+fn AUDIO_On
+fn MODULES_Head
+fn MODULES_Row
+fn SCAN_Active
+fn SHELF_Free
+fn TASKS_Mem
+fn TASKS_Go
+fn APP_FmKhz
+fn APP_FmVolume
+fn APP_SetFm
+fn BCAST_ClockCheck
+fn FMDIAG_Last
+fn FMDIAG_Live
+fn FMDIAG_Open
+fn FMRX_Stereo
+fn FMRX_ToneFill
+fn FMRX_TooFast
+fn RDS_CallSign
+fn RDS_Info
+fn RDS_Poll
+fn RDS_PtyName
+fn SYSTEM_SetTicksPerSec
+fn UI_FmDraw
+fn UI_RdsDraw
+fn FMTX_Close
+fn FMTX_Key
+fn FMTX_Open
+fn FMTX_RateHz
+fn FMTX_Second
+fn FMTX_SetAudio
+fn FMTX_SetPower
+fn FMTX_Tune
+fn SYS_Feature
+fn APP_TimerGet
+var gAppTickMs 4 125
+var gAppsUptimeMs 4 125
+var gAppsTune 4 125
+var gAppsChannel 4 125
+var gAppsFlashOk 4 125
+var gVfo 64 125
+var gMonBt 4 125
+var gMorseSource 4 125
+var gMorseToneLevel 4 125
+var gBtLe 192 125
+var gMonApp 4 125
+var gTextActive 4 125
+var gFindHub 64 135
+var gBtRaw 24 137
+var gRadioName 16 139
+var gAppMode 4 172
+var gAppModeIdx 4 174
+var gSystemIdle 4 208
+mod 1 weather
+mod 2 heard
+gap
+gap
+gap
+mod 0 fmradio
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+gap
+mod 18 sysinfo
+gap
+gap
+gap
+gap
+gap
+gap
+mod 40 taskman
+table SYS_FEATURE_INPUT 1 1 4 20 size rev down edges claim release
+table SYS_FEATURE_SERIAL 2 1 4 20 size rev claim read write release
+table SYS_FEATURE_IO 3 1 7 32 size rev pin_claim pin_read pin_write pin_release analog_stream analog_read analog_stop
+table SYS_FEATURE_PERF 4 1 2 12 size rev set level
+table SYS_FEATURE_RF 5 1 9 40 size rev request prepare key release session overlay sidetone cancel why
+table SYS_FEATURE_STORE 6 1 2 12 size rev load save
+table SYS_FEATURE_LIGHT 7 1 3 16 size rev flashlight backlight led
