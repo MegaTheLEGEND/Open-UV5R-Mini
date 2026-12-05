@@ -424,6 +424,7 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
 | KEYS | the keypad and both PTTs as levels and edges, and a claim |
+| FKEY | the F (#) key claimed: the radio's F modifier is off, and each press shows `# PRESSED` |
 | SERIAL | the cable as a session |
 | RF | the guarded radio: `APP_RF`, request, prepare, key, why |
 | PIN | the one free pin, PC6: sample the wire, drive it from MENU, release on EXIT; an `APP_MOD` card because it needs the pad |
