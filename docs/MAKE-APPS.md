@@ -106,7 +106,8 @@ an app checks the pointer and can draw without it, but installation still needs 
 **tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
 below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3. Every call a new app may use is
 in one of the tables in this section, each with an example: the supported system functions and the helpers in
-`app/userapp.h` first, then the feature-table members.
+`app/userapp.h` first, then the feature-table members. The frozen calls are still exported for apps already built with
+them, but they are not given examples: new code must not use them.
 
 
 Everything in the list at the top of [`src/module/modules.def`](../src/module/modules.def); what each one takes is in its header
@@ -138,7 +139,7 @@ Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (gr
 | `Random(6)` | 0 to 5 | `int roll = 1 + Random(6);` |
 | `TEXT_Start(&t, buf, max, kind)` | starts typing in `buf`; `kind` is `TEXT_CALL`, `TEXT_NAME` or `TEXT_FREE` ([`src/ui/textentry.h`](../src/ui/textentry.h)) | `TextEntry_t t; char name[9]; TEXT_Start(&t, name, 8, TEXT_NAME);` |
 | `TEXT_Key(&t, k, now_ms)` | one key press: `TEXT_EDITING`, `TEXT_DONE` or `TEXT_CANCEL` | `if (TEXT_Key(&t, k, gAppsUptimeMs) == TEXT_DONE) ...` |
-| `TEXT_Line(&t, out, cols)` | the last `cols` characters with a cursor, to show | `char shown[22]; TEXT_Line(&t, shown, 21);` |
+| `TEXT_Line(&t, out, cols)` | the last `cols` characters with a cursor while there is room, to show | `char shown[22]; TEXT_Line(&t, shown, 21);` |
 | `memcpy(to, from, n)` | as in C | `memcpy(buf, "ABC", 4);` |
 | `memset(to, v, n)` | as in C | `memset(buf, 0, sizeof buf);` |
 
@@ -170,7 +171,7 @@ Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 
 | `gVfo.freq` | that frequency (look, don't write) | `uint32_t f = gVfo.freq;` |
 | `APP_TuneFreq(f)` | tunes the selected side; false if it can't | `if (!APP_TuneFreq(14552000)) ...` |
 | `RADIO_Carrier()` | a signal is there, whether or not its tone matches | `if (RADIO_Carrier()) ...` |
-| `RADIO_Apply()` | re-tunes the radio after a change to `gVfo` | `RADIO_Apply();` |
+| `RADIO_Apply()` | applies `gVfo` to the radio again (after a change to it, or after a mode app changed the chip's registers) | `RADIO_Apply();` |
 | `RADIO_ProbeBegin()` | borrows the receiver, in `enter` | `RADIO_ProbeBegin();` |
 | `RADIO_ProbeEnd()` | gives it back, in `leave` | `RADIO_ProbeEnd();` |
 | `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level | `int raw = RADIO_ProbeRssi(14550000, 10000);` |
@@ -193,12 +194,12 @@ round those checks, so don't. You are the one who is on the air.
 
 | Call | What it does | Example |
 | --- | --- | --- |
-| `APP_Background(tick)` | keeps the app going after EXIT; call it from `leave`; the system calls `tick` each tick and once at the end | `static void leave(void) { APP_Background(tick); }` |
-| `APP_Notify()` | there is news: the screen on, the green LED three times, the envelope in the top bar | `APP_Notify();` |
-| `APP_ModeSay(text, color)` | from a mode: one line (21 characters) on the main screen's bottom for 8 s | `APP_ModeSay("TG 1201 FROM 4417", COLOR_INFO);` |
+| `APP_Background(bg)` | keeps the app going after EXIT: call it from `leave`; `bg` is called with `true` each tick and with `false` when Bluetooth or the scratch RAM is needed (let go, then return `true`), and with `true` again after; a regular background app keeps at most 256 bytes, a mode app all of its RAM; false if it can't | `static void bg(bool run) { (void)run; } if (!APP_Background(bg)) ...` |
+| `APP_Notify()` | there is news: the screen on, the green LED three times, the envelope in the top bar until it is opened, if it runs in the background | `APP_Notify();` |
+| `APP_ModeSay(text, color)` | from a mode: one line (21 characters, in capitals) on the main screen's bottom for 8 s | `APP_ModeSay("TG 1201 FROM 4417", COLOR_INFO);` |
 | `SCRATCH_Get(&len)` | the 16 KB scratch buffer and its length, from `app/scratch.h`; another app that asks ends a background app | `uint32_t len; uint8_t *buf = SCRATCH_Get(&len);` |
 | `SYS_Feature(id, rev)` | the feature table for `id`, or 0; its members are in the table below | `const InputFeature_t *in = SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);` |
-| `BT_AclSend(data, len, first)` | one Bluetooth ACL packet of up to 27 bytes: 1 on its way, 0 no room, -1 no link | `BT_AclSend(buf, 20, true);` |
+| `BT_AclSend(data, len, first)` | one Bluetooth ACL packet of up to 27 bytes (`#include "bt/bt.h"`): 1 on its way, 0 no room, -1 no link | `BT_AclSend(buf, 20, true);` |
 | `malloc(n)` | a block from the app's own heap (`APP_Malloc`), given back when the app closes; the declaration is in `bt/bt.h` | `char *p = malloc(64);` |
 | `free(p)` | gives it back | `if (p) free(p);` |
 
@@ -207,20 +208,32 @@ round those checks, so don't. You are the one who is on the air.
 `SYS_Feature` gives one of these tables, or 0 where the system has not got it: check it, and let the app run without it.
 Each member is called through the pointer, as the examples do. The tables are in `app/input.h`, `app/serial.h`,
 `app/io.h` (IO and PERF), `app/rf.h` (RF) and `app/appdata.h` (store); `app/userapp.h` includes all but `app/rf.h`, which
-an **APP_RF** app includes itself. The full behaviour of a table is under
-[Features an app can do without](#features-an-app-can-do-without).
+an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
+
+```c
+#include "app/rf.h"    /* RfFeature_t; app/userapp.h has the rest */
+#include "board.h"     /* PIN_WIRE, WIRE_RATE */
+const InputFeature_t   *in   = SYS_Feature(SYS_FEATURE_INPUT,  INPUT_FEATURE_REV);
+const SerialFeature_t  *ser  = SYS_Feature(SYS_FEATURE_SERIAL, SERIAL_FEATURE_REV);
+const IoFeature_t      *io   = SYS_Feature(SYS_FEATURE_IO,     IO_FEATURE_REV);
+const PerfFeature_t    *perf = SYS_Feature(SYS_FEATURE_PERF,   PERF_FEATURE_REV);
+const RfFeature_t      *rf   = SYS_Feature(SYS_FEATURE_RF,     RF_FEATURE_REV);
+const StorageFeature_t *st   = SYS_Feature(SYS_FEATURE_STORE,  APPDATA_FEATURE_REV);
+```
+
+The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
 
 | Table | Call | What it does | Example |
 | --- | --- | --- | --- |
 | `input` | `down` | every contact down now, one bit each | `if (in->down() & INPUT_PTT) ...` |
 | `input` | `edges` | the changes since the last call, oldest first, up to `max` | `InputEdge_t e[4]; uint8_t n = in->edges(e, 4);` |
-| `input` | `claim` | takes contacts from the radio; false if one is claimed already | `in->claim(INPUT_PTT);` |
+| `input` | `claim` | takes contacts from the radio; false if one is claimed already or no app is open | `in->claim(INPUT_PTT);` |
 | `input` | `release` | gives them back | `in->release(INPUT_PTT);` |
-| `serial` | `claim` | takes the cable as this app's session | `if (ser->claim()) ...` |
+| `serial` | `claim` | takes the cable as this app's session; false while programming or an update is coming in | `if (ser->claim()) ...` |
 | `serial` | `read` | the bytes since the claim or the last read | `uint8_t b[32]; uint16_t n = ser->read(b, sizeof b);` |
 | `serial` | `write` | sends bytes; 0 when the session is not this app's | `ser->write((const uint8_t *)"AT\n", 3);` |
 | `serial` | `release` | gives the cable back | `ser->release();` |
-| `io` | `pin_claim` | takes PC6 (`PIN_WIRE`, `#include "board.h"`) as `IO_MODE_IN`, `IO_MODE_OUT_LO` or `IO_MODE_OUT_HI` | `io->pin_claim(PIN_WIRE, IO_MODE_IN);` |
+| `io` | `pin_claim` | takes PC6 (`PIN_WIRE`, `#include "board.h"`) as `IO_MODE_IN`, `IO_MODE_OUT_LO` or `IO_MODE_OUT_HI`; true if the app has it | `io->pin_claim(PIN_WIRE, IO_MODE_IN);` |
 | `io` | `pin_read` | the pin's level | `bool high = io->pin_read(PIN_WIRE);` |
 | `io` | `pin_write` | drives an output | `io->pin_write(PIN_WIRE, true);` |
 | `io` | `pin_release` | puts it back to an input | `io->pin_release(PIN_WIRE);` |
@@ -239,7 +252,7 @@ an **APP_RF** app includes itself. The full behaviour of a table is under
 | `rf` | `cancel` | stops it now | `rf->cancel();` |
 | `rf` | `why` | the last reason: `"OK"` or the refusal | `const char *why = rf->why();` |
 | `store` | `load` | the bytes kept under `key`, or 0 | `uint32_t kept; st->load(0x4B455953u, &kept, sizeof kept);` |
-| `store` | `save` | keeps them (at most one save every 5 s) | `st->save(0x4B455953u, &kept, sizeof kept);` |
+| `store` | `save` | keeps them: only the open app, and at most one save every 5 s | `st->save(0x4B455953u, &kept, sizeof kept);` |
 
 ## The interface, and what a system promises
 
