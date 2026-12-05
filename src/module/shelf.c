@@ -44,8 +44,12 @@ static uint32_t head_check(const ShelfHead_t *h) { return PATCH_Crc32(0, (const 
 
 static bool head_good(const ShelfHead_t *h)
 {
+	uint32_t n = (h->size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR;
+
+	/* Before there were data sectors the image's own were all: both are good, so a shelf written before this one
+	 * still reads (one that has data sectors needs this build to see it, and putting the app in again brings it). */
 	return h->magic == SHELF_MAGIC && h->check == head_check(h) && h->size >= sizeof(ModHead_t) && h->size <= MAP_BIG_LEN
-	       && h->sectors == (h->size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR && h->name[0] && !h->name[12];
+	       && (h->sectors == n || h->sectors == n + SHELF_DATA) && h->name[0] && !h->name[12];
 }
 
 static bool ours(void)
@@ -125,6 +129,28 @@ uint32_t SHELF_Free(void)
 
 uint32_t SHELF_Slot(uint32_t size) { return size > MAP_RUN_LEN ? MAP_BIG : MAP_RUN; }
 
+bool SHELF_DataOf(const void *def, uint32_t *lo, uint32_t *hi, uint8_t *id)
+{
+	ModRow_t r;
+	uint32_t img;
+
+	if (!def || !lo || !hi || !id || !MODULES_RowOf(def, &r) || !r.shelf)
+		return false;
+	for (unsigned i = 0; i < s_n; i++)
+		if ((*app(i)).id == r.id) {
+			const ShelfApp_t *a = app(i);
+
+			img = (a->size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR;
+			if (a->sectors < img + SHELF_DATA)
+				return false;    /* put there before there were data sectors: install it again */
+			*lo = at(a->sector + img);
+			*hi = at(a->sector + img + 1u);
+			*id = r.id;       /* unique on the shelf (SHELF_Init skips a second head with it): the 5 s is keyed by it */
+			return true;
+		}
+	return false;
+}
+
 /* where a module was linked for: the big slot when its AppDef_t is there */
 static uint32_t slot_of(const ModHead_t *m, uint32_t size)
 {
@@ -167,6 +193,12 @@ static const char *take_out(uint8_t id)
 {
 	for (unsigned i = 0; i < s_n; i++)
 		if ((*app(i)).id == id) {
+			uint32_t img = ((*app(i)).size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR;
+
+			if ((*app(i)).sectors >= img + SHELF_DATA) {   /* its own bytes go with it */
+				if (EXTFLASH_Erase4K(at((*app(i)).sector + img)) || EXTFLASH_Erase4K(at((*app(i)).sector + img + 1u)))
+					return "memory erase";
+			}
 			if (EXTFLASH_Erase4K(at((*app(i)).sector)))
 				return "memory erase";
 			for (s_n--; i < s_n; i++) {
@@ -227,7 +259,7 @@ static const char *head_of(const uint8_t *image, const ModHead_t *m, uint32_t si
 	uint8_t stays;
 
 	*h = (ShelfHead_t){ .magic = SHELF_MAGIC, .size = size, .crc = crc, .id = m->id, .flags = m->flags,
-	                    .sectors = (uint8_t)((size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR), .ver = m->ver,
+	                    .sectors = (uint8_t)((size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR + SHELF_DATA), .ver = m->ver,
 	                    .layout = MAP_LAYOUT, .api_major = m->api_major, .api_count = m->api_count };
 	if (!name_of(image, m, size, h))
 		return "name";
@@ -243,7 +275,7 @@ static const char *head_of(const uint8_t *image, const ModHead_t *m, uint32_t si
 static const char *put(const uint8_t *image, uint32_t size, uint32_t crc)
 {
 	const ModHead_t *m = (const ModHead_t *)(const void *)image;
-	uint32_t n = (size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR, s;
+	uint32_t n = (size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR + SHELF_DATA, s;
 	ShelfHead_t h;
 	const char *why;
 	bool there = false;
@@ -300,7 +332,7 @@ static uint32_t s_big;                   /* its size while it comes; s_from: its
 
 const char *SHELF_Begin(uint32_t size)
 {
-	uint32_t n = (size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR;
+	uint32_t n = (size + PAGE + MAP_SECTOR - 1u) / MAP_SECTOR + SHELF_DATA;
 	const char *why;
 
 	s_big = 0;
@@ -567,6 +599,7 @@ const char *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen)
 void              SHELF_Init(void) {}
 const ShelfApp_t *SHELF_App(int i) { (void)i; return 0; }
 uint32_t          SHELF_Free(void) { return 0; }
+bool              SHELF_DataOf(const void *def, uint32_t *lo, uint32_t *hi, uint8_t *id) { (void)def; (void)lo; (void)hi; (void)id; return false; }
 bool              SHELF_Fits(const uint8_t *image, uint32_t size) { (void)image; (void)size; return false; }
 uint32_t          SHELF_Slot(uint32_t size) { (void)size; return MAP_RUN; }
 uint32_t          SHELF_SlotOf(const ShelfApp_t *a) { (void)a; return MAP_RUN; }

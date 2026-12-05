@@ -7,8 +7,9 @@ a measurement exists, the code keeps its safe refusal.
 
 ## 1. Where an app's own settings go, and how many bytes (decided 2026-12-04: E; see section 10)
 
-`APP_Load` / `APP_Save`, per app, were planned and are not written: where the bytes live and how many each app may
-keep was the owner's call; section 10 decides it.
+`APP_Load` / `APP_Save`, per app, are written as the storage feature table (`StorageFeature_t` at
+`SYS_FEATURE_STORE`, `src/app/appdata.c`): where the bytes live and how many each app may keep was the owner's call,
+and section 10 decides it.
 
 | Option | Room | Wear | Notes |
 | --- | --- | --- | --- |
@@ -21,12 +22,18 @@ keep was the owner's call; section 10 decides it.
 Recommendation: **C or E, per app, 256 bytes at most**, written only when the app asks and not more than once every
 few seconds, with the shelf's wear rule (a ring over two sectors per app). The owner picked E in section 10.
 
-**The design the tree keeps (there is no code path to wire yet).** A record is at most 256 bytes, in two 4 KB sectors
-of the app's slot: a sequence number and a CRC over the payload, with the newest valid record winning. A save is
-refused if it would be the second one inside 5 s, and a background tick never writes. Deleting the app removes both
-sectors. This tree has no `APP_Load`/`APP_Save` export and no shelf-cache data path, so no new function was appended:
-doing that would change `API_COUNT`, which is frozen at 209. The decision and the record layout are recorded here for
-the future export; apps still keep their variables only in RAM in API major 1.
+**What the tree does.** A record is at most 256 bytes, in the two 4 KB sectors after the app's image, a sequence number
+and a CRC over the payload, with the newest valid record winning. Each save writes the sector that does not hold the
+newest record, so a power cut in the middle leaves the one before it. A save is refused if it would be the second one
+inside 5 s **for that app**: its last save is a place in a `.ram2` table keyed by the app's id (4 bytes a place, its
+deadline in whole seconds; `s_data` is 276 bytes in all), cleared when the power goes, so one app's save does not spend
+another's 5 s, opening an app again does not reset its own, and only the power going clears them. A background tick never writes. Removing the app erases
+both sectors with the rest of its own. It is `StorageFeature_t` (`load`, `save`) behind `SYS_Feature(SYS_FEATURE_STORE,
+1)`, so no function slot was appended and `API_COUNT` stays 209: an app that calls `SYS_Feature` is stamped 209 with or
+without the feature, and a system without this build's table answers NULL and the app runs without storage. Only an app
+of the external flash has the sectors; one built into the system gets 0 from both calls. Tests: `tests/appdata_host.py`
+(in `make check`) and `node tests/appdata_emu.mjs` (the KEYS example's count across a restart, and its sectors erased
+with it).
 
 ## 2. Who decides the band an app may transmit on (decided 2026-12-04: core; see section 10)
 
@@ -180,9 +187,11 @@ would be silent. Every refusal sets `why()` (the last success sets `"OK"`); noth
 **Inputs and follow-up after the phase-4 work.** The owner's decisions are in section 10; the items below keep the
 exact implementation follow-up and the two external inputs that remain:
 
-1. **p3 CW port.** `uv5r-mini-cw-1_0_15-p3-sean.zip`, containing `source.patch` and the two bench documents. It is not
-   in the tree, and the plan forbids reconstructing it from this tree's code. Phase 4's p3 items (the ported
-   `keyer`/`paddle`/`serialguard` tests and the MORSE move) therefore do not ship.
+1. **p3 CW port.** The owner supplied `uv5r-mini-cw-1_0_15-p3-sean.zip` on 2026-12-05 and the port shipped: the core's
+   `RADIO_CwPrepare`/`RADIO_CwKeyTx` (`radio.c`), `RF_MODE_CW` (RF table revision 2), `src/app/serialguard.c`, and the
+   MORSE app's CW RADIO screen and keyer (UV-5R-Mini-Apps). The ported tests are `tests/radio_host.py` (the core),
+   `tests/rf_host.py` (the mode), `tests/serialguard_host.py`, and `tests/cw_keyer_host.py` with `tests/cw_app_host.py`
+   (the app). Nothing has been tried on a radio yet.
 2. **Real-time session deferral.** Decision 10.3 sets 20/10/5 ms deferrals and 5 ms edge-to-tick; the implementation
    now exists (`S_SESSION`, `RF_SessionActive`, `RF_ServiceDue`, and the `main.c`/`app.c` loop changes). Plan section
    12's 5 ms contact / 16 ms service budget is still unmeasured on this board, so it remains a design budget, not a
@@ -224,8 +233,8 @@ where they differ.
 
 | # | Decision | Chosen option | Why | What it gates |
 | --- | --- | --- | --- | --- |
-| 1 | App storage | **E, the shelf cache**, 256 bytes per app, two 4 KB sectors as a ring, sequence number plus CRC, newest valid record wins, at most one save every 5 s; removed with the app, no writes from a background tick | The shelf already rotates its 4 KB sectors, keeps app data away from `VM`/`PRCT` and the channel store, and matches the existing "minimize flash wear" rule; 256 bytes is enough for an app's settings | The future `APP_Load`/`APP_Save`; no export or data path exists, and adding one would change `API_COUNT` (frozen at 209), so the design is documented only |
-| 2 | p3 CW port and sidetone | Port only from the owner's `uv5r-mini-cw-1_0_15-p3-sean.zip` (`source.patch` and its two bench documents); do not reconstruct p3 from this tree. The existing internal `RADIO_BeepCancel`/`FMRX_BeepCancel` path stays; do not export the beep trio before the port | The goal requires the real source and tests, not a guessed rewrite; the internal cancel already meets the app-visible cancel need | Keyer/paddle/serialguard tests and the MORSE move; **open blocker until the zip is supplied** |
+| 1 | App storage | **E, the shelf cache**, 256 bytes per app, two 4 KB sectors as a ring, sequence number plus CRC, newest valid record wins, at most one save every 5 s per app (each app's time is its own; leaving and reopening it does not reset it); removed with the app, no writes from a background tick | The shelf already rotates its 4 KB sectors, keeps app data away from `VM`/`PRCT` and the channel store, and matches the existing "minimize flash wear" rule; 256 bytes is enough for an app's settings | `StorageFeature_t` at `SYS_FEATURE_STORE` (6), `src/app/appdata.c`, `appdata.h` and the shelf's two data sectors; no new function slot, so `API_COUNT` stays 209. `tests/appdata_host.py` (in `make check`, including a second app's save not spending the first's 5 s) and `node tests/appdata_emu.mjs` |
+| 2 | p3 CW port and sidetone | Port only from the owner's `uv5r-mini-cw-1_0_15-p3-sean.zip` (`source.patch` and its two bench documents); do not reconstruct p3 from this tree. The existing internal `RADIO_BeepCancel`/`FMRX_BeepCancel` path stays; do not export the beep trio before the port | The goal requires the real source and tests, not a guessed rewrite; the internal cancel already meets the app-visible cancel need | Shipped 2026-12-05: `RADIO_Cw*` in `radio.c`, `RF_MODE_CW` (revision 2), `src/app/serialguard.c`, MORSE's CW RADIO screen and keyer; the tests named above and `testing.md`; **a radio run is open** |
 | 3 | Real-time session and RAM | Foreground `APP_RF` only: keep the 2 ms loop, defer display up to 20 ms, Bluetooth up to 10 ms and serial parsing up to 5 ms, guarantee input edge-to-tick latency of 5 ms and app service of 16 ms; never defer while programming or updating; end on release, leave or the TX ceiling. Reuse the existing 28-byte RF state and add no new `.bss`; the remaining `.ram2` bytes are not a session budget | The CW work needs bounded service; the plan's 5/16 ms target is the budget, not a measurement of this board. The RF state is already measured, so a second session buffer would spend RAM without a need | `RF_Session(true)` now opens `S_SESSION` and `RF_ServiceDue` supplies 20/10/5 ms service; the 5 ms edge-to-tick and 16 ms service figures are provisional requested targets |
 | 4 | Receive overlay | USB with a 700 Hz beat, squelch held open, `gVfo` unchanged; suppress scan, dual watch, call takeover and key beeps, restore their previous states when it ends; no TX from the overlay; end on leave or release | A receive-only monitor that cannot alter the user's VFO or take over the receiver; suppression/restore is the least surprising behaviour | `RF_Overlay(RF_OVERLAY_USB)` now drives `RADIO_Overlay`; `gVfo` is unchanged, the monitor is restored and the core skips scan/dual-watch/call/key-beep work while it is on |
 | 5 | Raw FMTX / `RADIO_StartTx` | **Frozen and unsupported in API major 1.** Keep the raw exports; require `APP_RF` only in a later major | Installed apps and FM RADIO use these v1 calls; removing or gating them now breaks the append-only API promise | `ENABLE_APP_FMTX=0`, `FMTX_*` and `RADIO_StartTx` in `modules.def`; no major-1 change |
@@ -238,13 +247,13 @@ where they differ.
 | 12 | Fast clock and performance constants | Keep `PERF_FAST_MEASURED=0`: the fast clock stays refused until the Timer 2 rate and delay-loop constant are measured on a board | No measured rate or constant exists; enabling it would turn arithmetic into an unverified hardware claim | `PERF_Set`/`PERF_Level` and the fast-clock build; **open bench blocker** |
 | 13 | `SYSTEM_WatchdogClear` export | Keep it exported but **frozen and unsupported**; do not remove it from the v1 table | Removing an entry is a major bump and would break installed apps; the plan already marks it frozen | `modules.def` slot 102, `API_MAJOR` 1 and every app stamp; no removal |
 
-**The only external blockers are now the p3 zip and the bench measurements.** The PA-off write, the real-time session
+**The only external blocker is now the bench measurements.** The PA-off write, the real-time session
 and the receive overlay were implemented from these decisions on 2026-12-04; storage has no code path to attach to
 without changing `API_COUNT`, so its layout is documented here and in `docs/APP-API-PLAN.md`. No follow-up item is
 waiting for another owner choice.
 
-- **p3 zip:** `uv5r-mini-cw-1_0_15-p3-sean.zip`, with `source.patch` and both bench documents. Without it, the p3
-  keyer/paddle/serialguard tests and the MORSE move stay unported.
+- **p3 zip:** supplied and ported on 2026-12-05 (item 1 above); the CW path is host-tested only. What remains is on a
+  radio: `testing.md`'s CW boxes.
 - **Bench measurements:** the watchdog timeout and reset/PA-off behavior; one dummy-load RF key/unkey (to confirm or
   replace the provisional 4/1/5 ms); the Timer 2 rate and delay-loop constant; and any pin beyond PC6 before it can be
   allowed. No number above is a substitute for those measurements.

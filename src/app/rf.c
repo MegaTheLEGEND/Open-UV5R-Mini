@@ -27,11 +27,14 @@
 #define REASON_CABLE  16u
 #define REASON_BUSY   17u
 #define REASON_UNPREPARED 18u
+#define REASON_CW     19u
+#define REASON_SERIAL 20u
 
 static const char *const WHY[] = {
 	"OK", "NO APP", "NOT APP_RF", "RADIO HELD", "CORE HAS RADIO", "PIN OR WIRE HELD", "POWER UNDECIDED",
 	"MODE UNDECIDED", "TIME UNDECIDED", "BAND REFUSED", "RADIO TAKEN", "TIMEOUT", "TONE UNDECIDED",
 	"OVERLAY UNDECIDED", "BATTERY LOW", "KEYS LOCKED", "CABLE ACTIVE", "CHANNEL BUSY", "NOT PREPARED",
+	"CW NOT ALLOWED", "SERIAL WAIT",
 };
 #define WHY_COUNT (sizeof WHY / sizeof WHY[0])
 
@@ -55,10 +58,10 @@ static struct {
 	const void *owner;
 	uint32_t    freq, old, old_tx, deadline, gap_until;
 	uint16_t    max_ms;
-	uint8_t     flags, why;
+	uint8_t     flags, why, mode;      /* mode: RF_MODE_AS_IS or RF_MODE_CW (the request's) */
 } s_rf __attribute__((section(".ram2.rf")));
 static uint32_t s_service_last[3] __attribute__((section(".ram2.rfservice")));   /* display/BT/serial, in a session */
-_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 28, "the RF state's .ram2 budget changed");
+_Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 32, "the RF state's .ram2 budget changed");
 
 static void why_set(uint8_t r) { s_rf.why = r; }
 
@@ -81,6 +84,7 @@ static uint8_t why_of_tx(AppTxRefusal_t r)
 	case APP_TX_BATTERY:  return REASON_BATTERY;
 	case APP_TX_LOCK:     return REASON_LOCK;
 	case APP_TX_CABLE:    return REASON_CABLE;
+	case APP_TX_SERIAL:   return REASON_SERIAL;
 	default:              return REASON_HELD;
 	}
 }
@@ -90,7 +94,14 @@ static void rf_stop(void)             /* receive again; the session stays until 
 {
 	if (s_rf.flags & S_KEYED) {
 		RADIO_EndTx();
-		s_rf.gap_until = (uint32_t)gAppsUptimeMs + RF_GAP_MS;   /* requested 4 + 1 + 5 ms before a new key */
+		/* CW spends the same 4 + 1 + 5 ms inside RADIO_CwKeyTx(false) and ends its session there, so its next
+		 * prepare re-captures; a second wait here would shorten the keyer's gap. */
+		if (s_rf.mode != RF_MODE_CW)
+			s_rf.gap_until = (uint32_t)gAppsUptimeMs + RF_GAP_MS;   /* requested 4 + 1 + 5 ms before a new key */
+	} else if (s_rf.mode == RF_MODE_CW && RADIO_CwActive()) {
+		/* Prepared, or between marks: the core's session is the app's, and it ends when the app's does (or the
+		 * radio stays in RADIO_Apply's CW branch and refuses voice). */
+		RADIO_EndTx();
 	}
 	if (s_rf.flags & S_TONE)
 		RADIO_BeepCancel();
@@ -131,6 +142,7 @@ void RF_Init(void)                    /* .ram2 is not cleared at start-up */
 	s_rf.max_ms = 0;
 	s_rf.flags = 0;
 	s_rf.why = 0;
+	s_rf.mode = RF_MODE_AS_IS;
 	s_service_last[0] = s_service_last[1] = s_service_last[2] = 0;
 }
 
@@ -141,6 +153,7 @@ void RF_Open(const void *owner)
 	s_rf.flags = S_OPEN | S_FG;
 	s_rf.freq = s_rf.deadline = 0;    /* gap_until stays: a new session does not erase the PA's settle; RF_Init clears it at boot */
 	s_rf.max_ms = 0;
+	s_rf.mode = RF_MODE_AS_IS;
 	why_set(REASON_NONE);
 }
 
@@ -182,8 +195,8 @@ void RF_Tick(void)
 		why_set(REASON_TIMEOUT);
 		return;
 	}
-	if ((s_rf.flags & S_PREP) && !(s_rf.flags & S_KEYED) && RADIO_State() == RADIO_TX)
-		return;                    /* someone else is transmitting: do not retune under them */
+	if (s_rf.mode != RF_MODE_CW && (s_rf.flags & S_PREP) && !(s_rf.flags & S_KEYED) && RADIO_State() == RADIO_TX)
+		return;                    /* someone else is transmitting: do not retune under them (CW's own TX is its own) */
 	if ((r = APP_TxRefusal()) != APP_TX_OK) {   /* it was allowed when keyed; it is not now */
 		rf_close_apply();
 		why_set(why_of_tx(r));
@@ -229,7 +242,7 @@ uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 		why_set(REASON_POWER);
 		return 0;                      /* no per-app calibration: the channel's own power only */
 	}
-	if (mode != RF_MODE_AS_IS) {
+	if (mode != RF_MODE_AS_IS && mode != RF_MODE_CW) {
 		why_set(REASON_MODE);
 		return 0;                      /* the overlay and other modes are the owner's call */
 	}
@@ -237,14 +250,15 @@ uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms)
 		why_set(REASON_TIME);
 		return 0;                      /* no unbounded hold, and nothing past the app ceiling */
 	}
-	if (RADIO_TxRefusalAt(freq) != 0) {
-		why_set(REASON_BAND);         /* the radio's own words are in RADIO_TxRefusal; the app gets a reason */
+	s_rf.freq = freq;                  /* also kept for RF_Why(): a CW refusal shows the core's own words */
+	if (mode == RF_MODE_CW ? RADIO_CwTxRefusalAt(freq) != 0 : RADIO_TxRefusalAt(freq) != 0) {
+		why_set(mode == RF_MODE_CW ? REASON_CW : REASON_BAND);   /* the radio's own words are in its refusal; the app gets a reason */
 		return 0;
 	}
 	s_rf.old = gVfo.freq;
 	s_rf.old_tx = gVfo.tx_freq;
-	s_rf.freq = freq;
 	s_rf.max_ms = max_ms;
+	s_rf.mode = mode;
 	s_rf.deadline = (uint32_t)gAppsUptimeMs + max_ms;   /* a prepared session that never keys still ends */
 	s_rf.flags |= S_PREP;              /* the handle: prepare and key know it is this app's */
 	s_rf.flags &= (uint8_t)~S_TUNED;
@@ -275,16 +289,37 @@ bool RF_Prepare(uint8_t h)
 		why_set(REASON_CORE);
 		return false;
 	}
-	if (RADIO_State() == RADIO_TX) {
-		why_set(REASON_HELD);
-		return false;
-	}
 	if (IO_Conflicting()) {
 		why_set(REASON_IO);
 		return false;
 	}
 	if ((r = APP_TxRefusal()) != APP_TX_OK) {
 		why_set(why_of_tx(r));
+		return false;
+	}
+	if (s_rf.mode == RF_MODE_CW) {
+		/* Between marks the radio is in receive and prepared again here, in the preceding gap (the CW build's
+		 * RADIO_CwTxPrepare). The session's own PA-off TX state is not "the radio held". */
+		if (RADIO_State() == RADIO_TX && !RADIO_CwActive()) {
+			why_set(REASON_HELD);
+			return false;
+		}
+		if (RADIO_CwTxRefusalAt(s_rf.freq) != 0) {
+			why_set(REASON_CW);
+			return false;
+		}
+		gVfo.tx_freq = 0;
+		gVfo.freq = s_rf.freq;
+		if (!RADIO_CwPrepare()) {
+			why_set(REASON_CW);
+			return false;
+		}
+		s_rf.flags |= S_TUNED;
+		why_set(REASON_NONE);
+		return true;
+	}
+	if (RADIO_State() == RADIO_TX) {
+		why_set(REASON_HELD);
 		return false;
 	}
 	if (RADIO_TxRefusalAt(s_rf.freq) != 0) {
@@ -307,6 +342,70 @@ bool RF_Key(uint8_t h, bool on)
 	if (h != RF_HANDLE || !(s_rf.flags & S_PREP)) {
 		why_set(REASON_HELD);
 		return false;
+	}
+	if (s_rf.mode == RF_MODE_CW) {
+		/* A mark, or its fall: the 4 ms ramp, 1 ms dead time and 5 ms settle live in RADIO_CwKeyTx, and the PA is
+		 * gated off by the time it returns. After a fall the next mark prepares again (RF_Prepare). */
+		bad = owner_reason();
+		if (bad != REASON_NONE) {
+			why_set(bad);             /* a background app neither keys nor unkeys */
+			return false;
+		}
+		if (!on) {
+			if (!(s_rf.flags & S_KEYED)) {
+				why_set(REASON_HELD);
+				return false;
+			}
+			if (!RADIO_CwKeyTx(false)) {
+				rf_close_apply();     /* it failed closed: the radio is already back in receive */
+				why_set(REASON_CW);
+				return false;
+			}
+			s_rf.flags &= (uint8_t)~(S_KEYED | S_TUNED);
+			why_set(REASON_NONE);
+			return true;
+		}
+		if (!(s_rf.flags & S_TUNED)) {
+			why_set(REASON_UNPREPARED);
+			return false;
+		}
+		if (s_rf.flags & S_KEYED) {
+			if (RADIO_State() == RADIO_TX)
+				return true;
+			rf_close_apply();         /* APPTX's ceiling or TOT ended it: no stale session */
+			why_set(REASON_TIMEOUT);
+			return false;
+		}
+		if ((int32_t)(gAppsUptimeMs - s_rf.deadline) >= 0) {
+			rf_close_apply();
+			why_set(REASON_TIMEOUT);
+			return false;
+		}
+		if (PROGRAM_Busy() || UPD_Busy() || REMSET_Busy()) {
+			why_set(REASON_CORE);
+			return false;
+		}
+		if ((r = APP_TxRefusal()) != APP_TX_OK) {
+			why_set(why_of_tx(r));
+			return false;
+		}
+		if (IO_Conflicting()) {
+			why_set(REASON_IO);
+			return false;
+		}
+		if (RADIO_CwTxRefusalAt(s_rf.freq) != 0) {
+			why_set(REASON_CW);
+			return false;
+		}
+		if (!RADIO_CwKeyTx(true)) {
+			rf_close_apply();
+			why_set(REASON_CW);
+			return false;
+		}
+		s_rf.flags |= S_KEYED;
+		s_rf.deadline = (uint32_t)gAppsUptimeMs + s_rf.max_ms;
+		why_set(REASON_NONE);
+		return true;
 	}
 	if (!on) {
 		bad = owner_reason();
@@ -455,8 +554,15 @@ bool RF_Sidetone(uint16_t hz, uint16_t ms)
 		why_set(bad);
 		return false;
 	}
-	if (RADIO_State() == RADIO_TX || RADIO_Parked() || RADIO_Probing()) {
+	/* A CW mark is the one transmission with a local sidetone: the MCU's DAC plays it while the carrier is on, and
+	 * RADIO_Beep refuses any other tone during a transmission (the BK4819's generator would go out on the air). */
+	if (RADIO_State() == RADIO_TX &&
+	    !(s_rf.mode == RF_MODE_CW && (s_rf.flags & (S_TUNED | S_KEYED)))) {
 		why_set(REASON_HELD);          /* RADIO_Beep is silent here: do not claim a tone */
+		return false;
+	}
+	if (RADIO_Parked() || RADIO_Probing()) {
+		why_set(REASON_HELD);
 		return false;
 	}
 	if (hz < 200u || hz > 4000u || ms == 0u || ms > 1000u) {
@@ -484,5 +590,10 @@ void RF_Cancel(void)
 
 const char *RF_Why(void)
 {
+	if (s_rf.why == REASON_CW) {       /* which check refused a CW carrier: the core's own message (radio.h) */
+		const char *w = RADIO_CwTxRefusalAt(s_rf.freq);
+		if (w)
+			return w;
+	}
 	return s_rf.why < WHY_COUNT ? WHY[s_rf.why] : 0;
 }

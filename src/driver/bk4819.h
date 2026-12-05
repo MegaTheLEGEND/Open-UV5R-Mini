@@ -42,6 +42,13 @@ typedef enum { BK4819_TONE_OFF = 0, BK4819_TONE_CTCSS, BK4819_TONE_DCS_N, BK4819
 #define BK4819_GPIO_TX_UHF 0x10u
 #define BK4819_GPIO_RX_UHF 0x20u
 
+/* Beken BK4819 v3 register description: separate synthesizer, PA and modulation controls. Keeping PLL/VCO enabled is
+ * necessary for CW keying (RADIO_CwPrepare, radio/radio.c); RF leakage and chirp still need measurement. */
+#define BK4819_REG30_VCO_CAL       (1u << 15)
+#define BK4819_REG30_PA_GAIN       (1u << 3)
+#define BK4819_REG30_MIC_ADC       (1u << 2)
+#define BK4819_REG40_TX_DEVIATION  (1u << 12)
+
 void     BK4819_Init(void);
 uint16_t BK4819_ReadRegister(uint8_t reg);
 void     BK4819_WriteRegister(uint8_t reg, uint16_t value);

@@ -4,6 +4,7 @@
  * an app that asks for it gets nothing and falls back to key() — the plan's phase 2 exit (section 14). */
 #include <stdio.h>
 #include "module/feature.h"
+#include "app/appdata.h"
 #include "app/input.h"
 #include "app/io.h"
 #include "app/rf.h"
@@ -19,6 +20,10 @@ bool REMSET_Busy(void) { return false; }
 void UART_Send(const uint8_t *data, uint32_t len) { (void)data; (void)len; }
 
 /* app/io.c's: this test asks what SYS_Feature hands out, not what the pins do (tests/io_host.py tests the broker) */
+/* app/appdata.c's: the storage feature is not this test's subject (tests/appdata_host.py tests it) */
+uint32_t APP_Load(uint32_t key, void *buf, uint32_t len) { (void)key; (void)buf; (void)len; return 0; }
+uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len) { (void)key; (void)buf; (void)len; return 0; }
+
 bool IO_Claim(uint8_t pin, uint8_t mode) { (void)pin; (void)mode; return false; }
 bool IO_Read(uint8_t pin) { (void)pin; return false; }
 bool IO_Write(uint8_t pin, bool high) { (void)pin; (void)high; return false; }

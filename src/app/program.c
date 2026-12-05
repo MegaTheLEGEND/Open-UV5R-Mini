@@ -37,6 +37,7 @@
 #include "app/io.h"
 #include "app/rf.h"
 #include "app/serial.h"
+#include "app/serialguard.h"
 #include "driver/uart.h"
 #include "driver/extflash.h"
 #include "store/settings.h"
@@ -656,6 +657,7 @@ int PROGRAM_PollBytes(const uint8_t *b, int got)
 {
 	if (s_off)
 		return PROGRAM_IDLE;
+	SERIALGUARD_Feed(b, (unsigned)got, SYSTEM_Ms());   /* cable, or noise on an unplugged plug (app/serialguard.c) */
 #ifndef PROGRAM_HOST_TEST
 	if (++s_check_ms >= 200u) {          /* every 200 polls: has something else broken the flash since start-up? */
 		s_check_ms = 0;

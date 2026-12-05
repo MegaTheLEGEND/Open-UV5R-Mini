@@ -69,6 +69,19 @@ const char  *RADIO_TxRefusalAt(uint32_t freq);   /* the same checks for a freque
 const char  *RADIO_TxRefusal(void);        /* why transmit is refused here (for the screen), or 0 if allowed */
 bool         RADIO_StartTx(void);          /* false if refused */
 void         RADIO_EndTx(void);
+/* CW for the guarded RF table (app/rf.c): a carrier keyed with the PA gated and its bias ramped, so a mark starts and
+ * ends inside the app's 4 + 1 + 5 ms budget (RF_RAMP_DOWN_MS + RF_DEAD_MS + RF_SETTLE_MS). The times are requested,
+ * not measured on hardware (docs/APP-API-DECISIONS.md 10.10). The channel's calibrated power; the frequency is the
+ * app's request (app/rf.c's RF_MODE_CW), and every transmit check runs here again (RADIO_CwTxRefusalAt).
+ * prepare tunes the transmit path with the PA off (safe again after a mark); key on ramps the bias up, key off ramps it
+ * down, gates the PA off and puts receive back. Active stays true between marks, until RADIO_EndTx. */
+const char  *RADIO_CwTxRefusalAt(uint32_t freq);   /* the checks for a CW carrier there, with the channel's power */
+bool         RADIO_CwPrepare(void);        /* PA-off, ready to key; also the retune in the gap before a mark */
+bool         RADIO_CwKeyTx(bool on);       /* a mark on, or off back to receive */
+bool         RADIO_CwActive(void);         /* a CW session is set up (between marks too) */
+bool         RADIO_CwKeyed(void);
+bool         RADIO_CwReady(void);          /* set up, and the transmitter is on */
+void APP_ContactPoll(void);                /* app.c, weak: the contacts inside a bounded CW wait; no bus or radio calls */
 void         RADIO_Beep(uint16_t hz, uint16_t ms);
 void         RADIO_BeepCancel(void);     /* the sidetone off now (the countdown, the beep amp) */
 /* When set and it returns true, it played the beep (the MCU's DAC, app.c); otherwise the BK4819's tone generator on

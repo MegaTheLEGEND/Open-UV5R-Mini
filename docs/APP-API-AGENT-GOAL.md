@@ -145,9 +145,11 @@ Work:
    release, auto-released on leave, power-off and crash. While a claim is open, claimed contacts do not become voice PTT, and a held
    contact does not become PTT after EXIT. Put these in a feature table behind `SYS_Feature`.
 3. App storage (`APP_Load` / `APP_Save`, per app, journaled by the core): **decided E** (shelf cache, 256 bytes per app, two
-   4 KB sectors as a sequence/CRC ring, at most one save every 5 s). The design and the options are in
-   `docs/APP-API-DECISIONS.md` sections 1 and 10. There is no export or data path in this tree, so it is documented only;
-   adding one would change `API_COUNT` 209 and is not part of this turn. Do the other two items.
+   4 KB sectors as a sequence/CRC ring, at most one save every 5 s). **Built** (2026-12-05): `src/app/appdata.c` and
+   `appdata.h` expose `StorageFeature_t` at `SYS_FEATURE_STORE` (6), `load`/`save`, and `src/module/shelf.c` reserves and
+   erases the two sectors with the app. It is a feature table, not a new function slot, so `API_COUNT` stays 209; a
+   system without it answers NULL and the app runs without storage. Tests: `tests/appdata_host.py` (in `make check`)
+   and `node tests/appdata_emu.mjs`.
 4. An example app (in `web/examples`) that uses `SYS_Feature`, the input claim, and (once decided) storage, and still installs and
    runs on a system without them.
 
@@ -344,10 +346,14 @@ frozen and unsupported. The existing 28-byte RF state is reused; no new `.bss` b
 pin examples, the Level A gate (537 `ok`), the Level B old-apps run, and the measured `.bss` 0xd910 / `.ram2`
 0x87b4 (316 bytes left).
 
-**Still blocked, not by code:** the p3 CW port needs `uv5r-mini-cw-1_0_15-p3-sean.zip` with `source.patch` and both
-bench documents. The bench needs the watchdog timeout and reset/PA-off behavior, one dummy-load RF key/unkey for the
-provisional 4/1/5 ms, the Timer 2 rate and delay-loop constant, and any free pin beyond PC6 before it can enter the
-allow table. No number is substituted for any of these.
+**Ported, 2026-12-05:** the owner supplied `uv5r-mini-cw-1_0_15-p3-sean.zip` and phase 4 item 5 is in the tree: the
+core's CW keying (`RADIO_CwPrepare`/`RADIO_CwKeyTx`), `RF_MODE_CW` as revision 2 of the RF table,
+`src/app/serialguard.c`, and the MORSE app's CW RADIO screen and keyer in UV-5R-Mini-Apps (version 1.3). The ported
+tests and the exact p3-test mapping are in `docs/APP-API-PLAN.md`; nothing has been on a radio yet.
+
+**Still blocked, not by code:** the bench needs the watchdog timeout and reset/PA-off behavior, one dummy-load RF
+key/unkey for the provisional 4/1/5 ms, the Timer 2 rate and delay-loop constant, and any free pin beyond PC6 before
+it can enter the allow table. No number is substituted for any of these.
 
 **Implemented from the decisions (2026-12-04):**
 

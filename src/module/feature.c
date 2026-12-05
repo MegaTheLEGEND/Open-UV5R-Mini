@@ -3,6 +3,7 @@
 #if INPUT_ENABLE
 #include "app/input.h"
 #endif
+#include "app/appdata.h"
 #include "app/io.h"
 #include "app/rf.h"
 #include "app/serial.h"
@@ -72,6 +73,14 @@ static const RfFeature_t RF_FEATURE = {
 	.why = RF_Why,
 };
 
+/* An app's own 256 bytes in the external flash (app/appdata.c): only an app of the shelf has them. */
+static const StorageFeature_t STORE_FEATURE = {
+	.size = sizeof(StorageFeature_t),
+	.rev = APPDATA_FEATURE_REV,
+	.load = APP_Load,
+	.save = APP_Save,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -83,6 +92,7 @@ static const struct {
 	{ SYS_FEATURE_IO, &IO_FEATURE },
 	{ SYS_FEATURE_PERF, &PERF_FEATURE },
 	{ SYS_FEATURE_RF, &RF_FEATURE },
+	{ SYS_FEATURE_STORE, &STORE_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

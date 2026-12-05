@@ -1,16 +1,21 @@
-// KEYS: every contact the radio has (the keypad, PTT-A, PTT-B) as a level and as edges, through the input feature.
+// KEYS: every contact the radio has (the keypad, PTT-A, PTT-B) as a level and as edges, through the input feature,
+// and a count kept in the app's own 256 bytes of the external flash through the storage feature.
 //
 // PTT normally keys the radio and closes an app; here the app claims it, so a press counts in this list and the radio
 // stays as it is. MENU is claimed too: it still reaches the app as an edge, but not as a key. EXIT still leaves.
-// A system without the feature answers SYS_Feature with nothing: the app then shows only what key() delivers.
+// A system without a feature answers SYS_Feature with nothing: the app then shows only what key() delivers, and the
+// count starts again (KEPT 1) because there is nowhere to keep it.
 #include <stddef.h>
 #include "app/userapp.h"
 
-#define APP_VERSION "1.0"   // raise it when you change the app
+#define APP_VERSION "1.1"   // raise it when you change the app
+#define KEPT_KEY    0x4B455953u   // the app's own tag for the bytes it keeps
 
 static const InputFeature_t *s_in;   // the system's input feature, or 0 on one without it
+static const StorageFeature_t *s_store;  // the flash's 256 bytes, or 0 where there are none
 static int      s_a, s_b, s_keys, s_ev;  // PTT-A, PTT-B and key presses since the app opened; keys it was given
 static uint32_t s_ms;                // the time of the newest edge
+static uint32_t s_kept;              // how many times the app has opened, as the flash remembers it
 static bool     s_redraw;
 
 static void enter(void)              // the app opens
@@ -22,6 +27,14 @@ static void enter(void)              // the app opens
 	const uint16_t need = (uint16_t)(offsetof(InputFeature_t, release) + sizeof(f->release));
 	// claim: the PTTs and MENU are ours from here.
 	s_in = f && f->size >= need && f->claim(INPUT_PTT | INPUT_BIT(KEY_MENU)) ? f : 0;
+
+	// storage: the same size check; the system may be one that keeps no bytes for an app
+	const StorageFeature_t *st = (const StorageFeature_t *)SYS_Feature(SYS_FEATURE_STORE, APPDATA_FEATURE_REV);
+	const uint16_t kept_need = (uint16_t)(offsetof(StorageFeature_t, save) + sizeof(st->save));
+	uint32_t kept = 0;
+
+	s_store = st && st->size >= kept_need ? st : 0;
+	s_kept = s_store && s_store->load(KEPT_KEY, &kept, sizeof kept) == sizeof kept ? kept + 1u : 1u;
 	s_a = s_b = s_keys = s_ev = 0;
 	s_ms = 0;
 	s_redraw = true;
@@ -32,6 +45,9 @@ static void leave(void)              // the app closes: hand them back
 	if (s_in)
 		s_in->release(INPUT_PTT | INPUT_BIT(KEY_MENU));
 	s_in = 0;
+	if (s_store)                     // the count for the next opening; a system without the feature keeps nothing
+		s_store->save(KEPT_KEY, &s_kept, sizeof s_kept);
+	s_store = 0;
 }
 
 static AppsResult_t key(KEY_Code_t k)
@@ -77,7 +93,10 @@ static AppsResult_t tick(bool full)  // about every 10 ms; full: the whole scree
 		Print(7, b, COLOR_TEXT);
 		o = PutInt(Put(b, "AT "), (int)(s_ms % 100000u));
 		Print(9, b, COLOR_TEXT);
-		Print(11, "EXIT   LEAVE", COLOR_DIM);
+		o = PutInt(Put(b, "KEPT "), (int)s_kept);
+		Put(o, s_store ? "" : "  NO STORE");
+		Print(11, b, COLOR_TEXT);
+		Print(13, "EXIT   LEAVE", COLOR_DIM);
 	}
 	return APPS_STAY;
 }

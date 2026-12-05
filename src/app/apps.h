@@ -144,7 +144,10 @@ void        APP_Step(int dir);              /* next / previous channel, or one f
 bool        APP_TuneChannel(int n);         /* false: an empty slot */
 bool        APP_TuneFreq(uint32_t f);       /* VFO mode; false: outside 18-660 and 840-1300 MHz */
 const char *APP_TxRefused(void);            /* why the last PTT was refused, or 0 */
-typedef enum { APP_TX_OK = 0, APP_TX_UPDATING, APP_TX_BUSY, APP_TX_BATTERY, APP_TX_LOCK, APP_TX_CABLE } AppTxRefusal_t;
+/* APP_TX_CABLE: a cable session is there (the serial guard confirms bytes that are more than isolated contact noise).
+ * APP_TX_SERIAL: bytes just came in and are not yet qualified, so an app waits them out (app/serialguard.h). */
+typedef enum { APP_TX_OK = 0, APP_TX_UPDATING, APP_TX_BUSY, APP_TX_BATTERY, APP_TX_LOCK, APP_TX_CABLE,
+               APP_TX_SERIAL } AppTxRefusal_t;
 AppTxRefusal_t APP_TxRefusal(void);        /* why an app may not key the radio now (app/rf.c asks) */
 char        APP_Side(void);                 /* the selected side, 'A' or 'B' */
 const Vfo_t *APP_Vfo(void);                 /* its VFO (gVfo is the other side's while dual watch looks there) */

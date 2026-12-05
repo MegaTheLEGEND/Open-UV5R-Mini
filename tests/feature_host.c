@@ -9,6 +9,7 @@
  *    app/input.h would stop the build if they did not. */
 #include <stdio.h>
 #include <stddef.h>
+#include "app/appdata.h"
 #include "app/input.h"
 #include "app/io.h"
 #include "app/rf.h"
@@ -23,6 +24,11 @@ bool PROGRAM_Busy(void) { return false; }
 bool PROGRAM_Ready(void) { return true; }
 bool REMSET_Busy(void) { return false; }
 void UART_Send(const uint8_t *data, uint32_t len) { (void)data; (void)len; }
+
+/* app/appdata.c's: this test asks what SYS_Feature hands out, not what the flash does (tests/appdata_host.py tests it) */
+static int s_loads, s_saves;
+uint32_t APP_Load(uint32_t key, void *buf, uint32_t len) { (void)key; (void)buf; (void)len; s_loads++; return 0; }
+uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len) { (void)key; (void)buf; (void)len; s_saves++; return 0; }
 
 /* app/io.c's: this test asks what SYS_Feature hands out, not what the pins do (tests/io_host.py tests the broker) */
 bool IO_Claim(uint8_t pin, uint8_t mode) { (void)pin; (void)mode; return false; }
@@ -62,6 +68,8 @@ int main(void)
 	const InputFeature_t *f = SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);
 	InputEdge_t e[4];
 
+	const StorageFeature_t *st = SYS_Feature(SYS_FEATURE_STORE, APPDATA_FEATURE_REV);
+
 	ok(SYS_Feature(99, 0) == 0, "an id the system has not got: NULL");
 	ok(SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV + 1) == 0, "a revision newer than this system's: NULL");
 	ok(f != 0, "the input feature, at its revision");
@@ -70,6 +78,12 @@ int main(void)
 	ok(f && f->size == sizeof(InputFeature_t), "its size is the size of the table");
 	ok(offsetof(InputFeature_t, size) == 0 && offsetof(InputFeature_t, rev) == 2,
 	   "size first, then the revision: SYS_Feature reads them without knowing the table");
+
+	/* an app's own bytes: the table, at its revision, and its two calls */
+	ok(st != 0 && st->size == sizeof(StorageFeature_t) && st->rev == APPDATA_FEATURE_REV,
+	   "the storage feature, at its revision and size");
+	ok(st && st->load(1, 0, 0) == 0 && s_loads == 1, "the table's load is the system's APP_Load");
+	ok(st && st->save(1, 0, 0) == 0 && s_saves == 1, "and its save is the system's APP_Save");
 
 	/* the table is the open app's, like the core's own functions */
 	INPUT_Tick(10, KEY_INVALID, false, false);

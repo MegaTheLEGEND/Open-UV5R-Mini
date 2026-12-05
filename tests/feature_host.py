@@ -50,11 +50,14 @@ def main():
     ua = read('src', 'app', 'userapp.h')
     rc |= ok('#include "app/input.h"' in ua and '#include "app/serial.h"' in ua and '#include "module/feature.h"' in ua,
              'userapp.h: an app sees the feature, the input table and the serial session')
+    rc |= ok('#include "app/appdata.h"' in ua, 'userapp.h: and the storage table (app/appdata.h)')
     ih = read('src', 'app', 'input.h')
     rc |= ok('sizeof(InputEdge_t) == 8' in ih and 'sizeof(InputFeature_t) == 4 + 4 * INPUT_FEATURE_MEMBERS' in ih,
              'input.h: the table and an edge keep their size where an app reads them')
     rc |= ok('offsetof(InputFeature_t, release)' in read('web', 'examples/keys.c'),
              'keys.c: an app checks the size up to the members it uses, not the whole of its own header')
+    rc |= ok('SYS_FEATURE_STORE' in read('web', 'examples/keys.c'),
+             'keys.c: the example uses the storage feature too, and runs without it')
 
     # the example app is on the page, in its test, and compiles against the headers an app really gets
     rc |= ok("'hello', 'dice', 'watch', 'coin', 'ball', 'keys', 'serial'" in read('tests', 'userapp_host.mjs'),

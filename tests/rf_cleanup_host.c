@@ -51,6 +51,12 @@ void RADIO_Beep(uint16_t hz, uint16_t ms) { beep_hz = hz; beep_ms = ms; beeps++;
 void IO_LedTx(bool on) { (void)on; }
 void RADIO_BeepCancel(void) { }
 const char *RADIO_TxRefusalAt(uint32_t f) { return f == 999u ? "NO TX PATH" : 0; }
+/* CW is a mode of the same table: these are asked only when the test requests RF_MODE_CW, and must never be reached by
+ * a voice request (the checks in tests/rf_host.c cover them in full). */
+const char *RADIO_CwTxRefusalAt(uint32_t f) { (void)f; return "NO CW: CALIB FF"; }
+bool RADIO_CwPrepare(void) { return false; }
+bool RADIO_CwKeyTx(bool on) { (void)on; return false; }
+bool RADIO_CwActive(void) { return false; }
 bool PROGRAM_Busy(void) { return false; }
 bool UPD_Busy(void) { return false; }
 bool REMSET_Busy(void) { return false; }

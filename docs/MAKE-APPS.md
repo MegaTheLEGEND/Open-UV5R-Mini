@@ -101,7 +101,7 @@ several files at once, with their `manifest.json` if there is one.
 ## What an app can use
 
 There are three tiers. A **tier 1** call is a stable system function: it is in the tables below and keeps its meaning
-across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, pins, the clock, RF):
+across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, storage, pins, the clock, RF):
 an app checks the pointer and can draw without it, but installation still needs a system whose entry exists (the optional import is not built yet), and members are only added at the end. A
 **tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
 below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3.
@@ -220,7 +220,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 2 | `SerialFeature_t` (`app/serial.h`) | the cable as a session for the open app: claim, read, write, release |
 | 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the receive-audio wire (PC6) as a 24 kHz stream, and read |
 | 4 | `PerfFeature_t` (`app/io.h`) | two fixed clock levels: 0 the system's, 1 the FM receiver's 160 MHz |
-| 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel |
+| 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel, and `why()` for the last refusal |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -260,6 +260,16 @@ core keeps the 2 ms loop and defers display to 20 ms, Bluetooth to 10 ms and ser
 requested figures, not measurements. `overlay(1)` is the receive overlay: USB with a 700 Hz beat and the squelch held
 open, `gVfo` unchanged, with scan, dual watch, call takeover and key beeps suppressed and restored when the overlay
 ends (`overlay(0)`, reset or leave). `sidetone(hz, ms)` is the beep with `cancel()` stopping it.
+**CW is a mode of the request (table revision 2).** `request(freq, RF_POWER_CALIBRATED, RF_MODE_CW, max_ms)` asks for
+the channel's own frequency and power as a CW carrier: `prepare(h)` puts the PA-off path up, `key(h, on)` is one mark
+(the 4 ms ramp, 1 ms dead time and 5 ms settle are inside `RADIO_CwKeyTx`, and the radio is receiving again when it
+returns), so an app prepares again in the gap before its next mark. The band, calibration and serial checks are the
+radio's own (`RADIO_CwTxRefusalAt`), and `why()` carries that message itself: a channel whose calibration endpoint is
+erased is refused (`NO CW: CALIB FF`) while voice still admits it, and cable bytes are refused as `SERIAL WAIT` (a
+remote's command as `CABLE ACTIVE`) for either mode. A mark may take a
+`sidetone` (the MCU's DAC; the BK4819's generator would go out on the carrier), and `cancel()` ends it at the falling
+edge. MORSE's CW RADIO screen (`5` in the app, in UV-5R-Mini-Apps) is the worked example: it claims PTT-A and PTT-B as
+paddles, keys the channel, and every run passes the same transmit gates as a voice PTT.
 `RADIO_StartTx`/`RADIO_EndTx` and `FMTX_*` remain v1 raw calls: APP_RF does not gate them, because installed apps
 (and FM RADIO) call them without it. The phase-0 APPTX nets end an app's raw TX on leave and at the ceiling; this
 build's `APP_FMTX_ENABLE=0` means raw `FMTX_*` is not tracked by APPTX here. See DECISIONS 9.6 for the owner's
@@ -277,6 +287,16 @@ radio does not transmit while the cable is active, session or not. A debug build
 commands are bytes like any other, so an open session sees them and the monitor sees the app's writes (a release build
 has no monitor). `web/examples/serial.c` is the example: it shows what came and what it sent, MENU sends a line, and it
 says `NO FEATURE` on a system without the table, else `NO SESSION` when the link is programming's or refused.
+
+The storage feature is an app's **own 256 bytes**, kept in the external flash (the owner's option E, `docs/APP-API-DECISIONS.md`).
+It is `SYS_FEATURE_STORE`: `load(key, buf, len)` and `save(key, buf, len)`, both returning the bytes read or written (0:
+nothing there, or refused). `key` is the app's own tag for the bytes, so an app that changes its layout can start again.
+Only an app of the external flash has the two 4 KB sectors after its image; one built into the system gets 0 from both.
+Each save writes the sector that does not hold the newest valid record, so a power cut in the middle leaves the one
+before it; a sequence number and a CRC pick the newest, and at most one save happens every 5 s for each app
+(opening the app again does not buy another, and one app's save does not spend another's). Nothing is saved while the app is in the background, and taking the app off the shelf erases its
+sectors with the rest of it. A system without the table answers NULL and the app runs without storage: `web/examples/keys.c`
+shows the count it keeps, or `NO STORE`.
 
 The pins feature is the **core's own table of free pins**, and it is short on purpose. Only **PC6** is measured free
 (the receive-audio wire may be soldered to it); every other pin — the power hold and switch, both PTTs, the external

@@ -29,9 +29,12 @@ static const int16_t SIN14[256] = {
 	-6270, -5897, -5520, -5139, -4756, -4370, -3981, -3590, -3196, -2801, -2404, -2006, -1606, -1205, -804, -402,
 };
 /* cos and sin * 256, made at reset: in RAM beside the RAM code that reads them, and small enough that the products
- * need no shift in the loop */
-__attribute__((section(".data.rds_tab"))) static int16_t s_cos8[256] = { 1 };
-__attribute__((section(".data.rds_tab"))) static int16_t s_sin8[256] = { 1 };
+ * need no shift in the loop. In .bss, not .data: RDS_Reset fills all 256 entries of each before any decode that uses
+ * them (before a reset no sample is delivered: the pilot step is clamped to s_inc0, 0), so the 1 KB would otherwise
+ * sit in the flash as a load image of almost zeros (it did: 1024 bytes, the last free space the debug build needed,
+ * 2026-12-05) */
+static int16_t s_cos8[256];
+static int16_t s_sin8[256];
 
 #define RING       512u                  /* 8 values a bit: 54 ms; the main loop reads every 10 ms */
 

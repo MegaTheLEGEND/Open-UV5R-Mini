@@ -12,10 +12,12 @@
 #include "app/battery.h"
 #include "app/flat.h"
 #include "app/apps.h"
+#include "app/appdata.h"
 #include "app/input.h"
 #include "app/io.h"
 #include "app/rf.h"
 #include "app/serial.h"
+#include "app/serialguard.h"
 #include "app/apptx.h"
 #include "app/scratch.h"
 #include "app/tot.h"
@@ -126,6 +128,9 @@ static bool     s_ptt_down;
 static bool     s_ptt_a, s_ptt_b;       /* the debounced PTT contacts, for the input feature (app/input.c) */
 #endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
+#if INPUT_ENABLE
+static void contact_poll(void);         /* the contacts inside a CW wait, below */
+#endif
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
 static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
@@ -2560,6 +2565,7 @@ static void bg_run(bool run)
 	SERIAL_Foreground(false);            /* nor has it a session on the cable (app/serial.c) */
 	IO_Foreground(false);                /* nor the pins, the wire or the clock (app/io.c) */
 	RF_Foreground(false);                /* nor the radio (app/rf.c) */
+	APPDATA_Foreground(false);           /* nor the open app's bytes (app/appdata.c) */
 	s_bg_tick(run);
 #if INPUT_ENABLE
 	INPUT_Foreground(true);
@@ -2567,6 +2573,7 @@ static void bg_run(bool run)
 	SERIAL_Foreground(true);
 	IO_Foreground(true);
 	RF_Foreground(true);
+	APPDATA_Foreground(true);
 	gAppHeapMark = 2u;
 	bg_swap();
 }
@@ -2595,6 +2602,7 @@ void APP_Evicted(const AppDef_t *a)
 	SERIAL_Reset(a);                     /* and the cable is not its session any more (app/serial.c) */
 	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
 	RF_Reset(a);
+	APPDATA_Reset(a);                    /* nor does its record follow it out of the run slot (app/appdata.c) */
 }
 
 uint8_t *SCRATCH_Get(uint32_t *len)
@@ -2634,6 +2642,7 @@ static void app_leave(const AppDef_t *a)
 	SERIAL_Reset(a);
 	IO_Reset(a);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
 	RF_Reset(a);
+	APPDATA_Reset(a);                    /* its bytes stay in the flash, but not open to it any more (app/appdata.c) */
 	if (a && s_bg != a)
 		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
@@ -2819,6 +2828,7 @@ static void app_open(const AppDef_t *a)
 	SERIAL_Open(a);                      /* and the cable's session, if it claims it (app/serial.c) */
 	IO_Open(a);                          /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
+	APPDATA_Open(a);                     /* and its own bytes in the flash, if it is on the shelf (app/appdata.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -3929,6 +3939,8 @@ void APP_Init(void)
 #endif
 	CRASH_Init();               /* exception handlers, the restart record, a safe start after restarts in a row */
 	RF_Init();                  /* .ram2 is not cleared: no stale session at power-on */
+	APPDATA_Init();             /* nor a stale record owner (app/appdata.c) */
+	SERIALGUARD_Reset();        /* no cable session at power-on (app/serialguard.c) */
 #if APP_FM_ENABLE
 	gRadioBeepHook = FMRX_Beep;  /* key beeps on the MCU's DAC, as stock; not the BK4819 (it blipped on the air) */
 #endif
@@ -4213,7 +4225,11 @@ static bool     s_cable_used;
 
 /* Every core refusal that applies to an app's own transmission, in the voice PTT's order, and the cable and key
  * lock too (the goal's phase 4 list). app/rf.c calls this for a request and for every key, the same checks the PTT
- * path runs in this file. A string is the reason; 0 means the radio's own checks are the only ones left. */
+ * path runs in this file. A string is the reason; 0 means the radio's own checks are the only ones left.
+ *
+ * The cable is the serial guard's (app/serialguard.h), not "any byte in 5 s": an unplugged plug's isolated 00/FF is
+ * contact noise and must not stop a CW session, while a programming hello or a monitor command (and any other byte,
+ * while it is unqualified) must. The voice PTT keeps the plain 5 s rule below, as before. */
 AppTxRefusal_t APP_TxRefusal(void)
 {
 	if (UPD_Busy())
@@ -4224,10 +4240,25 @@ AppTxRefusal_t APP_TxRefusal(void)
 		return APP_TX_BATTERY;
 	if (gStock.raw[SET_KEY_LOCK])
 		return APP_TX_LOCK;
-	if (s_cable_used && gAppsUptimeMs - s_cable_ms < 5000u)
+	if (SERIALGUARD_Confirmed(SYSTEM_Ms()))
 		return APP_TX_CABLE;
+	if (SERIALGUARD_Blocked(SYSTEM_Ms()))
+		return APP_TX_SERIAL;
 	return APP_TX_OK;
 }
+
+#if INPUT_ENABLE
+/* radio.c's weak call: the contacts inside a CW wait. */
+void APP_ContactPoll(void) { contact_poll(); }
+
+/* The core's contacts during a bounded radio wait (radio.h, APP_ContactPoll): a CW session's tick is 2 ms, but a mark's
+ * 4 ms ramp and its 1 + 5 ms settle run inside RADIO_CwKeyTx, and a tap there must still reach the app. Reads the
+ * keyboard only: no UART, display or BK4819 work. An edge seen here carries the current tick's time. */
+static void contact_poll(void)
+{
+	INPUT_Tick(gAppsUptimeMs, s_key_held, KEYBOARD_IsPttPressed(), KEYBOARD_IsPtt2Pressed());
+}
+#endif
 static bool     s_asleep;
 static uint32_t s_idle_sleep_ms;        /* how long nothing has happened (sleep_tick) */
 static uint16_t s_blink_ms;
@@ -4305,7 +4336,8 @@ static void sleep_enter(void)
 #endif
 		SERIAL_Reset(s_app);             /* nor is the cable its session (app/serial.c) */
 	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
-	RF_Reset(s_app);
+		RF_Reset(s_app);
+		APPDATA_Reset(s_app);
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
@@ -4835,6 +4867,7 @@ static void call_tick(bool ptt)
 	SERIAL_Open(s_app);                  /* and it may claim the cable again (app/serial.c) */
 	IO_Open(s_app);                      /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(s_app);                      /* and the radio, if it declares APP_RF (app/rf.c) */
+	APPDATA_Open(s_app);                 /* and its own bytes again (app/appdata.c) */
 	s_app->enter();
 	s_redraw = true;
 }
@@ -5382,7 +5415,8 @@ void APP_Tick(void)
 #endif
 		SERIAL_Reset(s_app);             /* and the cable is not its session (app/serial.c) */
 	IO_Reset(s_app);                       /* the pins, the wire and the clock are the radio's again (app/io.c) */
-	RF_Reset(s_app);
+		RF_Reset(s_app);
+		APPDATA_Reset(s_app);
 		s_paused = true;
 		s_pause_ms = 0;
 		if (s_asleep)

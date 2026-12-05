@@ -5,8 +5,8 @@
  * radio's own checks (RADIO_TxRefusalAt, RADIO_StartTx/EndTx).
  *
  * What ships refused, on purpose:
- *  - any power but 0 ("the channel's calibrated power"), any mode but 0 ("as the radio is"), any max_ms of 0 or over
- *    APPTX_CEILING_MS, and any receive-overlay mode above USB/700 Hz;
+ *  - any power but 0 ("the channel's calibrated power"), any mode but 0 ("as the radio is") or 1 (CW), any max_ms of 0
+ *    or over APPTX_CEILING_MS, and any receive-overlay mode above USB/700 Hz;
  *  - an app that did not declare APP_RF in its image (MODULES_RfAllowed, the one predicate every grant consults);
  *  - a band the radio refuses at that frequency, a core that has the radio (programming, an update, the picture), a
  *    second app while one holds it, a keyed radio, and an app that holds PC6, the wire or the fast clock.
@@ -26,7 +26,11 @@
 #include <stdint.h>
 
 #define RF_POWER_CALIBRATED 0u        /* the channel's calibrated power; anything else is refused */
-#define RF_MODE_AS_IS       0u        /* the radio's current demodulation; anything else is refused */
+#define RF_MODE_AS_IS       0u        /* the radio's current demodulation */
+#define RF_MODE_CW          1u        /* a CW carrier (radio.h RADIO_CwPrepare/RADIO_CwKeyTx): the PA gated, the bias
+                                       * ramped, receive back after each mark. Revision 2 of the table; the channel's
+                                       * power, and the radio's own band and calibration checks (no AM/USB refusal: a
+                                       * carrier has no demodulation). The app asks for the receive overlay itself. */
 #define RF_OVERLAY_OFF      0u
 #define RF_OVERLAY_USB      1u        /* USB, 700 Hz beat, squelch open; gVfo unchanged */
 
@@ -45,7 +49,9 @@ typedef struct {
 	void     (*cancel)(void);         /* the sidetone off now, no residue */
 	const char *(*why)(void);         /* the last reason: "OK" after success, else the refusal */
 } RfFeature_t;
-#define RF_FEATURE_REV 1u
+/* Revision 2 adds RF_MODE_CW (a value of the request's mode, not a member): an app that needs CW asks for revision 2
+ * and a system that answers 1 refuses the mode, as a system that has no CW to offer. */
+#define RF_FEATURE_REV 2u
 
 void RF_Init(void);                  /* once at start-up: .ram2 is not cleared */
 void RF_Open(const void *owner);
@@ -56,7 +62,7 @@ void RF_Tick(void);                   /* every app tick: the deadline, and the c
 
 uint8_t RF_Request(uint32_t freq, uint8_t power, uint8_t mode, uint16_t max_ms);
 bool RF_Prepare(uint8_t h);
-bool RF_Key(uint8_t h, bool on);
+bool RF_Key(uint8_t h, bool on);   /* RF_MODE_CW: a mark; off ramps down and returns to receive (prepare again) */
 void RF_Release(uint8_t h);
 bool RF_Session(bool on);
 bool RF_SessionActive(void);

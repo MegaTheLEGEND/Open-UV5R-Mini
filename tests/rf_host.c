@@ -23,6 +23,8 @@ static bool s_allowed, s_prog, s_upd, s_rem, s_io;
 static AppTxRefusal_t s_blocked;
 static unsigned s_apply, s_start, s_end, s_beep, s_cancel, s_monitor;
 static unsigned s_overlay_on, s_overlay_off;
+static unsigned s_cw_prep, s_cw_on, s_cw_off;
+static bool s_cw_active, s_cw_ok = true, s_cw_refuses;
 static RadioState_t s_state;
 
 bool MODULES_RfAllowed(const AppDef_t *def) { return s_allowed && def != 0; }
@@ -37,7 +39,26 @@ bool RADIO_Probing(void) { return false; }
 const char *RADIO_TxRefusalAt(uint32_t f) { return f == 999u ? "NO TX PATH HERE" : 0; }
 void RADIO_Apply(void) { s_apply++; }
 bool RADIO_StartTx(void) { s_start++; s_state = RADIO_TX; return true; }
-void RADIO_EndTx(void) { s_end++; s_state = RADIO_RX; }
+void RADIO_EndTx(void) { s_end++; s_state = RADIO_RX; s_cw_active = false; }
+const char *RADIO_CwTxRefusalAt(uint32_t f) { return s_cw_refuses || f == 999u ? "NO CW: CALIB FF" : 0; }
+bool RADIO_CwPrepare(void)
+{
+	s_cw_prep++;
+	if (!s_cw_ok)
+		return false;
+	s_cw_active = true;
+	s_state = RADIO_TX;          /* as the radio's: PA off, the transmitter's path set up */
+	return true;
+}
+bool RADIO_CwKeyTx(bool on)
+{
+	if (!s_cw_ok)
+		return false;
+	if (on) { s_cw_on++; s_state = RADIO_TX; }
+	else { s_cw_off++; s_state = RADIO_RX; }
+	return true;
+}
+bool RADIO_CwActive(void) { return s_cw_active; }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; s_beep++; }
 void RADIO_BeepCancel(void) { s_cancel++; }
 void RADIO_Monitor(bool on) { if (!on) s_monitor++; }
@@ -260,6 +281,65 @@ int main(void)
 	ok(!RF_Session(true) && !strcmp(RF_Why(), "CORE HAS RADIO"), "session on during programming: refused");
 	s_prog = false;
 	ok(RF_Why() != 0, "every refusal has a reason");
+
+	/* CW: RF_MODE_CW keys the radio's own CW path (radio.h), with no second gap on top of its 4 + 1 + 5 ms. */
+	open_a();
+	ok(!RF_Request(14500000u, 0, 2, 1000u) && !strcmp(RF_Why(), "MODE UNDECIDED"), "another mode: refused");
+	s_cw_refuses = true;
+	ok(!RF_Request(14550000u, 0, RF_MODE_CW, 5000u) && !strcmp(RF_Why(), "NO CW: CALIB FF"),
+	   "CW where the radio refuses a carrier: refused, with the core's own words (the endpoint it names)");
+	s_cw_refuses = false;
+	gAppsUptimeMs += 200u;
+	h = RF_Request(14550000u, 0, RF_MODE_CW, 5000u);
+	ok(h, "CW: granted a handle");
+	ok(RF_Prepare(h) && s_cw_prep == 1 && RADIO_State() == RADIO_TX && gVfo.freq == 14550000u,
+	   "CW prepare: the radio's PA-off TX path on the request's frequency");
+	ok(RF_Sidetone(700u, 20u) && s_beep >= 1,
+	   "CW prepared: the sidetone is allowed before the first mark (the keyer asks for it first)");
+	{
+		unsigned voice = s_start;
+		ok(RF_Key(h, true) && s_cw_on == 1 && s_start == voice,
+		   "CW key: the CW path, not the voice transmitter");
+	}
+	ok(RF_Sidetone(700u, 20u) && s_beep >= 1, "CW keyed: the local sidetone is allowed");
+	ok(RF_Key(h, false) && s_cw_off == 1 && RADIO_State() == RADIO_RX, "CW unkey: the ramp and its settle, back in receive");
+	ok(!RF_Key(h, true) && !strcmp(RF_Why(), "NOT PREPARED"), "after a mark: prepare again before the next one");
+	ok(RF_Prepare(h) && RF_Key(h, true), "the next mark, prepared in the gap");
+	RF_Release(h);
+	ok(!s_cw_active && RADIO_State() == RADIO_RX && !strcmp(RF_Why(), "OK") &&
+	   gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "CW release: the core's session ends (RADIO_EndTx), both VFO fields back");
+	gAppsUptimeMs += 200u;
+	h = RF_Request(14550000u, 0, RF_MODE_CW, 5000u);
+	ok(h && RF_Prepare(h), "a session that is prepared but never keyed");
+	RF_Release(h);
+	ok(!s_cw_active && RADIO_State() == RADIO_RX,
+	   "CW release before any mark: the prepared session ends too");
+	gAppsUptimeMs += 200u;
+	h = RF_Request(14550000u, 0, RF_MODE_CW, 5000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "a CW session for the deadline case");
+	gAppsUptimeMs += 6000u;
+	RF_Tick();
+	ok(s_end >= 1 && RADIO_State() == RADIO_RX && !strcmp(RF_Why(), "TIMEOUT") && gVfo.freq == 43350000u,
+	   "CW deadline: the session ends in receive, frequency back");
+	gAppsUptimeMs += 200u;
+	h = RF_Request(14550000u, 0, RF_MODE_CW, 5000u);
+	ok(h && RF_Prepare(h) && RF_Key(h, true), "a CW session for the leave case");
+	RF_Reset(&app_a);
+	ok(s_end >= 2 && RADIO_State() == RADIO_RX && !s_cw_active && gVfo.freq == 43350000u && gVfo.tx_freq == 14400000u,
+	   "CW leave: RADIO_EndTx, both VFO fields back");
+	gAppsUptimeMs += 200u;
+	open_a();
+	s_blocked = APP_TX_SERIAL;
+	ok(!RF_Request(14550000u, 0, RF_MODE_CW, 5000u) && !strcmp(RF_Why(), "SERIAL WAIT"),
+	   "bytes not yet a session: the app waits them out");
+	s_blocked = APP_TX_OK;
+	h = RF_Request(14550000u, 0, RF_MODE_CW, 5000u);
+	s_cw_ok = false;
+	ok(h && !RF_Prepare(h) && !strcmp(RF_Why(), "CW NOT ALLOWED"),
+	   "a CW path that cannot be set up: prepare refused, nothing keyed");
+	s_cw_ok = true;
+	s_state = RADIO_RX;
 
 	printf("%s: %d failed\n", fails ? "FAIL" : "ok", fails);
 	return fails ? 1 : 0;

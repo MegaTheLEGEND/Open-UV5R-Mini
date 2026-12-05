@@ -188,6 +188,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] VFO to channel mode goes back to the channel you were on, not channel 1
 - \[ \] ABOUT and SYSTEM INFO show the release number when installed from a release, the commit otherwise
 - \[ \] FM RADIO (an app since 1.0.22): opens with 0 on the main screen and from APPS; plays, seeks, RDS, volume, a call over it, plays on asleep, as before
+- \[ \] KEYS 1.1 (an example, on the page): the KEPT count goes up by one each time it opens and is still there after
+  EXIT and a restart (its own two sectors of the external flash); taking it off the shelf removes the count with it
 - \[ \] KEYS (an example, on the page): PTT and MENU are the app's — A and B count on PTT and the radio does not
   transmit, MENU counts and the app stays, EXIT leaves; with PTT held at EXIT, the radio is still receiving and the next
   PTT is the radio's
@@ -231,6 +233,15 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   frequency back (a tick that never returns needs the watchdog, DECISIONS 3)
 - \[ \] RF sidetone: the beep is heard and CANCEL stops it at once, with no click or held audio; the receive overlay
   refuses every mode but off, and off leaves the squelch as it was
+- \[ \] CW (MORSE → 5 → 1, a system with RF revision 2): PTT-A is a dit, PTT-B a dah, 7 flips iambic A/B, 8 swaps the
+  paddles, UP/DOWN sets 5-40 WPM; every mark is a carrier on the channel's own frequency and power, the sidetone is
+  heard on the speaker only, and between marks the receiver is back (QSK). 2 is local practice and never transmits
+- \[ \] CW without a permit to transmit: a channel outside the amateur bands, a receive-only channel, an erased
+  calibration endpoint (`NO CW: CALIB FF`), low battery and an open cable session (`SERIAL WAIT`) each refuse before a
+  mark, and the screen says which; plugging the programming cable in during QSK stops it and the next mark needs both
+  paddles released
+- \[ \] CW capacity: hold PTT-A at 5 WPM for a minute (60 s ceiling), stop with the TOT, and EXIT mid-mark: each ends
+  in receive with the PA off, and EXIT gives the paddles back without a voice PTT
 - \[ \] RF timings: `prepare` then `key` on a bench radio shows the CW build's 4 ms ramp down, 1 ms dead time and 5 ms
   settle (the requested 10 ms gap; the host test uses a stub clock), and the PA is off; the display and link are not
   deferred because the real-time session is refused (DECISIONS 9.2), so this box only confirms the PA and receive timing

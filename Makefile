@@ -218,11 +218,16 @@ check:
 	$(PYTHON) tests/leave_host.py
 	$(PYTHON) tests/input_host.py
 	$(PYTHON) tests/feature_host.py
+	$(PYTHON) tests/appdata_host.py
 	$(PYTHON) tests/featureoff_host.py
 	$(PYTHON) tests/serial_session_host.py
 	$(PYTHON) tests/io_host.py
 	$(PYTHON) tests/rf_host.py
+	$(PYTHON) tests/cw_chain_host.py
 	$(PYTHON) tests/rf_cleanup_host.py
+	$(PYTHON) tests/serialguard_host.py
+	$(PYTHON) tests/cw_keyer_host.py
+	$(PYTHON) tests/cw_app_host.py
 	node tests/rf_example_host.mjs
 	node tests/pin_example_host.mjs
 	python tests/pin_host.py
