@@ -5,8 +5,9 @@
 #define FW_BUILD "dev"
 #endif
 
-/* in the system header (module/map.h) */
+/* in the system header (module/map.h): <tag|sha>[-dirty][-web-<compiler>][-c<switches>] (docs/PATCH-UPDATE.md) */
 const char gSysBuild[40] __attribute__((section(".syshead.build"), used)) = FW_BUILD;
+_Static_assert(sizeof(FW_BUILD) <= sizeof(gSysBuild), "FW_BUILD is longer than .syshead.build");
 
 const char *VERSION_Build(void) { return FW_BUILD; }
 

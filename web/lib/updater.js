@@ -200,9 +200,10 @@ async function put(link, have, c, { system, mods, removes = [], old = null, log 
 }
 
 // The commit a radio's build name is from ("v1.1.0", "v1.0.1-15-gce74105-dirty", "ce74105-web",
-// "v1.0.21-web-4f2a9c1d"), by the site's index.
+// "v1.0.21-web-4f2a9c1d", "v1.0.21-web-4f2a9c1d-c5a01"), by the site's index.
 export function commitOf(index, build) {
-  const b = build.replace(/-web(-[0-9a-f]{6,16})?$/, '').replace(/-(web|dirty)$/g, '').replace(/-(web|dirty)$/g, '');
+  const b = build.replace(/-c[0-9a-f]+$/, '')       // the settings code (cfg.js)
+    .replace(/-web(-[0-9a-f]{6,16})?$/, '').replace(/-(web|dirty)$/g, '').replace(/-(web|dirty)$/g, '');
   const rel = index.releases.find(r => r.tag === b);
   const m = /(?:^|-g)([0-9a-f]{7,40})$/.exec(b);
   const sha = rel ? rel.sha : m && m[1];

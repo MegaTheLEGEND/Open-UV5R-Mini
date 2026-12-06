@@ -94,12 +94,13 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - NRFB: builds and passes the checks on the PC; flashed from this page onto one radio by a user, which starts with its calibration OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03). The emulated radio of `web_flasher_host.py` is NRF.
 - The toolchain version is the one `llvm.wasm` was built from (`LLVM_TAG` in `build-wasm.sh`, now
   pi32v2-23.1.6-2); the native release you build with may differ.
-- Every build name carries the compiler's id: `v1.0.21-web-4f2a9c1d` (the first 8 hex of `llvm.wasm`'s SHA-256, in
-  `versions/index.json` as `toolchain`). The same compiler always makes the same bytes from the same sources, so the
-  page can rebuild the image a radio runs and patch it. Another compiler changes the name, and the checksum with it: a
-  radio built by one the site no longer publishes cannot be rebuilt, and the page says which id it is missing instead
-  of building the wrong thing. `mksite.py --toolchain-keep <dir>` publishes an older one (`toolchain/<id>/`), so
-  radios it built stay patchable.
+- Every build name carries the compiler's id and the settings it was built with: `v1.0.21-web-4f2a9c1d-c5a01` (the
+  first 8 hex of `llvm.wasm`'s SHA-256, in `versions/index.json` as `toolchain`; then one bit per switch in
+  `features.mk` order and two for `REGION`, as hex, `web/lib/cfg.js`). The same compiler and switches always make the
+  same bytes from the same sources, so the page can rebuild the image a radio runs and patch it, in any browser.
+  Another compiler changes the name, and the checksum with it: a radio built by one the site no longer publishes
+  cannot be rebuilt, and the page says which id it is missing instead of building the wrong thing.
+  `mksite.py --toolchain-keep <dir>` publishes an older one (`toolchain/<id>/`), so radios it built stay patchable.
 - Every version is built with the site's toolchain and JieLi libraries, not the ones that commit was made with.
 - The page reads the Makefile itself and runs no shell: `$(shell ...)` is empty (FW_BUILD is set on the command
   line), and recipes other than clang, ld.lld and llvm-objcopy are skipped. A Makefile that needs more (a generator

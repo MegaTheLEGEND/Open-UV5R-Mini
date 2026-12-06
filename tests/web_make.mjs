@@ -2,11 +2,13 @@
 // (features: web/lib/features.js's reading of features.mk, one entry per switch set).
 import { runMake } from '../web/lib/make.js';
 import { parseFeatures } from '../web/lib/features.js';
+import { cfgCode } from '../web/lib/cfg.js';
 
 let input = '';
 process.stdin.on('data', d => { input += d; });
 process.stdin.on('end', () => {
   const { files, sets, tc, goal } = JSON.parse(input);
+  const features = files['features.mk'] ? parseFeatures(files['features.mk']) : [];
   const out = sets.map(sw => {
     try {
       const r = runMake({ files, cmdVars: { ...sw, TOOLCHAIN: tc, FW_BUILD: 'web' }, ...(goal ? { goal } : {}) });
@@ -15,5 +17,5 @@ process.stdin.on('end', () => {
       return { error: e.message };
     }
   });
-  process.stdout.write(JSON.stringify({ features: files['features.mk'] ? parseFeatures(files['features.mk']) : [], runs: out }));
+  process.stdout.write(JSON.stringify({ features, cfgs: sets.map(sw => cfgCode(features, sw)), runs: out }));
 });

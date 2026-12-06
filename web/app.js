@@ -4,6 +4,7 @@ import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PI
 import { buildFirmware } from './lib/build.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
+import { cfgCode } from './lib/cfg.js';
 import { remember } from './lib/buildcache.js';
 import { roomOfVersion, appBySwitch, appPicture, modulesOfVersion } from './lib/appinfo.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
@@ -325,7 +326,7 @@ $('b-build').addEventListener('click', async () => {
     const v = version, k = kind();
     if (!buildsKind(v)) throw new Error('this version cannot be built for NRFB radios; pick a newer one');
     log(`Version ${v.sha.slice(0, 10)} (${v.date}): ${v.subject}`);
-    const r = await buildFirmware(BASE, v, changed(), buildName(index, v), log, k.goal);
+    const r = await buildFirmware(BASE, v, changed(), buildName(index, v, cfgCode(feats, features())), log, k.goal);
     if (k !== kind()) throw new Error('the radio kind changed during the build; build again');
     if (v !== version) throw new Error('the version changed during the build; build again');
     state.bin = r.bin; state.build = r.build;

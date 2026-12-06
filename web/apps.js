@@ -3,6 +3,7 @@
 // disconnected(). See docs/PATCH-UPDATE.md.
 import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
+import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
 import { roomOf, verText, systemOf, sectorSum, headOf } from './lib/patch.js';
@@ -315,8 +316,9 @@ async function buildSystem(sha = $('a-sysver').value) {
   for (const k of Object.keys(sw)) if (!v.features.some(f => f.name === k)) delete sw[k];
   const kind = kindOf();
   if (!kind) throw new Error('unknown kind of radio');
-  msg('Building ' + buildName(index, v) + ' in this browser. The first time downloads the compiler (21 MB).');
-  const r = await buildFirmware(BASE, v, sw, buildName(index, v), log, KINDS[kind].goal);
+  const name = buildName(index, v, cfgCode(v.features, sw));
+  msg('Building ' + name + ' in this browser. The first time downloads the compiler (21 MB).');
+  const r = await buildFirmware(BASE, v, sw, name, log, KINDS[kind].goal);
   await remember(r.bin, sw, v.sha);
   return r.bin;
 }
@@ -345,8 +347,9 @@ async function runningSystem() {
       say('that version has no system of its own (from before updates in parts): no base');
       return null;                   // from before updates in parts
     }
-    // which compiler built the image on the radio: its name ends -web-<id> (versions.js buildName)
-    const tc = (/-web-([0-9a-f]{6,16})$/.exec(have.build || '') || [])[1] || '';
+    // which compiler and which switches built the image on the radio: its name ends -web-<id>-c<code> (versions.js
+    // buildName; the code is web/lib/cfg.js)
+    const tc = (/-web-([0-9a-f]{6,16})(?:-c[0-9a-f]+)?$/.exec(have.build || '') || [])[1] || '';
     if (tc && tc !== (index.toolchain || '') && !(index.toolchains || []).includes(tc)) {
       say(`the radio's build says compiler ${tc}; this site has ${index.toolchain || 'another one'} only`);
       log(`The radio was built by compiler ${tc}, which this site does not carry (it has ${index.toolchain || 'another one'}), so it cannot rebuild that image. Flash the newest build once with the cable, or give this page the firmware.bin the radio runs.`);
@@ -355,10 +358,14 @@ async function runningSystem() {
     // The name is in the image's system header (src/app/version.c: .syshead.build), so the rebuild has to carry the
     // radio's own name, not today's: a radio flashed before names carried the compiler (`v1.0.21-web`) built with
     // `v1.0.21-web-9269a36c` would differ in that one string and never match.
-    const rb = have.build || buildName(index, v);
-    say('rebuilding it:', { version: v.sha, name: rb, compiler: tc || 'the site\'s', from: v.from || 'site', switches: 'the version\'s own features.mk' });
+    const cfg = (/-c([0-9a-f]+)$/.exec(have.build || '') || [])[1] || '';
+    const sw = cfg ? cfgSwitches(v.features, cfg) : null;
+    if (cfg && !sw) say('the build settings code is not one this version makes:', cfg);
+    const rb = have.build || buildName(index, v, cfgCode(v.features, sw || {}));
+    say('rebuilding it:', { version: v.sha, name: rb, compiler: tc || 'the site\'s', from: v.from || 'site',
+      switches: sw || 'the version\'s own features.mk' });
     msg(`Building ${rb}, the system this radio runs, so only what changed is sent.`);
-    const r = await buildFirmware(BASE, v, {}, rb, log, KINDS[kind].goal, tc);
+    const r = await buildFirmware(BASE, v, sw || {}, rb, log, KINDS[kind].goal, tc);
     const sys = systemOf(r.bin), sum = sys && sectorSum(sys);
     say('rebuilt:', { system: sys ? sys.length : 0, sum: sum ? hx(sum) : null, radio: hx(have.sum),
       same: sum === have.sum, nameInImage: sys ? headOf(sys).build : null, layoutInImage: sys ? headOf(sys).layout : null });

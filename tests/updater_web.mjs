@@ -7,6 +7,8 @@ import { LineLink } from '../web/lib/remote.js';
 import { radioInfo, askRadio, waitMenu, compare, install, commitOf } from '../web/lib/updater.js';
 import { shelf } from '../web/lib/market.js';
 import { systemOf, modulesOf } from '../web/lib/patch.js';
+import { cfgCode, cfgSwitches } from '../web/lib/cfg.js';
+import { buildName } from '../web/lib/versions.js';
 
 const [, , exe, image, out, next] = process.argv;
 const p = spawn(exe, [image, out]);
@@ -62,9 +64,19 @@ await new Promise(r => setTimeout(r, 500));
 if (!restarted) throw new Error('no restart');
 if (have.ahead !== 3 || (link.ble ? most < 2 : most > 1)) throw new Error(`lines on their way: ${most}`);
 const ix = { releases: [{ tag: 'v1.1.0', sha: 'aaaa' + '0'.repeat(36) }], commits: [{ sha: 'aaaa' + '0'.repeat(36) }, { sha: 'ce74105' + '1'.repeat(33) }] };
-for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['v1.1.0-web-4f2a9c1d', 'aaaa'], ['ce74105-dirty', 'ce74'],
-  ['v1.0.1-15-gce74105-dirty', 'ce74'], ['dev', undefined]])
+for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['v1.1.0-web-4f2a9c1d', 'aaaa'], ['v1.1.0-web-4f2a9c1d-c5a01', 'aaaa'],
+  ['ce74105-web-c5a01', 'ce74'], ['ce74105-c5a01', 'ce74'], ['ce74105-dirty', 'ce74'],
+  ['v1.0.1-15-gce74105-dirty-c5a01', 'ce74'], ['dev', undefined]])
   if (commitOf(ix, b)?.sha.slice(0, 4) !== want) throw new Error('commitOf ' + b);
+// the switches in the build name: the page encodes and decodes them, and the name stays inside .syshead.build (40 bytes)
+const feats = [{ name: 'ENABLE_A', default: 0 }, { name: 'ENABLE_B', default: 1 }, { name: 'REGION', default: 0, values: {} }];
+if (cfgCode(feats, { ENABLE_A: 1, REGION: 3 }) !== 'f') throw new Error('cfgCode');
+const back = cfgSwitches(feats, 'f');
+if (!back || back.ENABLE_A !== 1 || back.ENABLE_B !== 1 || back.REGION !== 3) throw new Error('cfgSwitches');
+if (cfgSwitches(feats, '1f')) throw new Error('cfgSwitches took a code wider than the switches');
+const nm = buildName({ toolchain: '9269a36c', releases: [] }, { sha: 'ce74105' + '1'.repeat(33) }, '5a01');
+if (nm !== 'ce74105-web-9269a36c-c5a01') throw new Error('buildName ' + nm);
+if (nm.length > 39) throw new Error('build name too long: ' + nm);
 p.stdin.write('QUIT\n');
 await new Promise(r => p.on('exit', r));
 if (link.ble && (!cuts || revived !== cuts)) throw new Error(`the link stopped ${cuts} times, revived ${revived}`);

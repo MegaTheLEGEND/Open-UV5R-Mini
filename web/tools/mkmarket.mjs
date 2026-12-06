@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { build, buildApp } from './nodebuild.mjs';
 import { codeOf, entry } from '../lib/ours.js';
 import { buildName } from '../lib/versions.js';
+import { cfgCode } from '../lib/cfg.js';
 import { systemOf, headOf, modulesOf } from '../lib/patch.js';
 
 const site = process.argv[2];
@@ -17,7 +18,7 @@ for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])])
   if (!('src/module/map.h' in v.files)) continue;
   // the defaults, with every app
   const on = Object.fromEntries(v.features.filter(f => /^ENABLE_APP_/.test(f.name) && f.name !== 'ENABLE_APP_FMTX').map(f => [f.name, 1]));
-  const name = buildName(index, { sha });
+  const name = buildName(index, { sha }, cfgCode(v.features, on));
   const image = await build(site, sha, on, name);
   const h = headOf(systemOf(image)), c = index.commits.find(x => x.sha === sha);
   mkdirSync(`${site}/market/${sha}`, { recursive: true });
@@ -38,7 +39,7 @@ for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])])
       extra.push({ name: a.name, sum: a.sum, size: m.size, crc: m.crc, api: m.api, file });
     }
   }
-  versions.push({ sha, name: name.replace(/-web(-[0-9a-f]{6,16})?$/, ''), date: c?.date || '', layout: h.layout, api: h.api, apps, extra,
+  versions.push({ sha, name: name.replace(/-web(-[0-9a-f]{6,16})?(-c[0-9a-f]+)?$/, ''), date: c?.date || '', layout: h.layout, api: h.api, apps, extra,
     release: index.releases.some(r => r.sha === sha) });
 }
 // newest first: a release made from the newest commit counts as that release

@@ -11,6 +11,7 @@ import argparse
 import io
 import json
 import os
+import re
 import random
 import shutil
 import subprocess
@@ -35,6 +36,17 @@ def unpack(sha, dest):
     os.makedirs(os.path.dirname(os.path.join(dest, BUILTINS)))
     open(os.path.join(dest, BUILTINS), 'wb').close()
     os.makedirs(os.path.join(dest, TC))
+
+
+def make_var(d, name, sw):
+    make = shutil.which('make') or 'C:/msys64/usr/bin/make.exe'
+    r = subprocess.run([make, '-p', '-n', 'TOOLCHAIN=' + TC, 'FW_BUILD=web', 'all'] + ['%s=%s' % kv for kv in sw.items()],
+                       cwd=d, capture_output=True, text=True)
+    for line in r.stdout.splitlines():
+        m = re.match(r'^%s :?= ?(.*)$' % re.escape(name), line)
+        if m:
+            return m.group(1).strip()
+    return None
 
 
 def make_cmds(d, sw):
@@ -82,10 +94,11 @@ def main():
                 bad += 1
                 continue
             res = json.loads(js.stdout)
+            uses_cfg = 'CFG_HEX' in files.get('Makefile', '')       # from the commit that added the settings code
             if res['features'] != feats:
                 print('BAD  %s: features.js reads features.mk differently' % sha)
                 bad += 1
-            for sw, g in zip(sets, res['runs']):
+            for sw, g, code in zip(sets, res['runs'], res['cfgs']):
                 runs += 1
                 want, err = make_cmds(d, sw)
                 if want is None:
@@ -102,6 +115,11 @@ def main():
                         print('BAD  %s set %d: %d vs %d lines; first difference %s' % (
                             sha, sets.index(sw), len(want), len(g['commands']), diff or 'length'))
                 bad += not ok
+                if uses_cfg:
+                    got = make_var(d, 'CFG_HEX', sw)
+                    if got != code:
+                        print('BAD  %s set %d: make\'s settings code %r, the page\'s %r' % (sha, sets.index(sw), got, code))
+                        bad += 1
             print('     %s: %d switch sets, %d switches' % (sha, len(sets), len(names)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

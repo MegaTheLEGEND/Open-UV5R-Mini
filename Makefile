@@ -63,8 +63,16 @@ NRFB_CORE_OBJ := $(subst src/variant/nrf.o,src/variant/nrfb.o,$(CORE_OBJ))
 
 all: $(TARGET).bin
 
-# The build id in MENU -> ABOUT: the git commit, "-dirty" with uncommitted changes. version.o is always rebuilt.
-FW_BUILD := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo dev)
+# The switches' values as a short hex code, in the build name so a page can rebuild this exact system anywhere
+# (docs/PATCH-UPDATE.md): one bit per switch in features.mk order, two for REGION. web/lib/cfg.js is the page's copy of
+# this; tests/web_make_host.py checks the two agree.
+CFG_NAMES := $(shell sed -n 's/^\([A-Z][A-Z_]*\)[[:space:]]*?=[[:space:]]*[0-9].*/\1/p' features.mk)
+CFG_BITS := $(foreach n,$(CFG_NAMES),$(if $(filter REGION,$(n)),$(if $(filter 2 3,$($(n))),1,0) $(if $(filter 1 3,$($(n))),1,0),$(if $(filter 1,$($(n))),1,0)))
+CFG_HEX := $(if $(CFG_BITS),$(shell v=0; for b in $(CFG_BITS); do v=$$((v*2+b)); done; printf '%x' $$v))
+
+# The build id in MENU -> ABOUT: the git commit, "-dirty" with uncommitted changes, the switches' code. version.o is
+# always rebuilt.
+FW_BUILD := $(shell git describe --always --dirty --abbrev=7 2>/dev/null || echo dev)$(if $(CFG_HEX),-c$(CFG_HEX))
 $(BUILD)/src/app/version.o: CFLAGS += -DFW_BUILD='"$(FW_BUILD)"'
 # what the screens show (app/version.c): v1.0.21 or v1.0.21-web as 1.0.21; a commit (v1.0.20-3-g1ed9e7e, 1ed9e7e-web) as 1ed9e7e
 FW_PARTS = $(subst -, ,$(FW_BUILD))
