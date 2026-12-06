@@ -95,8 +95,8 @@ static Screen_t s_screen;
 static bool     s_redraw = true;         /* whole screen */
 
 /* Something shown changed. The main screen draws only what differs from what it shows (UI_MainDraw), so it needs no
- * full redraw, which wiped the whole screen for a lamp icon or each dual-watch hop (Sean, 2026-11-27); the menus
- * draw everything again. */
+ * full redraw, which used to wipe the whole screen for a lamp icon or for each dual-watch hop (Sean, 2026-11-27). The
+ * menu compares too, but over fewer things (UI_MenuDraw), so it is asked here to draw the whole screen. */
 static void changed(void)
 {
 	if (s_screen != SCREEN_MAIN)
@@ -1686,7 +1686,7 @@ static void draw_menu(void)
 	UiMenu_t m;
 	char b[14];
 	char ver[12];
-	static char rng[SEC_TOP][8];
+	char rng[SEC_TOP][8];                /* 48 bytes on the stack, once per draw: .data and .bss fill the RAM region to its end (__bss_end = 0x22000) */
 	char *p;
 
 	m.edit = s_menu_edit != 0;
@@ -1782,6 +1782,15 @@ static void draw_menu(void)
 	} else
 		*p = 0;
 	UI_MenuDraw(&m, s_redraw);
+}
+
+/* A key wants the menu drawn now. If a whole screen is due anyway (s_redraw), it is left to the main loop, which draws it
+ * once at the end of the tick. Before, a page change was drawn here and then again there, both times whole, and the
+ * screen flickered (2026-12-05). */
+static void menu_show(void)
+{
+	if (!s_redraw)
+		draw_menu();
 }
 /* ------------------------------------------------------------------------------------------- keys */
 static void go(Screen_t s)
@@ -3186,13 +3195,13 @@ static void key_menu(KEY_Code_t k)
 		s_menu_del = false;
 		if (k == KEY_ACT_MENU)
 			menu_delete();
-		draw_menu();
+		menu_show();
 		return;
 	}
 	if (k == KEY_LONG(KEY_ACT_EXIT)) {
 		s_menu_num_len = 0;
 		s_menu_del = menu_on_app();
-		draw_menu();
+		menu_show();
 		return;
 	}
 
@@ -3201,7 +3210,7 @@ static void key_menu(KEY_Code_t k)
 		s_menu_num_len = 0;
 		if (k == KEY_ACT_MENU)
 			menu_jump(s_menu_num);
-		draw_menu();
+		menu_show();
 		if (k == KEY_ACT_MENU || k == KEY_ACT_EXIT)
 			return;
 	}
@@ -3212,7 +3221,7 @@ static void key_menu(KEY_Code_t k)
 			s_menu_num_len = 0;
 			menu_jump(s_menu_num);
 		}
-		draw_menu();
+		menu_show();
 		return;
 	}
 
@@ -3228,7 +3237,7 @@ static void key_menu(KEY_Code_t k)
 			s_menu_page_sel = (uint8_t)((s_menu_page_sel + SEC_TOP + 1 + (k == KEY_ACT_UP ? -1 : 1))
 			                            % (SEC_TOP + 1));
 		if (s_screen == SCREEN_MENU)
-			draw_menu();
+			menu_show();
 		return;
 	}
 
@@ -3304,7 +3313,7 @@ static void key_menu(KEY_Code_t k)
 		s_ch_typed = true;
 	}
 #endif
-	draw_menu();
+	menu_show();
 }
 /* press events, with repeat for UP/DOWN after 0.5 s */
 static KEY_Code_t s_key_held = KEY_INVALID;

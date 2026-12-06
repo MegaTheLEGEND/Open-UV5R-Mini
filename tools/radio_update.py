@@ -200,6 +200,9 @@ def update(link, image, old_image=None, want_system=True, only=None, out=print, 
         if old and P.sector_sum(old) == have['sum']:
             data, i = P.make(old, new)
         else:
+            if old:                            # --from is not what this radio runs: say so, or only the size is seen
+                out('--from is not the system this radio runs (%08X in the file, %08X in the radio): sending the whole '
+                    'system' % (P.sector_sum(old), have['sum']))
             data, i = P.make(bytes(b ^ 1 if k % P.SECTOR >= 64 else b for k, b in enumerate(new)), new, True)
             i['old'] = have['sum']
         out('System: %d bytes' % len(data))

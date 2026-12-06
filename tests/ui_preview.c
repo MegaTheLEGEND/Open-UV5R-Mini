@@ -17,7 +17,7 @@
 bool test_pins[128];
 static uint16_t fb[LCD_HEIGHT][LCD_WIDTH];
 static uint8_t wx, wy, ww, wh;
-static unsigned wpos, bad;
+static unsigned wpos, bad, drawn;        /* drawn: pixels written since it was last set to 0 */
 
 void ST7735S_SetWindow(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 {
@@ -35,6 +35,7 @@ void ST7735S_PushPixel(uint16_t c)
 		bad++;
 	else
 		fb[y][x] = c;
+	drawn++;
 	wpos++;
 }
 
@@ -303,6 +304,97 @@ int main(int argc, char **argv)
 		UI_MenuDraw(&m, true);
 		snprintf(path, sizeof path, "%s/menu.ppm", dir);
 		dump(path);
+		{                                           /* What a key costs the panel, in pixels. This is what drawing by
+		                                             * changes saves, and the last case must write nothing at all. */
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			unsigned page, row, corner;
+			UiMenu_t w = m;                         /* the first page, as it is on screen now */
+
+			drawn = 0;
+			UI_MenuDraw(&w, true);
+			page = drawn;
+			w.sel = 1;                              /* UP or DOWN: two rows move, and the value with them */
+			w.value = "21 ITEMS";
+			drawn = 0;
+			UI_MenuDraw(&w, false);
+			row = drawn;
+			strcpy(w.corner, "02/07");              /* a number typed in the corner: the corner alone */
+			drawn = 0;
+			UI_MenuDraw(&w, false);
+			corner = drawn;
+			memcpy(keep, fb, sizeof fb);
+			drawn = 0;
+			UI_MenuDraw(&w, false);                 /* nothing changed */
+			if (drawn || memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: a menu drawn again with nothing changed wrote %u pixels\n", drawn);
+				return 1;
+			}
+			printf("menu redraw in pixels: the page %u, a row %u, the corner %u, nothing %u\n", page, row, corner, drawn);
+			UI_MenuDraw(&m, true);                  /* back to the scene the next checks expect */
+		}
+		{                                           /* a page is drawn over the page before it: the result must be the same as
+		                                             * drawing that page into a blank panel */
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UiMenu_t u = m;
+			u.title = "SYSTEM";
+			u.count = 9;
+			u.sel = 1;
+			u.value = "ON";
+			for (int r = 0; r < UI_MENU_ROWS; r++) {
+				u.name[r] = SYS[r];
+				u.num[r] = (uint8_t)(46 + r);
+				u.right[r] = 0;
+			}
+			UI_MenuDraw(&u, true);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&u, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: a menu page leaves something of the page before it\n");
+				return 1;
+			}
+			/* One row scrolled off the top. The rows move up one and nothing is cleared first, so each row paints over
+			 * the one it replaces. Drawn by changes, the panel must match that page drawn whole. */
+			u.top = 1;
+			u.sel = 4;
+			for (int r = 0; r < UI_MENU_ROWS; r++)
+				u.num[r] = (uint8_t)(47 + r);
+			UI_MenuDraw(&u, true);                  /* the page the radio shows */
+			u.top = 2;                              /* DOWN: one row on, and the selection with it */
+			u.sel = 5;
+			for (int r = 0; r < UI_MENU_ROWS; r++)
+				u.num[r] = (uint8_t)(48 + r);
+			UI_MenuDraw(&u, false);                 /* only what changed */
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&u, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: a menu scrolled a row is not that page drawn whole\n");
+				return 1;
+			}
+
+			/* A page with fewer rows than the page before it, as APPS with three apps after a page of seven. The rows
+			 * it hasn't got get their background, or the rows of the page before show through. */
+			UI_MenuDraw(&m, true);                  /* the page of seven, as the next page finds it */
+			u = m;
+			u.count = 3;
+			u.sel = 1;
+			u.top = 0;
+			u.value = "3 ITEMS";
+			for (int r = 0; r < UI_MENU_ROWS; r++) {
+				u.name[r] = r < 3 ? PAGE[r] : 0;
+				u.right[r] = r < 3 ? PAGE_R[r] : 0;
+			}
+			UI_MenuDraw(&u, true);                  /* a page change is drawn whole (app.c sets s_redraw) */
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&u, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: a shorter menu page keeps rows of the page before it\n");
+				return 1;
+			}
+			UI_MenuDraw(&m, true);
+		}
 
 		memset(&m, 0, sizeof m);                    /* an app's row: its version, then asked whether to delete it */
 		m.title = "APPS";
@@ -318,6 +410,24 @@ int main(int argc, char **argv)
 		UI_MenuDraw(&m, true);
 		snprintf(path, sizeof path, "%s/menu_apps.ppm", dir);
 		dump(path);
+		{                                           /* DOWN moves to the next app: the value is the same word, OPEN, but the
+		                                             * version under it is another, so the value line must be drawn again
+		                                             * (2026-12-05) */
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UiMenu_t a = m;
+			a.sel = 3;                              /* SNAKE */
+			strcpy(a.corner, "33/58");
+			a.note = "V1.3";
+			UI_MenuDraw(&a, false);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&a, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: the menu's value line keeps the note of the row before it\n");
+				return 1;
+			}
+			UI_MenuDraw(&m, true);                  /* back to the scene the next checks expect */
+		}
 		m.value = "DELETE?";
 		m.note = "MENU YES   EXIT NO";
 		m.warn = true;
@@ -378,6 +488,22 @@ int main(int argc, char **argv)
 		UI_MenuDraw(&m, true);
 		snprintf(path, sizeof path, "%s/menu_hidden.ppm", dir);
 		dump(path);
+		{                                           /* a key draws only what changed, and that is the same screen */
+			static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UiMenu_t n = m;
+			UI_MenuDraw(&n, true);                  /* the page as it is, whole */
+			n.sel = 12;                             /* the selection moved, its value with it */
+			n.value = "OFF";
+			UI_MenuDraw(&n, false);
+			memcpy(keep, fb, sizeof fb);
+			memset(fb, 0xAA, sizeof fb);
+			UI_MenuDraw(&n, true);
+			if (memcmp(keep, fb, sizeof fb)) {
+				printf("FAIL: the menu's changes are not the same screen as the whole page\n");
+				return 1;
+			}
+			UI_MenuDraw(&m, true);
+		}
 	}
 
 	/* the apps (src/ui/screen_apps.c), with made-up readings */
@@ -535,32 +661,8 @@ int main(int argc, char **argv)
 		snprintf(path, sizeof path, "%s/app_snake.ppm", dir);
 		dump(path);
 
-		/* the newer apps, the real files */
-		{
-			static const struct { const AppDef_t *a; const char *file; int ticks; KEY_Code_t keys[8]; } APP[] = {
-				{ &APP_WATERFALL, "waterfall", 1100, { KEY_INVALID } },
-				{ &APP_FREQLIST, "freqlist", 1, { KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_INVALID } },
-				{ &APP_MARINE, "marine", 1, { KEY_INVALID } },
-				{ &APP_TIMER, "timer", 2, { KEY_EQUALS, KEY_MENU, KEY_INVALID } },
-				{ &APP_HAMREF, "hamref", 1, { KEY_2, KEY_INVALID } },
-			};
-			gVfo.freq = 14652000u;
-			for (unsigned i = 0; i < sizeof APP / sizeof APP[0]; i++) {
-				APP[i].a->enter();
-				APP[i].a->tick(true);
-				for (int t = 0; t < APP[i].ticks; t++) {
-					if (t == 0)
-						for (int n = 0; APP[i].keys[n] != KEY_INVALID; n++)
-							APP[i].a->key(APP[i].keys[n]);
-					gAppsUptimeMs += 10u;
-					APP[i].a->tick(false);
-				}
-				APP[i].a->tick(true);     /* drawn again whole (back from the help page) */
-				APP[i].a->leave();
-				snprintf(path, sizeof path, "%s/app_%s.ppm", dir, APP[i].file);
-				dump(path);
-			}
-		}
+		/* WATERFALL, FREQ LIST, MARINE, TIMER and HAM REF are apps of UV-5R-Mini-Apps since 1.0.18 (commit 67eae4d took
+		 * their sources out of this repo), so this preview has no scenes for them. */
 
 		/* FREQ COPY, as app/fcopy.c lays it out, a radio caught */
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
