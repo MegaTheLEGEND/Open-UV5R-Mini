@@ -38,7 +38,7 @@ for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])])
       extra.push({ name: a.name, sum: a.sum, size: m.size, crc: m.crc, api: m.api, file });
     }
   }
-  versions.push({ sha, name: name.replace(/-web$/, ''), date: c?.date || '', layout: h.layout, api: h.api, apps, extra,
+  versions.push({ sha, name: name.replace(/-web(-[0-9a-f]{6,16})?$/, ''), date: c?.date || '', layout: h.layout, api: h.api, apps, extra,
     release: index.releases.some(r => r.sha === sha) });
 }
 // newest first: a release made from the newest commit counts as that release

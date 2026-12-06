@@ -36,7 +36,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 | On the site | Licence |
 | --- | --- |
 | The page (`web/`), and the firmware sources (Makefile, `*.mk`, `src/`) of every tag, every branch's newest commit and the 40 newest commits that changed the build (`versions/`) | ours |
-| `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins | Apache-2.0 with LLVM Exceptions |
+| `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins. Older compilers kept for rebuilding old radios sit in `toolchain/<id>/` (the same files; `--toolchain-keep`) | Apache-2.0 with LLVM Exceptions |
 | The apps of the newest commit and of each release that has app modules, built from those sources (`market/`) | ours |
 | MM9PDY's to-stock patches (NRF 1.1.0, NRFB 1.0.0), unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
 | JieLi's `cpu.a`, `media.a`, `btctrler.a` with their `LICENSE` | Apache-2.0 ([THIRD-PARTY.md](THIRD-PARTY.md)) |
@@ -94,6 +94,12 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - NRFB: builds and passes the checks on the PC; flashed from this page onto one radio by a user, which starts with its calibration OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03). The emulated radio of `web_flasher_host.py` is NRF.
 - The toolchain version is the one `llvm.wasm` was built from (`LLVM_TAG` in `build-wasm.sh`, now
   pi32v2-23.1.6-2); the native release you build with may differ.
+- Every build name carries the compiler's id: `v1.0.21-web-4f2a9c1d` (the first 8 hex of `llvm.wasm`'s SHA-256, in
+  `versions/index.json` as `toolchain`). The same compiler always makes the same bytes from the same sources, so the
+  page can rebuild the image a radio runs and patch it. Another compiler changes the name, and the checksum with it: a
+  radio built by one the site no longer publishes cannot be rebuilt, and the page says which id it is missing instead
+  of building the wrong thing. `mksite.py --toolchain-keep <dir>` publishes an older one (`toolchain/<id>/`), so
+  radios it built stay patchable.
 - Every version is built with the site's toolchain and JieLi libraries, not the ones that commit was made with.
 - The page reads the Makefile itself and runs no shell: `$(shell ...)` is empty (FW_BUILD is set on the command
   line), and recipes other than clang, ld.lld and llvm-objcopy are skipped. A Makefile that needs more (a generator

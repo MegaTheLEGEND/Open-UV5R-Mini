@@ -28,24 +28,27 @@ async function gunzip(bytes) {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
-export async function loadToolchain(base, log) {
-  if (cache.tc) return cache.tc;
-  log('Downloading the compiler (once; the browser keeps it)...');
+// id: '' for the site's compiler (toolchain/), else one it keeps for older builds (toolchain/<id>/), so a radio built
+// by an earlier compiler can still be rebuilt exactly (index.toolchains lists the ones the site has).
+export async function loadToolchain(base, log, id = '') {
+  if (cache[id]) return cache[id];
+  const dir = 'toolchain/' + (id ? id + '/' : '');
+  log(`Downloading the compiler${id ? ' ' + id : ''} (once; the browser keeps it)...`);
   let last = 0;
-  const gz = await fetchBytes(base + 'toolchain/llvm.wasm.gz', (g, t) => {
+  const gz = await fetchBytes(base + dir + 'llvm.wasm.gz', (g, t) => {
     const p = t ? Math.floor(g * 100 / t) : Math.floor(g / 1e6);
     if (p >= last + 10) { last = p; log(t ? `  ${p}%` : `  ${p} MB`); }
   });
   log('Starting the compiler...');
   const module = await WebAssembly.compile(await gunzip(gz));
   const [inc, cpu, media, btc, rt] = await Promise.all([
-    fetch(base + 'toolchain/clang-include.json').then(r => r.json()),
+    fetch(base + dir + 'clang-include.json').then(r => r.json()),
     fetchBytes(base + 'sdk/cpu.a'), fetchBytes(base + 'sdk/media.a'), fetchBytes(base + 'sdk/btctrler.a'),
-    fetchBytes(base + 'toolchain/libclang_rt.builtins.a'),
+    fetchBytes(base + dir + 'libclang_rt.builtins.a'),
   ]);
   const files = { [SDK_LIBS[0]]: cpu, [SDK_LIBS[1]]: media, [SDK_LIBS[2]]: btc, [BUILTINS]: rt };
-  cache.tc = { module, files, clangInclude: inc };
-  return cache.tc;
+  cache[id] = { module, files, clangInclude: inc };
+  return cache[id];
 }
 
 export function startWorker(tc, files) {
@@ -65,10 +68,10 @@ export function startWorker(tc, files) {
 
 // version: from versions.js; switches: {ENABLE_x: 0|1, REGION: n}; build: the FW_BUILD name.
 // goal: 'all' (NRF) or 'nrfb': a target of the Makefile (KINDS in ufw.js). Returns {bin, plan, seconds, build}
-export async function buildFirmware(base, version, switches, build, log, goal = 'all') {
+export async function buildFirmware(base, version, switches, build, log, goal = 'all', toolchain = '') {
   const plan = makePlan(version.files, switches, build, goal);   // first: a Makefile this page can't read stops here
   for (const n of plan.notes) log('Note: ' + n);
-  const tc = await loadToolchain(base, log);
+  const tc = await loadToolchain(base, log, toolchain);
   const t0 = performance.now();
   const n = Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 8, plan.compile.length));
   log(`Compiling ${plan.compile.length} files with ${n} workers...`);

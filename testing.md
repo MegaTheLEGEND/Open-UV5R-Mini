@@ -415,6 +415,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] The crystal fix: FM RADIO: a weak station sounds the same or better, and RDS
 - \[ \] The crystal fix: pairing (press 5) with a phone and with Windows
 - \[ \] Paired-only builds (the default): BT SERIAL from an unpaired PC is refused ("insufficient authentication"); after 5 and pairing, with the code typed on the PC, it links and installs an app
+- \[ \] Apps page on a radio flashed elsewhere (a release): "Update everything" says it is building the system the radio runs and sends about 30 KB, not the full cable flash; the radio restarts on the newer system
+- \[ \] A build name carrying a compiler id the site does not publish (`v1.0.21-web-<other>`): the page names the missing id instead of building; with that compiler kept (`mksite.py --toolchain-keep <dir>`) the same radio is rebuilt and patched
 - \[ \] SLEEP NOW and waking with BT SERIAL's link, with BITCHAT and with BLUETOOTH on: no restart (1.0.5 and before restarted)
 - \[ \] MENU, BLUETOOTH, BLUETOOTH ON: the phone finds the radio by name, asks for the code the radio's main screen shows, and the remote works
 - \[ \] The radio off and on: Bluetooth is on again and the page connects without pairing

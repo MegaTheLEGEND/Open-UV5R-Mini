@@ -62,7 +62,8 @@ await new Promise(r => setTimeout(r, 500));
 if (!restarted) throw new Error('no restart');
 if (have.ahead !== 3 || (link.ble ? most < 2 : most > 1)) throw new Error(`lines on their way: ${most}`);
 const ix = { releases: [{ tag: 'v1.1.0', sha: 'aaaa' + '0'.repeat(36) }], commits: [{ sha: 'aaaa' + '0'.repeat(36) }, { sha: 'ce74105' + '1'.repeat(33) }] };
-for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['ce74105-dirty', 'ce74'], ['v1.0.1-15-gce74105-dirty', 'ce74'], ['dev', undefined]])
+for (const [b, want] of [['v1.1.0-web', 'aaaa'], ['v1.1.0-web-4f2a9c1d', 'aaaa'], ['ce74105-dirty', 'ce74'],
+  ['v1.0.1-15-gce74105-dirty', 'ce74'], ['dev', undefined]])
   if (commitOf(ix, b)?.sha.slice(0, 4) !== want) throw new Error('commitOf ' + b);
 p.stdin.write('QUIT\n');
 await new Promise(r => p.on('exit', r));

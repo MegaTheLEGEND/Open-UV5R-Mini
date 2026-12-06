@@ -115,7 +115,17 @@ def repo_name():
     return m.group(1) if m else ''
 
 
-def make_versions(out, recent):
+def toolchain_id(wasm):
+    """A short id for a compiler build (llvm.wasm's SHA-256): the page puts it in every build name it makes, so a build
+    can say which compiler made it (web/lib/versions.js buildName)."""
+    h = hashlib.sha256()
+    with open(wasm, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()[:8]
+
+
+def make_versions(out, recent, toolchain='', toolchains=()):
     """versions/index.json and versions/<sha>.json for every tag, the newest `recent` commits that changed the build
     on any branch, and HEAD. -> the index"""
     vd = os.path.join(out, 'versions')
@@ -171,7 +181,8 @@ def make_versions(out, recent):
         src = git('log', '-1', '--format=%H', row['sha'], '--', 'Makefile', '*.mk', 'src', text=True).strip()
         if src in commits:
             commits[row['sha']] = {**row, 'same': src, 'fw': commits[src]['fw'], 'switches': commits[src]['switches']}
-    index = {'repo': repo_name(), 'head': head, 'built': fw_build(), 'releases': releases,
+    index = {'repo': repo_name(), 'head': head, 'built': fw_build(), 'toolchain': toolchain, 'toolchains': list(toolchains),
+             'releases': releases,
              'branches': sorted(branches), 'commits': sorted(commits.values(), key=lambda c: c['time'], reverse=True)}
     with open(os.path.join(vd, 'index.json'), 'w', encoding='utf-8') as f:
         json.dump(index, f, indent=1)
@@ -230,6 +241,9 @@ def main():
                     help='an unpacked pi32v2-llvm release (for the builtins and LICENSE.TXT)')
     ap.add_argument('--apps', default=os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps'),
                     help='a clone of UV-5R-Mini-Apps')
+    ap.add_argument('--toolchain-keep', action='append', default=[], metavar='DIR',
+                    help='an older compiler (a --toolchain-wasm folder, e.g. a kept ~/wasm/out): copied to '
+                         'toolchain/<id>/ so the page can rebuild the radios it built')
     ap.add_argument('--no-market', action='store_true', help='leave the ready-built apps out (they need node)')
     a = ap.parse_args()
     out = a.out
@@ -244,8 +258,20 @@ def main():
             os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
             shutil.copy(p, os.path.join(out, rel))
 
+    # the compiler's id, in every build name the page makes, and the older ones kept for rebuilding old radios
+    wasm = os.path.join(a.toolchain_wasm, 'llvm.wasm')
+    if not os.path.exists(wasm):
+        sys.exit('missing %s (sh web/toolchain/build-wasm.sh)' % wasm)
+    tc_id = toolchain_id(wasm)
+    keep_tc = []
+    for d in a.toolchain_keep:
+        w = os.path.join(d, 'llvm.wasm')
+        if not os.path.exists(w):
+            sys.exit('--toolchain-keep %s: no llvm.wasm in it (a --toolchain-wasm folder)' % d)
+        keep_tc.append((toolchain_id(w), w))
+
     # the firmware sources of each version (from git: commits, not uncommitted changes)
-    index = make_versions(out, a.recent)
+    index = make_versions(out, a.recent, tc_id, [tc_id] + [k for k, _ in keep_tc if k != tc_id])
     meta = {'build': index['built'], 'repo': index['repo'], 'head': index['head']}
     json.dump(meta, open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8'), indent=1)
 
@@ -282,6 +308,16 @@ def main():
         sys.exit('no pi32v2 libclang_rt.builtins.a found (--builtins)')
     shutil.copy(bl, os.path.join(tc, 'libclang_rt.builtins.a'))
     shutil.copy(os.path.join(a.llvm_release, 'LICENSE.TXT'), os.path.join(tc, 'LICENSE.TXT'))
+    # the older compilers, by id: the page fetches toolchain/<id>/ to rebuild a radio one of them built
+    for tid, w in keep_tc:
+        if tid == tc_id:
+            continue
+        od = os.path.join(tc, tid)
+        os.makedirs(od)
+        with open(w, 'rb') as fi, gzip.open(os.path.join(od, 'llvm.wasm.gz'), 'wb', 9) as fo:
+            shutil.copyfileobj(fi, fo)
+        shutil.copy(os.path.join(tc, 'clang-include.json'), os.path.join(od, 'clang-include.json'))
+        shutil.copy(os.path.join(tc, 'libclang_rt.builtins.a'), os.path.join(od, 'libclang_rt.builtins.a'))
     # the ready-built apps (market/): every app of the newest commit and of each release that has app modules
     node = shutil.which('node')
     if a.no_market or not node:

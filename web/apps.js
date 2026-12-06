@@ -5,7 +5,7 @@ import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
-import { roomOf, verText } from './lib/patch.js';
+import { roomOf, verText, systemOf, sectorSum, headOf } from './lib/patch.js';
 import { loadOurs, newerOurs, ourRows, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
 import { buildOwn, withApp } from './lib/ownbuild.js';
 import { systemNews, appNews } from './lib/news.js';
@@ -321,11 +321,62 @@ async function buildSystem(sha = $('a-sysver').value) {
   return r.bin;
 }
 
+// The system the radio runs, to patch against: this browser's own build of it if kept, else rebuilt here from the
+// version its build name names. A rebuild has the same sources and compiler as the build it stands for, so a radio
+// flashed somewhere else still takes a few KB of changes instead of the whole system (more than the stage holds).
+const hx = n => (n >>> 0).toString(16).padStart(8, '0');
+const say = (...a) => console.info('[update]', ...a);
+async function runningSystem() {
+  const kept = await recall(have.sum);
+  if (kept) {
+    say('base: this browser built the system the radio runs', hx(have.sum));
+    return kept.sys;
+  }
+  const h = here(), kind = kindOf();
+  say('no build of the radio\'s system in this browser:', {
+    build: have.build, sum: hx(have.sum), layout: have.layout, kind: have.kind, api: have.api, siteVersion: h ? h.sha : null });
+  if (!h || !kind) {
+    say('the site cannot name that build (its name is not one of its versions): the whole system would have to go');
+    return null;                     // a build the site cannot name: the whole system, as before
+  }
+  try {
+    const v = await loadVersion(BASE, index, h.sha, log);
+    if (!split(v)) {
+      say('that version has no system of its own (from before updates in parts): no base');
+      return null;                   // from before updates in parts
+    }
+    // which compiler built the image on the radio: its name ends -web-<id> (versions.js buildName)
+    const tc = (/-web-([0-9a-f]{6,16})$/.exec(have.build || '') || [])[1] || '';
+    if (tc && tc !== (index.toolchain || '') && !(index.toolchains || []).includes(tc)) {
+      say(`the radio's build says compiler ${tc}; this site has ${index.toolchain || 'another one'} only`);
+      log(`The radio was built by compiler ${tc}, which this site does not carry (it has ${index.toolchain || 'another one'}), so it cannot rebuild that image. Flash the newest build once with the cable, or give this page the firmware.bin the radio runs.`);
+      return null;
+    }
+    say('rebuilding it:', { version: v.sha, name: buildName(index, v), compiler: tc || 'the site\'s', from: v.from || 'site', switches: 'the version\'s own features.mk' });
+    msg(`Building ${buildName(index, v)}, the system this radio runs, so only what changed is sent.`);
+    const r = await buildFirmware(BASE, v, {}, buildName(index, v), log, KINDS[kind].goal, tc);
+    const sys = systemOf(r.bin), sum = sys && sectorSum(sys);
+    say('rebuilt:', { system: sys ? sys.length : 0, sum: sum ? hx(sum) : null, radio: hx(have.sum),
+      same: sum === have.sum, nameInImage: sys ? headOf(sys).build : null, layoutInImage: sys ? headOf(sys).layout : null });
+    if (!sum || sum !== have.sum) {       // other switches, or not our build: no base
+      say('the rebuild is not the system the radio runs (the sums differ): the whole system would have to go');
+      log(`The rebuild of ${buildName(index, v)} has system ${sum ? hx(sum) : '(none)'} but the radio runs ${hx(have.sum)}: sending the whole system instead.`);
+      return null;
+    }
+    await remember(r.bin, {}, v.sha);
+    return sys;
+  } catch (e) {
+    say('rebuilding it failed:', e);
+    log(`Could not rebuild the system this radio runs (${e.message}): sending the whole system instead.`);
+    return null;
+  }
+}
+
 // mods: the site's own builds of the apps to send (null: what differs in the image)
 async function sendSystem(image, mods = null, removes = []) {
-  const c = compare(have, image), old = await recall(have.sum);
+  const c = compare(have, image), old = c.system ? await runningSystem() : null;
   msg('Sending. Leave the radio on and the link open.');
-  await install(link, have, c, { system: c.system, mods: mods || c.changed, removes, old: old?.sys, log, progress: bar });
+  await install(link, have, c, { system: c.system, mods: mods || c.changed, removes, old, log, progress: bar });
   sent(c.system);
 }
 
@@ -445,4 +496,18 @@ $('a-every').addEventListener('click', () => { for (const x of apps()) if (x.sta
 $('a-version').addEventListener('change', e => { version = market.versions.find(v => v.sha === e.target.value); picked.clear(); render(); });
 $('a-sysver').addEventListener('change', () => { own = null; $('a-file').value = ''; render(); });
 $('a-sys').addEventListener('click', updateSystem);
-$('a-file').addEventListener('change', async e => { const f = e.target.files[0]; own = f ? new Uint8Array(await f.arrayBuffer()) : null; render(); });
+$('a-file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  own = null;
+  if (!f) { render(); return; }
+  const img = new Uint8Array(await f.arrayBuffer()), sys = systemOf(img);
+  if (have && sys && sectorSum(sys) === have.sum) {      // the image the radio runs: a base, not an install
+    await remember(img, {}, null);
+    say('base: the firmware.bin the user chose is the system the radio runs', hx(have.sum));
+    msg('That is the firmware.bin the radio runs: the update sends only what changed.', 'good');
+    render();
+    return;
+  }
+  own = img;
+  render();
+});

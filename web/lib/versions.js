@@ -21,10 +21,12 @@ export function defaultSha(index) {
   return index.releases.length ? index.releases[0].sha : index.head;
 }
 
-// What the firmware calls itself (FW_BUILD; the Makefile uses git describe): a release's tag, else the short hash
+// What the firmware calls itself (FW_BUILD; the Makefile uses git describe): a release's tag, else the short hash, then
+// "-web" and the id of the compiler that built it (index.toolchain, a hash of llvm.wasm). Two compilers give two names,
+// so a build this site cannot rebuild says so in its name instead of only differing in its checksum.
 export function buildName(index, v) {
   const rel = index.releases.find(r => r.sha === v.sha);
-  return (rel ? rel.tag : v.sha.slice(0, 7)) + '-web';
+  return (rel ? rel.tag : v.sha.slice(0, 7)) + '-web' + (index.toolchain ? '-' + index.toolchain : '');
 }
 
 const cache = new Map();
