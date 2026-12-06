@@ -1,6 +1,6 @@
 # App API: compatibility contract and roadmap
 
-In `docs/` since 2026-12-04. Updated for **v1.0.21** (`API_COUNT` 208); branch `buff` has moved past it - 209 with
+In `docs/` since 2026-12-04. Updated for **v1.0.21** (`API_COUNT` 208); this tree has moved past it - 210 with
 `SYS_Feature`, unreleased - see the progress log in section 14. Re-checked on 2026-12-03 against the uploaded
 `Open-UV5R-Mini-main` tree: it is still 1.0.21 with 208 `fn` lines, 22 `gap` lines and 412 bytes of `var`, so the numbers in
 sections 1 and 2 stand. What the re-check changed is marked "(re-checked)". The first version was written against 1.0.15 plus the p3 CW

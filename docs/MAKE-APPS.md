@@ -322,7 +322,7 @@ compares `f->size` with the end of the members it uses (the `offsetof` of the la
 an app reads are pinned by a static assert in the header, so the build stops if one changes.
 
 **To install, the system needs the entry.** `SYS_Feature` is an ordinary system function, so an app that calls it is
-stamped with a system that has it (209 entries at the time of writing) and is refused by an older one before it runs:
+stamped with a system that has it (209 entries when it was added; 210 now) and is refused by an older one before it runs:
 its "ask and do without" code never gets the chance. An optional import (an app installed without the entry, and
 `SYS_Feature` answering 0) is what the plan asks for and is not built yet; until it is, a feature-using app needs a
 build whose system has the entry.
@@ -444,13 +444,11 @@ Under **Open** on the page, and in [`web/examples`](../web/examples):
 | WATCH | borrowing the receiver, levels, bars |
 | COIN | three files of C |
 | BALL | C++: classes, virtual functions, a template |
-| KEYS | the keypad and both PTTs as levels and edges, and a claim |
+| KEYS | the input feature: every contact as a level and as edges, PTT claimed so it does not key the radio, and the fallback when the feature is not there |
 | FKEY | the F (#) key claimed: the radio's F modifier is off, both LEDs are on while it is held, and the screen says `# PRESSED` |
-| SERIAL | the cable as a session |
+| SERIAL | the serial session: reads and writes the cable, MENU sends a line, and `NO SESSION` while programming has it |
 | RF | the guarded radio: `APP_RF`, request, prepare, key, why |
 | PIN | the one free pin, PC6: sample the wire, drive it from MENU, release on EXIT; an `APP_MOD` card because it needs the pad |
-| KEYS | the input feature: every contact as a level and as edges, PTT claimed so it does not key the radio, and the fallback when the feature is not there |
-| SERIAL | the serial session: reads and writes the cable, MENU sends a line, and `NO SESSION` while programming has it |
 
 ### Our apps
 
