@@ -50,6 +50,9 @@ AREA_START, AREA_END = 0x4000, 0x7C000
 #   loaders  SHA-256 of the packed uart_user.bin in ota.bin, from Codeplug Studio's pins
 #   writes   the windows the image's own update mode may name (its marker, src/variant/*.c; the same as
 #            src/driver/flash.c's WRITABLE for that kind)
+#   patchResult  SHA-256 of the .ufw MM9PDY's to-stock patch makes for the kind: the only .json image that
+#            may stand in for an update mode (tools/ufwpatch.py checks the patch's own hashes, this the
+#            result)
 KINDS = {
     'nrf': {
         'label': 'NRF', 'stockName': 'V0.27', 'stockFile': 'stock-nrf-v0.27.ufw', 'base': 'nrf-v0.27',
@@ -58,6 +61,7 @@ KINDS = {
         'loaders': {'957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372': 'L2 (1.1.0)',
                     '1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e': 'L2-v2'},
         'writes': [(0x1000, 0x7C000), (0xFA000, 0xFE000)],
+        'patchResult': 'adaef30b2dc7d9e1126b25e50ae0123ee5323b21bd46dd7cdf07d9e707415670',
     },
     'nrfb': {
         'label': 'NRFB', 'stockName': 'V0.04', 'stockFile': 'stock-nrfb-v0.04.ufw', 'base': 'nrfb-v0.04',
@@ -65,6 +69,7 @@ KINDS = {
         'windows': [(0x4100, 0x7BE1C), (0x4000, 0x4004), (0x4020, 0x4024)],
         'loaders': {'b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd': 'L1-v2 (1.0.0)'},
         'writes': [(0x1000, 0x7C000), (0xF9000, 0xFD000)],
+        'patchResult': '9b6aa8a777c0c64540592db3b059ab67befbe73182b4277a5c173487dcb4c890',
     },
 }
 
@@ -137,8 +142,9 @@ APP_BAUD, LOADER_BAUD = 9600, 19200
 # the current one starts the read (update.h).
 APP_RATE = APP_BAUD
 # The loader's rate: 19200 worked on a radio every time (2026-11-22 and later); at 38400 the loader asked for the
-# first 512-byte block four times and gave up (Prolific K1 cable), and 115200 once reached 99 %. The page's selector,
-# this tool, its GUI and --loader-baud all start at 19200; 9600 is the safest (the app stage's own rate).
+# first 512-byte block four times and gave up (Prolific K1 cable), and 115200 once reached 99 %. This tool and
+# --loader-baud start at 19200; the page's flasher (web/lib/flasher.js) still starts at 38400. 9600 is the safest
+# (the app stage's own rate).
 # A resumed update goes on at 9600 by itself: a resumed loader would not switch (radio, 2026-11-22).
 # Pause before answering a loader read: an answer that comes back within a millisecond or two may start before the
 # loader listens again (the 38400 failure above). --reply-delay changes it.
@@ -253,11 +259,18 @@ def kind_of_flash(flash):
     return None
 
 
+def is_to_stock_image(img, kind='nrf'):
+    """True when img is exactly the .ufw MM9PDY's to-stock patch makes for the kind. That image carries
+    Baofeng's own update mode, which no marker and no V0.27 code range can show on NRFB."""
+    return hashlib.sha256(img).hexdigest() == KINDS[kind]['patchResult']
+
+
 def check_image(img, stock, kind=None, pinned_patch=False):
     """[(check, ok, detail)] for a flashable image against the stock .ufw. Same rules as tools/flashcheck.py.
     kind: the radio the image is for (default: what the stock file is, KINDS).
-    pinned_patch: the image is exactly MM9PDY's to-stock patch applied to the stock file (tools/ufwpatch.py checks
-    both files' SHA-256 and the result's), so its app is that file byte for byte and carries Baofeng's update mode."""
+    pinned_patch: the image came from a .json patch, so an app with neither a marker nor the stock update code is
+    accepted only when the image is the one MM9PDY's to-stock patch makes for the kind (is_to_stock_image): that
+    image carries Baofeng's update mode. The patch file's own hashes prove nothing about what was handed in."""
     k = kind or kind_of_stock(stock) or 'nrf'
     K = KINDS[k]
     res = []
@@ -300,8 +313,13 @@ def check_image(img, stock, kind=None, pinned_patch=False):
     mode, detail = update_mode_status(app, sapp, kind=k)
     if mode == 'none' and pinned_patch:
         # NRFB's stock app has none of the V0.27 code ranges above, and MM9PDY's to-stock file may differ from stock
-        # in more than ota.bin: what its SHA-256 proves is that this app is his, and his update mode is Baofeng's own
-        mode, detail = 'stock', "Baofeng's update mode in MM9PDY's to-stock file, byte for byte (tools/ufwpatch.py)"
+        # in more than ota.bin, so the app alone does not say what its update mode is. The image's SHA-256 does: only
+        # the one his patch makes carries Baofeng's update mode, and a patch file's own hashes prove nothing.
+        got = hashlib.sha256(img).hexdigest()
+        if got == K['patchResult']:
+            mode, detail = 'stock', "Baofeng's update mode in MM9PDY's to-stock image (sha256 %s)" % got[:16]
+        else:
+            mode, detail = 'none', 'not MM9PDY\'s to-stock image for %s (sha256 %s)' % (K['label'], got[:16])
     res.append(('Update mode', mode != 'none', detail))
     return res
 

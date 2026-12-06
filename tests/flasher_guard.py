@@ -8,6 +8,7 @@ with that kind's values, that the guard accepts it only with the rescue warning,
 or the rest of PRCT, and refuses an app with neither marker nor the stock update mode. With your own stock file in firmware/, it
 also checks that the stock app passes as the stock update mode and that a change in its update code is caught.
 """
+import json
 import os
 import re
 import sys
@@ -84,6 +85,27 @@ def main():
             check(True, 'a change in any stock update-mode range is caught')
     else:
         print('(no firmware/stock-nrf-v0.27.ufw: stock checks skipped)')
+
+    stn = os.path.join(ROOT, 'firmware', 'stock-nrfb-v0.04.ufw')
+    pn = os.path.join(ROOT, 'firmware', 'uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json')
+    if os.path.exists(stn) and os.path.exists(pn):
+        stb = open(stn, 'rb').read()
+        img = F.apply_patch(json.load(open(pn, encoding='utf-8')), stb)
+        check(F.is_to_stock_image(img, 'nrfb') and not F.is_to_stock_image(img[:-1], 'nrfb'),
+              'the NRFB to-stock image is pinned by SHA-256; a changed one is not')
+        # what a .json patch may stand on: the image itself, when the app does not say what its update mode is
+        # (MM9PDY's NRFB app is the stock app, so the stock check catches that one before the pin)
+        real = F.update_mode_status
+        F.update_mode_status = lambda *a, **k: ('none', 'no mode')
+        try:
+            chk = {c: (ok, d) for c, ok, d in F.check_image(img, stb, 'nrfb', pinned_patch=True)}
+            check(chk.get('Update mode', (False, ''))[0], 'the pinned image passes when its app says nothing')
+            chk = {c: (ok, d) for c, ok, d in F.check_image(stb, stb, 'nrfb', pinned_patch=True)}
+            check(not chk.get('Update mode', (False, ''))[0], 'another image does not pass on the pin')
+        finally:
+            F.update_mode_status = real
+    else:
+        print('(no NRFB stock file or to-stock patch: the pinned-image checks skipped)')
 
     print('ALL OK' if not fails else '%d FAILED' % fails)
     return 1 if fails else 0
