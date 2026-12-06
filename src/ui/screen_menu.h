@@ -38,7 +38,10 @@ typedef struct {
 
 /* The first row to show so that sel is on screen. */
 uint8_t UI_MenuTop(uint8_t sel);
-/* Draw the menu; full = everything (after another screen or page was shown). */
+/* Draw the menu. The panel is painted over rather than cleared, and only the parts that differ from the last call are
+ * drawn. With full = false what is compared is the selected row, the value and its note, the corner, and their colours.
+ * Draw it whole (full = true) when the title, the row texts or the number of rows change, and after another screen has
+ * drawn over the panel. */
 void    UI_MenuDraw(const UiMenu_t *m, bool full);
 
 #endif

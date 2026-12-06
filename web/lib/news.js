@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-06T01:50:00Z', text: 'Menu pages no longer flicker when you change them' },
   { at: '2026-12-05T04:00:00Z', text: 'MORSE: CW RADIO, PTT-A/PTT-B paddles' },
   { at: '2026-12-04T12:30:00Z', text: 'App API: guarded radio for app makers' },
   { at: '2026-12-04T01:29:00Z', text: 'SPECTRUM and WATERFALL see signals again' },

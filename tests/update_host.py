@@ -44,7 +44,8 @@ def build_dll(nrfb):
     out = os.path.join(ROOT, 'build', 'host')
     os.makedirs(out, exist_ok=True)
     dll = os.path.join(out, 'update_nrfb.dll' if nrfb else 'update.dll')
-    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-shared', '-I', os.path.join(ROOT, 'src')]
+    # -fPIC: some linkers refuse a shared object built without it
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror', '-fPIC', '-shared', '-I', os.path.join(ROOT, 'src')]
                    + [os.path.join(ROOT, 'src', 'update', 'update.c'), os.path.join(ROOT, 'src', 'app', 'scratch.c'),
                       os.path.join(ROOT, 'src', 'variant', 'nrfb.c' if nrfb else 'nrf.c'), '-o', dll], check=True)
     return ctypes.CDLL(dll)
@@ -158,10 +159,9 @@ def main():
     if a.radio == 'nrfb':
         a.stock = a.stock or os.path.join(ROOT, 'firmware', 'stock-nrfb-v0.04.ufw')
         a.firmware = a.firmware or os.path.join(ROOT, 'build', 'open-uv5r-mini-nrfb.ufw')
-        # Only inside this test: the PC flasher (tools/uv5r_flasher.py) stays NRF-only. NRFB's stock file and
-        # MM9PDY's NRFB layout loader (L1-v2, from his NRFB to-stock patch 1.0.0; Codeplug Studio's pin).
-        F.STOCK_SHA = '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e'
-        F.PINNED_L2 = {'b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd': 'L1-v2 (NRFB)'}
+        # NRFB's stock file and MM9PDY's NRFB layout loader (L1-v2) live in tools/uv5r_flasher.py's KINDS now: the
+        # flasher reads the kind from the stock file, so this test patches nothing (tests/flasher_guard.py checks
+        # that its table agrees with the web page's).
         # NRFB's stock file carries a loader; the file without one is NRF's as shipped (only its ota.bin matters here)
         p = os.path.join(ROOT, 'firmware', 'stock-nrf-v0.27.ufw')
         no_loader = open(p, 'rb').read() if os.path.exists(p) else None
@@ -189,7 +189,7 @@ def main():
     nor, before = st['nor'], st['nor_before']
     loader = bytes(nor[LOADER_HDR + 32:LOADER_HDR + 32 + ll])
     check('loader stored at 0x%X, the pinned one' % (LOADER_HDR + 32), loader == ota[lo:lo + ll]
-          and hashlib.sha256(loader).hexdigest() in F.PINNED_L2)
+          and hashlib.sha256(loader).hexdigest() in F.KINDS[a.radio]['loaders'])
     check('LOADER.BIN header = what the stock allocator writes', bytes(nor[LOADER_HDR:LOADER_HDR + 32]) == STOCK_HDR)
     changed = [i for i in range(len(nor)) if nor[i] != before[i]]
     lo_, hi_, rf = L['vm_end'] - 0x4000, L['vm_end'], L['vm_end'] - 0x100
