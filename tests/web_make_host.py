@@ -38,6 +38,11 @@ def unpack(sha, dest):
     os.makedirs(os.path.join(dest, TC))
 
 
+def cfg_block(text):
+    """The lines that compute the settings code: a commit that changed them is history, not a build to keep in step."""
+    return '\n'.join(l for l in text.splitlines() if l.startswith(('CFG_', 'cfgdef', 'cfgval')))
+
+
 def make_var(d, name, sw):
     make = shutil.which('make') or 'C:/msys64/usr/bin/make.exe'
     r = subprocess.run([make, '-p', '-n', 'TOOLCHAIN=' + TC, 'FW_BUILD=web', 'all'] + ['%s=%s' % kv for kv in sw.items()],
@@ -66,6 +71,7 @@ def main():
     shas = subprocess.run(['git', 'log', '--format=%h', '-n', str(a.commits), '--', 'Makefile', 'features.mk'],
                           cwd=ROOT, capture_output=True, text=True).stdout.split()
     rnd = random.Random(1)
+    now_block = cfg_block(open(os.path.join(ROOT, 'Makefile')).read())
     bad = runs = 0
     os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)
     tmp = tempfile.mkdtemp(prefix='webmake-', dir=os.path.join(ROOT, 'build'))   # on this drive, not the system temp
@@ -94,7 +100,7 @@ def main():
                 bad += 1
                 continue
             res = json.loads(js.stdout)
-            uses_cfg = 'CFG_HEX' in files.get('Makefile', '')       # from the commit that added the settings code
+            uses_cfg = cfg_block(files.get('Makefile', '')) == now_block
             if res['features'] != feats:
                 print('BAD  %s: features.js reads features.mk differently' % sha)
                 bad += 1
