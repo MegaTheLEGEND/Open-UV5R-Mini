@@ -86,7 +86,7 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 
 Bandwidth (MENU › BANDWIDTH or the BW key) is WIDE, NARROW, or BROADCAST between 64 and 108 MHz. Text (channel
 names, call signs) is typed on the keypad as on a phone: 2 = A B C, F switches to numbers. Each app has its own
-switch in `features.mk`; the web flasher starts with Bluetooth, SUB-GHZ and APRS off, as experimental. Keys, menus
+switch in `features.mk`; the web flasher starts with SUB-GHZ and APRS off, as experimental (Bluetooth is on). Keys, menus
 and typing: **[docs/RADIO.md](docs/RADIO.md)**.
 
 ## Screenshots

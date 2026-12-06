@@ -21,8 +21,9 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
    The apps (`ENABLE_APP_*`) are cards to pick from; picking a Bluetooth app switches Bluetooth on. A version
    without app modules (before 2026-11-28, so release 1.0.1 too) can't change its apps after flashing, and one from
    before `make nrfb` is not offered for NRFB (the page then goes to the newest commit).
-   Bluetooth (`ENABLE_BT_LE` and the BT apps), SUB-GHZ and APRS start **off** on the page and are marked
-   experimental, whatever `features.mk` says (`EXPERIMENTAL` in `web/app.js`); tick them to build them in.
+   SUB-GHZ and APRS start **off** on the page and are marked experimental, whatever `features.mk` says
+   (`EXPERIMENTAL` in `web/app.js`); tick them to build them in. Bluetooth follows `features.mk`: `ENABLE_BT_LE` and
+   `ENABLE_BT_PAIRED_ONLY` are on.
 5. **Build**. The first time it downloads the compiler (about 21 MB, kept by the browser); a build takes a few
    seconds. Then the page combines it with your files and shows every check (the same as
    `tools/ufwcheck.py` and `tools/uv5r_flasher.py`). You can download `firmware.bin` or the `.ufw`.

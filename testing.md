@@ -414,6 +414,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] The link fix: BT SERIAL, 9 REMOTE: the web remote by Bluetooth shows the screen and presses keys; the radio doesn't hang
 - \[ \] The crystal fix: FM RADIO: a weak station sounds the same or better, and RDS
 - \[ \] The crystal fix: pairing (press 5) with a phone and with Windows
+- \[ \] Paired-only builds (the default): BT SERIAL from an unpaired PC is refused ("insufficient authentication"); after 5 and pairing, with the code typed on the PC, it links and installs an app
 - \[ \] SLEEP NOW and waking with BT SERIAL's link, with BITCHAT and with BLUETOOTH on: no restart (1.0.5 and before restarted)
 - \[ \] MENU, BLUETOOTH, BLUETOOTH ON: the phone finds the radio by name, asks for the code the radio's main screen shows, and the remote works
 - \[ \] The radio off and on: Bluetooth is on again and the page connects without pairing

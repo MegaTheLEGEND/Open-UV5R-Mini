@@ -166,7 +166,7 @@ link into a TCP port:
    UV-5R Mini.
 5. Upload the same way. Leave BT CHIRP with EXIT when done.
 
-If the build only lets paired PCs in (`ENABLE_BT_PAIRED_ONLY=1`), pair once first: press 5 on the radio (pairing
+The build only lets paired PCs in (`ENABLE_BT_PAIRED_ONLY=1`, the default), so pair once first: press 5 on the radio (pairing
 mode), then Windows Settings → Bluetooth → Add a device → the radio's name (MENU → SYSTEM → RADIO NAME), and type the six digits the radio shows.
 
 `python tools/ble_serial.py --scan` lists radios in range; `-v` prints the bytes both ways. The same bridge works for
@@ -214,7 +214,7 @@ adverts the PC's dongle got stuck after a few reconnects, so it is 100 ms. Not t
 | Pairing | switched on, the radio can be paired for 2 minutes: name and its own (static random) address in the air, `CODE 123456` on the main screen. Only with the code (`SMP_NeedKey`). After that nothing more to do; off and on again pairs another phone |
 | Who may use it | only an encrypted link (`BT_Private` → `GATT_Secure`): a phone without the key gets "insufficient authentication" and has to go after 20 s. The radio sends a Security Request, so a paired phone encrypts by itself |
 | What is in the air | flags, and the serial service's UUID when asked; no name. Every 100 ms, under a resolvable private address that changes every 15 minutes (`air_new`). Paired phones have the radio's identity key (IRK, made from ER like the other keys, nothing stored) and know it under all of them |
-| BT SERIAL, BT CHIRP open | for anybody, as before: with the name, under the radio's own address |
+| BT SERIAL, BT CHIRP open | with the name, under the radio's own address; with `ENABLE_BT_PAIRED_ONLY=1` (the default) only a paired phone or PC gets in, as above |
 | BITCHAT beside it | `BT_Raw`: its own advertisement, under a non-resolvable address, takes turns with the link's every 2 s; who connects belongs to what was in the air. Events and data go to whose connection it is |
 | BEACON, scanning, BITCHAT's own connections | a random address from each Bluetooth start |
 
@@ -230,7 +230,7 @@ Paired with an older build (its address was a public one): remove the radio on t
 | Method | LE legacy pairing. The radio is DisplayOnly. A phone or PC that can type and asks for protection (Windows, Android, iOS do) gets **passkey entry**: the radio shows `KEY 123456`, typed on the phone or PC. Others get Just Works |
 | Bonding with no key store | The long-term key we hand out is AES(ER, EDIV‖Rand), and the phone keeps EDIV and Rand with it. When it comes back it sends them, and the radio makes the same key again. ER is a secret made at each Bluetooth start from this radio's own BTIF block (0xFE000) and calibration bytes, never written, so a paired phone reconnects encrypted after power cycles with nothing stored (AGENTS.md rule 6) |
 | Encryption | the controller's (LE Encryption feature on: `config_btctler_le_features = 1`); the key comes from `SMP_LongTermKey` on each LE Long Term Key Request |
-| Paired only (optional) | `ENABLE_BT_PAIRED_ONLY=1`: the serial service answers "insufficient authentication" until the link is encrypted, so only a paired phone or PC can use BT SERIAL or program the radio with BT CHIRP. Off by default |
+| Paired only (on by default) | `ENABLE_BT_PAIRED_ONLY=1`: the serial service answers "insufficient authentication" until the link is encrypted, so only a paired phone or PC can use BT SERIAL, install apps over Bluetooth or program the radio with BT CHIRP. 0 = anybody may |
 | Line on screen | `5 PAIRING MODE`, `PAIRING ON nnS`, `KEY nnnnnn`, `PAIRED, ENCRYPTED`, `PAIR FAILED` |
 
 Limits: no LE Secure Connections (it needs P-256 ECDH, not written), so the pairing is the old kind: someone who

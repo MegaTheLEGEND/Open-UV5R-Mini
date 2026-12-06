@@ -162,11 +162,11 @@ const DEPS = {     // shown as hints; the Makefile's own overrides apply in the 
 };
 // Off on this page unless ticked, and marked experimental (not yet working reliably on a radio), whatever
 // features.mk says; the build then passes them as =0, as the shown make command does.
-const EXPERIMENTAL = new Set(['ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY', 'ENABLE_APP_BTSCAN', 'ENABLE_APP_BTINFO',
+const EXPERIMENTAL = new Set(['ENABLE_APP_BTSCAN', 'ENABLE_APP_BTINFO',
   'ENABLE_APP_BTBEACON', 'ENABLE_APP_FINDHUB', 'ENABLE_APP_BTSERIAL', 'ENABLE_APP_BTCHIRP', 'ENABLE_APP_SUBGHZ', 'ENABLE_APP_APRS',
   'ENABLE_APP_TEXT']);
 const pageDefault = f => (EXPERIMENTAL.has(f.name) ? 0 : f.default);
-const STORE = 'uv5r-features-2';   // new key: settings saved before the experimental defaults are not reused
+const STORE = 'uv5r-features-3';   // new key: defaults changed (Bluetooth and paired-only are on), so older saved settings are not reused
 // Plain names and groups for the switches; anything new in features.mk lands in "Other" with its own name.
 const NAMES = {
   ENABLE_TX: 'Transmit', ENABLE_REGIONS: 'Region transmit modes', REGION: 'Region', ENABLE_TX_UNLOCK: 'UNLOCKED transmit mode',

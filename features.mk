@@ -91,9 +91,10 @@ endif
 # (sh tools/sdk/fm_libs.sh <sdk clone>) and the FM radio's glue (ENABLE_APP_FM); without them the build has no
 # Bluetooth (src/bt/bt_none.c) and the Bluetooth apps say so. Closed (Apache-2.0) library code: docs/THIRD-PARTY.md.
 ENABLE_BT_LE        ?= 1
-# Only paired phones and PCs may use the Bluetooth serial link (BT SERIAL, BT CHIRP): others are asked to pair, which
-# works only in pairing mode (5 in those apps). 0 = pairing is offered but not needed.
-ENABLE_BT_PAIRED_ONLY ?= 0
+# Only paired phones and PCs may use the Bluetooth serial link (BT SERIAL, BT CHIRP, installing apps over Bluetooth):
+# an unpaired one is refused and has to pair, which works only in pairing mode (5 in those apps) until a phone has
+# paired. 0 = pairing is offered but not needed.
+ENABLE_BT_PAIRED_ONLY ?= 1
 ifeq ($(ENABLE_BT_LE),1)
 ifneq ($(ENABLE_APP_FM),1)
 $(warning ENABLE_BT_LE needs ENABLE_APP_FM (its glue and libraries); Bluetooth is left out)
