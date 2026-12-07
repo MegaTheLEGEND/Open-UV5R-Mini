@@ -477,3 +477,14 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[-\] NRFB radio (stock V0.04): flash from the page with NRFB picked, then the same list from section 1. A user did: it starts, CALIB OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03); the rest of the list not reported yet
 - \[ \] NRFB: the microphone is as loud as on stock V0.04 (the 6-bit gain), and the V0.04-only init registers did not make receive or transmit worse
 - \[ \] NRFB: back to stock V0.04 from the page
+
+## 8. Menu pages (the flicker when a page changes)
+
+- \[x\] NRF (this radio, 2026-12-06, `fee54e6-web-9269a36c-c5e5edf`): a page change paints over the old one; scrolling one row and five; EXIT back to the main screen; the apps as before
+- \[x\] NRFB (samuelson's radio, 2026-12-05, as reported in the pull request)
+- \[ \] Both kinds, a long menu: hold DOWN at the last row and at the first, and MENU on a page: nothing on the panel is left from the page before
+
+## 9. Flasher, either kind
+
+- \[ \] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
+- \[ \] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode

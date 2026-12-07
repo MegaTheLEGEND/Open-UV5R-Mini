@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Open UV-5R Mini flasher: GUI (and CLI) for flashing base nrf-v0.27 radios over the USB programming cable,
-with a built-in emulated radio to rehearse on first.
+"""Open UV-5R Mini flasher: GUI (and CLI) for flashing a UV-5R Mini over the USB programming cable, for either kind
+of radio (NRF, stock V0.27, and NRFB, stock V0.04). The kind follows your stock file (KINDS below), and a file of
+one kind never passes the checks for the other. Built-in emulated radio to rehearse on first.
 
   python tools/uv5r_flasher.py                       # GUI
   python tools/uv5r_flasher.py --cli --stock firmware/stock-nrf-v0.27.ufw --firmware build/x.patch.json --port emu
+  python tools/uv5r_flasher.py --cli --stock firmware/stock-nrfb-v0.04.ufw --firmware build/open-uv5r-mini-nrfb.ufw \\
+      --loader-baud 19200 --port COM5                 # an NRFB radio in update mode (asks to confirm)
   python tools/uv5r_flasher.py --cli ... --port COM5  # a real radio in update mode (asks to confirm)
 
 Firmware may be a patch (.json, applied to the stock file) or a flashable .ufw. Before anything is sent, the image
-must pass the same checks as tools/flashcheck.py (container, CRCs, pinned loader, area, stock bytes) and its app
-must contain the stock update mode, so the radio can always be flashed again.
+must pass the same checks as tools/flashcheck.py (container, CRCs, pinned loader, area, stock bytes, kind) and its app
+must contain an update mode, so the radio can always be flashed again.
 
 The update protocol is the stock one, as documented by Codeplug Studio
 (pskillen/codeplug-studio docs/reference/radios/baofeng/uv-5r-mini/firmware.md). This is an independent
@@ -37,13 +40,38 @@ from jl_ufw_unpack import jl_crypt  # noqa: E402
 from mkufw import APP_AREA, APP_BIN_OFFSET, app_area_crypt, crc16  # noqa: E402
 from ufwpatch import apply_patch  # noqa: E402
 
-STOCK_SHA = '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128'
 FLASH_SOC = 0x1000
 AREA_START, AREA_END = 0x4000, 0x7C000
-WINDOWS = [(0x4100, 0x7BBC8), (0x4000, 0x4004), (0x4020, 0x4024)]
-# SHA-256 of the packed uart_user.bin in ota.bin: layout-L2 loaders (nrf-v0.27 radios), from Codeplug Studio's pins.
-PINNED_L2 = {'957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372': 'L2 (1.1.0)',
-             '1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e': 'L2-v2'}
+# The two kinds of radio, the same numbers as web/lib/ufw.js (tests/flasher_guard.py checks that the two agree).
+# The kind follows your stock file: its SHA-256 names it, so a file of one kind can never pass the checks for the
+# other (AGENTS.md rule 4).
+#   windows  what may differ from the stock file inside flash.bin: the app slot (stock's app.bin length, so NRFB's
+#            is 596 bytes longer) and the two length fields of the app area's directory
+#   loaders  SHA-256 of the packed uart_user.bin in ota.bin, from Codeplug Studio's pins
+#   writes   the windows the image's own update mode may name (its marker, src/variant/*.c; the same as
+#            src/driver/flash.c's WRITABLE for that kind)
+#   patchResult  SHA-256 of the .ufw MM9PDY's to-stock patch makes for the kind: the only .json image that
+#            may stand in for an update mode (tools/ufwpatch.py checks the patch's own hashes, this the
+#            result)
+KINDS = {
+    'nrf': {
+        'label': 'NRF', 'stockName': 'V0.27', 'stockFile': 'stock-nrf-v0.27.ufw', 'base': 'nrf-v0.27',
+        'vm': 0x94000, 'stockSha': '811b4b37253e0685c7efbd3ff0a24aac2bcad223e5453d95b5bfc3f42c089128',
+        'windows': [(0x4100, 0x7BBC8), (0x4000, 0x4004), (0x4020, 0x4024)],
+        'loaders': {'957bb486bb1d8cb5c971e366cd5c45a6da3c64fe611203096b56bb799ab02372': 'L2 (1.1.0)',
+                    '1e6c3e0d563a50f38caa2972c773ccdff99aa875c1e9098cc923be1cb5b6193e': 'L2-v2'},
+        'writes': [(0x1000, 0x7C000), (0xFA000, 0xFE000)],
+        'patchResult': 'adaef30b2dc7d9e1126b25e50ae0123ee5323b21bd46dd7cdf07d9e707415670',
+    },
+    'nrfb': {
+        'label': 'NRFB', 'stockName': 'V0.04', 'stockFile': 'stock-nrfb-v0.04.ufw', 'base': 'nrfb-v0.04',
+        'vm': 0x95000, 'stockSha': '02419efb44081227faeccf1525bca0e6b0340c9d988ab80b2141c2ee48a7f74e',
+        'windows': [(0x4100, 0x7BE1C), (0x4000, 0x4004), (0x4020, 0x4024)],
+        'loaders': {'b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd': 'L1-v2 (1.0.0)'},
+        'writes': [(0x1000, 0x7C000), (0xF9000, 0xFD000)],
+        'patchResult': '9b6aa8a777c0c64540592db3b059ab67befbe73182b4277a5c173487dcb4c890',
+    },
+}
 
 # Roadmap 1.9: the cable update mode the image's app must keep, or the radio can only be recovered with the case open.
 # Stock v0.27 app code that the update mode runs (entry, screen, UART, parser, record, reset, loader store, and the
@@ -62,10 +90,9 @@ STOCK_UPDATE_CODE = [
     (0x01E68F1A, 0x01E693FC),   # loader download and store
     (0x01E6AAAC, 0x01E6AAAC + 53492),  # RAM code: flash driver, hand-over
 ]
-# Our own C update mode declares itself with this marker and the flash windows its code may write
-# (src/variant/nrf.c). Allowed: the app area and the update loader's slot; never the rest of PRCT or VM.
+# Our own C update mode declares itself with this marker and the flash windows its code may write (src/variant/*.c):
+# the app area and the update loader's slot of its kind, never the rest of PRCT or VM (KINDS[*]['writes']).
 OUR_MARKER = b'OPENUV5R-UPDATE-MODE/1 writes='
-ALLOWED_WRITES = [(0x1000, 0x7C000), (0xFA000, 0xFE000)]
 RESCUE_WARNING = (
     "WARNING: this image's cable update mode has not been proven on a radio. If it does not work, this radio can NOT "
     "be flashed again over the cable. The only way back is to open the case and use the ROM USB rescue mode: wires "
@@ -74,15 +101,19 @@ RESCUE_WARNING = (
 CONFIRM_PHRASE = 'I CAN OPEN THE CASE'
 
 
-def update_mode_status(app, stock_app, allowed=None):
+def update_mode_status(app, stock_app, allowed=None, kind='nrf'):
     """('stock' | 'ours' | 'none', detail). 'ours' still needs the rescue warning: not proven on a radio.
-    allowed: the windows our marker may name (default ALLOWED_WRITES, NRF's; tools/mkufw.py passes NRFB's for an
-    NRFB base). This flasher itself always uses NRF's."""
+    allowed: the windows our marker may name (default KINDS[kind]['writes']; tools/mkufw.py passes its kind's).
+    kind: which radio's marker windows and stock app the app is read against (web/lib/ufw.js updateModeStatus)."""
     if not app:
         return 'none', 'no app'
-    if stock_app and all(hi - APP_BASE <= len(app)
-                         and app[lo - APP_BASE:hi - APP_BASE] == stock_app[lo - APP_BASE:hi - APP_BASE]
-                         for lo, hi in STOCK_UPDATE_CODE):
+    if stock_app and app == stock_app:
+        return 'stock', 'the stock app, unchanged'
+    # The stock update mode's code byte for byte: NRF only, because those are V0.27 addresses (V0.04's app has other
+    # ones; its stock app is caught by the equality above and MM9PDY's patched ones by our marker's absence)
+    if kind == 'nrf' and stock_app and all(hi - APP_BASE <= len(app)
+                                           and app[lo - APP_BASE:hi - APP_BASE] == stock_app[lo - APP_BASE:hi - APP_BASE]
+                                           for lo, hi in STOCK_UPDATE_CODE):
         return 'stock', 'the stock update mode, unchanged'
     i = app.find(OUR_MARKER)
     if i >= 0:
@@ -92,7 +123,8 @@ def update_mode_status(app, stock_app, allowed=None):
             wins = [tuple(int(x, 16) for x in w.split('-')) for w in spec.split(',') if w]
         except ValueError:
             return 'none', 'our marker is unreadable'
-        bad = [w for w in wins if len(w) != 2 or not any(lo <= w[0] < w[1] <= hi for lo, hi in allowed or ALLOWED_WRITES)]
+        lim = KINDS[kind]['writes'] if allowed is None else allowed
+        bad = [w for w in wins if len(w) != 2 or not any(lo <= w[0] < w[1] <= hi for lo, hi in lim)]
         if not wins or bad:
             return 'none', 'its update mode may write outside the app and loader slot: %s' % spec
         return 'ours', 'Open-UV5R update mode (writes %s); not proven on a radio' % spec
@@ -104,10 +136,18 @@ def needs_rescue_warning(checks):
 
 
 CMD_BAUD, CMD_DATA, CMD_RESULT, CMD_LENGTH, CMD_PING = 1, 2, 3, 4, 6
-APP_BAUD, LOADER_BAUD = 9600, 38400
-# Pause before answering a loader read. At 38400 (radio, 2026-11-22, Prolific K1 cable) the loader asked for the
-# first 512 bytes four times and gave up (0x87) with stock and our image alike: an answer that comes back within a
-# millisecond or two may start before the loader listens again. --reply-delay changes it.
+APP_BAUD, LOADER_BAUD = 9600, 19200
+# The rate for the radio's own app stage (it reads the image there; --app-baud). 9600 is what it starts on, and 19200
+# halves the time it spends fetching (about 24 s -> 12 s). It takes two frames: a different rate is only set and echoed,
+# the current one starts the read (update.h).
+APP_RATE = APP_BAUD
+# The loader's rate: 19200 worked on a radio every time (2026-11-22 and later); at 38400 the loader asked for the
+# first 512-byte block four times and gave up (Prolific K1 cable), and 115200 once reached 99 %. This tool and
+# --loader-baud start at 19200; the page's flasher (web/lib/flasher.js) still starts at 38400. 9600 is the safest
+# (the app stage's own rate).
+# A resumed update goes on at 9600 by itself: a resumed loader would not switch (radio, 2026-11-22).
+# Pause before answering a loader read: an answer that comes back within a millisecond or two may start before the
+# loader listens again (the 38400 failure above). --reply-delay changes it.
 REPLY_DELAY = 0.01
 # Above 9600, send in CHUNK-byte pieces with a CHUNK_GAP pause after each (--chunk-gap, ms; 0 = one burst). The
 # loader at 38400 took our short frames but never a 527-byte answer sent as one unbroken burst (Prolific cable).
@@ -199,8 +239,40 @@ def area_report(flash):
         return False, None, ['unreadable app area: %s' % e]
 
 
-def check_image(img, stock):
-    """[(check, ok, detail)] for a flashable image against the stock .ufw. Same rules as tools/flashcheck.py."""
+def kind_of_stock(stock):
+    """'nrf' | 'nrfb' | None for a stock .ufw, by its SHA-256 (both files are pinned; tools/setup.py)."""
+    s = hashlib.sha256(stock).hexdigest()
+    return next((k for k, v in KINDS.items() if v['stockSha'] == s), None)
+
+
+def kind_of_flash(flash):
+    """'nrf' | 'nrfb' | None from a flash.bin's app-area directory: the address of its VM entry (tools/mkufw.py
+    base_vm, web/lib/ufw.js baseKind). 0x94000 on NRF (stock V0.27), 0x95000 on NRFB (stock V0.04)."""
+    try:
+        d = app_area_crypt(bytes(flash[APP_AREA:APP_AREA + 0x400]), 0)
+    except (struct.error, IndexError, AssertionError):
+        return None
+    for e in range(32, 0x400, 32):
+        if d[e + 16:e + 19] == b'VM\0':
+            vm = struct.unpack_from('<I', d, e + 4)[0]
+            return next((k for k, v in KINDS.items() if v['vm'] == vm), None)
+    return None
+
+
+def is_to_stock_image(img, kind='nrf'):
+    """True when img is exactly the .ufw MM9PDY's to-stock patch makes for the kind. That image carries
+    Baofeng's own update mode, which no marker and no V0.27 code range can show on NRFB."""
+    return hashlib.sha256(img).hexdigest() == KINDS[kind]['patchResult']
+
+
+def check_image(img, stock, kind=None, pinned_patch=False):
+    """[(check, ok, detail)] for a flashable image against the stock .ufw. Same rules as tools/flashcheck.py.
+    kind: the radio the image is for (default: what the stock file is, KINDS).
+    pinned_patch: the image came from a .json patch, so an app with neither a marker nor the stock update code is
+    accepted only when the image is the one MM9PDY's to-stock patch makes for the kind (is_to_stock_image): that
+    image carries Baofeng's update mode. The patch file's own hashes prove nothing about what was handed in."""
+    k = kind or kind_of_stock(stock) or 'nrf'
+    K = KINDS[k]
     res = []
     try:
         hdr, f = ufw_files(img)
@@ -225,39 +297,59 @@ def check_image(img, stock):
     ent = ota[:0x20]
     lo, ll = struct.unpack_from('<II', ent, 4)
     lsha = hashlib.sha256(ota[lo:lo + ll]).hexdigest()
-    res.append(('Loader', ent[16:29] == b'uart_user.bin' and lsha in PINNED_L2,
-                PINNED_L2.get(lsha, 'not a pinned nrf-v0.27 (L2) loader: %s' % lsha[:16])))
+    res.append(('Loader', ent[16:29] == b'uart_user.bin' and lsha in K['loaders'],
+                K['loaders'].get(lsha, 'not a pinned %s (%s) loader: %s' % (K['base'], K['stockName'], lsha[:16]))))
     res.append(('Area', FLASH_SOC + len(fl) <= AREA_END, 'flash.bin SoC 0x%X..0x%X' % (FLASH_SOC, FLASH_SOC + len(fl))))
     so, sn, _ = fs['flash.bin']
     sfl = stock[so:so + sn]
     out = [i for i in range(min(len(fl), len(sfl))) if fl[i] != sfl[i]
-           and not any(lo_ <= FLASH_SOC + i < hi for lo_, hi in WINDOWS)]
+           and not any(lo_ <= FLASH_SOC + i < hi for lo_, hi in K['windows'])]
     res.append(('Stock bytes', len(fl) == len(sfl) and not out,
                 'only the app window differs' if not out else 'differs at SoC 0x%X' % (FLASH_SOC + out[0])))
+    ik = kind_of_flash(fl)
+    res.append(('Kind', ik == k, K['label'] if ik == k else
+                'not an %s image%s' % (K['label'], '' if ik is None else ' (that is ' + KINDS[ik]['label'] + ')')))
     _, sapp, _ = area_report(sfl)
-    kind, detail = update_mode_status(app, sapp)
-    res.append(('Update mode', kind != 'none', detail))
+    mode, detail = update_mode_status(app, sapp, kind=k)
+    if mode == 'none' and pinned_patch:
+        # NRFB's stock app has none of the V0.27 code ranges above, and MM9PDY's to-stock file may differ from stock
+        # in more than ota.bin, so the app alone does not say what its update mode is. The image's SHA-256 does: only
+        # the one his patch makes carries Baofeng's update mode, and a patch file's own hashes prove nothing.
+        got = hashlib.sha256(img).hexdigest()
+        if got == K['patchResult']:
+            mode, detail = 'stock', "Baofeng's update mode in MM9PDY's to-stock image (sha256 %s)" % got[:16]
+        else:
+            mode, detail = 'none', 'not MM9PDY\'s to-stock image for %s (sha256 %s)' % (K['label'], got[:16])
+    res.append(('Update mode', mode != 'none', detail))
     return res
 
 
-def load_firmware(stock_path, fw_path):
-    """(image bytes, name, checks). Raises ValueError with a readable reason."""
+def load_firmware(stock_path, fw_path, kind=None):
+    """(image bytes, name, checks). Raises ValueError with a readable reason.
+    kind: 'nrf' or 'nrfb' when the user said so (--radio); it must be what the stock file is."""
     stock = open(stock_path, 'rb').read()
-    if hashlib.sha256(stock).hexdigest() != STOCK_SHA:
-        raise ValueError('the stock file is not stock-nrf-v0.27.ufw (only base nrf-v0.27 is supported)')
+    k = kind_of_stock(stock)
+    if k is None:
+        raise ValueError('%s is not a stock UV-5R Mini .ufw (neither %s); see the README, "Which radio"'
+                         % (os.path.basename(stock_path), ' nor '.join(v['stockFile'] for v in KINDS.values())))
+    if kind and kind not in KINDS:
+        raise ValueError('kind %r: expected nrf or nrfb' % (kind,))
+    if kind and kind != k:
+        raise ValueError('%s is the stock file of %s radios (stock %s), not %s'
+                         % (os.path.basename(stock_path), KINDS[k]['label'], KINDS[k]['stockName'], KINDS[kind]['label']))
     if fw_path.lower().endswith('.json'):
         p = json.load(open(fw_path, encoding='utf-8'))
+        if p.get('base') != KINDS[k]['base']:
+            raise ValueError('patch is for base %r, not %r (%s radios)'
+                             % (p.get('base'), KINDS[k]['base'], KINDS[k]['label']))
         try:
             img = apply_patch(p, stock)
         except SystemExit as e:
             raise ValueError(str(e))
-        if p.get('base') != 'nrf-v0.27':
-            raise ValueError('patch is for base %r, not nrf-v0.27' % p.get('base'))
         name = p.get('build', {}).get('name') or os.path.basename(fw_path)
-    else:
-        img = open(fw_path, 'rb').read()
-        name = os.path.basename(fw_path)
-    return img, name, check_image(img, stock)
+        return img, name, check_image(img, stock, k, pinned_patch=True)
+    img = open(fw_path, 'rb').read()
+    return img, os.path.basename(fw_path), check_image(img, stock, k)
 
 
 def boot_info(app):
@@ -370,12 +462,15 @@ class EmuLink:
 
 # ----------------------------------------------------------------------------------------------------- emulated radio
 class EmuRadio:
-    """An nrf-v0.27 radio as the update protocol sees it: stock app update stage, then the L2 loader.
+    """An nrf-v0.27 or nrfb-v0.04 radio as the update protocol sees it: stock app update stage, then the loader.
 
     flash: 1 MiB, SoC addresses. record: the loader's progress record (survives a power cut, like the real one).
+    kind: 'nrf' or 'nrfb' (default: what the stock file is); the loaders it accepts are that kind's.
     """
 
-    def __init__(self, stock_ufw):
+    def __init__(self, stock_ufw, kind=None):
+        self.kind = kind or kind_of_stock(stock_ufw) or 'nrf'
+        self.loaders = KINDS[self.kind]['loaders']
         self.flash = bytearray(b'\xFF' * 0x100000)
         _, f = ufw_files(stock_ufw)
         o, n, _ = f['flash.bin']
@@ -514,7 +609,7 @@ class EmuRadio:
             self._send(CMD_RESULT, b'\x83')
             return
         loader = b''.join(self._read(ota[0] + lo + i, min(0x200, ll - i)) for i in range(0, ll, 0x200))
-        if hashlib.sha256(loader).hexdigest() not in PINNED_L2:
+        if hashlib.sha256(loader).hexdigest() not in self.loaders:
             self._send(CMD_RESULT, b'\x8F')
             return
         self.log('radio: loader received (%d bytes), resetting into it' % ll)
@@ -599,7 +694,26 @@ RESULT_TEXT = {
     0x90: 'The image runs past the area the radio can install. Nothing was erased.',
 }
 RECOVER = ('The update did not finish. Leave the cable in, switch the radio off and on with NO keys held '
-           '(the screen stays dark), then press Flash again with the same files: the loader continues.')
+           '(the screen stays dark), then press Flash again with the same files: the loader continues. If it stops '
+           'again, ask for a lower rate: --loader-baud 9600.')
+# The radio's update mode keeps the rate it was given, even after an attempt was cut off: pinging at 9600 then hears
+# nothing from a radio left at 19200 (2026-12-05). Both tools now ping at every rate; this is the message if none answers.
+NO_PING_ANSWER = ('No radio in update mode answered. Nothing was sent that the radio acted on. If an earlier attempt was '
+                  'cut off, the radio may still be waiting at the speed it was given: switch it off, then on again '
+                  'holding PTT-A and = (that puts it back to 9600), and try again.')
+# The radio came back by itself with nothing written: the loader refused the file (its own layout or version check) or
+# never started. Check the kind, and don't resume: there is nothing to resume.
+NOTHING_WRITTEN = ('The radio restarted without writing anything: the loader refused the file, or never ran, so the '
+                   'flash was not touched and the radio starts as before. Check that it is the kind you gave the tool: '
+                   'switch it off, hold 8, switch it on, and see whether it says 5RMINI NRF or 5RMINI NRFB; then give '
+                   'that kind\'s stock file (stock-nrf-v0.27.ufw or stock-nrfb-v0.04.ufw). If it is the right kind, its '
+                   'stock firmware is another version than the file\'s.')
+# The radio read the image and stopped before its loader took over: nothing was written.
+APP_STAGE_STOPPED = ('The radio\'s own stage fetched the image and then stopped before its loader took over, so nothing was '
+                     'written and your firmware is unchanged. If it restarted by itself, its update mode gave up while '
+                     'storing the loader (about 16 KB of flash work): charge the battery fully and try again. If the '
+                     'screen instead stays dark when you switch it on with NO keys held, the loader is stored and '
+                     'waiting: run the same command again and it continues.')
 
 
 class Cancelled(Exception):
@@ -677,26 +791,41 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
     else:
         log('Pinging the radio (hold PTT-A and = while switching on, release at UPDATE...)')
         phase = 'ping'
+        # the radio keeps the rate it was given, even after a cut-off attempt: ping at every rate a session can set
         end = time.monotonic() + T_PING_TOTAL
         while phase == 'ping':
             if time.monotonic() > end:
-                return False, 'No radio in update mode answered. Nothing was sent that the radio acted on.'
-            send(CMD_PING)
-            t = time.monotonic() + T_PING
-            while time.monotonic() < t:
-                if any(c == CMD_BAUD and not d for c, d in frames(0.1)):
-                    phase = 'app'
+                return False, NO_PING_ANSWER
+            for r in (APP_BAUD, 19200, 38400, 57600, 115200):
+                if r != rate:
+                    link.set_baud(r)
+                    rate = r
+                send(CMD_PING)
+                t = time.monotonic() + T_PING
+                while time.monotonic() < t:
+                    if any(c == CMD_BAUD and not d for c, d in frames(0.1)):
+                        phase = 'app'
+                        break
+                if phase != 'ping':
                     break
         settle = time.monotonic() + T_SETTLE                # soak up pongs to earlier pings
         while time.monotonic() < settle:
             frames(0.05)
-        log('Radio in update mode answered. App stage at 9600 (the radio is not changed yet).')
-        send(CMD_BAUD, struct.pack('<I', APP_BAUD))
+        log('Radio in update mode answered at %d.' % rate)
+        if APP_RATE == rate:
+            send(CMD_BAUD, struct.pack('<I', rate))              # the current rate: this starts the radio's stage
+        else:
+            log('Asking the radio for %d for its own stage (9600 is where its reads time out).' % APP_RATE)
+            send(CMD_BAUD, struct.pack('<I', APP_RATE))          # a different rate is only set and echoed (update.h)...
+            link.set_baud(APP_RATE)
+            rate = APP_RATE
+            send(CMD_BAUD, struct.pack('<I', APP_RATE))          # ...and the current rate starts it
 
     last = time.monotonic()
     switched_at, fallbacks = None, 0
     blocks, asked, quiet_logged = {}, None, False       # loader reads of the app area: offset -> length
     last_req = None                                     # ((offset, length), time received): duplicate filter
+    last_ask = None                                     # the last read the radio asked for, for the message on a stall
     while True:
         got = pending or frames(0.25)
         pending = []
@@ -714,6 +843,14 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                 link.set_baud(APP_BAUD)
                 rate, switched_at = APP_BAUD, None
             if time.monotonic() - last > T_IDLE or getattr(link, 'radio_off', lambda: False)():
+                # the radio's own update mode went quiet: it never handed over to the loader
+                if phase == 'app':
+                    if last_ask:
+                        log('  its last read was 0x%X+%d (the loader ends at 0x7EF40)' % last_ask)
+                    return False, APP_STAGE_STOPPED
+                # nothing written yet (no CMD_LENGTH): the loader refused the file or never started
+                if phase == 'loader' and not area_len:
+                    return False, NOTHING_WRITTEN
                 return False, ('The radio stopped talking. ' + RECOVER) if touched else 'The radio stopped talking.'
             continue
         last, switched_at, quiet_logged = time.monotonic(), None, False
@@ -724,7 +861,9 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                     log('Hand-over: the radio reset into the loader. Switching to %d.' % LOADER_BAUD)
                     phase, touched = 'loader', True
                     send(CMD_BAUD, struct.pack('<I', LOADER_BAUD))
-                    link.set_baud(LOADER_BAUD)
+                    if rate != LOADER_BAUD:          # set_baud drops what is already buffered: skip it when it is a no-op
+                        link.set_baud(LOADER_BAUD)
+                        rate = LOADER_BAUD
                     rate, switched_at = LOADER_BAUD, time.monotonic()
                 elif phase == 'loader':
                     if rate != LOADER_BAUD:
@@ -735,6 +874,7 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                         send(CMD_BAUD, struct.pack('<I', LOADER_BAUD))
             elif cmd == CMD_DATA and len(d) >= 8:
                 off, n = struct.unpack_from('<II', d)
+                last_ask = (off, n)
                 # The loader sends every read request twice, back to back (byte log, radio, 2026-11-22). Answering
                 # both put a second 512-byte answer on the line while it waited for the next block: at 115200 that
                 # cost a re-ask per block and ended in 0x88. A real re-ask comes much later, after its time-out.
@@ -796,13 +936,26 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
 # ---------------------------------------------------------------------------------------------------------------- CLI
 def cli(a):
     log = print
-    img, name, checks = load_firmware(a.stock, a.firmware)
+    try:
+        stock = open(a.stock, 'rb').read()
+        k = a.radio or kind_of_stock(stock)
+        if k is None:
+            raise ValueError('%s is not a stock UV-5R Mini .ufw (neither kind); see the README, "Which radio"'
+                             % os.path.basename(a.stock))
+        img, name, checks = load_firmware(a.stock, a.firmware, k)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as e:
+        raise SystemExit('FAILED: %s' % e)
+    print('Radio: %s, stock %s.  Image: %s.  Loader asked for %d baud.' % (
+        KINDS[k]['label'], KINDS[k]['stockName'], name, LOADER_BAUD))
     for c, ok, d in checks:
         print('%-12s %s %s' % (c, 'ok ' if ok else 'BAD', d))
     if not all(ok for _, ok, _ in checks):
         raise SystemExit('FAILED: not flashing')
+    if k == 'nrfb':
+        print('NRFB: our firmware has run on one radio so far. Charge the battery and keep the cable in until it '
+              'restarts. Never put this file on an NRF radio: their settings and calibration sit 4 KB apart.')
     if a.port == 'emu':
-        radio = EmuRadio(open(a.stock, 'rb').read())
+        radio = EmuRadio(stock, k)
         radio.log = log
         if a.cut is not None:
             radio.cut_at = a.cut
@@ -825,7 +978,8 @@ def cli(a):
         print('\n' + '!' * 78 + '\n' + RESCUE_WARNING + '\n' + '!' * 78)
         if input('To go on anyway, type %s: ' % CONFIRM_PHRASE).strip() != CONFIRM_PHRASE:
             raise SystemExit('not flashed')
-    if input('Flash %s to the radio on %s? Type yes: ' % (name, a.port)).strip() != 'yes':
+    if input('Flash %s to the radio on %s? Charge it first. Put the radio in update mode: switch off, hold PTT-A '
+             'and =, switch on, let go at UPDATE... Type yes: ' % (name, a.port)).strip() != 'yes':
         raise SystemExit('not flashed')
     link = SerialLink(a.port)
     trace, path = open_trace()
@@ -860,7 +1014,6 @@ def gui():
     v_cut = tk.BooleanVar(value=False)
     v_cutpct = tk.IntVar(value=40)
     v_status = tk.StringVar(value='Choose what to flash: stock back, or a firmware file.')
-    stock_ref = os.path.join(os.path.dirname(HERE), 'build', 'stock-flashable-reference.ufw')
     v_what = tk.StringVar(value='stock')
     v_baud = tk.StringVar(value='19200')            # worked on a radio (2026-11-22); 38400 not yet
 
@@ -874,11 +1027,11 @@ def gui():
         ttk.Button(frm, text='Browse...', command=lambda: var.set(
             filedialog.askopenfilename(filetypes=types) or var.get())).grid(row=row, column=2)
 
-    picker(0, 'Stock v0.27 .ufw', v_stock, [('UFW', '*.ufw'), ('All', '*.*')])
+    picker(0, 'Stock .ufw (V0.27 or V0.04)', v_stock, [('UFW', '*.ufw'), ('All', '*.*')])
     what = ttk.Frame(frm)
     what.grid(row=1, column=0, columnspan=3, sticky='ew', pady=2)
     ttk.Label(what, text='Flash').pack(side='left')
-    ttk.Radiobutton(what, text='Stock V0.27 (put the original back)', variable=v_what, value='stock').pack(
+    ttk.Radiobutton(what, text='Stock (put the original back)', variable=v_what, value='stock').pack(
         side='left', padx=6)
     ttk.Radiobutton(what, text='From file:', variable=v_what, value='file').pack(side='left')
     ttk.Entry(what, textvariable=v_fw).pack(side='left', fill='x', expand=True, padx=6)
@@ -949,10 +1102,17 @@ def gui():
         try:
             fw = v_fw.get()
             if v_what.get() == 'stock':
-                if not os.path.exists(stock_ref):
-                    raise ValueError('%s is missing. Make it once with tools/build_matching.py (docs/TESTING.md).'
-                                     % stock_ref)
-                fw = stock_ref
+                # the stock file with MM9PDY's loader added, of your radio's kind (make ufw / make ufw-nrfb)
+                try:
+                    k = kind_of_stock(open(v_stock.get(), 'rb').read())
+                except OSError:
+                    k = None
+                ref = os.path.join(os.path.dirname(HERE), 'build', 'stock-nrfb-flashable-reference.ufw' if k == 'nrfb'
+                                   else 'stock-flashable-reference.ufw')
+                if not os.path.exists(ref):
+                    raise ValueError('%s is missing. Make it once: make %s TOOLCHAIN=... (docs/BUILDING.md).'
+                                     % (ref, 'ufw-nrfb' if k == 'nrfb' else 'ufw'))
+                fw = ref
             elif not fw:
                 raise ValueError('Pick a firmware file, or choose Stock.')
             img, name, res = load_firmware(v_stock.get(), fw)
@@ -971,7 +1131,7 @@ def gui():
         if state['radio'] is None:
             state['radio'] = EmuRadio(open(v_stock.get(), 'rb').read())
             state['radio'].log = log
-            log('Emulated radio created with stock v0.27 in its flash.')
+            log('Emulated radio created with the stock file in its flash: %s.' % KINDS[state['radio'].kind]['label'])
         return state['radio']
 
     def run_bg(fn):
@@ -1084,16 +1244,24 @@ def main():
     ap.add_argument('--cli', action='store_true')
     ap.add_argument('--stock', default=os.path.join(os.path.dirname(HERE), 'firmware', 'stock-nrf-v0.27.ufw'))
     ap.add_argument('--firmware')
+    ap.add_argument('--radio', choices=('nrf', 'nrfb'),
+                    help='which kind of radio: nrf (stock V0.27) or nrfb (stock V0.04). Default: whatever the stock '
+                         'file is, by its SHA-256. The wrong one is refused')
     ap.add_argument('--port', default='emu', help='emu (built-in emulated radio), COMn, or a pyserial URL')
     ap.add_argument('--cut', type=float, help='emu only: cut the power at this fraction of the write, then resume')
     ap.add_argument('--loader-baud', type=int, default=LOADER_BAUD,
-                    help='rate asked of the loader (default 38400; 9600 keeps the rate the app stage used)')
+                    help='rate asked of the loader (default 19200: the rate that worked each time on a radio; 38400 is in '
+                         'the page\'s list and the loader gave up on it once; 9600 is slowest and safest)')
+    ap.add_argument('--app-baud', type=int, default=APP_BAUD,
+                    help='rate for the radio\'s own first stage, before the loader (default 9600, what it starts on); 19200 '
+                         'halves the time it spends fetching the image (it takes two frames: UPDATE-MODE.md)')
     ap.add_argument('--reply-delay', type=float, default=REPLY_DELAY * 1000,
                     help='ms to wait before answering a loader read (default 10)')
     ap.add_argument('--chunk-gap', type=float, default=0,
                     help='above 9600: send in 32-byte pieces with this many ms between them (default 0: one burst)')
     a = ap.parse_args()
     globals()['LOADER_BAUD'] = a.loader_baud
+    globals()['APP_RATE'] = a.app_baud
     globals()['REPLY_DELAY'] = a.reply_delay / 1000.0
     globals()['CHUNK_GAP'] = a.chunk_gap / 1000.0
     if a.cli:

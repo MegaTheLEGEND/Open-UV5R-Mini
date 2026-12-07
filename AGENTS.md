@@ -176,3 +176,25 @@ then `tools/lift/lift.py --variant nrfb`.
   rather than in a loop.
 - `build/lift/lifted.c` is ~20 MB. Search it; don't read it whole.
 - Don't leave a bare `python -` (or any command reading stdin) running: it waits for ever.
+
+## Writing style
+
+Write plainly and without performance. The reader should get the facts quickly and not notice the writing.
+
+- Use short, complete sentences with a measured, matter-of-fact tone.
+- Do not use em-dashes or other punctuation for effect. Use a comma, a colon or a full stop.
+- Do not use rhetorical devices: "It's not X, it's Y", "that's the kicker", "here's the thing", or a question that the next sentence answers.
+- Do not use punchy one-line paragraphs, dramatic framing, or adjectives that carry no information ("visibly", "quietly", "surprisingly").
+- Do not try to sound cool, witty, edgy, enthusiastic or familiar. No slang, no banter, no emojis unless explicitly requested.
+- Do not adopt a personality or imitate the reader's conversational style.
+- Do not flatter the reader, praise the question, or thank them for asking.
+- Do not write about the writing ("in this section I will...") and do not narrate your own process unless the reader needs it to follow a fact.
+- State each fact once. Do not restate it in other words to give it weight.
+- Prefer a heading and a short list to a long paragraph. Use a table only when comparing facts row by row.
+- In a summary, a commit message or a pull request, say what changed and why. Leave out comments about what did not change or experiments that were tried before creating the final version.
+- Say what was tested and how, and say plainly what was not tested.
+
+Use words to convey information rather than to persuade:
+
+Not this: "The menu no longer flickers, which is exactly the kind of thing you want to see."
+This: "The menu no longer flickers. It paints over the previous page instead of clearing the screen."
