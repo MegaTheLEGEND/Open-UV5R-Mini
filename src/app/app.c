@@ -126,12 +126,9 @@ static char     s_ch_name[13];
 static bool     s_xf_ok;                 /* external flash answered */
 static bool     s_ptt_down;
 #if INPUT_ENABLE
-static bool     s_ptt_a, s_ptt_b;       /* the debounced PTT contacts, for the input feature (app/input.c) */
+static uint32_t s_ptt_filtered;         /* voice debounce state, also used to keep handoffs muted during CW waits */
 #endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
-#if INPUT_ENABLE
-static void contact_poll(void);         /* the contacts inside a CW wait, below */
-#endif
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
 static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
@@ -4269,15 +4266,13 @@ AppTxRefusal_t APP_TxRefusal(void)
 }
 
 #if INPUT_ENABLE
-/* radio.c's weak call: the contacts inside a CW wait. */
-void APP_ContactPoll(void) { contact_poll(); }
-
 /* The core's contacts during a bounded radio wait (radio.h, APP_ContactPoll): a CW session's tick is 2 ms, but a mark's
  * 4 ms ramp and its 1 + 5 ms settle run inside RADIO_CwKeyTx, and a tap there must still reach the app. Reads the
  * keyboard only: no UART, display or BK4819 work. An edge seen here carries the current tick's time. */
-static void contact_poll(void)
+void APP_ContactPoll(void)
 {
-	INPUT_Tick(gAppsUptimeMs, s_key_held, KEYBOARD_IsPttPressed(), KEYBOARD_IsPtt2Pressed());
+	uint32_t raw = INPUT_PttMask(KEYBOARD_IsPttPressed(), KEYBOARD_IsPtt2Pressed());
+	INPUT_Tick(gAppsUptimeMs, s_key_held, raw, raw | s_ptt_filtered);
 }
 #endif
 static bool     s_asleep;
@@ -5011,7 +5006,17 @@ void APP_Tick(void)
 	 * start-up, so PTT-B (PA12) reads low for a while as the board powers up. A PTT held at power-on is ignored
 	 * until it is let go. */
 	bool raw_a = KEYBOARD_IsPttPressed(), raw_b = KEYBOARD_IsPtt2Pressed();
-	bool ptt_a = ptt_debounced(raw_a, 0), ptt_b = ptt_debounced(raw_b, 1);
+#if INPUT_ENABLE
+	/* MORSE debounces both paddles itself. The 40/150 ms voice filter can miss taps and hide release gaps. */
+	bool cw_ptt = IS_MORSE && INPUT_Claimed(INPUT_PTT);
+	uint32_t raw_ptt = INPUT_PttMask(raw_a, raw_b);
+#else
+	const bool cw_ptt = false;
+#endif
+	bool ptt_a = ptt_debounced(raw_a && !cw_ptt, 0), ptt_b = ptt_debounced(raw_b && !cw_ptt, 1);
+#if INPUT_ENABLE
+	s_ptt_filtered = INPUT_PttMask(ptt_a, ptt_b);
+#endif
 	if (!s_ptt_armed) {
 		if (raw_a || raw_b)
 			s_ptt_arm_ms = 0;
@@ -5020,7 +5025,8 @@ void APP_Tick(void)
 		ptt_a = ptt_b = false;
 	}
 	/* LOCK PTT on and the keys locked: PTT does nothing (said once a press) */
-	if (s_lock_ptt && gStock.raw[SET_KEY_LOCK] && !s_ptt_down) {
+	bool ptt_locked = s_lock_ptt && gStock.raw[SET_KEY_LOCK] && !s_ptt_down;
+	if (ptt_locked) {
 		static bool said;
 		if ((ptt_a || ptt_b) && !said)
 			note("LOCKED: HOLD #", COLOR_WARN);
@@ -5028,8 +5034,7 @@ void APP_Tick(void)
 		ptt_a = ptt_b = false;
 	}
 #if INPUT_ENABLE
-	s_ptt_a = ptt_a;                     /* the contacts as they are, for the input feature (app/input.c) */
-	s_ptt_b = ptt_b;
+	uint32_t app_ptt = cw_ptt && s_ptt_armed && !ptt_locked ? raw_ptt : INPUT_PttMask(ptt_a, ptt_b);
 	/* An app that claimed one reads it through the feature's down() and edges() instead: it does not key the radio,
 	 * leave the app or answer a call, and one held since the app left (INPUT_Reset) is not the radio's until it has been
 	 * let go. */
@@ -5245,7 +5250,7 @@ void APP_Tick(void)
 
 	k = key_event();
 #if INPUT_ENABLE
-	INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);   /* the contacts, after this tick's key */
+	INPUT_Tick(gAppsUptimeMs, s_key_held, app_ptt, raw_ptt | s_ptt_filtered);
 	/* a key an app claimed is that app's: it is read through the feature's down() and edges() and goes no further here
 	 * (EXIT cannot be claimed). s_key_held still knows it is down, and the feature has its edge. */
 	if (k != KEY_INVALID && (unsigned)KEY_BASE(k) < 32u && INPUT_Taken(INPUT_BIT((unsigned)KEY_BASE(k))))

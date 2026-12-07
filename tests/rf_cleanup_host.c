@@ -96,7 +96,7 @@ static void open_app(bool claim, bool ptt_down)
 	if (claim)
 		ok(INPUT_Claim(INPUT_PTT), "claim PTT");
 	if (ptt_down)
-		INPUT_Tick(now, KEY_INVALID, true, false);
+		INPUT_Tick(now, KEY_INVALID, INPUT_BIT(INPUT_PTT_A), INPUT_BIT(INPUT_PTT_A));
 }
 
 static void begin(bool claim, bool ptt_down)
@@ -196,7 +196,7 @@ int main(void)
 	INPUT_Release(INPUT_PTT);
 	gone();                         /* the app leaves while the PTT is still down */
 	ok(INPUT_Taken(INPUT_PTT), "a PTT still held at app leave is muted until it is let go");
-	INPUT_Tick(now + 10u, KEY_INVALID, false, false);
+	INPUT_Tick(now + 10u, KEY_INVALID, 0, 0);
 	ok(!INPUT_Taken(INPUT_PTT), "letting go clears the post-leave mute");
 	finished("TOT with PTT held: claim released, leave mutes until let go", true);
 
@@ -215,7 +215,7 @@ int main(void)
 	begin(true, true);              /* PTT held through the leave: muted until let go */
 	gone();
 	ok(INPUT_Taken(INPUT_PTT), "a PTT held through the leave is not the radio's yet");
-	INPUT_Tick(now + 10u, KEY_INVALID, false, false);
+	INPUT_Tick(now + 10u, KEY_INVALID, 0, 0);
 	ok(!INPUT_Taken(INPUT_PTT), "let go since: the radio has it again");
 
 	reset();

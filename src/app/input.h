@@ -29,6 +29,10 @@
 #define INPUT_POWER 26u               /* refused: the power switch stays the core's */
 #define INPUT_BIT(c) (1ul << (c))
 #define INPUT_PTT   (INPUT_BIT(INPUT_PTT_A) | INPUT_BIT(INPUT_PTT_B))
+static inline uint32_t INPUT_PttMask(bool a, bool b)
+{
+	return (a ? INPUT_BIT(INPUT_PTT_A) : 0u) | (b ? INPUT_BIT(INPUT_PTT_B) : 0u);
+}
 /* Every contact there is: the keypad's own codes (KEY_EQUALS to KEY_HASH, 0 to 20) and the two PTTs. The power switch
  * and the codes above the keypad (21 to 23) are not contacts. */
 #define INPUT_KEYS  (INPUT_BIT(KEY_EQUALS) | INPUT_BIT(KEY_VM) | INPUT_BIT(KEY_AB) | INPUT_BIT(KEY_LAMP) | \
@@ -82,11 +86,13 @@ _Static_assert(sizeof(void *) != 4 || sizeof(InputEdge_t) == 8, "InputEdge_t: an
 void     INPUT_Open(const void *owner);
 void     INPUT_Reset(const void *owner);
 void     INPUT_Foreground(bool fg);
-void     INPUT_Tick(uint32_t now_ms, KEY_Code_t held, bool ptt_a, bool ptt_b);
+/* PTT levels shown to the app, and contacts still held physically or by the voice filter. */
+void     INPUT_Tick(uint32_t now_ms, KEY_Code_t held, uint32_t ptt, uint32_t ptt_held);
 uint32_t INPUT_Down(void);
 uint8_t  INPUT_Edges(InputEdge_t *out, uint8_t max);
 bool     INPUT_Claim(uint32_t mask);
 void     INPUT_Release(uint32_t mask);
+bool     INPUT_Claimed(uint32_t mask);
 bool     INPUT_Taken(uint32_t mask);               /* claimed, or held since an app left: not the radio's */
 
 #endif

@@ -44,8 +44,10 @@ def main():
         return 0 if cond else 1
 
     rc |= ok('#include "app/input.h"' in app, 'app.c: the input feature is there')
-    rc |= ok('INPUT_Tick(gAppsUptimeMs, s_key_held, s_ptt_a, s_ptt_b);' in app,
-             'app.c: the contacts are read every tick, after the keys, on the system\'s clock')
+    tick = body(app, 'void APP_Tick(void)')
+    sample = 'INPUT_Tick(gAppsUptimeMs, s_key_held, app_ptt, raw_ptt | s_ptt_filtered);'
+    rc |= ok(sample in tick and tick.index('k = key_event();') < tick.index(sample),
+             'app.c: the contacts are read every tick, after the keys, with a separate handoff level')
     at = app.rindex('static void app_open(')
     ao = app[at:app.index(chr(10) + '}' + chr(10), at)]
     rc |= ok('INPUT_Open(a);' in ao and ao.index('INPUT_Open(a);') < ao.index('a->enter();'),
@@ -53,8 +55,11 @@ def main():
     rc |= ok('ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));' in app
              and 'ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));' in app,
              'app.c: a claimed PTT (or one held since the app left) does not key the radio or leave the app')
-    rc |= ok(app.index('s_ptt_a = ptt_a;') < app.index('ptt_a = ptt_a && !INPUT_Taken'),
+    feature_ptt = 'uint32_t app_ptt = cw_ptt && s_ptt_armed && !ptt_locked ? raw_ptt : INPUT_PttMask(ptt_a, ptt_b);'
+    rc |= ok(feature_ptt in tick and tick.index(feature_ptt) < tick.index('ptt_a = ptt_a && !INPUT_Taken'),
              'app.c: the feature sees the contact before the claim takes it out of the radio\'s own handling')
+    rc |= ok('bool cw_ptt = IS_MORSE && INPUT_Claimed(INPUT_PTT);' in tick,
+             'app.c: raw paddle levels are limited to MORSE while it owns both contacts')
     leave = body(app, 'static void app_leave(')
     lv = body(app, 'static void app_leave(const AppDef_t *a)')
     rc |= ok('INPUT_Reset(a);' in lv and lv.index('INPUT_Reset(a);') < lv.index('if (a && s_bg != a)'),

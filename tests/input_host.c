@@ -31,7 +31,8 @@ static void ok(bool cond, const char *what)
 static void tick(KEY_Code_t held, bool ptt_a, bool ptt_b)
 {
 	now += 10;
-	INPUT_Tick(now, held, ptt_a, ptt_b);
+	uint32_t ptt = INPUT_PttMask(ptt_a, ptt_b);
+	INPUT_Tick(now, held, ptt, ptt);
 }
 
 int main(void)
@@ -119,6 +120,22 @@ int main(void)
 	ok(INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "still down: still not");
 	tick(KEY_INVALID, false, false);
 	ok(!INPUT_Taken(INPUT_BIT(INPUT_PTT_B)), "and when it goes up");
+
+	const uint32_t ptt_b = INPUT_BIT(INPUT_PTT_B);
+	INPUT_Open(&s_app_a);
+	ok(INPUT_Claim(INPUT_PTT) && INPUT_Claimed(INPUT_PTT), "the keyer claims both contacts");
+	INPUT_Tick(++now, KEY_INVALID, ptt_b, ptt_b);
+	INPUT_Release(INPUT_PTT);
+	INPUT_Reset(&s_app_a);
+	/* After EXIT, the voice filter initially reports up even while the contact is still down. */
+	INPUT_Tick(++now, KEY_INVALID, 0, ptt_b);
+	ok(INPUT_Taken(ptt_b), "switching filters while held does not return PTT-B to voice TX");
+	INPUT_Tick(++now, KEY_INVALID, ptt_b, ptt_b);
+	ok(INPUT_Taken(ptt_b), "voice debounce completing during the same press leaves PTT-B muted");
+	INPUT_Tick(++now, KEY_INVALID, 0, ptt_b);
+	ok(INPUT_Taken(ptt_b), "holdoff lasts until both the physical contact and the voice filter are up");
+	INPUT_Tick(++now, KEY_INVALID, 0, 0);
+	ok(!INPUT_Taken(ptt_b), "a new press can reach voice TX after the handoff release");
 
 	/* a new app sees no edge from before it opened: the key that opened it is not one of its own */
 	tick(KEY_MENU, false, false);               /* the key that opens it */
