@@ -30,7 +30,8 @@ carries over to this radio.
 | [Keys and shortcuts](keys.md) | Every key, the F key, held keys, typing text |
 | [The menu](menu.md) | All sections and all items, with their values |
 | [Features](features.md) | What the firmware can do, and what has been tried on a radio |
-| [Apps](apps.md) | The four built-in apps and the ones you can install |
+| [Apps](apps.md) | The built-in apps, how apps behave, and an index of every one |
+| [Listening](apps-listen.md), [Tools](apps-tools.md), [Digital](apps-digital.md), [Games](apps-games.md), [Bluetooth](apps-bluetooth.md) | Every app, with what it shows and what each key does |
 | [Bluetooth](bluetooth.md) | Scanning, beacons, the serial link, pairing, CHIRP without a cable |
 | [Computer and cable](computer.md) | The web page, CHIRP, and controlling the radio from a PC |
 | [Updates](updates.md) | Apps and system updates into a running radio |

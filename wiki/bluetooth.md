@@ -17,6 +17,8 @@ LE, run from the main loop, so Bluetooth costs power only while an app uses it.
 | BT INFO | The radio's Bluetooth address and what the chip can do |
 | FIND HUB | A tracker signal Android phones nearby report. Off by default and experimental |
 
+Each of these apps, with its keys, is on [Bluetooth apps](apps-bluetooth.md).
+
 ## Pairing
 
 `5` in BT SERIAL or BT CHIRP puts the radio in pairing mode for 60 seconds. On the phone or PC, pick the

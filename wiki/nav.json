@@ -7,8 +7,13 @@
     "keys": "Every key of the UV-5R Mini, what it does, what it does when held, and how to type on the keypad.",
     "menu": "The radio's menu, section by section: CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, BUTTON MAP and ABOUT.",
     "features": "What the firmware can do and what has been tried on a radio so far.",
-    "apps": "The apps built into the radio and the ones you can install from the web page.",
-    "bluetooth": "Bluetooth on the UV-5R Mini: scanning, beacon, the serial link, pairing, CHIRP without the cable.",
+    "apps": "The apps built into the radio, how apps behave, and an index of every app with its own keys.",
+    "apps-listen": "Every receive-only app: marine, GLASS, satellites, P25, NXDN, DMR, pager and MPT 1327.",
+    "apps-tools": "The measurement and lookup apps: spectrum, waterfall, signal meter, channels, frequency list and the rest.",
+    "apps-digital": "APRS, Morse, CW beacon, text messages, AES text, MDC ID and sub-GHz remotes.",
+    "apps-games": "Snake, breakout, dodge, reflex and mines.",
+    "apps-bluetooth": "Bluetooth apps: scan, beacon, serial, CHIRP, info, find hub, Bitchat, audio link and BLE spam.",
+    "bluetooth": "Bluetooth on the UV-5R Mini: the menu, pairing, and the serial link.",
     "computer": "The web page: building and flashing, installing apps, settings and the remote control.",
     "updates": "Updating the firmware and its apps, by cable or Bluetooth, without flashing again.",
     "help": "If something goes wrong: crashes, a radio that will not start, recovery and the messages the radio shows.",
@@ -17,7 +22,7 @@
   "groups": [
     { "name": "Start here", "pages": ["home", "install", "screen", "keys"] },
     { "name": "Using the radio", "pages": ["menu", "features"] },
-    { "name": "Apps", "pages": ["apps", "bluetooth"] },
+    { "name": "Apps", "pages": ["apps", "apps-listen", "apps-tools", "apps-digital", "apps-games", "apps-bluetooth", "bluetooth"] },
     { "name": "Computer and cable", "pages": ["computer", "updates"] },
     { "name": "Help and work", "pages": ["help", "contribute"] }
   ]
