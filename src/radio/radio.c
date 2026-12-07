@@ -699,12 +699,15 @@ static void beep_end(void)
  * the state stays open for the 150 ms so scan and dual watch see no difference. While the chip's squelch is open the
  * level has to stay 8 dB under what has been heard for 100 ms before the audio is muted: a dip of a few ticks is a
  * fading voice (2026-12-04: 30 ms of it chopped a signal that was still there, while the green LED said RX), a loss
- * that lasts is the station gone and the chip not caught up yet. A signal back above the level is heard again.
+ * that lasts is the station gone and the chip not caught up yet. A signal back above the level is heard again, and one
+ * that stays far weaker (about 30 dB at once) with the squelch still open is taken as the new level after 600 ms (as in 1.0.21): without that,
+ * the rest of its transmission stayed muted.
  *
  * The level is compared with what has been heard, never with REG_78's open level: on a radio (2026-12-05) the RSSI
  * read a step or more under that level with a strong signal, and a 100 ms compare against it muted the whole signal.
  * The average is held while the audio is cut, so a station that comes back is heard at once. */
 #define TAIL_LOSS_TICKS 10u
+#define TAIL_WEAKER_TICKS 60u
 static void tail_cut(bool sq)
 {
 	uint8_t o, c;
@@ -717,6 +720,10 @@ static void tail_cut(bool sq)
 		if (!s_cut)                      /* held while cut: the level a station has to come back to */
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 		s_gone = faded ? (s_gone < 255u ? (uint8_t)(s_gone + 1u) : s_gone) : 0;
+		if (s_gone >= TAIL_WEAKER_TICKS) {
+			s_sig_avg = (uint16_t)(s_rssi * 8u);
+			s_gone = 0;
+		}
 		cut = s_gone >= TAIL_LOSS_TICKS;
 	} else {
 		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */

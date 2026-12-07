@@ -360,6 +360,10 @@ int main(void)
 		rssi = 180;
 		ticks(1);
 		CHECK(af == BK4819_AF_FM, "a signal back above the level is heard again");
+		ticks(20);
+		rssi = 110;                          /* far weaker and staying, but above the squelch: still a signal */
+		ticks(70);
+		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM, "a signal that stays weaker is heard after 600 ms");
 		rssi = (uint16_t)(reg78 >> 8);        /* at the open level: the chip opens */
 		ticks(5);
 		rssi = (uint16_t)((reg78 >> 8) - 1);  /* a radio's RSSI read sat under that level with a strong signal (2026-12-05) */
