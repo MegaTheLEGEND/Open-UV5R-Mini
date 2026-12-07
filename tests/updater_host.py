@@ -146,7 +146,8 @@ def shelf_test(new_radio, mods):
     put(a)
     put(b)
     want = {'TOY': (30, 0x100, zlib.crc32(a)), 'BIG ONE': (64, 0x100, zlib.crc32(b))}
-    check(shelf() == (255 - 1 - 5, want), 'shelf: two apps, 1 and 5 sectors')
+    # each app also keeps two sectors for its own bytes (SHELF_DATA, src/module/shelf.h)
+    check(shelf() == (255 - 3 - 7, want), 'shelf: two apps, 3 and 7 sectors')
     check(opened(30).startswith('OPENED SLOT'), 'shelf: opened without a restart: ' + opened(30))
     check(opened(30) == 'OPENED SLOT 0', 'again: nothing is written')
     check(opened(64) == 'OPENED SLOT 4', 'the other one: four sectors')
@@ -512,7 +513,14 @@ def main():
         r = new_radio()
         r.answer = 'MENU'
         got = []
-        U.update(r, bytes(img2), frm, only=set(), out=got.append)
+        try:
+            U.update(r, bytes(img2), frm, only=set(), out=got.append)
+        except SystemExit as e:
+            # Since the app API (2026-12-04) the system packed whole is bigger than the stage. A patch against a known
+            # build still fits; without one the tools ask for a full cable update. Printed, so it is not forgotten.
+            check(frm is None and 'too big' in str(e), 'system, %s: KNOWN LIMIT, refused (%s)' % (what, e))
+            r.quit()
+            continue
         f = r.quit()
         j = 0x01E52000 - 0x01E00000 + 0x4000
         check(f[j:j + 4] == b'OUJ1', 'system, %s (%s): journal ready' % (what, got[1]))

@@ -30,7 +30,9 @@ def main():
     b = os.path.join(a.root, 'build', 'fw')
     nrf = (stock, fws('uv5rmini-fw-to-stock-nrf-v0.27-hw1.7-1.1.0.patch.json'), a.app or os.path.join(b, 'firmware.bin'))
     nrfb = (fws('stock-nrfb-v0.04.ufw'), fws('uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json'), os.path.join(b, 'firmware-nrfb.bin'))
+    nrfb05 = (fws('stock-nrfb-v0.05.ufw'), fws('uv5rmini-fw-to-stock-nrfb-v0.05-hw1.7-1.1.2.patch.json'), nrfb[2])
     ok = one('nrf', nrf, nrfb, a.root) & one('nrfb', nrfb, nrf, a.root)
+    ok &= one('nrfb05', nrfb05, nrf, a.root) & one('nrfb05', nrfb05, nrfb, a.root)    # and V0.04 refused for V0.05
     print('ALL OK' if ok else 'FAILED')
     sys.exit(0 if ok else 1)
 

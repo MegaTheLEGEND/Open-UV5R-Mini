@@ -58,6 +58,9 @@ LAYOUT = {
             'stock_hdr': '0000fffff4a00f00083e000000ffffff4c4f414445522e42494e000000000000'},
     'nrfb': {'vm': 0x95000, 'vm_end': 0xFD000, 'hdr': 0xF91BC,
              'stock_hdr': '0000ffffbc910f00403d000000ffffff4c4f414445522e42494e000000000000'},
+    # V0.05: the same layout as V0.04 and a loader as long as NRF's (the allocator is unchanged from V0.04)
+    'nrfb05': {'vm': 0x95000, 'vm_end': 0xFD000, 'hdr': 0xF90F4,
+               'stock_hdr': '0000fffff4900f00083e000000ffffff4c4f414445522e42494e000000000000'},
 }
 L = LAYOUT['nrf']
 LOADER_HDR = L['hdr']
@@ -148,7 +151,7 @@ def run_case(lib, stock, image, expect_ok):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--radio', choices=('nrf', 'nrfb'), default='nrf')
+    ap.add_argument('--radio', choices=('nrf', 'nrfb', 'nrfb05'), default='nrf')
     ap.add_argument('--stock')
     ap.add_argument('--firmware')
     a = ap.parse_args()
@@ -156,7 +159,10 @@ def main():
     L = LAYOUT[a.radio]
     LOADER_HDR, STOCK_HDR = L['hdr'], bytes.fromhex(L['stock_hdr'])
     no_loader = None
-    if a.radio == 'nrfb':
+    if a.radio == 'nrfb05':
+        a.stock = a.stock or os.path.join(ROOT, 'firmware', 'stock-nrfb-v0.05.ufw')
+        a.firmware = a.firmware or os.path.join(ROOT, 'build', 'open-uv5r-mini-nrfb-v0.05.ufw')
+    elif a.radio == 'nrfb':
         a.stock = a.stock or os.path.join(ROOT, 'firmware', 'stock-nrfb-v0.04.ufw')
         a.firmware = a.firmware or os.path.join(ROOT, 'build', 'open-uv5r-mini-nrfb.ufw')
         # NRFB's stock file and MM9PDY's NRFB layout loader (L1-v2) live in tools/uv5r_flasher.py's KINDS now: the
@@ -168,7 +174,7 @@ def main():
     else:
         a.stock = a.stock or os.path.join(ROOT, 'firmware', 'stock-nrf-v0.27.ufw')
         a.firmware = a.firmware or os.path.join(ROOT, 'build', 'open-uv5r-mini-nrf-v0.27.patch.json')
-    lib = build_dll(a.radio == 'nrfb')
+    lib = build_dll(a.radio != 'nrf')
     lib.UPDATE_Run.argtypes = [ctypes.POINTER(Port)]
     stock = open(a.stock, 'rb').read()
     image, name, _ = F.load_firmware(a.stock, a.firmware)

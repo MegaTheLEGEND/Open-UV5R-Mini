@@ -1,5 +1,5 @@
-// MORSE's CW RADIO screen in the built image in the emulator: the image's APP_RF marker, opened from BUTTON MAP, 5 into
-// CW RADIO, the first frame, EXIT back to MORSE, EXIT to MAIN with the radio receiving.
+// MORSE's CW RADIO screen in the built image in the emulator: the image's APP_RF marker, opened from BUTTON MAP into
+// CW RADIO, the first frame, EXIT to MAIN with the radio receiving.
 // The keying itself is tests/cw_app_host.py's and tests/radio_host.py's: in this emulator the serve link is the cable,
 // and app/serialguard.c refuses a CW grant for 500 ms after any remote command (its point: the cable is not the app's),
 // so the harness cannot put the screen in CW TX and hold a contact without tripping the guard it is testing. The one
@@ -71,19 +71,14 @@ try {
   check(await r.set('= PRESS', m.name), 'MORSE in BUTTON MAP');
   r.texts.length = 0;
   await r.key('EQ');
-  check((await r.state()).includes('app MORSE'), 'MORSE opens');
-  r.texts.length = 0;
-  await r.key('5');
   await r.wait(400);
-  check(r.texts.some(t => t.includes('CW RADIO')), 'CW RADIO draws its title');
+  check((await r.state()).includes('app MORSE'), 'MORSE opens');
+  check(r.texts.some(t => t.includes('CW RADIO')), 'straight into CW RADIO (MORSE 1.5)');
   check(r.texts.some(t => t.includes('PTT-A DIT')), 'CW RADIO shows the paddles');
   check(r.texts.some(t => /WPM/.test(t)), 'CW RADIO shows the speed');
-  check(r.texts.some(t => t.includes('LOCAL READY')), 'the screen starts in LOCAL practice, no grant asked for');
-  check((await r.state()).includes('app MORSE'), 'the CW screen is MORSE, not another app');
+  check(r.texts.some(t => t.includes('CW READY')), 'ready, nothing keyed');
   await r.key('EXIT');
   await r.wait(300);
-  check((await r.state()).includes('app MORSE'), 'EXIT from CW RADIO goes back to MORSE');
-  await r.key('EXIT');
   check((await r.state()).includes('screen MAIN'), 'EXIT leaves MORSE');
   const tx = await reg(0x52);
   check((tx & 0x8000) === 0, `after EXIT the radio is receiving (REG_52 ${tx.toString(16)})`);

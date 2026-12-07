@@ -69,11 +69,16 @@
     <h2 id="h-radio" class="label"><span class="n">1</span> Radio</h2>
     <div class="body">
       <p>Switch the radio off, hold <kbd>8</kbd> and switch it on. For a second the screen shows its kind:</p>
+      <p class="small">On an NRFB radio also check <b>MENU › Radio Info</b> for the firmware version, V0.04 or V0.05.
+        A V0.05 radio that is sent the V0.04 file does not start. Our firmware shows V0.04 on both, so write yours
+        down before the first flash.</p>
       <div class="choice" role="radiogroup" aria-label="Radio kind">
         <label class="opt"><input type="radio" name="variant" value="nrf" autocomplete="off">
           <span class="lcd">5RMINI NRF</span><span class="sub">stock V0.27</span></label>
         <label class="opt"><input type="radio" name="variant" value="nrfb" autocomplete="off">
-          <span class="lcd">5RMINI NRFB</span><span class="sub">stock V0.04 · tried on one radio</span></label>
+          <span class="lcd">5RMINI NRFB</span><span class="sub">stock V0.04</span></label>
+        <label class="opt"><input type="radio" name="variant" value="nrfb05" autocomplete="off">
+          <span class="lcd">5RMINI NRFB</span><span class="sub">stock V0.05 · never tried</span></label>
       </div>
       <p id="variant-msg" class="msg"></p>
       <div id="files" hidden>
@@ -188,8 +193,7 @@
           the ROM rescue mode, and I have a full flash backup of it.</label>
       </div>
       <div id="nrfb-risk" class="rescue" hidden>
-        <p><b>NRFB has been tried on one radio.</b> Someone flashed it from this page and it started with its calibration
-          read. That is one radio. If it doesn't start on yours, or its update mode doesn't work there, the cable can't bring
+        <p><b>NRFB has been tried by very few people, and only with stock V0.04.</b> Nobody has run it on a V0.05 radio. If it doesn't start on yours, or its update mode doesn't work there, the cable can't bring
           the radio back.</p>
         <label class="ack"><input type="checkbox" id="ack-nrfb" autocomplete="off"> My radio shows <span class="lcd sm">5RMINI
           NRFB</span> and I accept that very few have tried this.</label>

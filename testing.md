@@ -480,6 +480,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[-\] NRFB radio (stock V0.04): flash from the page with NRFB picked, then the same list from section 1. A user did: it starts, CALIB OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03); the rest of the list not reported yet
 - \[ \] NRFB: the microphone is as loud as on stock V0.04 (the 6-bit gain), and the V0.04-only init registers did not make receive or transmit worse
 - \[ \] NRFB: back to stock V0.04 from the page
+- \[ \] Receive (1.0.22): a station that gets much weaker mid-transmission but keeps the squelch open is still heard
+- \[ \] NRFB V0.05: flash from the page with stock V0.05 picked: it starts, CALIB OK, receive and transmit
+- \[ \] NRFB V0.05: update mode again (PTT-A + `=`), a second flash works, and back to stock V0.05 from the page
 
 ## 8. Menu pages (the flicker when a page changes)
 

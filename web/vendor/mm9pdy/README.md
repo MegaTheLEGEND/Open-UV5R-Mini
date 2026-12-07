@@ -1,4 +1,7 @@
-# MM9PDY's to-stock patches (UV-5R Mini: NRF V0.27, loader 1.1.0; NRFB V0.04, 1.0.0)
+# MM9PDY's to-stock patches (UV-5R Mini: NRF V0.27, loader 1.1.0; NRFB V0.04, 1.0.0; NRFB V0.05, 1.1.2)
+
+The NRFB V0.05 patch (`uv5rmini-fw-to-stock-nrfb-v0.05-hw1.7-1.1.2.patch.json`, SHA-256 `bbc7b4af…ffc016`) is an
+unmodified copy from the same folder at commit `6e0811e1`, under the same terms (`LICENSE.md` is unchanged there).
 
 The NRFB patch (`uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json`, SHA-256 `55de0166…9c3fefe`) is an unmodified copy
 from the same folder and commit as the NRF one, under the same terms.

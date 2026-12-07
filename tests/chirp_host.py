@@ -38,6 +38,7 @@ def build(link):
                     '-DPROGRAM_BT=%d' % bt, '-I', src,
                     os.path.join(ROOT, 'tests', 'chirp_host.c'), os.path.join(src, 'app', 'program.c'),
                     os.path.join(src, 'app', 'serial.c'),
+                    os.path.join(src, 'app', 'serialguard.c'),
                     os.path.join(src, 'store', 'settings.c'), os.path.join(src, 'radio', 'tones.c'), '-o', dll],
                    check=True)
     return ctypes.CDLL(dll)

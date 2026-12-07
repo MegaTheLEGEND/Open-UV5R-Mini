@@ -196,6 +196,11 @@ NRFB_STOCK_UFW ?= firmware/stock-nrfb-v0.04.ufw
 NRFB_TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json
 NRFB_REF_UFW := build/stock-nrfb-flashable-reference.ufw
 NRFB_UFW := build/open-uv5r-mini-nrfb.ufw
+# NRFB radios shipped with V0.05 take the same firmware in their own stock file, with their own loader (make ufw-nrfb05)
+NRFB05_STOCK_UFW ?= firmware/stock-nrfb-v0.05.ufw
+NRFB05_TO_STOCK_PATCH ?= firmware/uv5rmini-fw-to-stock-nrfb-v0.05-hw1.7-1.1.2.patch.json
+NRFB05_REF_UFW := build/stock-nrfb05-flashable-reference.ufw
+NRFB05_UFW := build/open-uv5r-mini-nrfb-v0.05.ufw
 
 # Icons: assets/icons/*.txt -> src/ui/icons.c / icons.h (generated, committed; docs/LAYOUT.md).
 assets:
@@ -212,6 +217,14 @@ ufw: $(TARGET).bin $(BASE_UFW)
 $(NRFB_REF_UFW): $(NRFB_STOCK_UFW) $(NRFB_TO_STOCK_PATCH)
 	@mkdir -p build
 	$(PYTHON) tools/ufwpatch.py apply $(NRFB_TO_STOCK_PATCH) $(NRFB_STOCK_UFW) -o $@
+
+$(NRFB05_REF_UFW): $(NRFB05_STOCK_UFW) $(NRFB05_TO_STOCK_PATCH)
+	@mkdir -p build
+	$(PYTHON) tools/ufwpatch.py apply $(NRFB05_TO_STOCK_PATCH) $(NRFB05_STOCK_UFW) -o $@
+
+ufw-nrfb05: $(NRFB_TARGET).bin $(NRFB05_REF_UFW)
+	$(PYTHON) tools/mkufw.py --base $(NRFB05_REF_UFW) --app $(NRFB_TARGET).bin -o $(NRFB05_UFW)
+	$(PYTHON) tools/ufwcheck.py $(NRFB05_UFW) --app $(NRFB_TARGET).bin
 
 ufw-nrfb: $(NRFB_TARGET).bin $(NRFB_REF_UFW)
 	$(PYTHON) tools/mkufw.py --base $(NRFB_REF_UFW) --app $(NRFB_TARGET).bin -o $(NRFB_UFW)

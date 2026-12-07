@@ -71,7 +71,21 @@ KINDS = {
         'writes': [(0x1000, 0x7C000), (0xF9000, 0xFD000)],
         'patchResult': '9b6aa8a777c0c64540592db3b059ab67befbe73182b4277a5c173487dcb4c890',
     },
+    # NRFB radios shipped with V0.05 ("Mini 5"): the same layout and the same firmware as V0.04, but another loader.
+    # Per MM9PDY's notes such a radio takes the V0.04 file, erases its firmware and then does not start. The radio
+    # can't be told apart over the cable, so the stock file the user gives is what decides.
+    'nrfb05': {
+        'label': 'NRFB', 'stockName': 'V0.05', 'stockFile': 'stock-nrfb-v0.05.ufw', 'base': 'nrfb-v0.05',
+        'vm': 0x95000, 'stockSha': '054bddccd181b615b6f367179fada95f67b4f1b8611153e4f3d2836b86222772',
+        'windows': [(0x4100, 0x7BE4C), (0x4000, 0x4004), (0x4020, 0x4024)],
+        'loaders': {'bb3e038cde0412127992206cb1461b6ce7bc5e21273c1f2b0d2a09a46ca649da': 'NRFB V0.05 (1.1.2)'},
+        'writes': [(0x1000, 0x7C000), (0xF9000, 0xFD000)],
+        'patchResult': '6d5e478d4aa6ff80324d766289d5f9ba4e1377404cfc8665abf13d5f1fad0322',
+    },
 }
+# the stock file with the loader added, per kind (make ufw / ufw-nrfb / ufw-nrfb05), in build/
+REFERENCE = {'nrf': 'stock-flashable-reference.ufw', 'nrfb': 'stock-nrfb-flashable-reference.ufw',
+             'nrfb05': 'stock-nrfb05-flashable-reference.ufw'}
 
 # Roadmap 1.9: the cable update mode the image's app must keep, or the radio can only be recovered with the case open.
 # Stock v0.27 app code that the update mode runs (entry, screen, UART, parser, record, reset, loader store, and the
@@ -307,7 +321,8 @@ def check_image(img, stock, kind=None, pinned_patch=False):
     res.append(('Stock bytes', len(fl) == len(sfl) and not out,
                 'only the app window differs' if not out else 'differs at SoC 0x%X' % (FLASH_SOC + out[0])))
     ik = kind_of_flash(fl)
-    res.append(('Kind', ik == k, K['label'] if ik == k else
+    same = ik is not None and KINDS[ik]['vm'] == K['vm']      # V0.04 and V0.05 share a layout: the loader tells
+    res.append(('Kind', same, K['label'] if same else
                 'not an %s image%s' % (K['label'], '' if ik is None else ' (that is ' + KINDS[ik]['label'] + ')')))
     _, sapp, _ = area_report(sfl)
     mode, detail = update_mode_status(app, sapp, kind=k)
@@ -333,10 +348,11 @@ def load_firmware(stock_path, fw_path, kind=None):
         raise ValueError('%s is not a stock UV-5R Mini .ufw (neither %s); see the README, "Which radio"'
                          % (os.path.basename(stock_path), ' nor '.join(v['stockFile'] for v in KINDS.values())))
     if kind and kind not in KINDS:
-        raise ValueError('kind %r: expected nrf or nrfb' % (kind,))
+        raise ValueError('kind %r: expected nrf, nrfb or nrfb05' % (kind,))
     if kind and kind != k:
         raise ValueError('%s is the stock file of %s radios (stock %s), not %s'
-                         % (os.path.basename(stock_path), KINDS[k]['label'], KINDS[k]['stockName'], KINDS[kind]['label']))
+                         % (os.path.basename(stock_path), KINDS[k]['label'], KINDS[k]['stockName'],
+                            KINDS[kind]['label'] + ' ' + KINDS[kind]['stockName']))
     if fw_path.lower().endswith('.json'):
         p = json.load(open(fw_path, encoding='utf-8'))
         if p.get('base') != KINDS[k]['base']:
@@ -706,7 +722,8 @@ NO_PING_ANSWER = ('No radio in update mode answered. Nothing was sent that the r
 NOTHING_WRITTEN = ('The radio restarted without writing anything: the loader refused the file, or never ran, so the '
                    'flash was not touched and the radio starts as before. Check that it is the kind you gave the tool: '
                    'switch it off, hold 8, switch it on, and see whether it says 5RMINI NRF or 5RMINI NRFB; then give '
-                   'that kind\'s stock file (stock-nrf-v0.27.ufw or stock-nrfb-v0.04.ufw). If it is the right kind, its '
+                   'that kind\'s stock file (stock-nrf-v0.27.ufw, stock-nrfb-v0.04.ufw or stock-nrfb-v0.05.ufw). If it is the '
+                   'right kind, its '
                    'stock firmware is another version than the file\'s.')
 # The radio read the image and stopped before its loader took over: nothing was written.
 APP_STAGE_STOPPED = ('The radio\'s own stage fetched the image and then stopped before its loader took over, so nothing was '
@@ -951,7 +968,10 @@ def cli(a):
         print('%-12s %s %s' % (c, 'ok ' if ok else 'BAD', d))
     if not all(ok for _, ok, _ in checks):
         raise SystemExit('FAILED: not flashing')
-    if k == 'nrfb':
+    if k.startswith('nrfb'):
+        print('NRFB %s: use this only on a radio that shipped with stock %s (MENU > Radio Info, before the first '
+              'flash). The other version\'s file leaves the radio unable to start.' % (KINDS[k]['stockName'],
+                                                                                 KINDS[k]['stockName']))
         print('NRFB: our firmware has run on one radio so far. Charge the battery and keep the cable in until it '
               'restarts. Never put this file on an NRF radio: their settings and calibration sit 4 KB apart.')
     if a.port == 'emu':
@@ -1027,7 +1047,7 @@ def gui():
         ttk.Button(frm, text='Browse...', command=lambda: var.set(
             filedialog.askopenfilename(filetypes=types) or var.get())).grid(row=row, column=2)
 
-    picker(0, 'Stock .ufw (V0.27 or V0.04)', v_stock, [('UFW', '*.ufw'), ('All', '*.*')])
+    picker(0, 'Stock .ufw (V0.27, V0.04, V0.05)', v_stock, [('UFW', '*.ufw'), ('All', '*.*')])
     what = ttk.Frame(frm)
     what.grid(row=1, column=0, columnspan=3, sticky='ew', pady=2)
     ttk.Label(what, text='Flash').pack(side='left')
@@ -1107,11 +1127,10 @@ def gui():
                     k = kind_of_stock(open(v_stock.get(), 'rb').read())
                 except OSError:
                     k = None
-                ref = os.path.join(os.path.dirname(HERE), 'build', 'stock-nrfb-flashable-reference.ufw' if k == 'nrfb'
-                                   else 'stock-flashable-reference.ufw')
+                ref = os.path.join(os.path.dirname(HERE), 'build', REFERENCE.get(k, REFERENCE['nrf']))
                 if not os.path.exists(ref):
                     raise ValueError('%s is missing. Make it once: make %s TOOLCHAIN=... (docs/BUILDING.md).'
-                                     % (ref, 'ufw-nrfb' if k == 'nrfb' else 'ufw'))
+                                     % (ref, {'nrfb': 'ufw-nrfb', 'nrfb05': 'ufw-nrfb05'}.get(k, 'ufw')))
                 fw = ref
             elif not fw:
                 raise ValueError('Pick a firmware file, or choose Stock.')
@@ -1244,9 +1263,9 @@ def main():
     ap.add_argument('--cli', action='store_true')
     ap.add_argument('--stock', default=os.path.join(os.path.dirname(HERE), 'firmware', 'stock-nrf-v0.27.ufw'))
     ap.add_argument('--firmware')
-    ap.add_argument('--radio', choices=('nrf', 'nrfb'),
-                    help='which kind of radio: nrf (stock V0.27) or nrfb (stock V0.04). Default: whatever the stock '
-                         'file is, by its SHA-256. The wrong one is refused')
+    ap.add_argument('--radio', choices=('nrf', 'nrfb', 'nrfb05'),
+                    help='which kind of radio: nrf (stock V0.27), nrfb (V0.04) or nrfb05 (V0.05). Default: whatever '
+                         'the stock file is, by its SHA-256. The wrong one is refused')
     ap.add_argument('--port', default='emu', help='emu (built-in emulated radio), COMn, or a pyserial URL')
     ap.add_argument('--cut', type=float, help='emu only: cut the power at this fraction of the write, then resume')
     ap.add_argument('--loader-baud', type=int, default=LOADER_BAUD,

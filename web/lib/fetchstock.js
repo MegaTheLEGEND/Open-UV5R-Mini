@@ -6,6 +6,7 @@
 import { KINDS, sha256 } from './ufw.js';
 
 const PATCH_LOCAL = 'vendor/mm9pdy/';
+// the V0.05 patch is from a later commit than the other two; it is served from this site's copy
 const PATCH_URL = 'https://raw.githubusercontent.com/pskillen/mm9pdy-firmware/' +
   '6f23730a1edbcbce603252edcfa84ebb44760330/releases/baofeng-uv5rmini/to-stock/';
 export const SOURCES = {
@@ -18,6 +19,11 @@ export const SOURCES = {
     stock: 'https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0',
     patch: 'uv5rmini-fw-to-stock-nrfb-v0.04-hw1.7-1.0.0.patch.json',
     patchSha: '55de01669b514a17eeee4062024ca5a5dccc8fc625e892b671298fa7e9c3fefe',
+  },
+  nrfb05: {
+    stock: null,          // no link here: the user loads their own file
+    patch: 'uv5rmini-fw-to-stock-nrfb-v0.05-hw1.7-1.1.2.patch.json',
+    patchSha: 'bbc7b4afcaa76a688af016cdd76fb7ce68de532ec89a4f1e6c3347cf4cffc016',
   },
 };
 
@@ -68,7 +74,8 @@ export async function fetchStock(kind, progress) {
 export async function fetchPatch(kind, base = '') {
   const P = SOURCES[kind];
   let last;
-  for (const url of [base + PATCH_LOCAL + P.patch, PATCH_URL + P.patch]) {
+  const upstream = kind === 'nrfb05' ? PATCH_URL.replace(/6f23730a[0-9a-f]+/, '6e0811e105083ccaa83e396a855abccba5f1d356') : PATCH_URL;
+  for (const url of [base + PATCH_LOCAL + P.patch, upstream + P.patch]) {
     try {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
