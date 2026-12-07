@@ -105,11 +105,11 @@ int main(void)
 	ok(li && (li->led(false, false), !s_red && !s_green), "and both off");
 
 	/* the table is the open app's, like the core's own functions */
-	INPUT_Tick(10, KEY_INVALID, false, false);
+	INPUT_Tick(10, KEY_INVALID, 0, 0);
 	ok(f->down() == 0 && !f->claim(INPUT_BIT(INPUT_PTT_A)), "no app open: the table claims nothing either");
 	INPUT_Open(&s_app);
 	ok(f->down() == 0, "the table's down: the contacts as the core has them");
-	INPUT_Tick(20, KEY_3, false, true);
+	INPUT_Tick(20, KEY_3, INPUT_BIT(INPUT_PTT_B), INPUT_BIT(INPUT_PTT_B));
 	ok(f->down() == (INPUT_BIT(KEY_3) | INPUT_BIT(INPUT_PTT_B)), "a key and PTT-B, through the table");
 	ok(f->edges(e, 4) == 2 && e[0].contact == KEY_3 && e[0].down && e[1].contact == INPUT_PTT_B && e[1].down,
 	   "the edges, through the table");

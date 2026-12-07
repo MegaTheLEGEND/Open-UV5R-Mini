@@ -4,6 +4,7 @@
 static uint32_t s_down;                /* the contacts down now */
 static uint32_t s_claim;               /* the ones the open app has */
 static uint32_t s_mute;                /* PTT held when an app left: the radio's again only after a let-go */
+static uint32_t s_ptt_held;            /* a physical press or one still clearing the voice PTT filter */
 static uint32_t s_ms;                  /* the system's count of milliseconds, as app.c hands it in */
 static uint32_t s_seq;                 /* every edge is numbered, so an app can be told the new ones from the old */
 static uint32_t s_since;               /* the last edge from before the app opened */
@@ -42,7 +43,7 @@ void INPUT_Reset(const void *owner)
 		return;                        /* not the app it is open for: another app's contacts stay as they are */
 	s_claim = 0;
 	s_open = false;
-	s_mute = s_down & INPUT_PTT;       /* held now: not the radio's until it goes up */
+	s_mute = s_ptt_held;               /* a handoff can change which filter supplies down() */
 }
 
 void INPUT_Foreground(bool fg)
@@ -50,22 +51,18 @@ void INPUT_Foreground(bool fg)
 	s_fg = fg;
 }
 
-void INPUT_Tick(uint32_t now_ms, KEY_Code_t held, bool ptt_a, bool ptt_b)
+void INPUT_Tick(uint32_t now_ms, KEY_Code_t held, uint32_t ptt, uint32_t ptt_held)
 {
-	uint32_t now = 0, up;
+	uint32_t now = ptt & INPUT_PTT;
 
 	s_ms = now_ms;
 	if (held != KEY_INVALID && (unsigned)held < 32u)
 		now |= INPUT_BIT((unsigned)held);
-	if (ptt_a)
-		now |= INPUT_BIT(INPUT_PTT_A);
-	if (ptt_b)
-		now |= INPUT_BIT(INPUT_PTT_B);
 	now &= INPUT_ALL;
 	edge(now & ~s_down, true);
-	up = s_down & ~now;
-	edge(up, false);
-	s_mute &= ~up;                     /* let go since the app left: the radio may have it again */
+	edge(s_down & ~now, false);
+	s_ptt_held = ptt_held & INPUT_PTT;
+	s_mute &= s_ptt_held;              /* release only once the physical press and the voice filter have cleared */
 	s_down = now;
 }
 
@@ -106,6 +103,11 @@ void INPUT_Release(uint32_t mask)
 	if (!s_open || !s_fg)
 		return;                        /* a background app's tick cannot take the open app's contacts away */
 	s_claim &= ~mask;
+}
+
+bool INPUT_Claimed(uint32_t mask)
+{
+	return (s_claim & mask) == mask;
 }
 
 bool INPUT_Taken(uint32_t mask)

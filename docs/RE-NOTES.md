@@ -229,6 +229,11 @@ reading after a slow tick (fixed). Likely, not measured: cable data reaches PA12
 
 PA4 is PTT-A and PA12 PTT-B (checked on a radio).
 
+Voice PTT uses a 40 ms contact filter, or 150 ms for a press within 500 ms of cable activity. While
+MORSE claims both contacts, CW RADIO reads their levels and applies its own 5 ms filter; the startup
+and LOCK PTT gates are the same in the main tick and in the contact poll inside a CW wait. A press held
+through EXIT stays blocked from voice PTT until the physical contact and voice filter both clear.
+
 ### TX/RX switching
 
 `sub_01E3FC64(mode)` writes BK4819 REG_30 (egzumer's values):
