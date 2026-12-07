@@ -139,7 +139,9 @@ static void audio(bool open)
 {
 	if (s_mute_ms || s_parked)
 		open = false;
-	BK4819_SetAF(open && !s_cut ? (gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) : BK4819_AF_MUTE);
+	BK4819_SetAF(open && !s_cut ?
+		(s_overlay || gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) :
+		BK4819_AF_MUTE);
 	IO_Amp(AUDIO_RX, open);
 	IO_LedRx(open);
 }
@@ -910,14 +912,13 @@ bool RADIO_StartTx(void)
 }
 
 /* ------------------------------------------------------------------------------------------- CW keying
- * Ported from the owner's 1.0.15-p3 CW paddle build (build 20ed434, source.patch): the same register sequence and the
- * same requested 4 ms bias ramp, 1 ms dead time and 5 ms receive settle. What the port changed: the frequency and the
+ * Ported from the owner's 1.0.15-p3 CW paddle build (build 20ed434, source.patch): a 4 ms bias ramp, 1 ms dead time and
+ * 5 ms receive settle. Use the normal TX synthesizer state while keying. The frequency and
  * power are the guarded RF request's (the channel's calibrated power, docs/APP-API-DECISIONS.md 10.10) rather than the
  * p3 screen's 144-146 MHz LOW; receive is RADIO_Overlay (USB, 700 Hz, squelch open) rather than a private CW flag; and
  * the checks p3 made in app.c (programming, update, cable bytes, key lock, battery) are APP_TxRefusal, which app/rf.c
  * asks before every request and key. Everything here runs on the main thread, never in an interrupt. */
-#define CW_PREP_REG30 ((uint16_t)(0xC1FEu & ~(BK4819_REG30_PA_GAIN | BK4819_REG30_MIC_ADC)))
-#define CW_IDLE_REG30 ((uint16_t)(CW_PREP_REG30 & ~BK4819_REG30_VCO_CAL))
+#define CW_PA_OFF_REG30 ((uint16_t)(BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN))
 #define CW_RAMP_STEPS 16u
 #define CW_RAMP_MS    4u
 
@@ -963,7 +964,7 @@ static bool cw_wait(uint32_t start, uint32_t after, uint32_t late)
  * falling envelope. Shutdown never waits for a ramp. */
 static void cw_force_off(void)
 {
-	BK4819_WriteRegister(BK4819_REG_30, CW_IDLE_REG30);
+	BK4819_WriteRegister(BK4819_REG_30, CW_PA_OFF_REG30);
 	BK4819_SetPa(0, 0);
 	IO_LedTx(false);
 	s_cw_tx.keyed = false;
@@ -1050,15 +1051,13 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_70, 0);
 	BK4819_CssOff();
 	BK4819_WriteRegister(BK4819_REG_58, (uint16_t)(s_cw_tx.r58 & ~1u));
-	BK4819_WriteRegister(BK4819_REG_50, (uint16_t)(s_cw_tx.r50 | 0x8000u));
+	BK4819_TxMute(true);
 	BK4819_WriteRegister(BK4819_REG_40, (uint16_t)(s_cw_tx.r40 & ~BK4819_REG40_TX_DEVIATION));
-	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
 	BK4819_SetFrequency(tx_freq());
 	BK4819_SetFilterBandwidth(gVfo.narrow);
-	BK4819_WriteRegister(BK4819_REG_30, CW_PREP_REG30);
+	BK4819_TxPrepare();
 	if (!cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)))
 		goto fail;
-	BK4819_WriteRegister(BK4819_REG_30, CW_IDLE_REG30);
 	front_end(band_of(tx_freq()), true);
 	s_state = RADIO_TX;
 	return true;
@@ -1091,8 +1090,7 @@ bool RADIO_CwKeyTx(bool on)
 	if (on) {
 		/* Select the calibrated gain while bias and PACTL are zero, before opening the PA gate. */
 		BK4819_WriteRegister(BK4819_REG_36, (uint16_t)(s_cw_tx.gain & ~0x80u));
-		BK4819_WriteRegister(BK4819_REG_30, (uint16_t)(CW_IDLE_REG30 | BK4819_REG30_PA_GAIN));
-		IO_LedTx(true);
+		BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_ON);
 	}
 	start = SYSTEM_Raw();
 	for (unsigned i = 1; i <= CW_RAMP_STEPS; i++) {
@@ -1110,6 +1108,7 @@ bool RADIO_CwKeyTx(bool on)
 	}
 	if (on) {
 		s_cw_tx.keyed = true;
+		IO_LedTx(true);
 		return true;
 	}
 	cw_force_off();

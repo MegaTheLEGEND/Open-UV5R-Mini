@@ -248,6 +248,11 @@ through EXIT stays blocked from voice PTT until the physical contact and voice f
 
 The key task enters TX at 0x01E5051E: REG_51 = 0, REG_7D tweak, then mode 2.
 
+CW uses the same TX synthesizer startup, with TX audio muted and deviation off. It writes REG_52 = 0x028F and
+REG_30 = 0x0000 then 0xC1F6 to prepare with the PA gate closed. REG_30 = 0xC1FE opens the gate for a mark. Between
+marks the receive overlay restores the RX frequency with its 700 Hz offset and selects beat audio (AF BB2), including
+when the selected VFO is in FM mode.
+
 ## GPIO setup (board init `sub_01E485EC`)
 
 Generated with `python tools/re/gpio_init.py build/app.dis sub_01E485EC`:
