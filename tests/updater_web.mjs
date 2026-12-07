@@ -53,7 +53,7 @@ if (st(shelf(ver, bareMods))['SYSTEM INFO'] !== 'update' || st(shelf(ver, bareMo
 if (full.WEATHER !== 'builtin') throw new Error('shelf with a radio ' + JSON.stringify(full));
 const part = st(shelf({ apps: all.filter(m => m.name !== 'WEATHER') }, only(have.mods.filter(m => m.name !== 'SYSTEM INFO'))));
 if (part['SYSTEM INFO'] !== 'available' || part.WEATHER !== 'unknown') throw new Error('shelf, other apps');
-if (st(shelf({ apps: all.map(m => ({ ...m, api: m.api + 1, ver: m.ver + 1 })) }, have))['SYSTEM INFO'] !== 'old') throw new Error('shelf, newer apps');
+if (st(shelf({ apps: all.map(m => ({ ...m, api: have.api + 1, ver: m.ver + 1 })) }, have))['SYSTEM INFO'] !== 'old') throw new Error('shelf, newer apps');
 let refused = '';
 try { await install(link, have, c, { system: false, mods: c.changed }); } catch (e) { refused = e.message; }
 if (!refused.includes('ask first')) throw new Error('went without MENU: ' + refused);

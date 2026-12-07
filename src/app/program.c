@@ -39,6 +39,7 @@
 #include "app/serial.h"
 #include "app/serialguard.h"
 #include "driver/uart.h"
+#include "driver/system.h"
 #include "driver/extflash.h"
 #include "store/settings.h"
 #if PROGRAM_BT

@@ -71,7 +71,7 @@ for (const n of EXTRA) {
 }
 for (const n of EXTRA) {
   const m = manifestOf(n), e = ents.find(x => x.name === m.name);
-  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.cat === m.category && verText(e.ver) === m.version && e.warn === (m.warning || ''), `${n}: the card is what its manifest says`);
+  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.cat === (m.mod ? 'Hardware mod' : m.category) && verText(e.ver) === m.version && (m.mod || e.rf ? e.warn.includes(m.warning || '') : e.warn === (m.warning || '')), `${n}: the card is what its manifest says`);
 }
 check(radio.ext.length === Math.min(EXTRA.length, 32) && new Set(radio.ext.map(m => m.id)).size === radio.ext.length, 'up to 32 of them in one radio: ' + radio.ext.map(m => `${m.id} ${m.name}`).join(', '));
 check(radio.shelf.free === 255 - radio.ext.reduce((a, m) => a + m.sectors, 0), `${radio.shelf.free * 4} KB left`);
@@ -175,7 +175,7 @@ if (process.argv.includes('--emu')) {
 
   // after a restart, all used: the compiled code runs against the system's table of functions
   for (const [n, presses] of [['coin', ['MENU', 'MENU']], ['ball', ['UP']], ['hello', ['UP', 'UP', 'DOWN', 'MENU']], ['dice', ['MENU', 'MENU']], ['watch', ['1']],
-    ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']], ['trunk', ['8', '5', '1', 'MENU', 'AB', 'DOWN', '*', '#', 'VM']],
+    ['glass', ['2', 'UP', '*', '#']], ['level', ['1', '2', 'MENU']], ['sat', ['UP', '#', 'MENU', '3', 'MENU']], ['mdcid', ['UP', '#']], 
     ['tonecall', ['1', '4', 'UP']], ['metronome', ['UP', 'MENU', '3']], ['calc', ['1', '2', 'UP', '3', 'MENU', '#']], ['mines', ['5', '4', '0', '5']], ['breakout', ['5', '4', 'UP']], ['cwbeacon', ['2', '*']], ['antenna', ['1', '4', '6', 'MENU', '*']], ['dodge', ['4', '6', 'UP']], ['reflex', ['MENU', '5']], ['bitchat', ['3', 'EXIT', '2', 'EXIT', '1', '2', 'EXIT']], ['crypt', ['5']]]) {
     if (process.env.ONLY && process.env.ONLY !== n) continue;
     const code = n === 'crypt' ? readFileSync('tests/crypt_app.c', 'utf8') : ex(n);

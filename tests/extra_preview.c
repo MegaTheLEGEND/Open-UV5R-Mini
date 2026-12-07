@@ -44,6 +44,8 @@ Vfo_t gVfo;
 static RadioState_t state = RADIO_RX;
 static int tones, txs;
 static uint32_t heard;
+bool CHANNEL_Load(uint16_t n, Channel_t *ch) { (void)n; (void)ch; return false; }   /* an empty memory */
+int  CHANNEL_Next(int n, int dir) { (void)n; (void)dir; return -1; }
 const Vfo_t *APP_Vfo(void) { gVfo.freq = 14552000u; return &gVfo; }
 void APP_Step(int d) { (void)d; }
 void APP_HoldSaves(bool on) { (void)on; }
