@@ -12,7 +12,9 @@
  *  - a claim ends with INPUT_Reset for the app it is open for (app.c passes the app that goes), and a PTT held while
  *    the app goes is not the radio's again until it has been let go; another app's leave or eviction is not its own,
  *    and a background tick can neither claim nor release;
- *  - the power switch and EXIT cannot be claimed. */
+ *  - the power switch and EXIT cannot be claimed;
+ *  - one claimed paddle is not both, and raw levels reach the app only while it owns both, PTT is armed and LOCK PTT is
+ *    off. */
 #include <stdio.h>
 #include "app/input.h"
 
@@ -136,6 +138,26 @@ int main(void)
 	ok(INPUT_Taken(ptt_b), "holdoff lasts until both the physical contact and the voice filter are up");
 	INPUT_Tick(++now, KEY_INVALID, 0, 0);
 	ok(!INPUT_Taken(ptt_b), "a new press can reach voice TX after the handoff release");
+
+	/* one contact is not both: the paddle path needs both claimed */
+	INPUT_Open(&s_app_a);
+	ok(INPUT_Claim(INPUT_BIT(INPUT_PTT_A)), "one paddle can be claimed");
+	ok(!INPUT_Claimed(INPUT_PTT), "one paddle is not both");
+	ok(INPUT_Claimed(INPUT_BIT(INPUT_PTT_A)), "the claimed one is reported");
+	INPUT_Release(INPUT_PTT);
+	INPUT_Reset(&s_app_a);
+
+	/* raw levels only while the app owns both paddles, PTT is armed and LOCK PTT is off */
+	const uint32_t ptt_a = INPUT_BIT(INPUT_PTT_A), ptt_other = INPUT_BIT(INPUT_PTT_B);
+	ok(INPUT_PttShown(ptt_a, ptt_other, true, true, false) == ptt_a,
+	   "both paddles, armed and unlocked: the raw level");
+	ok(INPUT_PttShown(ptt_a, ptt_other, true, false, false) == 0, "before arming: no level");
+	ok(INPUT_PttShown(ptt_a, ptt_other, true, true, true) == 0, "LOCK PTT: no level");
+	ok(INPUT_PttShown(ptt_a, ptt_other, false, true, false) == ptt_other,
+	   "without both paddles: the voice-debounced level");
+	ok(INPUT_PttShown(ptt_a, ptt_other, false, true, true) == 0, "without both paddles and locked: no level");
+	ok(INPUT_PttShown(ptt_a | INPUT_BIT(KEY_1), ptt_other | INPUT_BIT(KEY_2), true, true, false) == ptt_a,
+	   "only the two PTT bits are levels");
 
 	/* a new app sees no edge from before it opened: the key that opened it is not one of its own */
 	tick(KEY_MENU, false, false);               /* the key that opens it */

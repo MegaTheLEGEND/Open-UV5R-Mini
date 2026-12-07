@@ -125,6 +125,7 @@ static int      s_ch = -1;               /* channel slot shown, 0-based */
 static char     s_ch_name[13];
 static bool     s_xf_ok;                 /* external flash answered */
 static bool     s_ptt_down;
+static bool     s_ptt_armed;             /* both PTTs released since power-on before either works */
 #if INPUT_ENABLE
 static uint32_t s_ptt_filtered;         /* voice debounce state, also used to keep handoffs muted during CW waits */
 #endif
@@ -133,6 +134,7 @@ static uint32_t s_trx_ms;                /* how long the radio has been transmit
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
 static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
 static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU -> LOCK PTT) */
+#define PTT_LOCKED (s_lock_ptt && gStock.raw[SET_KEY_LOCK] && !s_ptt_down)
 static bool     s_boot_eq;               /* switched on with = held */
 static bool     s_duty_on;               /* the receiver's duty cycle is running (battery save or sleep) */
 static uint8_t  s_batt_show;             /* 0 icon, 1 percent, 2 volts; saved in gStock.ext[EXT_BATT] */
@@ -4266,13 +4268,20 @@ AppTxRefusal_t APP_TxRefusal(void)
 }
 
 #if INPUT_ENABLE
+/* MORSE debounces both paddles itself (its CW RADIO screen): raw levels only while it owns both. */
+#define IS_MORSE (s_app && s_app == MODULES_Find(MOD_MORSE))
+#define PTT_PADDLE (IS_MORSE && INPUT_Claimed(INPUT_PTT))
+
 /* The core's contacts during a bounded radio wait (radio.h, APP_ContactPoll): a CW session's tick is 2 ms, but a mark's
  * 4 ms ramp and its 1 + 5 ms settle run inside RADIO_CwKeyTx, and a tap there must still reach the app. Reads the
- * keyboard only: no UART, display or BK4819 work. An edge seen here carries the current tick's time. */
+ * keyboard and the core's own RAM only: no UART, display or BK4819 work. An edge seen here carries the current tick's
+ * time. The same startup, LOCK PTT and paddle-claim gates as APP_Tick decide the level the app sees. */
 void APP_ContactPoll(void)
 {
 	uint32_t raw = INPUT_PttMask(KEYBOARD_IsPttPressed(), KEYBOARD_IsPtt2Pressed());
-	INPUT_Tick(gAppsUptimeMs, s_key_held, raw, raw | s_ptt_filtered);
+	uint32_t shown = INPUT_PttShown(raw, s_ptt_filtered, PTT_PADDLE, s_ptt_armed, PTT_LOCKED);
+
+	INPUT_Tick(gAppsUptimeMs, s_key_held, shown, raw | s_ptt_filtered);
 }
 #endif
 static bool     s_asleep;
@@ -4480,7 +4489,6 @@ static void sleep_tick(bool busy)
 #define PTT_CABLE_MS  150u
 #define PTT_READ_MS   5u
 #define PTT_ARM_MS    1000u        /* both PTTs released this long after power-on before either works */
-static bool     s_ptt_armed;
 static bool     s_tx_swapped;      /* the side a PTT transmits on was swapped in; swapped back when TX ends */
 static uint16_t s_ptt_arm_ms;
 static bool ptt_debounced(bool raw, unsigned i)
@@ -4670,7 +4678,6 @@ static void bc_tick(void)
 #endif
 
 /* which app is open; a build without that app: never */
-#define IS_MORSE (s_app && s_app == MODULES_Find(MOD_MORSE))
 #define IS_METER (s_app && s_app == MODULES_Find(MOD_METER))
 #define IS_APRS (s_app && s_app == MODULES_Find(MOD_APRS))
 #define IS_SUBGHZ (s_app && s_app == MODULES_Find(MOD_SUBGHZ))
@@ -5008,12 +5015,12 @@ void APP_Tick(void)
 	bool raw_a = KEYBOARD_IsPttPressed(), raw_b = KEYBOARD_IsPtt2Pressed();
 #if INPUT_ENABLE
 	/* MORSE debounces both paddles itself. The 40/150 ms voice filter can miss taps and hide release gaps. */
-	bool cw_ptt = IS_MORSE && INPUT_Claimed(INPUT_PTT);
+	bool paddle = PTT_PADDLE;
 	uint32_t raw_ptt = INPUT_PttMask(raw_a, raw_b);
 #else
-	const bool cw_ptt = false;
+	const bool paddle = false;
 #endif
-	bool ptt_a = ptt_debounced(raw_a && !cw_ptt, 0), ptt_b = ptt_debounced(raw_b && !cw_ptt, 1);
+	bool ptt_a = ptt_debounced(raw_a && !paddle, 0), ptt_b = ptt_debounced(raw_b && !paddle, 1);
 #if INPUT_ENABLE
 	s_ptt_filtered = INPUT_PttMask(ptt_a, ptt_b);
 #endif
@@ -5025,7 +5032,7 @@ void APP_Tick(void)
 		ptt_a = ptt_b = false;
 	}
 	/* LOCK PTT on and the keys locked: PTT does nothing (said once a press) */
-	bool ptt_locked = s_lock_ptt && gStock.raw[SET_KEY_LOCK] && !s_ptt_down;
+	bool ptt_locked = PTT_LOCKED;
 	if (ptt_locked) {
 		static bool said;
 		if ((ptt_a || ptt_b) && !said)
@@ -5034,7 +5041,7 @@ void APP_Tick(void)
 		ptt_a = ptt_b = false;
 	}
 #if INPUT_ENABLE
-	uint32_t app_ptt = cw_ptt && s_ptt_armed && !ptt_locked ? raw_ptt : INPUT_PttMask(ptt_a, ptt_b);
+	uint32_t app_ptt = INPUT_PttShown(raw_ptt, INPUT_PttMask(ptt_a, ptt_b), paddle, s_ptt_armed, ptt_locked);
 	/* An app that claimed one reads it through the feature's down() and edges() instead: it does not key the radio,
 	 * leave the app or answer a call, and one held since the app left (INPUT_Reset) is not the radio's until it has been
 	 * let go. */

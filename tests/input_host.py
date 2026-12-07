@@ -55,11 +55,16 @@ def main():
     rc |= ok('ptt_a = ptt_a && !INPUT_Taken(INPUT_BIT(INPUT_PTT_A));' in app
              and 'ptt_b = ptt_b && !INPUT_Taken(INPUT_BIT(INPUT_PTT_B));' in app,
              'app.c: a claimed PTT (or one held since the app left) does not key the radio or leave the app')
-    feature_ptt = 'uint32_t app_ptt = cw_ptt && s_ptt_armed && !ptt_locked ? raw_ptt : INPUT_PttMask(ptt_a, ptt_b);'
+    feature_ptt = 'uint32_t app_ptt = INPUT_PttShown(raw_ptt, INPUT_PttMask(ptt_a, ptt_b), paddle, s_ptt_armed, ptt_locked);'
     rc |= ok(feature_ptt in tick and tick.index(feature_ptt) < tick.index('ptt_a = ptt_a && !INPUT_Taken'),
              'app.c: the feature sees the contact before the claim takes it out of the radio\'s own handling')
-    rc |= ok('bool cw_ptt = IS_MORSE && INPUT_Claimed(INPUT_PTT);' in tick,
+    rc |= ok('bool paddle = PTT_PADDLE;' in tick
+             and '#define PTT_PADDLE (IS_MORSE && INPUT_Claimed(INPUT_PTT))' in app,
              'app.c: raw paddle levels are limited to MORSE while it owns both contacts')
+    poll = body(app, 'void APP_ContactPoll(void)')
+    rc |= ok('uint32_t shown = INPUT_PttShown(raw, s_ptt_filtered, PTT_PADDLE, s_ptt_armed, PTT_LOCKED);' in poll
+             and 'INPUT_Tick(gAppsUptimeMs, s_key_held, shown, raw | s_ptt_filtered);' in poll,
+             'app.c: the contacts inside a CW wait use the same startup, lock and paddle gate')
     leave = body(app, 'static void app_leave(')
     lv = body(app, 'static void app_leave(const AppDef_t *a)')
     rc |= ok('INPUT_Reset(a);' in lv and lv.index('INPUT_Reset(a);') < lv.index('if (a && s_bg != a)'),

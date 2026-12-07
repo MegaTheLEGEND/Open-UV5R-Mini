@@ -88,6 +88,16 @@ void     INPUT_Reset(const void *owner);
 void     INPUT_Foreground(bool fg);
 /* PTT levels shown to the app, and contacts still held physically or by the voice filter. */
 void     INPUT_Tick(uint32_t now_ms, KEY_Code_t held, uint32_t ptt, uint32_t ptt_held);
+/* The PTT levels an app sees: the raw contacts while an app that owns both paddles has them, PTT is armed and LOCK PTT
+ * is off; otherwise the voice-debounced levels, and none while unarmed or locked. */
+static inline uint32_t INPUT_PttShown(uint32_t raw, uint32_t plain, bool paddle, bool armed, bool locked)
+{
+	if (paddle && armed && !locked)
+		return raw & INPUT_PTT;
+	if (!armed || locked)
+		return 0u;
+	return plain & INPUT_PTT;
+}
 uint32_t INPUT_Down(void);
 uint8_t  INPUT_Edges(InputEdge_t *out, uint8_t max);
 bool     INPUT_Claim(uint32_t mask);
