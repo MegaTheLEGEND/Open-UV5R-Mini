@@ -557,6 +557,14 @@ mixer, RE-NOTES "Audio"), and what stock does with the BK4819 and the amp while 
 | AES block | `JL_AES` at `0x1E4300` (JieLi's br23.h): CON +0, DATIN +4, KEY +8, ENCRES0–3 +`0xC`–`0x18`. From JieLi's Bluetooth library (Apache-2.0, `btctrler.a`, `aes128_start_enc`), in FIPS-197 byte order: the key as four words into KEY, first byte lowest; CON = `0x10`, wait for bit 5 to clear; the block the same way into DATIN; CON = 1, wait for bit 2 to clear; the answer comes backwards: its last byte is the lowest of ENCRES0, its first the highest of ENCRES3. Ours: `src/driver/aes.c`, not tried on a radio |
 | Random numbers | `JL_RAND` `0x1E3B00`: R64L, R64H, read only |
 
+## NRFB V0.05
+
+Compared with V0.04 on 2026-12-07 (both lifted, functions matched with addresses blanked): 1944 of 1974 functions are
+the same, 30 changed or went, 77 are new or changed. Same bootloader and app-area directory (VM 0x95000, PRCT
+0x1000-0x94000), app 48 bytes longer. The same as V0.04: the BK4819 init (V0.05 `0x01E47012`), the loader allocator
+(`0x01E42AB6`), its ioctl (`0x01E42228`) and the VM init (`0x01E56BD0`). So it is the `nrfb` variant. The shipped file
+has no loader. MM9PDY's V0.05 loader (15,848 bytes) is NRF's but for 10 bytes, and unlike V0.04's.
+
 ## NRF (V0.27) and NRFB (V0.04)
 
 Both are `Hardware:V1.7`. Found by unpacking both stock files (`tools/setup.py`), lifting both

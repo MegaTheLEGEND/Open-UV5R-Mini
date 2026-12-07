@@ -82,7 +82,15 @@ writes `build/open-uv5r-mini-nrfb.ufw` (`make nrfb`: only `build/fw/firmware-nrf
 compiled once; the linker picks `src/variant/nrf.c` or `src/variant/nrfb.c`, which hold all that differs
 (`src/variant.h`).
 **It has run on one NRFB radio**: someone flashed it from the web page, and it starts with its calibration read ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03). Nobody on this project has one. The web page builds and flashes both
-kinds; `tools/uv5r_flasher.py` stays NRF-only and refuses it. Never put an NRFB file on an NRF radio or the other way round.
+kinds; `tools/uv5r_flasher.py` takes the kind from the stock file you give it. Never put an NRFB file on an NRF radio or the other way round.
+
+### NRFB radios shipped with V0.05
+
+`make ufw-nrfb05 TOOLCHAIN=...` puts the same NRFB firmware into the V0.05 stock file. It needs
+`firmware/stock-nrfb-v0.05.ufw` and `firmware/uv5rmini-fw-to-stock-nrfb-v0.05-hw1.7-1.1.2.patch.json` (a copy is in
+`web/vendor/mm9pdy/`), and writes `build/open-uv5r-mini-nrfb-v0.05.ufw`. Flash it with
+`tools/uv5r_flasher.py --stock firmware/stock-nrfb-v0.05.ufw`. A V0.05 radio must never get the V0.04 file: it then
+does not start. Not tried on a radio.
 
 ## 5. Choose features (optional)
 

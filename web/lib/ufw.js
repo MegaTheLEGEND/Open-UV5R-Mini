@@ -26,6 +26,15 @@ export const KINDS = {
     loaders: { 'b314ace5106ed3b5ec67846b38d7bf8e65415824343b24650622efb8bdc604dd': 'L1-v2 (1.0.0)' },
     writes: [[0x1000, 0x7C000], [0xF9000, 0xFD000]], goal: 'nrfb', loaderText: 'L1-v2 1.0.0',
   },
+  // NRFB shipped with V0.05: the same layout and firmware as V0.04, another loader (tools/uv5r_flasher.py KINDS).
+  // The radio says the same kind (2) as nrfb, so what is found by that number is nrfb; only the cable page differs.
+  nrfb05: {
+    kind: 2, label: 'NRFB', stockName: 'V0.05', stockFile: 'stock-nrfb-v0.05.ufw', base: 'nrfb-v0.05', vm: 0x95000,
+    stockSha: '054bddccd181b615b6f367179fada95f67b4f1b8611153e4f3d2836b86222772',
+    windows: [[0x4100, 0x7BE4C], [0x4000, 0x4004], [0x4020, 0x4024]],
+    loaders: { 'bb3e038cde0412127992206cb1461b6ce7bc5e21273c1f2b0d2a09a46ca649da': 'NRFB V0.05 (1.1.2)' },
+    writes: [[0x1000, 0x7C000], [0xF9000, 0xFD000]], goal: 'nrfb', loaderText: '1.1.2',
+  },
 };
 export const FLASH_SOC = 0x1000;
 export const AREA_START = 0x4000, AREA_END = 0x7C000;
@@ -326,7 +335,7 @@ export async function checkImage(img, stock, kind = 'nrf') {
     out < 0 ? 'only the app window differs' : 'differs at SoC 0x' + (FLASH_SOC + out).toString(16)]);
   const [, sapp] = areaReport(sfl);
   let vmOk = false;
-  try { vmOk = baseKind(img, f['flash.bin']) === kind; } catch { /* */ }
+  try { vmOk = KINDS[baseKind(img, f['flash.bin'])]?.vm === K.vm; } catch { /* */ }
   res.push(['Kind', vmOk, vmOk ? K.label : 'not an ' + K.label + ' image']);
   const [mode, detail] = updateModeStatus(app, sapp, kind);
   res.push(['Update mode', mode !== 'none', detail]);
@@ -343,8 +352,8 @@ export async function prepareImage(stock, patch, app, kind = 'nrf') {
   const K = KINDS[kind], s = await sha256(stock);
   if (s !== K.stockSha) {
     const o = Object.values(KINDS).find(x => x.stockSha === s);
-    throw new UfwError(`This stock file is not ${K.stockFile}${o ? ' but the one for ' + o.label + ' radios' : ''}. ` +
-      'The two kinds have different flash layouts and must never get each other\'s image.');
+    throw new UfwError(`This stock file is not ${K.stockFile}${o ? ` but the one for ${o.label} ${o.stockName} radios` : ''}. ` +
+      'A radio must never get another kind\'s image.');
   }
   if (patch.base !== K.base) throw new UfwError(`the patch is for base ${patch.base}, not ${K.base}`);
   const base = await applyPatch(patch, stock);
