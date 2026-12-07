@@ -75,7 +75,12 @@ void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_WaitUs(uint32_t us) { (void)us; }
 uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x63 ? 0 : regs[r & 127]; }
 void BK4819_TxOn(void) { reg30 = 0xC1FE; }
-void BK4819_TxMute(bool on) { (void)on; }
+void BK4819_TxPrepare(void)
+{
+	BK4819_WriteRegister(BK4819_REG_52, 0x028F);
+	BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
+}
+void BK4819_TxMute(bool on) { BK4819_WriteRegister(BK4819_REG_50, on ? 0xBB20 : 0x3B20); }
 static uint8_t mic_gain = 0xFF;
 void BK4819_SetMicGain(uint8_t g) { mic_gain = g; }
 void BK4819_SetAF(BK4819_AF_t a) { af = a; }
@@ -975,21 +980,21 @@ int main(void)
 		regs[0x58] = 0x9ABC;
 		cw_polls = 0;
 		CHECK(RADIO_CwPrepare() && RADIO_CwActive() && RADIO_State() == RADIO_TX && !led_tx && reg36 == 0x7F &&
-		      !(regs[0x30] & BK4819_REG30_PA_GAIN) && cw_polls > 0,
-		      "CW prepare: the transmitter's path up, PA off, gate closed, contacts polled in its waits");
+		      regs[0x30] == (BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN) && regs[0x52] == 0x028F && cw_polls > 0,
+		      "CW prepare: normal TX path with the PA gate closed, contacts polled in its waits");
 		beep_hook_calls = 0;
 		gRadioBeepHook = cw_beep;
 		RADIO_Beep(700, 20);
 		gRadioBeepHook = 0;
 		CHECK(beep_hook_calls == 1, "CW prepared: the sidetone plays before the mark (the keyer asks first)");
-		CHECK(!(regs[0x40] & BK4819_REG40_TX_DEVIATION) && regs[0x50] == (0x5678 | 0x8000) && regs[0x58] == 0x9ABC,
-		      "CW prepare: no TX deviation, CSS off, the saved registers read in");
+		CHECK(!(regs[0x40] & BK4819_REG40_TX_DEVIATION) && regs[0x50] == 0xBB20 && regs[0x58] == 0x9ABC && css_mode == 0,
+		      "CW prepare: TX audio muted, deviation and CSS off");
 		RADIO_Apply();
 		CHECK(RADIO_CwActive() && RADIO_State() == RADIO_TX, "CW prepared: a retune request does not disturb it");
 		CHECK(RADIO_CwKeyTx(false), "CW: an up edge on an unkeyed path changes nothing");
 		{
 			uint32_t t0 = raw_clock;
-			CHECK(RADIO_CwKeyTx(true) && led_tx && (regs[0x30] & BK4819_REG30_PA_GAIN) &&
+			CHECK(RADIO_CwKeyTx(true) && led_tx && regs[0x30] == BK4819_REG30_TX_ON &&
 			      regs[0x36] == (uint16_t)(CALIB_PaBias(14552000u, POWER_LOW) << 8 | CALIB_PaGain(POWER_LOW)),
 			      "CW key: the gate opens and the bias ramps to the calibrated value (REG_36 %04X)", regs[0x36]);
 			CHECK(raw_clock - t0 >= 1500u, "CW key: the requested 4 ms ramp is waited out (%u counts)",

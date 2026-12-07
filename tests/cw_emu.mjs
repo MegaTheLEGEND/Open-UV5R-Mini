@@ -1,10 +1,10 @@
-// MORSE's CW RADIO screen in the built image in the emulator: the image's APP_RF marker, opened from BUTTON MAP into
-// CW RADIO, the first frame, EXIT to MAIN with the radio receiving.
+// MORSE's CW RADIO and the standalone WATERFALL in the built image. Check the APP_RF marker, direct entry, EXIT,
+// and tuning from WATERFALL with and without MORSE installed.
 // The keying itself is tests/cw_app_host.py's and tests/radio_host.py's: in this emulator the serve link is the cable,
 // and app/serialguard.c refuses a CW grant for 500 ms after any remote command (its point: the cable is not the app's),
 // so the harness cannot put the screen in CW TX and hold a contact without tripping the guard it is testing. The one
 // thing a radio adds is the mark on the air; docs/APP-API-PLAN.md's port table says so.
-//   node tests/cw_emu.mjs
+//   node tests/cw_emu.mjs   (PI32V2_TOOLS can point to the toolchain's bin directory)
 // Needs build/site (the page's toolchain) and the apps checkout (UV5R_APPS or ../UV-5R-Mini-Apps); says so and exits 0
 // without either.
 import { spawn } from 'node:child_process';
@@ -28,7 +28,8 @@ class Emu extends LineLink {
     super();
     this.texts = [];
     this.p = spawn(process.env.PYTHON || 'python',
-      ['emu/boot_chain.py', '--isa', process.env.PI32V2_ISA || '../pi32v2-isa', '--serve', '--texts', ...(ext ? ['--ext', ext] : [])],
+      ['emu/boot_chain.py', '--isa', process.env.PI32V2_ISA || '../pi32v2-isa', '--serve', '--texts',
+        ...(process.env.PI32V2_TOOLS ? ['--tools', process.env.PI32V2_TOOLS] : []), ...(ext ? ['--ext', ext] : [])],
       { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('#text ')) this.texts.push(l.slice(6).split(' ').slice(2).join(' '));
@@ -38,14 +39,16 @@ class Emu extends LineLink {
   async write(b) { this.p.stdin.write(new TextDecoder().decode(b).replace(/\r\n/, '\n') + '\n\n'); }
   cmd(c) { return super.cmd(c, 300000); }
   async state() { return (await this.cmd('state'))[0]; }
+  async freq() { return Number(/ freq (\S+)/.exec(await this.state())[1]); }
   async up() { return Number(/up_ms (\d+)/.exec(await this.state())[1]); }
   async idle(n) { for (let i = 0; i < n; i++) await this.cmd('ping'); }
   async wait(ms) { const t = await this.up(); while (await this.up() - t < ms) await this.idle(30); }
   async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 200); }
   async home() { for (let i = 0; i < 5 && !(await this.state()).includes('screen MAIN'); i++) await this.key('EXIT'); }
   async rows() {
-    const s = (await readConf(this)).sections.find(x => x.name === 'BUTTON MAP');
-    return s ? readSection(this, s.id) : [];
+    const rows = [];
+    for (const s of (await readConf(this)).sections) rows.push(...await readSection(this, s.id));
+    return rows;
   }
   async set(n, what) {
     const r = (await this.rows()).find(x => x.name === n), o = await readOptions(this, r);
@@ -55,15 +58,29 @@ class Emu extends LineLink {
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
 
+async function tuneFromWaterfall(r) {
+  check(await r.set('DUAL WATCH', 'OFF'), 'read the selected VFO with dual watch off');
+  await r.key('EQ');
+  check((await r.state()).includes('app WATERFALL'), 'standalone WATERFALL opens');
+  const start = await r.freq();
+  r.texts.length = 0;
+  await r.key('6');
+  const marker = Number.parseFloat(r.texts.findLast(t => /^\s*\d+\.\d{4,5}\s*$/.test(t)));
+  await r.key('MENU');
+  const selected = await r.freq();
+  check(selected !== start && Math.abs(selected - marker) < 0.00051,
+    `WATERFALL tunes from ${start} to the marker at ${marker} MHz (VFO ${selected})`);
+}
+
 const m = await buildExtra('morseapp');
+const w = await buildExtra('waterfall');
 if (!(m.data[44] === 0x52 && m.data[45] === 0x46 && m.data[46] === 0)) {
   console.log(`FAIL: the header's modes area is ${JSON.stringify([...m.data.subarray(44, 48)])}, not "RF": MODULES_RfAllowed would refuse every grant`);
   process.exit(1);
 }
 console.log('ok: the app declares APP_RF, the page wrote "RF" into its header');
-const data = Buffer.from(m.data);
-data[32] = 30;
-const r = new Emu(extImage([{ data, name: m.name, id: 30, ver: m.ver }]));
+check(m.id === 8 && w.id === 19, 'MORSE and WATERFALL retain their official app IDs');
+const r = new Emu(extImage([m, w]));
 const reg = async n => Number.parseInt((await r.cmd(`bk ${n.toString(16)}`))[0].replace(/^.*=/, ''), 16);
 try {
   await r.cmd('ping');
@@ -82,8 +99,26 @@ try {
   check((await r.state()).includes('screen MAIN'), 'EXIT leaves MORSE');
   const tx = await reg(0x52);
   check((tx & 0x8000) === 0, `after EXIT the radio is receiving (REG_52 ${tx.toString(16)})`);
+
+  check(await r.set('= PRESS', w.name), 'WATERFALL in BUTTON MAP');
+  await r.key('EQ');
+  await r.key('EXIT');
+  check((await r.state()).includes('screen MAIN'), 'EXIT from WATERFALL returns to MAIN');
+  await tuneFromWaterfall(r);
+  check((await r.state()).includes('app MORSE'), 'selecting a marker opens MORSE');
 } finally {
   r.end();
+}
+
+const fallback = new Emu(extImage([w], 'build/tmp/cw-waterfall-only.bin'));
+try {
+  await fallback.cmd('ping');
+  await fallback.home();
+  check(await fallback.set('= PRESS', w.name), 'WATERFALL in BUTTON MAP without MORSE');
+  await tuneFromWaterfall(fallback);
+  check((await fallback.state()).includes('screen MAIN'), 'without MORSE the marker opens the main VFO');
+} finally {
+  fallback.end();
 }
 console.log(bad ? `FAIL: ${bad}` : 'cw_emu: all passed');
 process.exit(bad ? 1 : 0);

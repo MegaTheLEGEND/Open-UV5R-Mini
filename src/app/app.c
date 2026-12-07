@@ -2970,6 +2970,7 @@ static void bg_tick(void)
 static void app_close(AppsResult_t r)
 {
 	const AppDef_t *a = s_app;
+	const bool waterfall_pick = r == APPS_TUNE && a && MODULES_Id(a) == MOD_WATERFALL;
 
 	s_app = 0;
 	TEXT_End();                          /* a field it was typing in is gone */
@@ -2982,6 +2983,11 @@ static void app_close(AppsResult_t r)
 		vfo_retune(gAppsTune);
 		RADIO_Apply();
 		go(SCREEN_MAIN);
+		if (waterfall_pick) {
+			const AppDef_t *cw = MODULES_Find(MOD_MORSE);
+			if (cw)
+				app_open(cw);
+		}
 	} else if (r == APPS_CHANNEL && gAppsChannel >= 0) {
 		s_mr = true;
 		channel_show(gAppsChannel);
