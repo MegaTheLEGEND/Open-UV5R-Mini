@@ -238,9 +238,12 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   frequency back (a tick that never returns needs the watchdog, DECISIONS 3)
 - \[ \] RF sidetone: the beep is heard and CANCEL stops it at once, with no click or held audio; the receive overlay
   refuses every mode but off, and off leaves the squelch as it was
-- \[ \] CW (MORSE → 5 → 1, a system with RF revision 2): PTT-A is a dit, PTT-B a dah, 7 flips iambic A/B, 8 swaps the
-  paddles, UP/DOWN sets 5-40 WPM; every mark is a carrier on the channel's own frequency and power, the sidetone is
-  heard on the speaker only, and between marks the receiver is back (QSK). 2 is local practice and never transmits
+- \[ \] CW on MORSE 1.5 with RF revision 2. PTT-A is a dit and PTT-B a dah. Keys 7 and 8 select iambic A/B and swap the
+  paddles. Use 4 and 6 for WPM and UP/DOWN to tune. Check the keyed carrier at the displayed TX frequency, local
+  sidetone, and the 700 Hz receive beat at the RX frequency before and between marks when starting from an FM VFO.
+  Exit and check that ordinary FM audio returns.
+- \[ \] In standalone WATERFALL, move the marker and press MENU. MORSE opens at the marker frequency when it is
+  installed. With only WATERFALL installed, the main VFO opens at the same frequency.
 - \[x\] NRFB, 2026-12-07: the operator confirmed the paddle response fix on CW3 with MORSE 1.5.
 - \[ \] Compare short taps on both paddles in LOCAL and QSK. Hold a paddle through EXIT and check that
   voice PTT waits for the next press.
