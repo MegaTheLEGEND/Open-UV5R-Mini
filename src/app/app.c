@@ -4267,9 +4267,9 @@ AppTxRefusal_t APP_TxRefusal(void)
 	return APP_TX_OK;
 }
 
-#if INPUT_ENABLE
 /* MORSE debounces both paddles itself (its CW RADIO screen): raw levels only while it owns both. */
 #define IS_MORSE (s_app && s_app == MODULES_Find(MOD_MORSE))
+#if INPUT_ENABLE
 #define PTT_PADDLE (IS_MORSE && INPUT_Claimed(INPUT_PTT))
 
 /* The core's contacts during a bounded radio wait (radio.h, APP_ContactPoll): a CW session's tick is 2 ms, but a mark's
