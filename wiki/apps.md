@@ -21,7 +21,7 @@ Every app has a page here:
 - **Some need the receive-audio wire.** P25, NXDN, DMR, pager and the DMR and NXDN modes read the receiver's audio from a wire inside the radio; without it they say so.
 - **Some transmit.** APRS, text, Bitchat, MDC and tonecall go through the normal transmit checks, so the band lock still decides.
 - **Apps are modules.** Each app sits in the external flash and runs from a slot of the main flash, so one can be added, updated or deleted on its own. The task manager lists what is installed. An app can be up to 48 KB.
-- **Help is on the radio.** Hold the flashlight key in any app and its help page opens: `KEYS` and the app's name, the lines the app supplies (up to 21 characters a line), `# TAP F ON/OFF`, `LAMP LIGHT`, and `EXIT: BACK`. The same hold in the menu or on the main screen shows that screen's keys. [Keys and shortcuts](keys.md) describes it.
+- **Keys are on the radio.** The pages here say what an app does; the app's own help page lists its keys. Hold the flashlight key with the app open and `KEYS` and the app's name appear, with the lines the app supplies (up to 21 characters a line). The same hold in the menu or on the main screen shows that screen's keys. [Keys and shortcuts](keys.md) describes it.
 
 ## Built in
 
@@ -30,7 +30,7 @@ Every app has a page here:
 | FM RADIO | Broadcast radio from 64 to 108 MHz, with RDS, seek and presets |
 | WEATHER | The NOAA and Canadian weather channels; finds the strongest when it opens |
 | HEARD | What you received last: where, for how long and how long ago. Pick one to go there |
-| SYSTEM INFO | Battery, calibration, flash, channels, TX lock, uptime and build. Opens from ABOUT with `1` |
+| SYSTEM INFO | Battery, calibration, flash, channels, TX lock, uptime and build. Opens from ABOUT |
 | TASK MANAGER | Four pages on memory, storage, what is running and the apps. In the SYSTEM menu |
 
 ![The channel book](img/app_channels.png)
@@ -90,55 +90,33 @@ The radio's own screens from before apps moved out of the build, such as CHANNEL
 
 ## Built-in apps in detail
 
+These come with the radio. Their keys are on their help pages, as for any app.
+
 ### FM RADIO
 
-Broadcast radio from 64 to 108 MHz, on the processor's own FM receiver. It has to be started by hand: the screen first shows how far the last start got, then `MENU` starts it. `1` starts the FM receiver alone, with no sound, and `2` starts the sound path alone with a 1 kHz tone, which is what to use when there is no sound.
+Broadcast radio from 64 to 108 MHz, on the processor's own FM receiver, with RDS: the station name shows once it is heard. It has to be started by hand, and the screen first shows how far the last start got. Two separate start checks run the receiver and the sound path, one with a 1 kHz tone, which is what to use when there is no sound. Stations are found by seek or tuned by frequency, the volume is set in the app, and a typed frequency can be taken before the start finishes.
 
-| Key | What it does |
-| --- | --- |
-| `UP` and `DOWN` | 100 kHz |
-| digits | a frequency: four digits from 100 MHz up (`1015` is 101.5), otherwise three (`885` is 88.5) |
-| `MENU` | start the radio, or take a typed frequency early |
-| `=` | seek up to the next station |
-| `*` and `#` | volume |
-| `0` | transmit, in builds with `ENABLE_APP_FMTX` (off by default): carrier, tone or Morse ID, 15 minutes at most |
-| `EXIT` | back; PTT closes it and transmits |
-
-RDS shows the station name once it is heard. On a build with FM transmit, `0` switches the FM block to transmit and back, `=` picks the sound, `*` and `#` the power, and the output is a few metres from a pin with no antenna. Unlicensed low power only.
+A build with FM transmit (`ENABLE_APP_FMTX`, off by default) can also send a carrier, a tone or a Morse ID for up to 15 minutes, a few metres from a pin with no antenna. Unlicensed low power only.
 
 ### WEATHER
 
-The seven weather channels of the US and Canada: 162.550, 162.400, 162.475, 162.425, 162.450, 162.500 and 162.525 MHz. It opens on the strongest one. The audio stays on, as the stations send all the time. Receive only.
-
-| Key | What it does |
-| --- | --- |
-| `1` to `7` | a channel |
-| `UP` and `DOWN` | the next channel |
-| `*` | find the strongest again |
-| `EXIT` | back |
+The seven weather channels of the US and Canada: 162.550, 162.400, 162.475, 162.425, 162.450, 162.500 and 162.525 MHz. It opens on the strongest one and can find it again after tuning around. The audio stays on, as the stations send all the time. Receive only.
 
 ### HEARD
 
-The last receptions, newest first: side, channel or frequency, how long it lasted and how long ago. The list is kept until the radio is switched off, because the radio has no clock.
-
-| Key | What it does |
-| --- | --- |
-| `UP` and `DOWN` | choose |
-| `MENU` | tune there |
-| `0` | clear the list |
-| `EXIT` | back |
+The last receptions, newest first: side, channel or frequency, how long it lasted and how long ago. Picking one tunes the radio there, and the list can be cleared. It is kept until the radio is switched off, because the radio has no clock.
 
 ### SYSTEM INFO
 
-Battery voltage and percent, the calibration, the external flash, the channels in use, the transmit lock, uptime, version and build, and whether this run began after a restart. It refreshes every second. Any key goes back. It also opens from MENU, ABOUT, then `1`.
+Battery voltage and percent, the calibration, the external flash, the channels in use, the transmit lock, uptime, version and build, and whether this run began after a restart. It refreshes every second, and any key closes it. It also opens from MENU, ABOUT.
 
 ### TASK MANAGER
 
-Four pages, `UP` and `DOWN` between them:
+Four pages:
 
 | Page | What it shows |
 | --- | --- |
 | MEMORY | the system's variables, the buffers, the apps' RAM, the stack's high-water mark and Bluetooth's RAM |
 | STORAGE | the parts of the app slot in flash: core, system, apps, and the external flash |
 | RUNNING | CPU load and what is going on |
-| APPS | the app modules and their sizes; `MENU` opens one |
+| APPS | the app modules and their sizes, and one can be opened from there |
