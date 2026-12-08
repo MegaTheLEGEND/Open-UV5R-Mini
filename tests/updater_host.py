@@ -272,7 +272,7 @@ def auto_test(new_radio, mods, old_sum):
     check(state() == '@up go', 'PC INSTALL: the cable, an app: yes')
     m = mods[0]
     for line, what in (('mod %X %X %X' % (m['at'], m['size'], m['crc']), 'an app of the chip'), ('rm %X' % m['at'], 'deleting one'),
-                       ('sys 100 1 %X 2 1 1 2' % old_sum, 'the system'), ('xrm 1E', 'deleting one of the external flash'), ('try', 'the write test')):
+                       ('sys 100 1 %X 2 1 1 3' % old_sum, 'the system'), ('xrm 1E', 'deleting one of the external flash'), ('try', 'the write test')):
         no(line, what)
     r.raw('BT 1')
     no(xmod, 'Bluetooth after the yes of the cable')
@@ -280,7 +280,7 @@ def auto_test(new_radio, mods, old_sum):
     r.raw('AUTO 0')
     no(xmod, 'switched off since')
     r.raw('AUTO 2')                                # changed under a yes for apps: the system was not in the question
-    no('sys 100 1 %X 2 1 1 2' % old_sum, 'the system without it in the question')
+    no('sys 100 1 %X 2 1 1 3' % old_sum, 'the system without it in the question')
     r.raw('AUTO 1')
     put()
     r.raw('OPEN 30')
@@ -301,7 +301,7 @@ def auto_test(new_radio, mods, old_sum):
     U.cmd(r, 'bye')
     r.raw('BT 1')
     check(ask('ask 1 1 TEST') == '@up ask', 'APPS + SYSTEM: Bluetooth is asked for')
-    no('sys 100 1 %X 2 1 1 2' % old_sum, 'APPS + SYSTEM, Bluetooth')
+    no('sys 100 1 %X 2 1 1 3' % old_sum, 'APPS + SYSTEM, Bluetooth')
     U.cmd(r, 'bye')
     r.raw('BT 0')
     check(ask('ask 1 1 TEST') == '@up go', 'APPS + SYSTEM: the cable, the system: yes')
@@ -314,7 +314,7 @@ def auto_test(new_radio, mods, old_sum):
         except U.Refused as e:
             check(why in str(e), 'APPS + SYSTEM: a wrong system refused: %s' % e)
     r.raw('AUTO 1')
-    no('sys 100 1 %X 2 1 1 2' % old_sum, 'APPS + SYSTEM set back to APPS')
+    no('sys 100 1 %X 2 1 1 3' % old_sum, 'APPS + SYSTEM set back to APPS')
     r.raw('BATT 10')
     r.raw('AUTO 2')
     try:
@@ -359,7 +359,7 @@ def main():
     # without a press on the radio nothing goes
     m = mods[0]
     for line in ('mod %X %X %X' % (m['at'], m['size'], m['crc']), 'rm %X' % m['at'],
-                 'sys 100 1 %X 2 1 1 2' % h['sum']):
+                 'sys 100 1 %X 2 1 1 3' % h['sum']):
         try:
             U.cmd(r, line)
             check(False, 'refused before MENU: ' + line.split()[0])
@@ -477,7 +477,7 @@ def main():
     bad = [('outside the modules', 'mod 1E06000 400 0'), ('in the core', 'mod 1E00100 400 0'), ('in the stage', 'mod 1E6B000 400 0'),
            ('not on a unit', 'mod 1E52100 400 0'), ('a big one not on a sector', 'mod 1E52800 1000 0'), ('too big', 'mod 1E52000 4001 0'),
            ('over another app', 'mod %X 2800 0' % (mods[0]['at'])), ('remove outside', 'rm 1E06000'),
-           ('for the other kind', 'sys 100 1 %X 2 1 2 3' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 2' % h['sum']),
+           ('for the other kind', 'sys 100 1 %X 2 1 2 4' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 3' % h['sum']),
            ('for another system', 'sys 100 1 1234 2 1 1 4'), ('a patch too big', 'sys 37000 1 %X 2 1 1 4' % h['sum']),
            ('end of nothing', 'end')]
     for what, line in bad:
@@ -502,6 +502,18 @@ def main():
         check('battery' in str(e), 'refused: battery low')
     f = r.quit()
     check(f == before, 'nothing was written by any of it')
+    # its own radio: this one gets as far as the journal, which is erased before the patch's area is looked at
+    r = new_radio()
+    r.answer = 'MENU'
+    U.ask(r, True, [], 'TEST', out=quiet)
+    r.raw('EXTXOR D0000')            # something of another maker's in the middle of the patch's area
+    try:
+        U.cmd(r, 'sys 100 1 %X 2 1 1 4' % h['sum'])
+        check(False, 'refused: the area for the patch is in use')
+    except U.Refused as x:
+        check('memory' in str(x), 'refused: the area for the patch is in use (%s)' % x)
+    r.raw('EXTXOR D0000')
+    r.quit()
 
     # the system: a patch and the whole thing, checked by the copier's own check, the journal written at the end only
     nsys = bytearray(old)

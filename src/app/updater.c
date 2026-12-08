@@ -573,7 +573,7 @@ const char *UPD_Delete(const AppDef_t *app)
 }
 
 /* Room for a patch of len bytes in the external flash. The area is ours when its first sector says so; one that is
- * blank there is taken; anything else is left alone. */
+ * blank from end to end is taken; anything else is left alone (another stock version may keep something there). */
 static bool stage_erase(uint32_t len)
 {
 #if !SETTINGS_ENABLE_SAVE
@@ -588,6 +588,13 @@ static bool stage_erase(uint32_t len)
 	for (unsigned i = 0; i < sizeof b; i++) {
 		mine = mine && b[i] == MARK[i];
 		blank = blank && b[i] == 0xFF;
+	}
+	for (uint32_t a = MAP_XSTAGE; !mine && blank && a < MAP_STAGE_END; a += 256u) {
+		uint8_t page[256];
+		EXTFLASH_Read(a, page, sizeof page);
+		for (unsigned i = 0; i < sizeof page; i++)
+			blank = blank && page[i] == 0xFF;
+		SYSTEM_WatchdogClear();
 	}
 	if (!mine && (!blank || EXTFLASH_Erase4K(MAP_XSTAGE_MARK) || EXTFLASH_Program(MAP_XSTAGE_MARK, MARK, sizeof MARK)))
 		return false;
