@@ -242,8 +242,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
   paddles. Use 4 and 6 for WPM and UP/DOWN to tune. Check the keyed carrier at the displayed TX frequency, local
   sidetone, and the 700 Hz receive beat at the RX frequency before and between marks when starting from an FM VFO.
   Exit and check that ordinary FM audio returns.
-- \[ \] In standalone WATERFALL, move the marker and press MENU. MORSE opens at the marker frequency when it is
-  installed. With only WATERFALL installed, the main VFO opens at the same frequency.
+- \[ \] In standalone WATERFALL, move the marker and press MENU: the main VFO opens at that frequency, also with MORSE
+  installed.
+- \[ \] MORSE with dual watch on: no switching to the other side while sending or hearing; it resumes after 5 s of quiet.
+  Paddles plugged in at power-on work.
 - \[x\] NRFB, 2026-12-07: the operator confirmed the paddle response fix on CW3 with MORSE 1.5.
 - \[ \] Compare short taps on both paddles in LOCAL and QSK. Hold a paddle through EXIT and check that
   voice PTT waits for the next press.

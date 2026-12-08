@@ -1,5 +1,5 @@
 // MORSE's CW RADIO and the standalone WATERFALL in the built image. Check the APP_RF marker, direct entry, EXIT,
-// LOCAL paddle recovery after startup, and tuning from WATERFALL with and without MORSE installed.
+// LOCAL paddle recovery after startup, and tuning from WATERFALL.
 // The keying itself is tests/cw_app_host.py's and tests/radio_host.py's: in this emulator the serve link is the cable,
 // and app/serialguard.c refuses a CW grant for 500 ms after any remote command (its point: the cable is not the app's),
 // so the harness cannot put the screen in CW TX and hold a contact without tripping the guard it is testing. The one
@@ -108,7 +108,7 @@ try {
   await r.key('EXIT');
   check((await r.state()).includes('screen MAIN'), 'EXIT from WATERFALL returns to MAIN');
   await tuneFromWaterfall(r);
-  check((await r.state()).includes('app MORSE'), 'selecting a marker opens MORSE');
+  check((await r.state()).includes('screen MAIN'), 'selecting a marker opens the main VFO, with MORSE installed');
 } finally {
   r.end();
 }
@@ -138,15 +138,5 @@ try {
   paddles.end();
 }
 
-const fallback = new Emu(extImage([w], 'build/tmp/cw-waterfall-only.bin'));
-try {
-  await fallback.cmd('ping');
-  await fallback.home();
-  check(await fallback.set('= PRESS', w.name), 'WATERFALL in BUTTON MAP without MORSE');
-  await tuneFromWaterfall(fallback);
-  check((await fallback.state()).includes('screen MAIN'), 'without MORSE the marker opens the main VFO');
-} finally {
-  fallback.end();
-}
 console.log(bad ? `FAIL: ${bad}` : 'cw_emu: all passed');
 process.exit(bad ? 1 : 0);
