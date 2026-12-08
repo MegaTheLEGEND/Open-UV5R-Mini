@@ -19,6 +19,7 @@ extern "C" {
 #include "app/io.h"
 #include "app/launch.h"
 #include "app/light.h"
+#include "app/memory.h"
 #include "app/serial.h"
 #include "module/feature.h"
 #include "driver/st7735s.h"

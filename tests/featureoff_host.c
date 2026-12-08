@@ -9,6 +9,7 @@
 #include "app/io.h"
 #include "app/launch.h"
 #include "app/light.h"
+#include "app/memory.h"
 #include "app/rf.h"
 #include "app/serial.h"
 
@@ -51,6 +52,10 @@ const char *RF_Why(void) { return 0; }
 /* app/launch.c's: tests/launch_host.py tests it */
 bool LAUNCH_To(const char *n, const void *m, uint8_t l) { (void)n; (void)m; (void)l; return false; }
 int LAUNCH_Read(void *b, uint8_t m, char *f) { (void)b; (void)m; (void)f; return -1; }
+
+/* app/app.c's: the memory channels */
+bool APP_MemorySave(uint16_t n, const Channel_t *c) { (void)n; (void)c; return false; }
+bool APP_MemoryRemove(uint16_t n) { (void)n; return false; }
 
 /* app/light.c's: the lights are in every build (the core resets them); this test only asks that the table is there */
 void LIGHT_Flashlight(bool on) { (void)on; }

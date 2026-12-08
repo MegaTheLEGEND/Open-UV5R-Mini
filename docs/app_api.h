@@ -18,6 +18,7 @@
 #define SYS_FEATURE_STORE 6u          /* app/appdata.h: StorageFeature_t, revision APPDATA_FEATURE_REV */
 #define SYS_FEATURE_LIGHT 7u          /* app/light.h: LightFeature_t, revision LIGHT_FEATURE_REV */
 #define SYS_FEATURE_LAUNCH 8u         /* app/launch.h: LaunchFeature_t, revision LAUNCH_FEATURE_REV */
+#define SYS_FEATURE_MEMORY 9u         /* app/memory.h: MemoryFeature_t, revision MEMORY_FEATURE_REV */
 
 /* app/appdata.h */
 #define APPDATA_MAX        256u        /* bytes an app may keep */
@@ -98,6 +99,17 @@ typedef struct {
 	void (*backlight)(bool on);        /* PB7, the LCD light: on or off (no brightness) */
 	void (*led)(bool red, bool green); /* PR0 and PB9: red and green, each on or off */
 } LightFeature_t;
+
+/* app/memory.h */
+#define MEMORY_FEATURE_REV 1u
+typedef struct {
+	uint16_t size, rev;
+	/* Writes channel n (0 to CHANNEL_COUNT - 1) and reads it back. ch->scan is its place in the channel scan. false:
+	 * a frequency that cannot be saved, a system built without saving, the radio transmitting or being programmed, or
+	 * the flash failed. Each call erases a flash sector: save when the user asks, not in a loop. */
+	bool (*save)(uint16_t n, const Channel_t *ch);
+	bool (*remove)(uint16_t n);      /* the slot empty; the same refusals */
+} MemoryFeature_t;
 
 /* app/rf.h */
 typedef struct {

@@ -227,6 +227,7 @@ const RfFeature_t      *rf   = (const RfFeature_t *)SYS_Feature(SYS_FEATURE_RF, 
 const StorageFeature_t *st   = (const StorageFeature_t *)SYS_Feature(SYS_FEATURE_STORE,  APPDATA_FEATURE_REV);
 const LightFeature_t   *light = (const LightFeature_t *)SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV);
 const LaunchFeature_t  *launch = (const LaunchFeature_t *)SYS_Feature(SYS_FEATURE_LAUNCH, LAUNCH_FEATURE_REV);
+const MemoryFeature_t  *mem   = (const MemoryFeature_t *)SYS_Feature(SYS_FEATURE_MEMORY, MEMORY_FEATURE_REV);
 ```
 
 The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
@@ -320,6 +321,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 6 | `StorageFeature_t` (`app/appdata.h`) | an app's own 256 bytes in the external flash: load and save |
 | 7 | `LightFeature_t` (`app/light.h`) | the flashlight, the LCD backlight and the red/green LEDs, driven directly |
 | 8 | `LaunchFeature_t` (`app/launch.h`) | open another app and hand it a message |
+| 9 | `MemoryFeature_t` (`app/memory.h`) | save and remove memory channels |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -449,6 +451,17 @@ key is held, and puts them out when it is let go.
 
 `open` only notes what to open. The app then returns `APPS_EXIT`, its `leave()` runs, and the system opens the other
 app. EXIT in that app goes back to the radio, not to the sender. A message is read once.
+
+### Memory channels
+
+`SYS_FEATURE_MEMORY` (`MemoryFeature_t`, `app/memory.h`). `web/examples/memory.c` shows it. Read channels with
+`CHANNEL_Load` and `CHANNEL_Next`.
+
+- `save(n, ch)` writes slot `n` (0 to 998). `ch->scan` puts the channel in the channel scan.
+- `remove(n)` empties it.
+
+Both are false for a frequency that cannot be saved, on a system built without saving, and while the radio transmits
+or is being programmed. Each call erases a flash sector: save when the user asks, not in a loop.
 
 ### What happens when an app goes
 

@@ -7,6 +7,7 @@
 #include "app/io.h"
 #include "app/launch.h"
 #include "app/light.h"
+#include "app/memory.h"
 #include "app/rf.h"
 #include "app/serial.h"
 
@@ -101,6 +102,14 @@ static const LaunchFeature_t LAUNCH_FEATURE = {
 	.read = LAUNCH_Read,
 };
 
+/* An app writes the memory channels (app/app.c). */
+static const MemoryFeature_t MEMORY_FEATURE = {
+	.size = sizeof(MemoryFeature_t),
+	.rev = MEMORY_FEATURE_REV,
+	.save = APP_MemorySave,
+	.remove = APP_MemoryRemove,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -115,6 +124,7 @@ static const struct {
 	{ SYS_FEATURE_STORE, &STORE_FEATURE },
 	{ SYS_FEATURE_LIGHT, &LIGHT_FEATURE },
 	{ SYS_FEATURE_LAUNCH, &LAUNCH_FEATURE },
+	{ SYS_FEATURE_MEMORY, &MEMORY_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

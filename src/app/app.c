@@ -26,6 +26,7 @@
 #include "store/channels.h"
 #include "app/keys.h"
 #include "app/launch.h"
+#include "app/memory.h"
 #if KEYTEST_ENABLE
 #include "app/keytest.h"
 #endif
@@ -1864,6 +1865,44 @@ static void channel_show(int n)
 	if (channel_set(n))
 		RADIO_Apply();
 }
+
+/* app/memory.h: an app's writes to the memory channels. The channel on the screen follows. */
+static bool memory_put(uint16_t n, const Channel_t *ch)
+{
+#if SETTINGS_ENABLE_SAVE
+	if (!s_xf_ok || n >= CHANNEL_COUNT || PROGRAM_Busy() || RADIO_State() == RADIO_TX)
+		return false;
+	if (ch) {
+		if (!FREQ_OK(ch->rx) || ch->rx > FREQ_SAVED_MAX || (ch->tx && (!FREQ_OK(ch->tx) || ch->tx > FREQ_SAVED_MAX)))
+			return false;
+		if (CHANNEL_Save(n, ch) != 0)
+			return false;
+	} else if (CHANNEL_Delete(n) != 0) {
+		return false;
+	}
+	if (s_mr && s_ch == (int)n) {
+		int next = ch ? (int)n : CHANNEL_Next(s_ch, +1);
+
+		if (next >= 0) {
+			channel_show(next);
+		} else {                           /* no channel left: back to VFO */
+			s_mr = false;
+			s_ch = -1;
+			gVfo.tx_freq = 0;
+			gVfo.rx_only = false;
+			RADIO_Apply();
+		}
+	}
+	return true;
+#else
+	(void)n;
+	(void)ch;
+	return false;
+#endif
+}
+
+bool APP_MemorySave(uint16_t n, const Channel_t *ch) { return ch && memory_put(n, ch); }
+bool APP_MemoryRemove(uint16_t n) { return memory_put(n, 0); }
 
 static void entry_finish(void)
 {
