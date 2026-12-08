@@ -504,6 +504,16 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
 
+## Cable update timing (issue 27)
+
+Have the rescue wires and a full backup ready: this changes the core.
+
+- [ ] A radio on 1.0.23 updates with `tools/uv5r_flasher.py`: the app stage runs at 19200 and the update finishes
+- [ ] The same from the web page
+- [ ] Power cut while the loader writes, then the same command again: it continues
+- [ ] With the new core: update mode starts as before, and a full update from it finishes, also with `--app-baud 9600`
+- [ ] A radio on stock still updates (the flasher stays at 9600 there)
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.

@@ -6,6 +6,9 @@ import { crc16, ufwFiles, AREA_START, FLASH_SOC } from './ufw.js';
 
 export const CMD_BAUD = 1, CMD_DATA = 2, CMD_RESULT = 3, CMD_LENGTH = 4, CMD_PING = 6;
 export const APP_BAUD = 9600;
+// The rate asked of our update mode (known by its 0x7F status frames) for its own stage. Cores up to 1.0.23 wait only
+// about 0.4 s for an answer, and a 527-byte answer takes 0.55 s at 9600 (issue 27: ERR 87). Stock's stays at 9600.
+export const FAST_BAUD = 19200;
 const MAX_READ = 0x1000, DUP_WINDOW = 0.1;
 const T_LISTEN = 2.0, T_PING = 1.0, T_PING_TOTAL = 30.0, T_SETTLE = 0.3, T_IDLE = 60.0;
 
@@ -63,7 +66,7 @@ export class FrameParser {
   }
 }
 
-// opts: {loaderBaud (38400), replyDelay (s, 0.01), progress(p), log(s), cancelled(), trace(line)}
+// opts: {appBaud (FAST_BAUD for our update mode, else 9600), loaderBaud (38400), replyDelay (s, 0.01), progress(p), log(s), cancelled(), trace(line)}
 export async function flashRadio(link, image, opts = {}) {
   let LOADER_BAUD = opts.loaderBaud ?? 38400;
   const REPLY_DELAY = opts.replyDelay ?? 0.01;
@@ -96,15 +99,25 @@ export async function flashRadio(link, image, opts = {}) {
   }
 
   log(`Listening ${T_LISTEN} s for a loader that is part-way through an update...`);
-  let pending = [];
-  let end = now() + T_LISTEN;
-  while (now() < end && !pending.length) pending = (await frames(0.1)).filter(x => x[0] === CMD_BAUD);
+  let pending = [], ours = false, end;            // ours: our update mode (0x7F status frames), not stock's
+  const listen = async s => {
+    const got = await frames(s);
+    if (got.some(([c]) => c === 0x7F)) ours = true;
+    return got;
+  };
+  const setRate = async r => { if (r !== rate) { await link.setBaud(r); rate = r; } };
+  for (const r of [APP_BAUD, FAST_BAUD]) {
+    await setRate(r);
+    end = now() + T_LISTEN;
+    while (now() < end && !pending.length) pending = (await listen(0.1)).filter(x => x[0] === CMD_BAUD);
+    if (pending.length || ours) break;
+  }
+  if (!pending.length && !ours) await setRate(APP_BAUD);
   if (pending.length) {
-    log(`The radio was part-way through an update: continuing it at ${APP_BAUD}.`);
-    LOADER_BAUD = APP_BAUD;
+    log(`The radio was part-way through an update: continuing it at ${rate}.`);
+    LOADER_BAUD = rate;
     phase = 'loader'; touched = true;
-    await send(CMD_BAUD, le32(LOADER_BAUD));
-    await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD;
+    await send(CMD_BAUD, le32(rate));
     pending = [];
   } else {
     log('Pinging the radio (hold PTT-A and = while switching on, release at UPDATE...)');
@@ -112,19 +125,36 @@ export async function flashRadio(link, image, opts = {}) {
     end = now() + T_PING_TOTAL;
     while (phase === 'ping') {
       if (now() > end) return [false, 'No radio in update mode answered. Nothing was sent that the radio acted on.'];
-      await send(CMD_PING);
-      const t = now() + T_PING;
-      while (now() < t) {
-        if ((await frames(0.1)).some(([c, d]) => c === CMD_BAUD && !d.length)) { phase = 'app'; break; }
+      // the radio keeps the rate it was given, even after a cut-off attempt: ping at both
+      for (const r of [APP_BAUD, FAST_BAUD]) {
+        await setRate(r);
+        await send(CMD_PING);
+        const t = now() + T_PING;
+        while (now() < t && phase === 'ping') {
+          if ((await listen(0.1)).some(([c, d]) => c === CMD_BAUD && !d.length)) phase = 'app';
+        }
+        if (phase !== 'ping') break;
       }
     }
     const settle = now() + T_SETTLE;
-    while (now() < settle) await frames(0.05);
-    log('Radio in update mode answered. App stage at 9600 (the radio is not changed yet).');
-    await send(CMD_BAUD, le32(APP_BAUD));
+    while (now() < settle) await listen(0.05);
+    const want = opts.appBaud ?? (ours ? FAST_BAUD : rate);
+    if (want !== rate) {
+      const old = rate;
+      await send(CMD_BAUD, le32(want));           // a different rate is only set and echoed (update.h)...
+      await setRate(want);
+      let echo = false;
+      const t = now() + 1;
+      while (!echo && now() < t) echo = (await frames(0.05)).some(([c, d]) => c === CMD_BAUD && d.length >= 4);
+      if (!echo) { log(`No echo at ${want}: staying at ${old}.`); await setRate(old); }
+    }
+    log(`Radio in update mode answered. App stage at ${rate} (the radio is not changed yet).`);
+    await send(CMD_BAUD, le32(rate));             // ...and the current rate starts it
   }
 
-  let last = now(), switchedAt = null, fallbacks = 0;
+  const appRate = rate;
+  let helloRate = APP_BAUD;                       // where the loader says hello
+  let last = now(), hunted = last, switchedAt = null, fallbacks = 0;
   const blocks = new Map(); let asked = null, quietLogged = false, lastReq = null;
   for (;;) {
     const got = pending.length ? pending : await frames(0.25);
@@ -136,8 +166,13 @@ export async function flashRadio(link, image, opts = {}) {
       }
       if (switchedAt && now() - switchedAt > 1.5 && fallbacks < 5) {
         fallbacks++;
-        log(`No hello at ${LOADER_BAUD}: back to ${APP_BAUD} for the next loader hello.`);
-        await link.setBaud(APP_BAUD); rate = APP_BAUD; switchedAt = null;
+        log(`No hello at ${LOADER_BAUD}: back to ${helloRate} for the next loader hello.`);
+        await setRate(helloRate); switchedAt = null;
+      }
+      // After a faster app stage the loader may say hello at that rate or at 9600: listen at each in turn.
+      if (phase === 'app' && reads && appRate !== APP_BAUD && now() - Math.max(last, hunted) > 1.5) {
+        hunted = now();
+        await setRate(rate !== APP_BAUD ? APP_BAUD : appRate);
       }
       if (now() - last > T_IDLE || (link.radioOff && link.radioOff())) {
         return [false, touched ? 'The radio stopped talking. ' + RECOVER : 'The radio stopped talking.'];
@@ -151,9 +186,9 @@ export async function flashRadio(link, image, opts = {}) {
       if (cmd === CMD_BAUD) {
         if (phase === 'app' && reads) {
           log(`Hand-over: the radio reset into the loader. Switching to ${LOADER_BAUD}.`);
-          phase = 'loader'; touched = true;
+          phase = 'loader'; touched = true; helloRate = rate;
           await send(CMD_BAUD, le32(LOADER_BAUD));
-          await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD; switchedAt = now();
+          await setRate(LOADER_BAUD); switchedAt = now();
         } else if (phase === 'loader') {
           await send(CMD_BAUD, le32(LOADER_BAUD));
           if (rate !== LOADER_BAUD) { await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD; switchedAt = now(); }

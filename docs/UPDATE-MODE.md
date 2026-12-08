@@ -25,7 +25,11 @@ Still open:
 1. **Slow at 9600, and the loader's faster rates.** 19200 worked each time with the rescue wires' ESP32 unplugged; 115200 once reached 99 %. A resumed update
    goes on at 9600 by itself. The loader sends each read request twice and takes the next answer without checking its address, so the flasher
    answers only the newest request; that fix is not tried on a radio at the higher rates.
-2. **Retries.** The time-out flag collects about a third of the replies, a 1 s backstop the rest.
+2. **Retries.** The time-out flag collects about a third of the replies, a backstop the rest. In cores up to 1.0.23 the
+   backstop and the read time-out were about 0.4 s, not 1 s (Timer 2 was not started), less than a 527-byte answer takes
+   at 9600, and an update could stop with ERR 87 ([issue 27](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/27)).
+   Both flashers now ask our update mode for 19200 for its stage (`--app-baud 9600` puts it back), and the core starts
+   the timer. Neither is tried on a radio.
 3. **A loader that resets mid-update**: stock's app resumes it at power-on (the record at `0xFDF00`), ours doesn't; update mode again recovers it.
 4. **The official Baofeng updater** against our update mode: not tried.
 
