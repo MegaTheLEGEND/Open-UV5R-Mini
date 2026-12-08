@@ -260,8 +260,6 @@ def main():
 
     # the wiki (wiki/*.md): Markdown to pages at wiki/, shaped like the page
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import mkwiki
-    print('wiki: %d pages' % mkwiki.make(os.path.join(out, 'wiki')))
 
     # the compiler's id, in every build name the page makes, and the older ones kept for rebuilding old radios
     wasm = os.path.join(a.toolchain_wasm, 'llvm.wasm')
@@ -336,6 +334,9 @@ def main():
             print('mkmarket.mjs ended with %d%s' % (r.returncode, ', again' if tries < 2 else ''))
         else:
             sys.exit('mkmarket.mjs failed three times')
+    import mkwiki
+    market = os.path.join(out, 'market', 'index.json')
+    print('wiki: %d pages' % mkwiki.make(os.path.join(out, 'wiki'), a.apps, market))
     open(os.path.join(out, '.nojekyll'), 'w').close()
     print('site in %s (build %s, %d compiler headers, llvm.wasm.gz %.1f MB)' % (
         out, meta['build'], len(hdrs), os.path.getsize(os.path.join(tc, 'llvm.wasm.gz')) / 1e6))

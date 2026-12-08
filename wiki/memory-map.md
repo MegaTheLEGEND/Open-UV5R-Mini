@@ -1,9 +1,9 @@
-# Where things are stored
+# Flash memory map
 
 The radio has two flash memories. This page shows what is in each, for version 1.0.23 (layout 4). For 1.0.22, pick it
 in the version menu at the top.
 
-## The chip's own flash (1 MB)
+## Internal flash (AC695N, 1 MB)
 
 The firmware runs from here. Addresses are flash addresses. The processor sees the app area at `0x01E00000` plus the
 address minus `0x4000`.
@@ -21,7 +21,7 @@ address minus `0x4000`.
 | `0x7B000` and up | | Stock's own files, protected area with calibration data, settings area | not by the firmware, apart from the row below |
 | `0xFA000` to `0xFDFFF` (NRF), `0xF9000` to `0xFCFFF` (NRFB) | 16 KB | The cable update's loader | cable update |
 
-## The external flash (2 MB)
+## External SPI NOR (GT25Q16, 2 MB)
 
 | Address | Size | What is there | Written by |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ address minus `0x4000`.
 
 The update area does not take room from your apps.
 
-## What changed from 1.0.22
+## Changes from 1.0.22
 
 | | 1.0.22 | 1.0.23 |
 | --- | --- | --- |

@@ -107,12 +107,11 @@ There are three tiers. A **tier 1** call is a stable system function: it is in t
 across a major. A **tier 2** call is a feature table reached through `SYS_Feature` (input, serial, storage, pins, the clock, RF,
 lights):
 an app checks the pointer and can draw without it, but installation still needs a system whose entry exists (the optional import is not built yet), and members are only added at the end. A
-**tier 3** call is frozen: still exported for apps already built with it, but not supported for new code. The tables
-below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3. Every call a new app may use is
-in one of the tables in this section, each with an example: the supported system functions and the helpers in
+**tier 3** call is frozen: it can be used, but how it behaves is not promised across a major. The tables
+below are tier 1; "Features an app can do without" is tier 2; "Frozen calls" is tier 3. The calls in the tables of this section each have an example: the supported system functions and the helpers in
 `app/userapp.h` first, then the feature-table members. The examples are fragments: the variables are your app's, except
-where a block declares them. The frozen calls are still exported for apps already built with them, but they are not given
-examples: new code must not use them.
+where a block declares them. The frozen calls have no examples; their headers say what they take, and
+[app_api.h](app_api.h) lists them all.
 
 
 Everything in the list at the top of [`src/module/modules.def`](../src/module/modules.def); what each one takes is in its header
@@ -300,10 +299,9 @@ today's firmware.
 | `tests/input_host.py`, `tests/feature_host.py` (in `make check`) | a claimed contact that still reaches the radio, a claim that outlives its app, a table whose size or revision lies, an edge with the wrong time or order, and the example app not compiling |
 | `tools/modstamp.py` (the build) | an app claiming more of the table than it calls. It used to be stamped with the whole `API_COUNT`, so an app that calls one function needed the newest system; now its header says the last entry it uses: the last function it calls, plus one, or the release a variable it uses appeared in. A name it cannot place stamps the whole `API_COUNT` |
 
-Frozen and unsupported: `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and
-`le_hci_send_acl_packet`. They are in the table for the apps that were built with them and are not to be used by new
-ones; they are not removed (that would move everything after them). The system's own services are the ones documented
-above.
+Frozen, and able to hang the radio or damage what is stored if used wrongly: `SYSTEM_SetTicksPerSec`, `SYSTEM_WatchdogClear`, `EXTFLASH_Program`, `WIRE_*`, `ll_hci_*` and
+`le_hci_send_acl_packet`. Where a service above does the job, use it. `RADIO_StartTx` skips the checks a guarded
+transmission makes. No entry is ever removed (that would move everything after it).
 
 ### Features an app can do without
 
@@ -641,8 +639,9 @@ The jump table is append-only. To add one:
 
 ## Frozen calls
 
-These are exported so an installed app that already calls one keeps working, but they are **not supported** for new apps:
-no promise is made about their arguments, behaviour or staying in a future major. The 179 names below are frozen. The other 31 exports (named above, outside this list) are the supported surface. A function is frozen, not removed: `API_MAJOR` is still 1.
+These can be used by any app. What they do not have is a promise: their arguments or behaviour may change in a
+later major version of the interface. The 179 names below are frozen; the other 31 exports, named above, are kept
+as they are. No function is removed, and API_MAJOR is still 1.
 
 - `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`
 - `APP_Heard`, `APP_HeardClear`, `APP_HoldSaves`, `APP_OwnSide`, `APP_SetAprsConf`, `APP_SetChannelMode`
