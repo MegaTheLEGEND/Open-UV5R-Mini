@@ -513,3 +513,4 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 ## Apps opening apps
 
 - [ ] RELAY (`web/examples/launch.c`, built on the make page): MENU reopens it with HOP 1, FROM RELAY; EXIT goes to the radio screen
+- [ ] An RF app asking RF_POWER_LOW with the channel on HIGH transmits at low power, and the channel is HIGH again after

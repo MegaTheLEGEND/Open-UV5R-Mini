@@ -349,7 +349,7 @@ builder writes the capability marker into the app's header; an RF app cannot als
 outside this page must write `"RF\0"` at offset 44 of its header itself). Every entry is
 refused unless the core's `MODULES_RfAllowed` sees that marker, and every grant also passes the radio's own checks.
 `request(freq, power, mode, max_ms)` returns a handle (0 refused; `why()` says why) and **only** accepts the channel's
-calibrated power (`0`), the radio's current mode (`0`) and at most `APPTX_CEILING_MS`; a frequency the TX lock,
+power (`0`, or `RF_POWER_LOW` / `RF_POWER_HIGH` from table revision 3), the radio's current mode (`0`) and at most `APPTX_CEILING_MS`; a frequency the TX lock,
 calibration or path refuses; and it refuses a core that has the radio (programming, an update, the picture), a radio
 already keyed, a second request and an app that holds PC6, the wire or the fast clock. `prepare(h)` retunes with the
 PA off, `key(h, on)` keys and unkeys (a new mark inside the 4 + 1 + 5 ms gap after an unkey is refused with
