@@ -14,7 +14,7 @@ codes are in `src/driver/keyboard.h` and the actions in `src/app/keys.h`.
 | `#` | the F key: a tap turns it on and off | key lock |
 | `A/B` | side A or B | the action set in BUTTON MAP |
 | `V/M` | VFO or channel mode | the action set in BUTTON MAP |
-| Flashlight | lamp off, on, strobe | the key help page for the screen, `EXIT` leaves it |
+| Flashlight | lamp off, on, strobe | the key help page for where you are |
 | `0` to `9` | frequency entry, or letters in a text field | the shortcuts below, or a character |
 | PTT-A and PTT-B | transmit on A and on B | |
 
@@ -62,6 +62,22 @@ tune it. F then `4` opens FREQ COPY when that app is installed. F then `*` start
 Scanning stops on a signal. `0` skips that channel or frequency until the radio is switched off, and `1`
 takes all the skips back. `EXIT` stops the scan and goes back where it started. Any other key stops it
 on what it found. `UP` and `DOWN` turn the scan round.
+
+## The key help page
+
+Hold the flashlight key for about half a second and the screen shows `KEYS` with what the keys do where
+you are. `EXIT` goes back and other keys do nothing there. It works on the main screen, in the menu and
+ABOUT, in any app, and while the keys are locked.
+
+| Where you were | What the page lists |
+| --- | --- |
+| Main screen | the shortcuts: the held digits, `F` and a key, `*` and `#`, and the scan keys |
+| Menu and ABOUT | `UP` and `DOWN`, item numbers, `MENU`, `EXIT`, `EXIT` held, `#` and the flashlight key itself |
+| An app | the app's own lines, up to 21 characters a line, then `# TAP F ON/OFF` and `LAMP LIGHT` |
+
+The app's lines come with the app, so the ones built into the radio and the ones installed from the Apps
+page each say what their keys are ([Apps](apps.md) repeats them for reading away from the radio). An app
+that supplies no lines shows only its name. A press of the flashlight key still works as the light.
 
 ## Monitor and the 1750 Hz tone
 

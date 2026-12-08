@@ -8,7 +8,8 @@ item: two digits, or one digit then `MENU`.
 > Note: CHANNEL is items 1 to 14, SCAN is 15 to 23 and TRANSMIT is 24 to 34. Everything after them
 > moves as apps are installed, because the APPS and BLUETOOTH sections have one row per app.
 
-A menu left alone closes after the time set in MENU EXIT.
+A menu left alone closes after the time set in MENU EXIT. Hold the flashlight key on any page to see what
+the menu's keys do; `EXIT` goes back. [Keys and shortcuts](keys.md) has that page for every screen.
 
 ## CHANNEL
 

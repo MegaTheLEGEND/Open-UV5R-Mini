@@ -21,7 +21,7 @@ Every app has a page here:
 - **Some need the receive-audio wire.** P25, NXDN, DMR, pager and the DMR and NXDN modes read the receiver's audio from a wire inside the radio; without it they say so.
 - **Some transmit.** APRS, text, Bitchat, MDC and tonecall go through the normal transmit checks, so the band lock still decides.
 - **Apps are modules.** Each app sits in the external flash and runs from a slot of the main flash, so one can be added, updated or deleted on its own. The task manager lists what is installed. An app can be up to 48 KB.
-- **Help is on the radio.** Hold the flashlight key in any app to see its keys, and `EXIT` leaves that page.
+- **Help is on the radio.** Hold the flashlight key in any app and its help page opens: `KEYS` and the app's name, the lines the app supplies (up to 21 characters a line), `# TAP F ON/OFF`, `LAMP LIGHT`, and `EXIT: BACK`. The same hold in the menu or on the main screen shows that screen's keys. [Keys and shortcuts](keys.md) describes it.
 
 ## Built in
 
