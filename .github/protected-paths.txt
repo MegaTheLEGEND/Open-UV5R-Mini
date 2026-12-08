@@ -36,4 +36,6 @@ web/lib/ufw.js
 # the guard itself
 tests/flasher_guard.py
 tests/extflash_fence_host.py
-.github/
+.github/workflows/
+.github/guard.py
+.github/protected-paths.txt
