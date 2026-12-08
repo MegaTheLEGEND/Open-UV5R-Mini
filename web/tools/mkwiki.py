@@ -9,7 +9,7 @@ no build step: mksite.py calls make() so the wiki goes out with the page at /wik
 
 What the Markdown here supports: headings (# is the page title, ## and ### the sections), paragraphs,
 lists (nested with two spaces), tables, fenced code, blockquotes, links, images, **bold**, *italic*,
-`code`, {{KEY}} for a key cap and [[have]], [[pc]], [[todo]], [[exp]] for a status badge. A link to
+`code`, ":::tab Name" blocks ended by ":::" (a switch between alternatives), {{KEY}} for a key cap and [[have]], [[pc]], [[todo]], [[exp]] for a status badge. A link to
 another page ends in .md and is rewritten to .html. An image alone on its line becomes a figure with
 its alt text as the caption.
 """
@@ -125,7 +125,7 @@ def list_html(nodes):
     return ''.join(out)
 
 
-BLOCK_START = re.compile(r'^(#{2,4}\s|\s*[-*]\s|\s*\d+\.\s|>\s?|\||\s*```|---+\s*$|!\[[^\]]*\]\([^)]+\)\s*$)')
+BLOCK_START = re.compile(r'^(:::|#{2,4}\s|\s*[-*]\s|\s*\d+\.\s|>\s?|\||\s*```|---+\s*$|!\[[^\]]*\]\([^)]+\)\s*$)')
 
 
 def convert(text):
@@ -139,6 +139,23 @@ def convert(text):
 
         if not s:
             i += 1
+            continue
+
+        if s.startswith(':::tab '):               # alternatives under one switch (wiki.js); all shown without scripts
+            tabs = []
+            while i < len(lines) and lines[i].strip() != ':::':
+                if lines[i].strip().startswith(':::tab '):
+                    tabs.append((lines[i].strip()[7:], []))
+                else:
+                    tabs[-1][1].append(lines[i])
+                i += 1
+            if i == len(lines):
+                raise SystemExit('a ":::tab" block needs a closing ":::"')
+            i += 1
+            body.append('<div class="tabs">%s</div>' % ''.join(
+                '<section data-tab="%s"><p class="tab-name">%s</p>%s</section>'
+                % (html.escape(name), html.escape(name), convert('# .\n' + '\n'.join(part))[1])
+                for name, part in tabs))
             continue
 
         if s.startswith('```'):
