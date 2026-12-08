@@ -234,6 +234,10 @@ MORSE claims both contacts, CW RADIO reads their levels and applies its own 5 ms
 and LOCK PTT gates are the same in the main tick and in the contact poll inside a CW wait. A press held
 through EXIT stays blocked from voice PTT until the physical contact and voice filter both clear.
 
+On an NRFB Mini, CW sending was interrupted by `SERIAL WAIT`. An open guarded RF app that claims both PTT inputs
+now pauses wired receive. Both transitions discard buffered bytes and partial wired commands. The operator reported
+better CW sending on the NRFB test build. The physical source of the UART bytes remains unmeasured.
+
 ### TX/RX switching
 
 `sub_01E3FC64(mode)` writes BK4819 REG_30 (egzumer's values):
