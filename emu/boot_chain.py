@@ -45,6 +45,7 @@ def main():
     ap.add_argument('--bt', action='store_true', help='with --serve: Bluetooth goes on and off, with nothing behind it')
     ap.add_argument('--ext')
     ap.add_argument('--calib', action='store_true', help='with --serve: a made-up transmit calibration, so that it transmits')
+    ap.add_argument('--ptt-no-pulls', action='store_true', help='model lost paddle pull-ups at startup and trace CW sidetone')
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
     ap.add_argument('--pins', action='store_true', help='with --serve: changes of the lamp/backlight/LED pins and the P33 red LED, as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
@@ -148,6 +149,16 @@ def main():
     for at in (0x1E5004, 0x1E5044, 0x1E5084, 0x1E50C4):      # the ports' inputs: nothing pressed
         p.read_hooks[at] = lambda base: 0xFFFF
     p.read_hooks[0x1E5004] = lambda base: 0xFFFF & ~ptt[0]
+    pa_pull_up, ptt_pins = 0x1E5010, 0x1010        # PA pull-up register, PA4 and PA12
+    if a.ptt_no_pulls:
+        # Model floating paddle inputs reading low, independently of a physically held contact.
+        p.read_hooks[0x1E5004] = lambda base: 0xFFFF & ~(ptt[0] | (ptt_pins & ~p.regs.get(pa_pull_up, 0)))
+
+        def cw_sidetone(c):
+            if c.R[0] == 700:
+                print('#cw-sidetone', flush=True)
+
+        m.observe[sysm['RADIO_Beep']] = cw_sidetone
     p.read_hooks[0x1E3100] = lambda base: p.regs[base] | 0x80
     if a.equals:                                 # = alone held at power-on: the menu at its hidden items
         p.read_hooks[0x1E5084] = lambda base: 0xFFFB
@@ -448,6 +459,8 @@ def main():
     m.observe[sysm['_start']] = entered
 
     def tick(c):
+        if a.ptt_no_pulls and not state['ticks']:   # APP_Init set the pulls before the first tick
+            p.regs[pa_pull_up] = p.regs.get(pa_pull_up, 0) & ~ptt_pins
         state['ticks'] += 1
         if state['ticks'] > a.ticks and not a.serve:
             note('the main loop ran %d times' % a.ticks, True)(c)

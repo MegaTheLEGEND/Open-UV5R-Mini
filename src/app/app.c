@@ -2843,6 +2843,11 @@ static void app_open(const AppDef_t *a)
 	} else
 		MODULES_Open(a);
 #if INPUT_ENABLE
+	if (a == MODULES_Find(MOD_MORSE)) {
+		/* Reapply the paddle pull-ups on entry. The normal release-to-arm checks still use the live levels. */
+		GPIO_ConfigInput(PIN_PTT, true);
+		GPIO_ConfigInput(PIN_PTT2, true);
+	}
 	INPUT_Open(a);                       /* the contacts are this app's from here (app/input.c) */
 #endif
 	SERIAL_Open(a);                      /* and the cable's session, if it claims it (app/serial.c) */

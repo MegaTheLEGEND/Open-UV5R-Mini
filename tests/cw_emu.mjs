@@ -1,5 +1,5 @@
 // MORSE's CW RADIO and the standalone WATERFALL in the built image. Check the APP_RF marker, direct entry, EXIT,
-// and tuning from WATERFALL with and without MORSE installed.
+// LOCAL paddle recovery after startup, and tuning from WATERFALL with and without MORSE installed.
 // The keying itself is tests/cw_app_host.py's and tests/radio_host.py's: in this emulator the serve link is the cable,
 // and app/serialguard.c refuses a CW grant for 500 ms after any remote command (its point: the cable is not the app's),
 // so the harness cannot put the screen in CW TX and hold a contact without tripping the guard it is testing. The one
@@ -24,15 +24,17 @@ let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 
 class Emu extends LineLink {
-  constructor(ext) {
+  constructor(ext, extra = []) {
     super();
     this.texts = [];
+    this.sidetones = 0;
     this.p = spawn(process.env.PYTHON || 'python',
       ['emu/boot_chain.py', '--isa', process.env.PI32V2_ISA || '../pi32v2-isa', '--serve', '--texts',
-        ...(process.env.PI32V2_TOOLS ? ['--tools', process.env.PI32V2_TOOLS] : []), ...(ext ? ['--ext', ext] : [])],
+        ...(process.env.PI32V2_TOOLS ? ['--tools', process.env.PI32V2_TOOLS] : []), ...(ext ? ['--ext', ext] : []), ...extra],
       { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('#text ')) this.texts.push(l.slice(6).split(' ').slice(2).join(' '));
+      else if (l === '#cw-sidetone') this.sidetones++;
       else if (l[0] !== '#' && l !== '.') this.gotText(l + '\n');
     });
   }
@@ -44,6 +46,7 @@ class Emu extends LineLink {
   async idle(n) { for (let i = 0; i < n; i++) await this.cmd('ping'); }
   async wait(ms) { const t = await this.up(); while (await this.up() - t < ms) await this.idle(30); }
   async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 200); }
+  ptt(contact) { this.p.stdin.write('PTT ' + contact + '\n'); }
   async home() { for (let i = 0; i < 5 && !(await this.state()).includes('screen MAIN'); i++) await this.key('EXIT'); }
   async rows() {
     const rows = [];
@@ -108,6 +111,31 @@ try {
   check((await r.state()).includes('app MORSE'), 'selecting a marker opens MORSE');
 } finally {
   r.end();
+}
+
+const paddles = new Emu(extImage([m], 'build/tmp/cw-ptt-startup.bin'), ['--ptt-no-pulls']);
+try {
+  await paddles.cmd('ping');
+  await paddles.home();
+  check(await paddles.set('= PRESS', m.name), 'MORSE in BUTTON MAP with missing paddle pull-ups');
+  paddles.ptt('a');
+  await paddles.key('EQ');
+  await paddles.key('2');
+  check((await paddles.state()).includes('app MORSE'), 'MORSE opens with a paddle held');
+  await paddles.wait(1200);
+  check(paddles.sidetones === 0, 'a paddle already held at entry stays silent in LOCAL');
+  paddles.ptt('-');
+  await paddles.wait(1400);
+  for (const contact of ['a', 'b']) {
+    const before = paddles.sidetones;
+    paddles.ptt(contact);
+    await paddles.wait(130);
+    paddles.ptt('-');
+    await paddles.wait(300);
+    check(paddles.sidetones > before, 'PTT-' + contact.toUpperCase() + ' gives sidetone after the first release');
+  }
+} finally {
+  paddles.end();
 }
 
 const fallback = new Emu(extImage([w], 'build/tmp/cw-waterfall-only.bin'));
