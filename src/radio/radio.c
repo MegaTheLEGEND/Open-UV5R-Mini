@@ -135,6 +135,16 @@ static uint16_t s_cw_sig_ms;             /* left of the time the chip's squelch 
 static void beep_end(void);
 static bool     s_probe;       /* the spectrum has the receiver (RADIO_ProbeBegin) */
 
+static void rx_squelch_reset(void)
+{
+	gVfo.rx_tone = TONE_Normalise(gVfo.rx_tone);
+	css_set(gVfo.rx_tone);
+	s_tone_count = s_tone_miss = 0;
+	s_tone_heard = gVfo.rx_tone == 0;
+	s_open_count = s_close_count = 0;
+	s_cut = false;
+}
+
 static void audio(bool open)
 {
 	if (s_mute_ms || s_parked)
@@ -217,6 +227,15 @@ static void am_fix(void)                 /* s_rssi just read; goes on as if the 
 
 #define RADIO_OVERLAY_OFFSET 70u   /* 700 Hz in 10 Hz units: the beat the receive overlay tunes beside gVfo */
 
+static uint32_t rx_freq(void)
+{
+	if (!s_overlay)
+		return gVfo.freq;
+	/* Zero IF hears either side of the dial. Stay inside the receive ranges. */
+	uint32_t above = gVfo.freq + RADIO_OVERLAY_OFFSET;
+	return FREQ_OK(above) ? above : gVfo.freq - RADIO_OVERLAY_OFFSET;
+}
+
 void RADIO_Apply(void)
 {
 	if (gVfo.freq < FREQ_MIN)
@@ -237,27 +256,20 @@ void RADIO_Apply(void)
 		BK4819_Beep(0);
 		IO_Amp(AUDIO_BEEP, false);
 	}
-	/* The overlay tunes 700 Hz beside gVfo so the beat is heard; gVfo itself is never changed. */
-	BK4819_SetFrequency(s_overlay && gVfo.freq < FREQ_MAX - RADIO_OVERLAY_OFFSET ?
-	                    gVfo.freq + RADIO_OVERLAY_OFFSET : gVfo.freq);
-	BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm() || s_overlay);
+	BK4819_SetFrequency(rx_freq());
+	BK4819_SetFilterBandwidth(s_overlay || gVfo.narrow || RADIO_IsAm());
 	demod(demod_of());
 	if (s_demod == D_USB)
 		BK4819_WriteRegister(0x43, 0x3658);   /* 3 kHz, 6.25 kHz mode, audio to 2.5 kHz */
 	BK4819_SetVolume(gVfo.volume);
 	front_end(band_of(gVfo.freq), false);
 	BK4819_SetPa(0, 0);
-	gVfo.rx_tone = TONE_Normalise(gVfo.rx_tone);
 	gVfo.tx_tone = TONE_Normalise(gVfo.tx_tone);
-	css_set(gVfo.rx_tone);
-	s_tone_count = s_tone_miss = 0;
-	s_tone_heard = gVfo.rx_tone == 0;
+	rx_squelch_reset();
 	BK4819_RxOn();
 	BK4819_DtmfRxOn();
 	squelch_levels();
 	s_state = RADIO_RX;
-	s_open_count = s_close_count = 0;
-	s_cut = false;
 	audio(gVfo.squelch == 0 || s_monitor);
 	if (gVfo.squelch == 0 || s_monitor)
 		s_state = RADIO_RX_OPEN;
@@ -754,7 +766,7 @@ void RADIO_Tick(void)
 		else
 			beep_end();
 	}
-	if (s_cw_tx.active)                  /* the CW path owns the state, the audio and the squelch */
+	if (s_cw_tx.active && (s_state == RADIO_TX || s_overlay))   /* an ordinary receive gap still runs squelch */
 		return;
 	if (s_settle && --s_settle)
 		return;
@@ -992,18 +1004,21 @@ static bool cw_receive_gap(void)
 		goto fail;
 	BK4819_WriteRegister(BK4819_REG_40, s_cw_tx.r40);
 	BK4819_WriteRegister(BK4819_REG_50, s_cw_tx.r50);
-	BK4819_SetFrequency(s_overlay && gVfo.freq < FREQ_MAX - RADIO_OVERLAY_OFFSET ?
-	                    gVfo.freq + RADIO_OVERLAY_OFFSET : gVfo.freq);
-	BK4819_SetFilterBandwidth(true);
+	BK4819_SetFrequency(rx_freq());
+	BK4819_SetFilterBandwidth(s_overlay || gVfo.narrow || RADIO_IsAm());
 	demod(demod_of());
 	if (s_demod == D_USB)
 		BK4819_WriteRegister(0x43, 0x3658);
+	if (!s_overlay)
+		rx_squelch_reset();
 	BK4819_RxOn();
+	if (!s_overlay)
+		BK4819_DtmfRxOn();
 	front_end(band_of(gVfo.freq), false);
 	if (!cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)))
 		goto fail;
-	s_state = RADIO_RX_OPEN;
-	audio(true);
+	s_state = s_overlay || s_monitor || gVfo.squelch == 0 ? RADIO_RX_OPEN : RADIO_RX;
+	audio(s_state == RADIO_RX_OPEN);
 	return true;
 fail:
 	RADIO_EndTx();
