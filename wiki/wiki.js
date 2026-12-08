@@ -32,3 +32,6 @@ if (q) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); q.focus(); q.select(); }
   });
 }
+
+// the version menu: each choice is the same page in another version
+document.getElementById('ver')?.addEventListener('change', e => { location.href = e.target.value; });

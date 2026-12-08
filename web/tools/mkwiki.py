@@ -15,11 +15,15 @@ its alt text as the caption.
 """
 import argparse
 import html
+import io
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
+import tarfile
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REPO = 'https://github.com/MegaTheLEGEND/Open-UV5R-Mini'
@@ -258,10 +262,11 @@ PAGE = '''<!doctype html>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <a class="brand" href="index.html"><span class="mark">UV-5R</span> Mini wiki</a>
+  {picker}
   <nav class="site" aria-label="The project">
-    <a href="../index.html">About</a>
-    <a href="../flash.html">Build and flash</a>
-    <a href="../remote.html#apps">Apps</a>
+    <a href="{up}index.html">About</a>
+    <a href="{up}flash.html">Build and flash</a>
+    <a href="{up}remote.html#apps">Apps</a>
     <a href="{repo}">GitHub</a>
   </nav>
 </header>
@@ -285,7 +290,7 @@ PAGE = '''<!doctype html>
 <footer class="foot">
   <p>Open UV-5R Mini is an independent project. Baofeng did not make it and does not support it. The
      firmware and this wiki are on <a href="{repo}">GitHub</a>.</p>
-  <p>No build is known to be safe to flash. Read <a href="../flash.html">the flasher page</a> and back up your radio first.</p>
+  <p>No build is known to be safe to flash. Read <a href="{up}flash.html">the flasher page</a> and back up your radio first.</p>
 </footer>
 <script src="wiki.js"></script>
 </body>
@@ -297,10 +302,10 @@ PAGE = '''<!doctype html>
 MADE = ('make-apps', 'app-api')
 
 
-def from_docs(name):
-    """The Markdown of a page in MADE."""
+def from_docs(name, root, ref):
+    """The Markdown of a page in MADE, from the tree at root; links to the repository go to ref."""
     def read(*p):
-        with open(os.path.join(ROOT, *p), encoding='utf-8') as f:
+        with open(os.path.join(root, *p), encoding='utf-8') as f:
             return f.read().replace('\r\n', '\n')
 
     if name == 'make-apps':                       # docs/MAKE-APPS.md, its links pointed where they go from the site
@@ -311,7 +316,7 @@ def from_docs(name):
             if href == 'app_api.h':
                 return '](app-api.md)'
             path = os.path.normpath(os.path.join('docs', href)).replace(os.sep, '/')
-            return '](%s/blob/main/%s%s)' % (REPO, path, '#' + mark if mark else '')
+            return '](%s/blob/%s/%s%s)' % (REPO, ref, path, '#' + mark if mark else '')
         return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md'))
 
     head = read('docs', 'app_api.h')              # the interface, a section for each header it was taken from
@@ -328,10 +333,29 @@ def from_docs(name):
     return '\n'.join(out) + '\n'
 
 
-def make(out, src=None):
-    """Write the wiki into out/ (the site's wiki/ folder)."""
-    src = src or os.path.join(ROOT, 'wiki')
+def nav_of(src, root):
+    """wiki/nav.json, with the pages this tree can make and the ones it has that an older nav does not list."""
     nav = json.load(open(os.path.join(src, 'nav.json'), encoding='utf-8'))
+    listed = {n for g in nav['groups'] for n in g['pages']}
+    have = {'make-apps': 'MAKE-APPS.md', 'app-api': 'app_api.h'}
+    made = [n for n, f in have.items() if os.path.exists(os.path.join(root, 'docs', f))]
+    for g in nav['groups']:
+        g['pages'] = [n for n in g['pages'] if n not in MADE or n in made]
+    new = [n for n in made if n not in listed]
+    if new:
+        nav['groups'].append({'name': 'Make apps', 'pages': new})
+    if 'memory-map' not in listed and os.path.exists(os.path.join(src, 'memory-map.md')):
+        nav['groups'][0]['pages'].append('memory-map')
+    nav['groups'] = [g for g in nav['groups'] if g['pages']]
+    return nav
+
+
+def make_one(out, root, version, versions):
+    """One version of the wiki, from the tree at root, into out/. versions: [(name, {page names})], 'main' first."""
+    src = os.path.join(root, 'wiki')
+    nav = nav_of(src, root)
+    main = version == 'main'
+    up = '../' if main else '../../../'          # to the site's root
     order, pages = [], {}
     for group in nav['groups']:
         for name in group['pages']:
@@ -340,7 +364,7 @@ def make(out, src=None):
     for name in order:
         path = os.path.join(src, name + '.md')
         if name in MADE:
-            text = from_docs(name)
+            text = from_docs(name, root, version)
         elif os.path.exists(path):
             text = open(path, encoding='utf-8').read()
         else:
@@ -366,9 +390,7 @@ def make(out, src=None):
             if href and '://' not in href and not href.startswith(('#', '..', 'mailto:')) and href not in files:
                 raise SystemExit('wiki: %s.md links to %s, which is not a page' % (name, href))
 
-    if os.path.isdir(out):
-        shutil.rmtree(out)
-    os.makedirs(out)
+    os.makedirs(out, exist_ok=True)
 
     for name, group in [(n, g['name']) for g in nav['groups'] for n in g['pages']]:
         pages[name]['group'] = group
@@ -397,6 +419,19 @@ def make(out, src=None):
                          % (fname(order[idx + 1]), html.escape(pages[order[idx + 1]]['title'])))
         pager = '<nav class="pager">%s</nav>' % ''.join(pager) if pager else ''
 
+        options = []
+        for other, has in versions:
+            file = fname(name if name in has else 'home')
+            if other == version:
+                href = file
+            elif main:
+                href = 'v/%s/%s' % (other, file)
+            else:
+                href = ('../../%s' if other == 'main' else '../%%s/%s' % file) % (file if other == 'main' else other)
+            options.append('<option value="%s"%s>%s</option>' % (href, ' selected' if other == version else '', other))
+        picker = '<select id="ver" aria-label="Version of the wiki">%s</select>' % ''.join(options)
+        body = page['body'].replace('href="../', 'href="' + up)
+
         desc = nav.get('descriptions', {}).get(name, nav.get('about', 'The Open UV-5R Mini wiki.'))
 
         with open(os.path.join(out, fname(name)), 'w', encoding='utf-8', newline='\n') as f:
@@ -404,15 +439,68 @@ def make(out, src=None):
                 html.escape(page['title']) + ' | Open UV-5R Mini wiki'
             f.write(PAGE.format(title=html.escape(page['title']), head_title=head_title, desc=html.escape(desc),
                                 crumb=html.escape(page['group']), nav='\n'.join(navhtml),
-                                tocbox=tocb, body=page['body'], pager=pager, repo=REPO))
+                                tocbox=tocb, body=body, pager=pager, repo=REPO, up=up, picker=picker))
 
     for f in ('wiki.css', 'wiki.js'):
-        shutil.copy(os.path.join(src, f), os.path.join(out, f))
+        shutil.copy(os.path.join(ROOT, 'wiki', f), os.path.join(out, f))    # today's: they go with the template
     img = os.path.join(src, 'img')
     if os.path.isdir(img):
         shutil.copytree(img, os.path.join(out, 'img'))
     open(os.path.join(out, '.nojekyll'), 'w').close()
     return len(order)
+
+
+def git(*args):
+    return subprocess.run(['git'] + list(args), cwd=ROOT, capture_output=True, check=True).stdout
+
+
+def extract(ref, paths, to):
+    with tarfile.open(fileobj=io.BytesIO(git('archive', ref, *paths))) as t:
+        for m in t.getmembers():
+            if m.isfile():
+                dest = os.path.join(to, *m.name.split('/'))
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, 'wb') as f:
+                    f.write(t.extractfile(m).read())
+
+
+def releases():
+    """[(tag, the commit its wiki is taken from)], newest first: every release with a wiki, and those wiki/versions.json
+    names (releases from before the wiki)."""
+    named = json.load(open(os.path.join(ROOT, 'wiki', 'versions.json'), encoding='utf-8'))
+    try:
+        tags = git('tag', '--sort=-v:refname').decode().split()
+        out = []
+        for tag in tags:
+            if tag in named:
+                out.append((tag, named[tag]))
+            elif git('ls-tree', tag, 'wiki/nav.json').strip():
+                out.append((tag, tag))
+        return out
+    except (OSError, subprocess.CalledProcessError):
+        return []                                # a copy without git: main only
+
+
+def make(out):
+    """Write the wiki into out/ (the site's wiki/ folder): main there, each release under out/v/<tag>/. A release is
+    built from its own files, with wiki/archive/<tag>/ of today's tree laid over them (a page added or put right since)."""
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    with tempfile.TemporaryDirectory() as tmp:
+        trees = [('main', ROOT)]
+        for tag, wiki_ref in releases():
+            root = os.path.join(tmp, tag)
+            extract(wiki_ref, ['wiki'], root)
+            extract(tag, ['docs'], root)
+            over = os.path.join(ROOT, 'wiki', 'archive', tag)
+            if os.path.isdir(over):
+                shutil.copytree(over, os.path.join(root, 'wiki'), dirs_exist_ok=True)
+            trees.append((tag, root))
+        versions = [(v, {n for g in nav_of(os.path.join(r, 'wiki'), r)['groups'] for n in g['pages']}) for v, r in trees]
+        count = 0
+        for version, root in trees:
+            count += make_one(out if version == 'main' else os.path.join(out, 'v', version), root, version, versions)
+    return count
 
 
 def fname(name):

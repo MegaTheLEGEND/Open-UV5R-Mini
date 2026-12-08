@@ -170,3 +170,7 @@ figcaption { margin-top: .3rem; font-size: .78rem; line-height: 1.4; color: var(
   .pager { grid-template-columns: 1fr; }
   .pager .next { grid-column: 1; text-align: left; }
 }
+
+/* the version menu, beside the name */
+.bar #ver { margin-right: auto; margin-left: 12px; background: transparent; color: inherit; border: 1px solid #333; border-radius: 4px; padding: 2px 6px; font: inherit; font-size: 0.85rem; }
+.bar #ver option { background: #101411; }

@@ -27,7 +27,8 @@
         "home",
         "install",
         "screen",
-        "keys"
+        "keys",
+        "memory-map"
       ]
     },
     {

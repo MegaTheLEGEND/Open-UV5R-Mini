@@ -52,3 +52,9 @@ else is needed, and nothing here is generated: the HTML is built each time.
 
 Do not add `make-apps.md` or `app-api.md` here. The first is `docs/MAKE-APPS.md`. The second is made from
 `docs/app_api.h`, which `python tools/mkappapi.py` writes from the headers (`make check` fails when it is stale).
+
+## Versions
+
+The wiki at `/wiki/` is `main`. Each release also has its own copy at `/wiki/v/<tag>/`, built from the files of its
+tag, so a release needs no extra step. To add or correct a page of a release after it is out, put the file in
+`wiki/archive/<tag>/`. `wiki/versions.json` names releases from before the wiki and the commit their pages come from.
