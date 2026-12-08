@@ -5,6 +5,7 @@
 #endif
 #include "app/appdata.h"
 #include "app/io.h"
+#include "app/launch.h"
 #include "app/light.h"
 #include "app/rf.h"
 #include "app/serial.h"
@@ -92,6 +93,14 @@ static const LightFeature_t LIGHT_FEATURE = {
 	.led = LIGHT_Led,
 };
 
+/* One app opens another (app/launch.c). */
+static const LaunchFeature_t LAUNCH_FEATURE = {
+	.size = sizeof(LaunchFeature_t),
+	.rev = LAUNCH_FEATURE_REV,
+	.open = LAUNCH_To,
+	.read = LAUNCH_Read,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -105,6 +114,7 @@ static const struct {
 	{ SYS_FEATURE_RF, &RF_FEATURE },
 	{ SYS_FEATURE_STORE, &STORE_FEATURE },
 	{ SYS_FEATURE_LIGHT, &LIGHT_FEATURE },
+	{ SYS_FEATURE_LAUNCH, &LAUNCH_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

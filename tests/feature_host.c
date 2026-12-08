@@ -12,6 +12,7 @@
 #include "app/appdata.h"
 #include "app/input.h"
 #include "app/io.h"
+#include "app/launch.h"
 #include "app/light.h"
 #include "app/rf.h"
 #include "app/serial.h"
@@ -53,6 +54,10 @@ bool RF_Overlay(uint8_t m) { (void)m; return false; }
 bool RF_Sidetone(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; return false; }
 void RF_Cancel(void) { }
 const char *RF_Why(void) { return 0; }
+
+/* app/launch.c's: tests/launch_host.py tests it */
+bool LAUNCH_To(const char *n, const void *m, uint8_t l) { (void)n; (void)m; (void)l; return false; }
+int LAUNCH_Read(void *b, uint8_t m, char *f) { (void)b; (void)m; (void)f; return -1; }
 
 /* app/light.c's: this test asks what SYS_Feature hands out, not what the lamps do (tests/feature_host.py builds
  * the table; the drivers are the firmware's) */

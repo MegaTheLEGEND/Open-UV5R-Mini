@@ -223,6 +223,7 @@ const PerfFeature_t    *perf = (const PerfFeature_t *)SYS_Feature(SYS_FEATURE_PE
 const RfFeature_t      *rf   = (const RfFeature_t *)SYS_Feature(SYS_FEATURE_RF,     RF_FEATURE_REV);
 const StorageFeature_t *st   = (const StorageFeature_t *)SYS_Feature(SYS_FEATURE_STORE,  APPDATA_FEATURE_REV);
 const LightFeature_t   *light = (const LightFeature_t *)SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV);
+const LaunchFeature_t  *launch = (const LaunchFeature_t *)SYS_Feature(SYS_FEATURE_LAUNCH, LAUNCH_FEATURE_REV);
 ```
 
 The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
@@ -315,6 +316,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel, and `why()` for the last refusal |
 | 6 | `StorageFeature_t` (`app/appdata.h`) | an app's own 256 bytes in the external flash: load and save |
 | 7 | `LightFeature_t` (`app/light.h`) | the flashlight, the LCD backlight and the red/green LEDs, driven directly |
+| 8 | `LaunchFeature_t` (`app/launch.h`) | open another app and hand it a message |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -432,6 +434,18 @@ back while an app holds one; set them again when it matters (FKEY does it every 
 both LEDs are off and the backlight goes back to the state the core's timer has (on if it was on), so an app cannot
 leave it lit past that timer. `web/examples/fkey.c` is the example: it claims the F key, keeps both LEDs on while the
 key is held, and puts them out when it is let go.
+
+### Opening another app
+
+`SYS_FEATURE_LAUNCH` (`LaunchFeature_t`, `app/launch.h`). `web/examples/launch.c` shows both sides.
+
+| Member | What it does |
+| --- | --- |
+| `open(name, msg, len)` | asks for the app whose card says `name`, with up to 24 bytes for it; false if it is not installed |
+| `read(buf, max, from)` | in `enter()`: the length of the message, or -1 if no app opened this one; `from` gets the sender's name (17 bytes) |
+
+`open` only notes what to open. The app then returns `APPS_EXIT`, its `leave()` runs, and the system opens the other
+app. EXIT in that app goes back to the radio, not to the sender. A message is read once.
 
 ### What happens when an app goes
 

@@ -509,3 +509,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] Switch off during that install: it carries on at the next power-on.
 - \[ \] Back to stock from layout 4.
 - \[ \] The Apps page on a radio still on the old layout shows the cable update notice.
+
+## Apps opening apps
+
+- [ ] RELAY (`web/examples/launch.c`, built on the make page): MENU reopens it with HOP 1, FROM RELAY; EXIT goes to the radio screen

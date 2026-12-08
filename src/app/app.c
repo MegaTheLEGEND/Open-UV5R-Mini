@@ -25,6 +25,7 @@
 #include "store/calib.h"
 #include "store/channels.h"
 #include "app/keys.h"
+#include "app/launch.h"
 #if KEYTEST_ENABLE
 #include "app/keytest.h"
 #endif
@@ -2852,6 +2853,7 @@ static void app_open(const AppDef_t *a)
 	IO_Open(a);                          /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
 	APPDATA_Open(a);                     /* and its own bytes in the flash, if it is on the shelf (app/appdata.c) */
+	LAUNCH_Opening(a);                   /* a message another app left for it (app/launch.c) */
 	a->enter();
 	go(SCREEN_APP);
 }
@@ -4925,7 +4927,7 @@ static void app_result(AppsResult_t r)
 	if (r != APPS_STAY) {
 		const AppDef_t *next;
 		app_close(r);
-		if ((next = TASKS_Chosen()) != 0)   /* TASK MANAGER: MENU on an app */
+		if ((next = TASKS_Chosen()) != 0 || (next = LAUNCH_Next()) != 0)   /* TASK MANAGER, or the app asked for one */
 			app_open(next);
 	}
 }
