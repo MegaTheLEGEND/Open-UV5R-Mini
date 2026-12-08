@@ -99,13 +99,23 @@ def main():
         cpu.R[0] = v
         cpu.pc = cpu.rets
 
+    # The flash is read by driving pins: until its chip select, the clock, the data line and the LCD's chip select are
+    # outputs (DIR bit clear; inputs at reset), nothing is sent and the pulled-up MISO reads 0xFF. On a radio the
+    # core once read the waiting patch this way and dropped it (2026-12-08).
+    PA_DIR, PB_DIR = 0x1E5008, 0x1E5048
+    p.regs.setdefault(PA_DIR, 0xFFFFFFFF)
+    p.regs.setdefault(PB_DIR, 0xFFFFFFFF)
+
     def core_ext_read(c):                       # the core reads the waiting patch from the external flash
+        if p.regs[PA_DIR] & 1 << 3 or p.regs[PB_DIR] & (1 << 0 | 1 << 1 | 1 << 5):
+            bus.write(c.R[1], bytes([255]) * c.R[2])
+            return ret()
         off = c.R[0] - 0x0CA000
         got = waiting_patch[off:off + c.R[2]] if a.patch else b''
         bus.write(c.R[1], bytes(got) + bytes([255]) * (c.R[2] - len(got)))
         ret()
 
-    for n, f in (('EXTFLASH_Init', lambda c: ret()), ('EXTFLASH_Read', core_ext_read)):
+    for n, f in (('EXTFLASH_Read', core_ext_read),):
         if n in core:
             m.observe[core[n]] = f
 

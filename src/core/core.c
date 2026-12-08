@@ -15,6 +15,7 @@
 #include "driver/extflash.h"
 #include "driver/flash.h"
 #include "driver/keyboard.h"
+#include "driver/spi1.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
 #include "module/map.h"
@@ -107,6 +108,9 @@ void CORE_Main(void *boot)
 		if (UPDATE_Requested())
 			installer(0);
 	}
+	/* The clock and data lines to the external flash are the LCD's, and the LCD is not set up yet: SPI1_Init sets up all
+	 * of them, as it does for the system. Without it the core read nothing and dropped the waiting patch (2026-12-08). */
+	SPI1_Init();
 	EXTFLASH_Init();
 	if (!PATCH_MapWrong(&port) && PATCH_Boot(&port, gVariantKind, gScratch) == PATCH_BROKEN)
 		installer("UPDATE FAILED");
