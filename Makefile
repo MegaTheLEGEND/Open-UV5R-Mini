@@ -93,7 +93,8 @@ SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/mon
   app/taskman.o store/name.o store/channels.o app/btpair.o ui/screen_main.o ui/screen_menu.o ui/status.o ui/textentry.o bt/gatt.o bt/smp.o \
   module/loader.o module/shelf.o app/apps.o app/bcast.o app/flat.o app/fmradio.o app/monpic.o app/textcore.o store/settings.o ui/screen_apps.o \
   bt/le_adv.o driver/crash.o driver/aes.o radio/aprs.o radio/ax25.o radio/dtmfseq.o radio/dualwatch.o radio/scan.o radio/txlock.o \
-  radio/txt.o radio/txtaes.o platform/jl_sdk/bt_glue.o platform/jl_sdk/fm_glue.o)
+  radio/txt.o radio/txtaes.o platform/jl_sdk/bt_glue.o platform/jl_sdk/fm_glue.o \
+  platform/jl_sdk/bt_le.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o)
 $(SMALL): CFLAGS += -Oz
 $(BUILD)/src/app/version.o: FORCE
 FORCE:
