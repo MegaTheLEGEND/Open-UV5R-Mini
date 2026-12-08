@@ -500,3 +500,12 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - \[ \] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - \[ \] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
+
+## Layout 4 (bigger firmware)
+
+- \[ \] Full cable update from 1.0.22: the radio starts, settings and channels are as before.
+- \[ \] Apps installed before the update still open (or the Apps page says which to install again).
+- \[ \] After that, a system update from the Apps page installs (the patch waits in the external flash).
+- \[ \] Switch off during that install: it carries on at the next power-on.
+- \[ \] Back to stock from layout 4.
+- \[ \] The Apps page on a radio still on the old layout shows the cable update notice.
