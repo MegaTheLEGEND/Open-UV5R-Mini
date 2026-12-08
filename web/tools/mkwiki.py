@@ -420,19 +420,126 @@ def from_docs(name, root, ref):
             return '](%s/blob/%s/%s%s)' % (REPO, ref, path, '#' + mark if mark else '')
         return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md'))
 
-    head = read('docs', 'app_api.h')              # the interface, a section for each header it was taken from
-    parts = re.split(r'^/\* (?:----|====) (.*?) (?:----|====) \*/\n', head, flags=re.M)
-    out = ['# The app interface', '',
-           'Everything an app can use. This page is made from `docs/app_api.h`, which `tools/mkappapi.py` generates '
-           'from the firmware\'s headers. [Make your own app](make-apps.md) is the guide.', '',
-           'A system function marked `frozen` can be used. Its behaviour is not promised to stay the same in a later '
-           'major version of the interface.']
-    for title, body in zip(parts[1::2], parts[2::2]):
-        title = re.sub(r'^\d\. ', '', title)
-        out += ['', '## %s' % title]
-        if body.strip():
-            out += ['', '```c', body.strip('\n'), '```']
-    return '\n'.join(out) + '\n'
+
+def api_page(root):
+    """The app interface (docs/app_api.h of the tree at root) as tables: (body html, [h2 headings])."""
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    from mkappapi import items, bare            # the splitter that wrote the file reads it back
+    with open(os.path.join(root, 'docs', 'app_api.h'), encoding='utf-8') as f:
+        text = f.read().replace('\r\n', '\n')
+    body, toc, seen = [], [], set()
+
+    def esc(t):
+        return html.escape(t, quote=False)
+
+    def words(comment):
+        t = re.sub(r'/\*|\*/|^\s*//', ' ', comment, flags=re.M)
+        t = ' '.join(re.sub(r'^\s*\*(?=\s|$)', ' ', t, flags=re.M).split())
+        return t.strip('- ')
+
+    def split(code):
+        """A statement and what its comments say: (declaration, description, frozen)."""
+        said = [words(c) for c in re.findall(r'/\*.*?\*/|//[^\n]*', code, flags=re.S)]
+        decl = ' '.join(bare(code).split()).rstrip(';')
+        return decl, ' '.join(s for s in said if s != 'frozen'), 'frozen' in said
+
+    def head(level, name):
+        hid = slug(name, seen)
+        if level == 2:
+            toc.append((hid, name))
+        body.append('<h%d id="%s">%s</h%d>' % (level, hid, esc(name), level))
+
+    def grid(columns, rows):
+        if rows:
+            body.append('<div class="tw"><table class="api"><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (
+                ''.join('<th>%s</th>' % c for c in columns),
+                ''.join('<tr>%s</tr>' % ''.join('<td>%s</td>' % c for c in r) for r in rows)))
+
+    def code(t):
+        return '<code>%s</code>' % esc(t)
+
+    def statements(chunk):
+        """Each statement of chunk with the comments above it."""
+        notes = []
+        for kind, src in items(chunk):
+            if kind == 'comment':
+                notes.append(words(src))
+            elif kind == 'code':
+                yield ' '.join(notes), src
+                notes = []
+
+    parts = re.split(r'^/\* (----|====) (.*?) (?:----|====) \*/\n', text, flags=re.M)[1:]
+    sections = [(parts[i + 1], parts[i + 2]) for i in range(0, len(parts), 3)]
+
+    body.append('<p>Everything an app can use, made from <code>docs/app_api.h</code>, which is generated from the '
+                'firmware\'s headers. <a href="make-apps.html">App development</a> is the guide.</p>')
+    body.append('<p>A function marked <em>frozen</em> can be used. Its behaviour is not promised to stay the same in a '
+                'later major version of the interface.</p>')
+
+    for title, chunk in sections:
+        if 'Feature tables' in title:
+            head(2, 'Feature tables')
+            body.append('<p>Ask for one with <code>SYS_Feature(id, revision)</code>. A system without it answers 0. '
+                        'Every table starts with <code>size</code> and <code>rev</code>.</p>')
+            ids, rest = [], []
+            for line in chunk.split('\n'):
+                m = re.match(r'#define (SYS_FEATURE_\w+) (\d+)u\s*/\* (.*?): (\w+), revision (\w+) \*/', line)
+                if m:
+                    ids.append([code(m.group(1)), m.group(2), code(m.group(4)), code(m.group(3))])
+                else:
+                    rest.append(line)
+            grid(['Feature', 'Id', 'Table', 'Header'], ids)
+            for block in re.split(r'^(?=/\* [\w/]+\.h \*/$)', '\n'.join(rest), flags=re.M):
+                m = re.match(r'/\* ([\w/]+\.h) \*/\n', block)
+                if not m:
+                    continue
+                notes, constants = [], []
+                for above, src in statements(block[m.end():]):
+                    if src.startswith('#define'):
+                        d = re.match(r'#define\s+(\w+)\s+(\S+)', src)
+                        constants.append([code(d.group(1)), code(d.group(2)),
+                                          esc(' '.join(filter(None, [above, split(src[d.end():])[1]])))])
+                        continue
+                    s = re.match(r'typedef struct \{\n(.*)\n\}\s*(\w+);', src, re.S)
+                    if not s:
+                        continue
+                    head(3, s.group(2))
+                    body.append('<p>%s<code>%s</code></p>' % (esc(above + ' ') if above else '', esc(m.group(1))))
+                    grid(['Constant', 'Value', 'Description'], constants)
+                    constants = []
+                    rows = []
+                    for over, member in statements(s.group(1)):
+                        decl, after, _ = split(member)
+                        if re.match(r'uint16_t (size|rev)\b', decl):
+                            continue
+                        decl = re.sub(r'\(\*(\w+)\)', r'\1', decl)
+                        rows.append([code(decl), esc(' '.join(filter(None, [over, after])))])
+                    grid(['Member', 'Description'], rows)
+        elif 'helpers' in title:
+            head(2, 'Helpers in app/userapp.h')
+            rows, above = [], []
+            for kind, src in items(chunk):
+                if kind == 'comment':
+                    above.append(words(src))
+                    continue
+                if kind != 'code':
+                    continue
+                m = re.match(r'#define\s+(\w+\([^)]*\))', src) or re.match(r'static inline ([^{]*\))', src)
+                if m:
+                    rows.append([code(' '.join(m.group(1).split())), esc(' '.join(above))])
+                    above = []
+            grid(['Helper', 'Description'], rows)
+        elif title.endswith('.h'):
+            head(2, title)
+            rows = []
+            for above, src in statements(chunk):
+                decl, after, frozen = split(src)
+                decl = re.sub(r'^extern ', '', decl)
+                rows.append([code(decl), esc(' '.join(filter(None, [above, after]))), 'frozen' if frozen else ''])
+            grid(['Function or variable', 'Description', 'Status'], rows)
+        elif 'Functions' not in title:
+            raise SystemExit('wiki: a part of docs/app_api.h that the page does not know: ' + title)
+    return '\n'.join(body), toc
 
 
 APP_PAGES_TITLES = {p: t for p, t in APP_PAGES.values()}
@@ -470,6 +577,10 @@ def make_one(out, root, version, versions, apps):
 
     for name in order:
         path = os.path.join(src, name + '.md')
+        if name == 'app-api':                    # tables, made straight to HTML
+            body, toc = api_page(root)
+            pages[name] = {'title': TITLES[name], 'body': body, 'toc': toc}
+            continue
         if name in BUILT_IN:
             text = app_page(name, apps)
         elif name in MADE:
