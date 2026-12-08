@@ -19,7 +19,7 @@ Install on the Apps page when that version carries it as an app.
 ## Where apps live
 
 Apps flashed with the firmware sit in the main flash. Apps installed later go into the external flash,
-which holds 32 of them in about a megabyte, so the main flash keeps its room for the system. The
+which holds up to 64 of them in about a megabyte, so the main flash keeps its room for the system. The
 processor cannot run code from the external flash: opening an app copies it into a slot and runs it
 from there, in well under a second. The same app again costs nothing.
 

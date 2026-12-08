@@ -110,7 +110,7 @@ The cable update mode, and the core it writes, are not reachable this way.
 Only the radio's own keys change PC INSTALL. A key sent over the cable or Bluetooth is ignored and the
 radio beeps. It is not in the web page's Tools tab either. The value is kept across a power-off.
 
-> Warn: with APPS, any program on a PC with the cable in can put an app on the radio, and an app runs with
+> Warning: with APPS, any program on a PC with the cable in can put an app on the radio, and an app runs with
 > the firmware's access to the flash and the radio. Set it back to ASK when the install is done.
 
 ## From the web page

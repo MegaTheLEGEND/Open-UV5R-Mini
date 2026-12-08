@@ -48,6 +48,13 @@ def slug(text, seen):
 def inline(text):
     """One line or cell of Markdown to HTML."""
     s = html.escape(text, quote=False)
+    codes = []
+
+    def keep(m):
+        codes.append('<code>%s</code>' % m.group(1))
+        return '\x00%d\x00' % (len(codes) - 1)
+
+    s = re.sub(r'`([^`]+)`', keep, s)
 
     # images and links (the text between the brackets is already escaped)
     def image(m):
@@ -67,13 +74,12 @@ def inline(text):
 
     s = re.sub(r'!\[([^\]]*)\]\(([^)\s]+)\)', image, s)
     s = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', link, s)
-    s = re.sub(r'`([^`]+)`', r'<code>\1</code>', s)
     s = re.sub(r'\{\{([^}]+)\}\}', r'<kbd>\1</kbd>', s)
     s = re.sub(r'\*\*([^*]+)\*\*', r'<strong>\1</strong>', s)
     s = re.sub(r'(?<!\*)\*([^*]+)\*(?!\*)', r'<em>\1</em>', s)
     for name, (cls, label) in BADGES.items():
         s = s.replace('[[%s]]' % name, '<span class="b %s">%s</span>' % (cls, label))
-    return s
+    return re.sub('\x00(\\d+)\x00', lambda m: codes[int(m.group(1))], s)
 
 
 def table(rows):
@@ -266,7 +272,7 @@ PAGE = '''<!doctype html>
     <nav class="nav" aria-label="Wiki pages">
 {nav}
     </nav>
-    <p class="side-foot">This wiki is written by hand in <code>wiki/</code> and built into the site. <a href="{repo}/blob/wiki/wiki/README.md">How to add a page</a>.</p>
+    <p class="side-foot">This wiki is written by hand in <code>wiki/</code> and built into the site. <a href="{repo}/blob/main/wiki/README.md">How to add a page</a>.</p>
   </aside>
   <main id="main">
     <p class="crumb">{crumb}</p>
@@ -306,7 +312,7 @@ def make(out, src=None):
 
     known = set(order)
     for f in sorted(os.listdir(src)):
-        if f.endswith('.md') and f[:-3] not in known and f != 'README':
+        if f.endswith('.md') and f[:-3] not in known and f != 'README.md':
             print('wiki: %s is not in nav.json, left out' % f)
 
     # a broken picture or a link to a page that is not there never gets published

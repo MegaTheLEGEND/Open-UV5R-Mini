@@ -47,8 +47,8 @@ The radio's cable update mode is part of the app, not of a separate bootloader. 
 **PTT-A + `=` at power-on**. The cable's UART is routed to the USB pins there: RX is pin 61 (D+) and TX
 is pin 62 (D-). The flasher and the web page both use this mode, and so does `tools/uv5r_flasher.py`.
 
-If a flash stops part-way, switch the radio off, then on again with no keys held, and start the flash
-again. The loader carries on.
+If a flash stops part-way, take the battery out, put it back, switch on with no keys held (the screen
+stays dark), and press Flash again. The loader carries on.
 
 ## The first start
 
