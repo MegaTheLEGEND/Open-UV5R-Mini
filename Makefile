@@ -269,6 +269,7 @@ check:
 	$(PYTHON) tests/ui_preview.py
 	$(PYTHON) tests/flasher_guard.py
 	$(PYTHON) tests/extflash_fence_host.py
+	$(PYTHON) tests/zones_host.py
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Wno-int-to-pointer-cast -Isrc -DSPLIT_IMAGE=1 $(FEATURE_FLAGS) $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc -DSPLIT_IMAGE=1 -DCORE_BUILD=1 $(CORE_SRC)
