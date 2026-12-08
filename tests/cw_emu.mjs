@@ -1,9 +1,7 @@
 // MORSE's CW RADIO and the standalone WATERFALL in the built image. Check the APP_RF marker, direct entry, EXIT,
-// LOCAL paddle recovery after startup, and tuning from WATERFALL.
-// The keying itself is tests/cw_app_host.py's and tests/radio_host.py's: in this emulator the serve link is the cable,
-// and app/serialguard.c refuses a CW grant for 500 ms after any remote command (its point: the cable is not the app's),
-// so the harness cannot put the screen in CW TX and hold a contact without tripping the guard it is testing. The one
-// thing a radio adds is the mark on the air; docs/APP-API-PLAN.md's port table says so.
+// LOCAL paddle recovery after startup, wired input ownership, and tuning from WATERFALL.
+// The monitor runs over modeled Bluetooth so it can observe MORSE while the wired receiver is paused.
+// The RF sequence itself is covered by tests/cw_chain_host.py.
 //   node tests/cw_emu.mjs   (PI32V2_TOOLS can point to the toolchain's bin directory)
 // Needs build/site (the page's toolchain) and the apps checkout (UV5R_APPS or ../UV-5R-Mini-Apps); says so and exits 0
 // without either.
@@ -27,18 +25,22 @@ class Emu extends LineLink {
   constructor(ext, extra = []) {
     super();
     this.texts = [];
+    this.wired = [];
     this.sidetones = 0;
     this.p = spawn(process.env.PYTHON || 'python',
-      ['emu/boot_chain.py', '--isa', process.env.PI32V2_ISA || '../pi32v2-isa', '--serve', '--texts',
+      ['emu/boot_chain.py', '--isa', process.env.PI32V2_ISA || '../pi32v2-isa', '--serve', '--texts', '--ble-link',
         ...(process.env.PI32V2_TOOLS ? ['--tools', process.env.PI32V2_TOOLS] : []), ...(ext ? ['--ext', ext] : []), ...extra],
       { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('#text ')) this.texts.push(l.slice(6).split(' ').slice(2).join(' '));
+      else if (l.startsWith('#uart-out ')) this.wired.push(Buffer.from(l.slice(10), 'hex'));
       else if (l === '#cw-sidetone') this.sidetones++;
       else if (l[0] !== '#' && l !== '.') this.gotText(l + '\n');
     });
   }
   async write(b) { this.p.stdin.write(new TextDecoder().decode(b).replace(/\r\n/, '\n') + '\n\n'); }
+  cable(s) { this.p.stdin.write('UART ' + Buffer.from(s).toString('hex') + '\n'); }
+  cableText() { return Buffer.concat(this.wired).toString(); }
   cmd(c) { return super.cmd(c, 300000); }
   async state() { return (await this.cmd('state'))[0]; }
   async freq() { return Number(/ freq (\S+)/.exec(await this.state())[1]); }
@@ -89,6 +91,8 @@ try {
   await r.cmd('ping');
   await r.home();
   check(await r.set('= PRESS', m.name), 'MORSE in BUTTON MAP');
+  r.cable('!pi');
+  await r.idle(5);
   r.texts.length = 0;
   await r.key('EQ');
   await r.wait(400);
@@ -97,11 +101,22 @@ try {
   check(r.texts.some(t => t.includes('PTT-A DIT')), 'CW RADIO shows the paddles');
   check(r.texts.some(t => /WPM/.test(t)), 'CW RADIO shows the speed');
   check(r.texts.some(t => t.includes('CW READY')), 'ready, nothing keyed');
+  r.wired.length = 0;
+  r.cable('!ping\r\n!up ask 1 0 WIRE TEST\r\n');
+  await r.idle(10);
+  check(!r.cableText() && (await r.state()).includes('app MORSE'), 'wired commands are discarded while MORSE claims the paddles');
   await r.key('EXIT');
   await r.wait(300);
   check((await r.state()).includes('screen MAIN'), 'EXIT leaves MORSE');
   const tx = await reg(0x52);
   check((tx & 0x8000) === 0, `after EXIT the radio is receiving (REG_52 ${tx.toString(16)})`);
+
+  r.cable('ng\r\n');
+  await r.idle(5);
+  check(!r.cableText(), 'the partial wired command from before MORSE was discarded');
+  r.cable('!ping\r\n');
+  await r.idle(5);
+  check(r.cableText().startsWith('@pong '), 'a fresh wired command gets a reply after EXIT');
 
   check(await r.set('= PRESS', w.name), 'WATERFALL in BUTTON MAP');
   await r.key('EQ');
@@ -109,6 +124,12 @@ try {
   check((await r.state()).includes('screen MAIN'), 'EXIT from WATERFALL returns to MAIN');
   await tuneFromWaterfall(r);
   check((await r.state()).includes('screen MAIN'), 'selecting a marker opens the main VFO, with MORSE installed');
+  check(await r.set('= PRESS', m.name), 'MORSE back on =');
+  await r.key('EQ');
+  await r.wait(400);
+  await r.cmd('up ask 1 0 BLE TEST');
+  await r.wait(400);
+  check((await r.state()).includes('app UPDATE'), 'Bluetooth still takes MORSE to the update approval screen');
 } finally {
   r.end();
 }

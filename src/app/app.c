@@ -4951,23 +4951,34 @@ void APP_Tick(void)
 	if (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_BT))
 		BTLE_Tick();                     /* the Bluetooth controller, while an app has it on (10 ms while in a session) */
 #endif
+#if INPUT_ENABLE
+	/* A guarded RF app that owns both paddle inputs has the accessory to itself. */
+	bool pause_cable = INPUT_Claimed(INPUT_PTT) && s_app && MODULES_RfAllowed(s_app)
+	                   && !UPD_Busy() && !REMSET_Busy();
+#else
+	const bool pause_cable = false;
+#endif
+	if (PROGRAM_ENABLE)
+		PROGRAM_PauseCable(pause_cable);
 
 	if (PROGRAM_ENABLE && s_xf_ok && RADIO_State() != RADIO_TX
 	    && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_SERIAL))) {
 #if MON_ENABLE
-		uint8_t mb[32];
-		int mn = UART_Receive(mb, sizeof mb, 0);
-		int p;
-		if (mn > 0) {
-			s_cable_ms = gAppsUptimeMs;
-			s_cable_used = true;
+		int p = PROGRAM_IDLE;
+		if (!pause_cable) {
+			uint8_t mb[32];
+			int mn = UART_Receive(mb, sizeof mb, 0);
+			if (mn > 0) {
+				s_cable_ms = gAppsUptimeMs;
+				s_cable_used = true;
+			}
+			MON_Feed(mb, mn);           /* monitor commands first, then CHIRP sees the same bytes */
+			for (int more = 0; (UPD_Busy() || REMSET_Busy()) && mn > 0 && more < 64; more++) {
+				mn = UART_Receive(mb, sizeof mb, 0);
+				MON_Feed(mb, mn);
+			}
+			p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
 		}
-		MON_Feed(mb, mn);                /* the PC's monitor commands ('!' lines), then CHIRP sees the same bytes */
-		for (int more = 0; (UPD_Busy() || REMSET_Busy()) && mn > 0 && more < 64; more++) {   /* an update coming in: not 32 bytes a tick */
-			mn = UART_Receive(mb, sizeof mb, 0);
-			MON_Feed(mb, mn);
-		}
-		p = UPD_Busy() || REMSET_Busy() ? PROGRAM_IDLE : PROGRAM_PollBytes(mb, mn);
 		if (UPD_Busy() || REMSET_Busy() || p != PROGRAM_IDLE) {
 			SERIAL_LinkTaken();          /* an update, a picture or a session (Bluetooth too) has the link (app/serial.c) */
 			IO_LinkTaken();              /* and the app's pin, stream and fast clock go with it (app/io.c) */

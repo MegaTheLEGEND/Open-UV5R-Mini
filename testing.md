@@ -250,9 +250,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - \[ \] Compare short taps on both paddles in LOCAL and QSK. Hold a paddle through EXIT and check that
   voice PTT waits for the next press.
 - \[ \] CW without a permit to transmit: a channel outside the amateur bands, a receive-only channel, an erased
-  calibration endpoint (`NO CW: CALIB FF`), low battery and an open cable session (`SERIAL WAIT`) each refuse before a
-  mark, and the screen says which; plugging the programming cable in during QSK stops it and the next mark needs both
-  paddles released
+  calibration endpoint (`NO CW: CALIB FF`) or low battery each refuses before a mark and the screen says which.
+- \[ \] While MORSE owns both paddles, send data over the wired cable and check that CW continues. Leave MORSE and
+  retry a fresh wired monitor or CHIRP request. A Bluetooth update request should still close MORSE and ask for
+  approval with TX off.
 - \[ \] CW capacity: hold PTT-A at 5 WPM for a minute (60 s ceiling), stop with the TOT, and EXIT mid-mark: each ends
   in receive with the PA off, and EXIT gives the paddles back without a voice PTT
 - \[ \] RF timings: `prepare` then `key` on a bench radio shows the CW build's 4 ms ramp down, 1 ms dead time and 5 ms
