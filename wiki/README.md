@@ -47,3 +47,8 @@ a link to a page that is not there.
 
 `web/tools/mksite.py` calls the builder, so every Pages run publishes the wiki with the page. Nothing
 else is needed, and nothing here is generated: the HTML is built each time.
+
+## Pages made from other files
+
+Do not add `make-apps.md` or `app-api.md` here. The first is `docs/MAKE-APPS.md`. The second is made from
+`docs/app_api.h`, which `python tools/mkappapi.py` writes from the headers (`make check` fails when it is stale).

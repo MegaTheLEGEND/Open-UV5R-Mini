@@ -121,7 +121,7 @@ def list_html(nodes):
     return ''.join(out)
 
 
-BLOCK_START = re.compile(r'^(#{2,4}\s|\s*[-*]\s|\s*\d+\.\s|>\s?|\||```|---+\s*$|!\[[^\]]*\]\([^)]+\)\s*$)')
+BLOCK_START = re.compile(r'^(#{2,4}\s|\s*[-*]\s|\s*\d+\.\s|>\s?|\||\s*```|---+\s*$|!\[[^\]]*\]\([^)]+\)\s*$)')
 
 
 def convert(text):
@@ -141,7 +141,7 @@ def convert(text):
             i += 1
             code = []
             while i < len(lines) and not lines[i].strip().startswith('```'):
-                code.append(lines[i])
+                code.append(lines[i][len(line) - len(line.lstrip()):])
                 i += 1
             i += 1
             body.append('<pre><code>%s</code></pre>' % html.escape('\n'.join(code)))
@@ -293,6 +293,41 @@ PAGE = '''<!doctype html>
 '''
 
 
+# Pages that are not written in wiki/: they are made from the repository's own files at every build, so they follow them.
+MADE = ('make-apps', 'app-api')
+
+
+def from_docs(name):
+    """The Markdown of a page in MADE."""
+    def read(*p):
+        with open(os.path.join(ROOT, *p), encoding='utf-8') as f:
+            return f.read().replace('\r\n', '\n')
+
+    if name == 'make-apps':                       # docs/MAKE-APPS.md, its links pointed where they go from the site
+        def link(m):
+            href, _, mark = m.group(1).partition('#')
+            if not href or '://' in href:
+                return m.group(0)
+            if href == 'app_api.h':
+                return '](app-api.md)'
+            path = os.path.normpath(os.path.join('docs', href)).replace(os.sep, '/')
+            return '](%s/blob/main/%s%s)' % (REPO, path, '#' + mark if mark else '')
+        return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md'))
+
+    head = read('docs', 'app_api.h')              # the interface, a section for each header it was taken from
+    parts = re.split(r'^/\* (?:----|====) (.*?) (?:----|====) \*/\n', head, flags=re.M)
+    out = ['# The app interface', '',
+           'Everything an app can use. This page is made from `docs/app_api.h`, which `tools/mkappapi.py` generates '
+           'from the firmware\'s headers. [Make your own app](make-apps.md) is the guide.', '',
+           'A system function marked `frozen` is kept for apps that already call it. Do not use it in a new app.']
+    for title, body in zip(parts[1::2], parts[2::2]):
+        title = re.sub(r'^\d\. ', '', title)
+        out += ['', '## %s' % title]
+        if body.strip():
+            out += ['', '```c', body.strip('\n'), '```']
+    return '\n'.join(out) + '\n'
+
+
 def make(out, src=None):
     """Write the wiki into out/ (the site's wiki/ folder)."""
     src = src or os.path.join(ROOT, 'wiki')
@@ -304,9 +339,12 @@ def make(out, src=None):
 
     for name in order:
         path = os.path.join(src, name + '.md')
-        if not os.path.exists(path):
+        if name in MADE:
+            text = from_docs(name)
+        elif os.path.exists(path):
+            text = open(path, encoding='utf-8').read()
+        else:
             raise SystemExit('wiki/nav.json lists %s, but wiki/%s.md is missing' % (name, name))
-        text = open(path, encoding='utf-8').read()
         title, body, toc = convert(text)
         pages[name] = {'title': title, 'body': body, 'toc': toc}
 

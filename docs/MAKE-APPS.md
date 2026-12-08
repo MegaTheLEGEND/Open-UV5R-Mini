@@ -4,7 +4,7 @@ You need Chrome or Edge. You don't need to install anything, and you don't need 
 Installing works on a radio for the site's apps; nobody has tried one of their own yet.
 
 [app_api.h](app_api.h) lists everything an app can use in one file. It is generated from the headers
-(`python tools/mkappapi.py`).
+(`python tools/mkappapi.py`). This guide and that list are also pages of the website's wiki, made at every build.
 
 ## Your first app, step by step
 

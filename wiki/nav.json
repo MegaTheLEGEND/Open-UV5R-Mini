@@ -21,10 +21,55 @@
     "contribute": "Working on the firmware and on this wiki."
   },
   "groups": [
-    { "name": "Start here", "pages": ["home", "install", "screen", "keys"] },
-    { "name": "Using the radio", "pages": ["menu", "hidden", "features"] },
-    { "name": "Apps", "pages": ["apps", "apps-listen", "apps-tools", "apps-digital", "apps-games", "apps-bluetooth", "bluetooth"] },
-    { "name": "Computer and cable", "pages": ["computer", "updates"] },
-    { "name": "Help and work", "pages": ["help", "contribute"] }
+    {
+      "name": "Start here",
+      "pages": [
+        "home",
+        "install",
+        "screen",
+        "keys"
+      ]
+    },
+    {
+      "name": "Using the radio",
+      "pages": [
+        "menu",
+        "hidden",
+        "features"
+      ]
+    },
+    {
+      "name": "Apps",
+      "pages": [
+        "apps",
+        "apps-listen",
+        "apps-tools",
+        "apps-digital",
+        "apps-games",
+        "apps-bluetooth",
+        "bluetooth"
+      ]
+    },
+    {
+      "name": "Computer and cable",
+      "pages": [
+        "computer",
+        "updates"
+      ]
+    },
+    {
+      "name": "Make apps",
+      "pages": [
+        "make-apps",
+        "app-api"
+      ]
+    },
+    {
+      "name": "Help and work",
+      "pages": [
+        "help",
+        "contribute"
+      ]
+    }
   ]
 }
