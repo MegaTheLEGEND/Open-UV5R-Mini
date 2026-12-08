@@ -3,6 +3,9 @@
 You need Chrome or Edge. You don't need to install anything, and you don't need a radio until the app is ready to go into one.
 Installing works on a radio for the site's apps; nobody has tried one of their own yet.
 
+[app_api.h](app_api.h) lists everything an app can use in one file. It is generated from the headers
+(`python tools/mkappapi.py`).
+
 ## Your first app, step by step
 
 1. Open the site's [Make an app](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#make) page. HELLO is in the editor.
