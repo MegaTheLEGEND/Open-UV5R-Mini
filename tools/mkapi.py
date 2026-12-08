@@ -29,8 +29,8 @@ DIR = os.path.join(ROOT, 'src', 'module')
 BASELINE = os.path.join(ROOT, 'tools', 'api.baseline')
 API_FN, API_FN_END = 0x01E06080, 0x01E06800    # 4 bytes each: room for 480
 VARS, VARS_LEN = 0x00014000, 0x200             # the start of the system's .data
-MODS, MODS_END = 0x01E39000, 0x01E52000
-RUN, RUN_END = 0x01E42000, 0x01E46000          # the run slot (module/shelf.h): between the small ones and the big ones
+MODS, MODS_END = 0x01E52000, 0x01E69000
+RUN, RUN_END = 0x01E56000, 0x01E5A000          # the run slot (module/shelf.h): between the small ones and the big ones
 UNIT = 0x800
 RAM, RAM_SHARED, RAM_END = 0x0002A900, 0x600, 0x0002BDC0
 FLAGS = {'radio': 0, 'bt': 1, 'hidden': 2, 'mode': 64}   # mode: a radio app that offers a mode for MODULATION (map.h MOD_F_MODE)
@@ -224,7 +224,7 @@ def files(d):
          'SECTIONS {', '  .core 0x01E00100 : { *core*.bin(.data) }', '  .system 0x01E06000 : { *system*.bin(.data) }']
     s += ['  .m_%s 0x%08X : { *mod/%s.bin(.data) }' % (m['name'], m['at'], m['name']) for m in sorted(d['module'], key=lambda m: m['at'])]
     s += ['  ASSERT(SIZEOF(.core) <= 0x5F00, "the core is too big")',
-          '  ASSERT(SIZEOF(.system) <= 0x33000, "the system is too big: leave something out (features.mk)")', '}']
+          '  ASSERT(SIZEOF(.system) <= 0x4C000, "the system is too big: leave something out (features.mk)")', '}']
     out['image.ld'] = '\n'.join(s) + '\n'
     s = ['/* %s */' % NOTE, '#ifndef MODULE_MODULES_H', '#define MODULE_MODULES_H', '',
          '#define API_MAJOR %du' % d['major'], '#define API_COUNT %du' % count, 'enum {']

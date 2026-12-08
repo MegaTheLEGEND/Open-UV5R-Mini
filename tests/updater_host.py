@@ -95,7 +95,7 @@ def plain(flash, at, n):
     return out[fl % 32:fl % 32 + n]
 
 
-RUN, RUN_LEN = 0x01E42000, 0x4000
+RUN, RUN_LEN = 0x01E56000, 0x4000
 
 
 def shelf_app(api, name='TOY', aid=30, size=700, ver=0x100, flags=12, ptt=0, at=RUN, fill=0x5A):
@@ -103,7 +103,7 @@ def shelf_app(api, name='TOY', aid=30, size=700, ver=0x100, flags=12, ptt=0, at=
     import struct
     de = at + 64
     h = struct.pack('<4sHHIIIIIIBBBBIHH5I', b'MOD1', api >> 16, api & 0xFFFF, de, size, at + size, 0x2A900, 0x2A900, 0x2A980,
-                    aid, flags, 8, 0, P.LAYOUT if hasattr(P, 'LAYOUT') else 3, ver, 0, 0, 0, 0, 0, 0)
+                    aid, flags, 8, 0, 4, ver, 0, 0, 0, 0, 0, 0)
     d = struct.pack('<IIIIIBBBBII', at + 96, at + 1, at + 1, at + 1, at + 1, 0, ptt, 0, 0, at + 96, 0)
     return (h + d + name.encode() + b'\0').ljust(size, bytes([fill]))
 
@@ -158,7 +158,7 @@ def shelf_test(new_radio, mods):
     # refused
     no(lambda: put(shelf_app(api, aid=18)), 'not for', 'shelf: an id of the system')
     no(lambda: put(shelf_app(api + 1)), 'not for', 'shelf: needs a newer system')
-    no(lambda: put(shelf_app(api, at=0x01E39000)), 'not for', 'shelf: linked for another place')
+    no(lambda: put(shelf_app(api, at=0x01E52000)), 'not for', 'shelf: linked for another place')
     no(lambda: put(shelf_app(api, flags=4)), 'not for', 'shelf: not made for the slot')
     no(lambda: put(shelf_app(api, 'A NAME TOO LONG')), 'name', 'shelf: a long name')
     no(lambda: U.cmd(r, 'mod %X %X 1' % (RUN, 800)), 'no room', 'shelf: no module of the main flash goes into the slot')
@@ -474,11 +474,11 @@ def main():
     r = new_radio()
     r.answer = 'MENU'
     U.ask(r, True, [snake], 'X', out=quiet)
-    bad = [('outside the modules', 'mod 1E06000 400 0'), ('in the core', 'mod 1E00100 400 0'), ('in the stage', 'mod 1E54000 400 0'),
-           ('not on a unit', 'mod 1E39100 400 0'), ('a big one not on a sector', 'mod 1E39800 1000 0'), ('too big', 'mod 1E39000 4001 0'),
+    bad = [('outside the modules', 'mod 1E06000 400 0'), ('in the core', 'mod 1E00100 400 0'), ('in the stage', 'mod 1E6B000 400 0'),
+           ('not on a unit', 'mod 1E52100 400 0'), ('a big one not on a sector', 'mod 1E52800 1000 0'), ('too big', 'mod 1E52000 4001 0'),
            ('over another app', 'mod %X 2800 0' % (mods[0]['at'])), ('remove outside', 'rm 1E06000'),
            ('for the other kind', 'sys 100 1 %X 2 1 2 3' % h['sum']), ('another layout', 'sys 100 1 %X 2 1 1 2' % h['sum']),
-           ('for another system', 'sys 100 1 1234 2 1 1 3'), ('a patch too big', 'sys 24000 1 %X 2 1 1 3' % h['sum']),
+           ('for another system', 'sys 100 1 1234 2 1 1 4'), ('a patch too big', 'sys 37000 1 %X 2 1 1 4' % h['sum']),
            ('end of nothing', 'end')]
     for what, line in bad:
         try:
@@ -522,7 +522,7 @@ def main():
             r.quit()
             continue
         f = r.quit()
-        j = 0x01E52000 - 0x01E00000 + 0x4000
+        j = 0x01E69000 - 0x01E00000 + 0x4000
         check(f[j:j + 4] == b'OUJ1', 'system, %s (%s): journal ready' % (what, got[1]))
         check(f[:j] == before[:j], '  the running system and the core untouched')
     r = new_radio()
@@ -535,7 +535,7 @@ def main():
     except U.Refused as e:
         check('wrong result' in str(e), 'refused: a patch with another result')
     f = r.quit()
-    j = 0x01E52000 - 0x01E00000 + 0x4000
+    j = 0x01E69000 - 0x01E00000 + 0x4000
     check(f[j:j + 0x1000] == b'\xFF' * 0x1000, '  no journal')
 
     node = shutil.which('node')

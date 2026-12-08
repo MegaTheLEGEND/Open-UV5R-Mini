@@ -2,10 +2,10 @@
 // (src/patch/patch.h, docs/PATCH-UPDATE.md; tests/patch_host.py runs both through the radio's own copier).
 
 export const BASE = 0x01E00100;
-export const SYSTEM = 0x01E06000, SYSTEM_END = 0x01E39000;
-export const MODULES = 0x01E39000, MODULES_END = 0x01E52000;
-export const RUN = 0x01E42000, RUN_END = 0x01E46000;   // where an app of the external flash runs (src/module/map.h)
-export const STAGE = 0x01E54000, STAGE_END = 0x01E77000;
+export const SYSTEM = 0x01E06000, SYSTEM_END = 0x01E52000;
+export const MODULES = 0x01E52000, MODULES_END = 0x01E69000;
+export const RUN = 0x01E56000, RUN_END = 0x01E5A000;   // where an app of the external flash runs (src/module/map.h)
+export const STAGE_LEN = 0x36000;   // the patch waits in the external flash (src/module/map.h MAP_XSTAGE)
 export const SECTOR = 0x1000, UNIT = 0x800;
 export const SYS_LEN = SYSTEM_END - SYSTEM;
 const WINDOW = 8192;
@@ -359,7 +359,7 @@ export function makePatch(old, neu, full = false, oldSum = null) {
   const idx = full || !old ? null : indexOf(old);
   const tries = (idx ? [order.slice().reverse(), order] : [order]).map(o => deflate(steps(old || neu, neu, idx, o)));
   let data = tries.reduce((a, b) => b.length < a.length ? b : a);
-  if (data.length > STAGE_END - STAGE) data = deflate(steps(old || neu, neu, idx, order), true);
-  if (data.length > STAGE_END - STAGE) throw new Error('too big for a patch: do a full cable update');
+  if (data.length > STAGE_LEN) data = deflate(steps(old || neu, neu, idx, order), true);
+  if (data.length > STAGE_LEN) throw new Error('too big for a patch: do a full cable update');
   return { data, crc: crc32(data), old: old ? sectorSum(old) : oldSum, new: sectorSum(neu), steps: order.length, kind: hn.kind, layout: hn.layout, build: hn.build };
 }
