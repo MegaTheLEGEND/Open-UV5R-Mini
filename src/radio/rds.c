@@ -39,7 +39,13 @@ static int16_t s_sin8[256];
 #define RING       512u                  /* 8 values a bit: 54 ms; the main loop reads every 10 ms */
 
 static volatile uint32_t s_wr, s_rd;
+/* FM transmit adds 1 KB of JieLi's own buffer to .bss, which is full: with it, one ring moves to RAM2 and the FM heap
+ * gives up its size (platform/jl_sdk/fm_glue.c). RAM2 is not cleared at start; a ring is written before it is read. */
+#if APP_FMTX_ENABLE
+static int32_t s_ri[RING], s_rq[RING] __attribute__((section(".ram2.rds")));
+#else
 static int32_t s_ri[RING], s_rq[RING];
+#endif
 
 static uint32_t s_ph, s_inc, s_inc0;     /* pilot phase and step, 2^32 a cycle */
 static uint32_t s_cyc, s_dumped;         /* pilot cycles, and the count at the last value handed on */
