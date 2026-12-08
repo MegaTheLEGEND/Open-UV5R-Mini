@@ -29,6 +29,7 @@ carries over to this radio.
 | [The main screen](screen.md) | Every part of the display and what it means |
 | [Keys and shortcuts](keys.md) | Every key, the F key, held keys, typing text |
 | [The menu](menu.md) | All sections and all items, with their values |
+| [The hidden menu](hidden.md) | REGION, TX LOCK and PC INSTALL, the three items behind a power-on key |
 | [Features](features.md) | What the firmware can do, and what has been tried on a radio |
 | [Apps](apps.md) | The built-in apps, how apps behave, and an index of every one |
 | [Listening](apps-listen.md), [Tools](apps-tools.md), [Digital](apps-digital.md), [Games](apps-games.md), [Bluetooth](apps-bluetooth.md) | Every app and what it does; its keys are on the radio's own help page |

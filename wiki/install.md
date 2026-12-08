@@ -60,5 +60,5 @@ leaves it, and `UP`/`DOWN` move. A number typed on any menu page jumps to that i
 has every item.
 
 > Note: transmit is limited to the amateur bands by default. Switch the radio on with `=` held to open
-> the hidden items at the end of SYSTEM, where REGION and TX LOCK live. Only transmit where you are
-> licensed to.
+> [the hidden menu](hidden.md) at the end of SYSTEM, where REGION and TX LOCK live. Only transmit where
+> you are licensed to.

@@ -42,8 +42,8 @@ is where a cable flash can put things right.
 
 ## Without the menu
 
-Switch the radio on with `=` held and pick PC INSTALL at the end of SYSTEM. The radio waits for an app or
-a system update over the cable, so nothing has to be pressed on the keypad.
+Switch the radio on with `=` held and pick PC INSTALL at the end of SYSTEM ([The hidden menu](hidden.md)).
+The radio waits for an app or a system update over the cable, so nothing has to be pressed on the keypad.
 
 Over the cable alone, `tools/radio_update.py` sends apps or the system from a built image:
 

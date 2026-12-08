@@ -17,7 +17,7 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | --- | --- | --- |
 | Receive: frequency entry, squelch, S-meter, audio | [[have]] | Each side (A and B) has its own squelch |
 | Transmit | [[have]] | PTT-A transmits on A and PTT-B on B |
-| Band lock | [[have]] | HAM by default: 144 to 148 and 420 to 450 MHz in the US. GMRS, PMR446 and UHF CB by region, or unlocked |
+| Band lock | [[have]] | HAM by default: 144 to 148 and 420 to 450 MHz in the US. GMRS, PMR446 and UHF CB by region, or unlocked ([the hidden menu](hidden.md)) |
 | Channels | [[pc]] | 999 stock channels, read and written the stock way, with names |
 | CTCSS and DCS | [[pc]] | The stock tone tables, tone and code scan |
 | DTMF | [[pc]] | Sending from the keypad, decoding on receive, PTT-ID |

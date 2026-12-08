@@ -117,7 +117,7 @@ takes a space and `. / + # * ( )`. While typing, `#` is the field's own F key, n
 | Keys held | What happens |
 | --- | --- |
 | `8` | the radio shows its kind for a second: `5RMINI NRF` or `5RMINI NRFB` |
-| `=` | the menu opens at the hidden items: REGION, TX LOCK and PC INSTALL |
+| `=` | the menu opens at the hidden items: REGION, TX LOCK and PC INSTALL ([The hidden menu](hidden.md)) |
 | PTT-A + `=` | the cable update mode, for flashing |
 | `A/B`, `V/M` or the flashlight key | KEY TEST, in builds with `ENABLE_KEYTEST=1` |
 

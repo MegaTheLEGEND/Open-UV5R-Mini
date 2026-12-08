@@ -110,14 +110,9 @@ A signal that opens the squelch, PTT and the charger being plugged in also wake 
 
 ### The hidden items
 
-Switch the radio on with `=` held and the menu opens at three more items at the end of SYSTEM. They go
-again when the menu is left.
-
-| Item | What it does |
-| --- | --- |
-| REGION | US, EU/UK or AU, which sets the amateur band edges and the personal radio service of the TX LOCK modes |
-| TX LOCK | LOCKED, HAM, the region's service (GMRS, PMR446 or UHF CB), HAM plus that service, UNLOCKED. HAM is the default |
-| PC INSTALL | The radio waits for apps or a system update over the cable, without the menu |
+Switch the radio on with `=` held and the menu opens at three more items at the end of SYSTEM: REGION,
+TX LOCK and PC INSTALL. They go again when the menu is left. [The hidden menu](hidden.md) has the values
+and what each one does.
 
 ## BUTTON MAP
 
