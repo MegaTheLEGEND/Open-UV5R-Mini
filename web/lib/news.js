@@ -3,6 +3,7 @@
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
   { at: '2026-12-08T04:32:50Z', text: 'MORSE pauses cable input while it owns the paddles' },
+  { at: '2026-12-08T02:23:00Z', text: 'WATERFALL tunes the VFO and no longer opens MORSE' },
   { at: '2026-12-08T01:20:41Z', text: 'MORSE works with a paddle plugged in at power-on' },
   { at: '2026-12-08T00:16:54Z', text: 'CW receive at band edges and FM squelch fixes' },
   { at: '2026-12-07T22:21:12Z', text: 'CW carrier and receive audio, WATERFALL opens MORSE' },

@@ -1,5 +1,5 @@
 // MORSE's CW RADIO and the standalone WATERFALL in the built image. Check the APP_RF marker, direct entry, EXIT,
-// LOCAL paddle recovery after startup, wired input ownership, and tuning from WATERFALL with and without MORSE.
+// LOCAL paddle recovery after startup, wired input ownership, and tuning from WATERFALL.
 // The monitor runs over modeled Bluetooth so it can observe MORSE while the wired receiver is paused.
 // The RF sequence itself is covered by tests/cw_chain_host.py.
 //   node tests/cw_emu.mjs   (PI32V2_TOOLS can point to the toolchain's bin directory)
@@ -123,7 +123,10 @@ try {
   await r.key('EXIT');
   check((await r.state()).includes('screen MAIN'), 'EXIT from WATERFALL returns to MAIN');
   await tuneFromWaterfall(r);
-  check((await r.state()).includes('app MORSE'), 'selecting a marker opens MORSE');
+  check((await r.state()).includes('screen MAIN'), 'selecting a marker opens the main VFO, with MORSE installed');
+  check(await r.set('= PRESS', m.name), 'MORSE back on =');
+  await r.key('EQ');
+  await r.wait(400);
   await r.cmd('up ask 1 0 BLE TEST');
   await r.wait(400);
   check((await r.state()).includes('app UPDATE'), 'Bluetooth still takes MORSE to the update approval screen');
@@ -156,15 +159,5 @@ try {
   paddles.end();
 }
 
-const fallback = new Emu(extImage([w], 'build/tmp/cw-waterfall-only.bin'));
-try {
-  await fallback.cmd('ping');
-  await fallback.home();
-  check(await fallback.set('= PRESS', w.name), 'WATERFALL in BUTTON MAP without MORSE');
-  await tuneFromWaterfall(fallback);
-  check((await fallback.state()).includes('screen MAIN'), 'without MORSE the marker opens the main VFO');
-} finally {
-  fallback.end();
-}
 console.log(bad ? `FAIL: ${bad}` : 'cw_emu: all passed');
 process.exit(bad ? 1 : 0);
