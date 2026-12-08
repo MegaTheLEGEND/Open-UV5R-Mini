@@ -439,10 +439,10 @@ key is held, and puts them out when it is let go.
 
 `SYS_FEATURE_LAUNCH` (`LaunchFeature_t`, `app/launch.h`). `web/examples/launch.c` shows both sides.
 
-| Member | What it does |
-| --- | --- |
-| `open(name, msg, len)` | asks for the app whose card says `name`, with up to 24 bytes for it; false if it is not installed |
-| `read(buf, max, from)` | in `enter()`: the length of the message, or -1 if no app opened this one; `from` gets the sender's name (17 bytes) |
+- `open(name, msg, len)` asks for the app whose card says `name`, with up to 24 bytes for it. It is false if that
+  app is not installed.
+- `read(buf, max, from)`, in `enter()`, gives the length of the message, or -1 if no app opened this one. `from` gets
+  the sender's name (17 bytes).
 
 `open` only notes what to open. The app then returns `APPS_EXIT`, its `leave()` runs, and the system opens the other
 app. EXIT in that app goes back to the radio, not to the sender. A message is read once.
