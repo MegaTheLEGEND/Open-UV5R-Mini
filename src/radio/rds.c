@@ -26,13 +26,15 @@ static int16_t s_sin8[WAVE_PERIOD + WAVE_QUARTER];
 #define RING       512u                  /* 8 values a bit: 54 ms; the main loop reads every 10 ms */
 
 static volatile uint32_t s_wr, s_rd;
-/* FM transmit adds 1 KB of JieLi's own buffer to .bss, which is full: with it, one ring moves to RAM2 and the FM heap
- * gives up its size (platform/jl_sdk/fm_glue.c). RAM2 is not cleared at start; a ring is written before it is read. */
+/* The sums leave the interrupt scaled down by 12 bits, so each I/Q sample needs two signed 20-bit values.
+ * Keep the two low halves in one word and their two high nibbles in one byte. The ring keeps all 512 samples. */
 #if APP_FMTX_ENABLE
-static int32_t s_ri[RING], s_rq[RING] __attribute__((section(".ram2.rds")));
+/* FM transmit adds 1 KB of vendor buffers to .bss. Keep the word array in RAM2 as before. */
+static uint32_t s_iq_lo[RING] __attribute__((section(".ram2.rds")));
 #else
-static int32_t s_ri[RING], s_rq[RING];
+static uint32_t s_iq_lo[RING];
 #endif
+static uint8_t s_iq_hi[RING];
 
 static uint32_t s_ph, s_inc, s_inc0;     /* pilot phase and step, 2^32 a cycle */
 static uint32_t s_cyc, s_dumped;         /* pilot cycles, and the count at the last value handed on */
@@ -93,8 +95,11 @@ RDS_RAMFUNC void RDS_FeBlock(const volatile int32_t *x, uint32_t n)
 			uint32_t w = s_wr;
 			dumped = cyc;
 			if (w - s_rd < RING) {
-				s_ri[w % RING] = aI >> 12;
-				s_rq[w % RING] = aQ >> 12;
+				uint32_t i_sum = (uint32_t)aI, q_sum = (uint32_t)aQ;
+				uint32_t slot = w % RING;
+
+				s_iq_lo[slot] = (i_sum >> 12 & 0xFFFFu) | (q_sum >> 12 << 16);
+				s_iq_hi[slot] = (uint8_t)((i_sum >> 28) | (q_sum >> 24 & 0xF0u));
 				s_wr = w + 1u;
 			}
 			aI = aQ = 0;
@@ -486,6 +491,12 @@ void RDS_Reset(uint32_t fs_mpx)
 	s_changed = true;
 }
 
+/* Widen a pair's 20-bit signed value without relying on a signed right shift. */
+static int32_t sign_extend20(uint32_t v)
+{
+	return (int32_t)(v ^ 0x80000u) - 0x80000;
+}
+
 bool RDS_Poll(void)
 {
 	uint32_t w = s_wr;
@@ -493,7 +504,12 @@ bool RDS_Poll(void)
 	if (w - s_rd > RING)
 		s_rd = w - RING;
 	while (s_rd != w) {
-		sample(s_ri[s_rd % RING], s_rq[s_rd % RING]);
+		uint32_t slot = s_rd % RING;
+		uint32_t lo = s_iq_lo[slot], hi = s_iq_hi[slot];
+		int32_t i = sign_extend20((lo & 0xFFFFu) | ((hi & 15u) << 16));
+		int32_t q = sign_extend20((lo >> 16) | ((hi >> 4) << 16));
+
+		sample(i, q);
 		s_rd++;
 	}
 	if (s_info.pilot != s_lock) {
