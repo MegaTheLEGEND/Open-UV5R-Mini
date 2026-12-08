@@ -902,14 +902,16 @@ static const char *const MENU_NAMES[M_SET0] = {
  * (stock's bytes: values as CHIRP's UV-5R Mini driver has them, settings_obj in chirp/drivers/baofeng_uv17Pro.py).
  * A new one needs a row here (at the end), its M_ name, its place in a section below, and for a byte of our own a
  * place in gStock.ext (save_now, start_from_stock). The menu and the web page's Tools tab (app/remset.h) then have it. */
+enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF };
 typedef struct {
-	const char        *name;
-	uint8_t           *var;
-	uint8_t            count;
-	const char *const *list;      /* names, or 0 for a number */
-	uint16_t           mul, add;
-	const char        *unit;
-	bool               zero_off;  /* 0 shows OFF */
+	const char *name;
+	uint8_t    *var;
+	union {
+		const char *const *list; /* SET_CHOICES or SET_KEYS */
+		const char        *unit; /* SET_NUMBER or SET_NUMBER_OFF */
+	};
+	uint16_t mul, add;
+	uint8_t  count, style;
 } SetItem_t;
 static const char *const L_ONOFF[] = { "OFF", "ON" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
@@ -952,39 +954,48 @@ static uint8_t s_chg_sleep = 1;          /* CHG SLEEP: off, no sleep by itself w
 
 static uint8_t s_bt_on;                  /* the remote control's link, for paired phones, from power-on (bg_tick) */
 #define RAW(o) &gStock.raw[o]
+#define CHOICES(label, value, n, names) \
+	{ .name = label, .var = value, .list = names, .count = n, .style = SET_CHOICES }
+#define BUTTON(label, key) \
+	{ .name = label, .var = &s_key_act[key], .list = L_KEYACT, .count = KA_MAX, .style = SET_KEYS }
+#define NUMBER(label, value, n, factor, base, suffix, format) \
+	{ .name = label, .var = value, .unit = suffix, .mul = factor, .add = base, .count = n, .style = format }
 static const SetItem_t SET_ITEMS[] = {
-	{ "BACKLIGHT",  RAW(SET_BACKLIGHT), 5,  L_BACKLIGHT, 0,   0,   0,    false },
-	{ "BEEP",       RAW(SET_BEEP),      2,  L_ONOFF,     0,   0,   0,    false },
-	{ "TX TIMEOUT", RAW(SET_TOT),       13, 0,           15,  0,   "S",  true },
-	{ "BUSY LOCK",  RAW(SET_BCL),       2,  L_ONOFF,     0,   0,   0,    false },
-	{ "ROGER",      RAW(SET_ROGER),     2,  L_ONOFF,     0,   0,   0,    false },
-	{ "TAIL ELIM",  RAW(SET_STE),       2,  L_ONOFF,     0,   0,   0,    false },
-	{ "RPT TAIL",   RAW(SET_RPT_CLEAR), 11, 0,           100, 0,   "MS", false },
-	{ "PTT ID",     RAW(SET_PTT_ID),    4,  L_PTTID,     0,   0,   0,    false },
-	{ "SIDETONE",   RAW(SET_DTMF_MON),  4,  L_SIDETONE,  0,   0,   0,    false },
-	{ "VOX",        RAW(0x3A),          2,  L_ONOFF,     0,   0,   0,    false },
-	{ "VOX LEVEL",  RAW(0x02),          9,  0,           1,   1,   "",   false },
-	{ "VOX DELAY",  RAW(0x20),          16, 0,           100, 500, "MS", false },
-	{ "DTMF HOLD",  RAW(0x39),          8,  0,           1,   3,   "S",  false },
-	{ "AUTO LOCK",  RAW(SET_AUTO_LOCK), 2,  L_ONOFF,     0,   0,   0,    false },
-	{ "MENU EXIT",  RAW(0x21),          11, L_MENU_EXIT, 0,   0,   0,    false },
-	{ "SHOW A AS",  RAW(SET_DISP_A),    3,  L_DISP,      0,   0,   0,    false },   /* a channel's name, frequency, number */
-	{ "SHOW B AS",  RAW(SET_DISP_B),    3,  L_DISP,      0,   0,   0,    false },
-	{ "BATTERY",    &s_batt_show,       3,  L_BATT,      0,   0,   0,    false },   /* on the status bar */
-	{ "SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP, 0,  0,   0,    false },   /* after this long idle */
-	{ "BAT SAVE",   &s_bsave,           4,  L_BSAVE,     0,   0,   0,    false },   /* the receiver's duty cycle while awake */
-	{ "= PRESS",    &s_key_act[K_EQ],     KA_MAX, L_KEYACT, 0, 0, 0,    false },   /* BUTTON MAP: choices are ka_at's */
-	{ "= DOUBLE",   &s_key_act[K_EQ2],    KA_MAX, L_KEYACT, 0, 0, 0,    false },
-	{ "= HOLD",     &s_key_act[K_EQHOLD], KA_MAX, L_KEYACT, 0, 0, 0,    false },
-	{ "LOCK PTT",   &s_lock_ptt,        2,  L_ONOFF,     0,   0,   0,    false },   /* the key lock locks PTT too */
-	{ "LAMP PRESS", &s_key_act[K_LAMP],   KA_MAX, L_KEYACT, 0, 0, 0,    false },   /* the flashlight key, main screen */
-	{ "A/B HOLD",   &s_key_act[K_AB],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
-	{ "V/M HOLD",   &s_key_act[K_VM],     KA_MAX, L_KEYACT, 0, 0, 0,    false },
-	{ "MENU HOLD",  &s_key_act[K_MENU],   KA_MAX, L_KEYACT, 0, 0, 0,    false },
-	{ "AM FIX",     &s_am_fix,          2,  L_ONOFF,     0,   0,   0,    false },   /* row 28 */
-	{ "BLUETOOTH",  &s_bt_on,           2,  L_ONOFF,     0,   0,   0,    false },   /* row 29: the first one under BLUETOOTH */
-	{ "CHG SLEEP",  &s_chg_sleep,       2,  L_ONOFF,     0,   0,   0,    false },   /* row 30: sleeps while it is charged too */
+	CHOICES("BACKLIGHT",  RAW(SET_BACKLIGHT), 5, L_BACKLIGHT),
+	CHOICES("BEEP",       RAW(SET_BEEP),      2, L_ONOFF),
+	NUMBER("TX TIMEOUT",  RAW(SET_TOT),     13,  15,   0, "S",  SET_NUMBER_OFF),
+	CHOICES("BUSY LOCK",  RAW(SET_BCL),       2, L_ONOFF),
+	CHOICES("ROGER",      RAW(SET_ROGER),     2, L_ONOFF),
+	CHOICES("TAIL ELIM",  RAW(SET_STE),       2, L_ONOFF),
+	NUMBER("RPT TAIL",    RAW(SET_RPT_CLEAR), 11, 100, 0, "MS", SET_NUMBER),
+	CHOICES("PTT ID",     RAW(SET_PTT_ID),    4, L_PTTID),
+	CHOICES("SIDETONE",   RAW(SET_DTMF_MON),  4, L_SIDETONE),
+	CHOICES("VOX",        RAW(0x3A),          2, L_ONOFF),
+	NUMBER("VOX LEVEL",   RAW(0x02),          9,   1,   1, "",    SET_NUMBER),
+	NUMBER("VOX DELAY",   RAW(0x20),         16, 100, 500, "MS",  SET_NUMBER),
+	NUMBER("DTMF HOLD",   RAW(0x39),          8,   1,   3, "S",   SET_NUMBER),
+	CHOICES("AUTO LOCK",  RAW(SET_AUTO_LOCK), 2, L_ONOFF),
+	CHOICES("MENU EXIT",  RAW(0x21),          11, L_MENU_EXIT),
+	CHOICES("SHOW A AS",  RAW(SET_DISP_A),    3, L_DISP),             /* a channel's name, frequency, number */
+	CHOICES("SHOW B AS",  RAW(SET_DISP_B),    3, L_DISP),
+	CHOICES("BATTERY",    &s_batt_show,       3, L_BATT),
+	CHOICES("SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP),
+	CHOICES("BAT SAVE",   &s_bsave,           4, L_BSAVE),
+	BUTTON("= PRESS", K_EQ),
+	BUTTON("= DOUBLE", K_EQ2),
+	BUTTON("= HOLD", K_EQHOLD),
+	CHOICES("LOCK PTT",   &s_lock_ptt,        2, L_ONOFF),
+	BUTTON("LAMP PRESS", K_LAMP),
+	BUTTON("A/B HOLD", K_AB),
+	BUTTON("V/M HOLD", K_VM),
+	BUTTON("MENU HOLD", K_MENU),
+	CHOICES("AM FIX",     &s_am_fix,          2, L_ONOFF),           /* row 28 */
+	CHOICES("BLUETOOTH",  &s_bt_on,           2, L_ONOFF),           /* row 29 */
+	CHOICES("CHG SLEEP",  &s_chg_sleep,       2, L_ONOFF),           /* row 30 */
 };
+#undef NUMBER
+#undef BUTTON
+#undef CHOICES
 #undef RAW
 #define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
 #define M_SETEND   (M_SET0 + SET_COUNT)  /* first item after the setting bytes */
@@ -1188,7 +1199,7 @@ static int ka_apps(void)
 
 static int set_count(const SetItem_t *it)
 {
-	return it->list == L_KEYACT ? KA_N + ka_apps() : it->count;
+	return it->style == SET_KEYS ? KA_N + ka_apps() : it->count;
 }
 
 static uint8_t ka_at(int i)
@@ -1208,13 +1219,13 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 {
 	char *p;
 
-	if (it->list == L_KEYACT && v >= KA_N) {
+	if (it->style == SET_KEYS && v >= KA_N) {
 		const AppDef_t *a = menu_app(M_APP0 + v - KA_N);
 		return a ? a->name : "";
 	}
-	if (it->list)
+	if (it->style == SET_CHOICES || it->style == SET_KEYS)
 		return it->list[v];
-	if (it->zero_off && !v)
+	if (it->style == SET_NUMBER_OFF && !v)
 		return "OFF";
 	p = put_num(b, (unsigned)(it->add + it->mul * v));
 	copy_text(p, it->unit, 4);
@@ -1223,7 +1234,7 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 
 static int set_index(const SetItem_t *it)        /* -1: an app that is not in the radio (now) */
 {
-	if (it->list == L_KEYACT) {
+	if (it->style == SET_KEYS) {
 		int i = set_count(it);
 		while (--i >= 0 && ka_at(i) != *it->var)
 			;
@@ -1232,7 +1243,7 @@ static int set_index(const SetItem_t *it)        /* -1: an app that is not in th
 	return *it->var < it->count ? *it->var : 0;
 }
 
-static void set_to(const SetItem_t *it, int i) { *it->var = it->list == L_KEYACT ? ka_at(i) : (uint8_t)i; }
+static void set_to(const SetItem_t *it, int i) { *it->var = it->style == SET_KEYS ? ka_at(i) : (uint8_t)i; }
 
 static const char *set_value(const SetItem_t *it, char *b)
 {
@@ -1248,7 +1259,7 @@ static void set_changed(const SetItem_t *it)
 		VOX_Reset();
 	if (it->var == &s_bt_on)
 		bt_switch();
-	if (it->list == L_KEYACT)
+	if (it->style == SET_KEYS)
 		RADIO_Monitor(false);            /* a monitor left on by the old action ends */
 }
 
@@ -3501,61 +3512,56 @@ static void help_close(void)
 	s_redraw = true;
 }
 
-static const char *const HELP_MAIN[] = {
-	"HOLD, OR F THEN KEY:",
-	"1 STEP     2 A/B",
-	"3 VFO/MR   4 FCOPY",
-	"5 SPECTRUM 6 POWER",
-	"7 F7:VOX   8 DUAL W",
-	"9 MONITOR  0 FM RADIO",
-	"* SCAN     F * TONES",
-	"F UP/DN    SQUELCH",
-	"TAP: # F   * W/N",
-	"SCAN: 0 SKIP 1 UNSKIP",
-	"F A/B REV F V/M >VFO",
-	"HOLD # KEY LOCK",
-	0
-};
+static const char HELP_MAIN[] =
+	"HOLD, OR F THEN KEY:\n"
+	"1 STEP     2 A/B\n"
+	"3 VFO/MR   4 FCOPY\n"
+	"5 SPECTRUM 6 POWER\n"
+	"7 F7:VOX   8 DUAL W\n"
+	"9 MONITOR  0 FM RADIO\n"
+	"* SCAN     F * TONES\n"
+	"F UP/DN    SQUELCH\n"
+	"TAP: # F   * W/N\n"
+	"SCAN: 0 SKIP 1 UNSKIP\n"
+	"F A/B REV F V/M >VFO\n"
+	"HOLD # KEY LOCK";
 
-static const char *const HELP_MENU[] = {
-	"UP/DN   MOVE",
-	"0-9     ITEM NUMBER",
-	"MENU    OPEN / SET",
-	"EXIT    BACK",
-	"EXIT HOLD DELETE APP",
-	"# TAP   F ON/OFF",
-	"# HOLD  KEY LOCK",
-	"LAMP    LIGHT",
-	"LAMP HOLD  THIS PAGE",
-	0
-};
+static const char HELP_MENU[] =
+	"UP/DN   MOVE\n"
+	"0-9     ITEM NUMBER\n"
+	"MENU    OPEN / SET\n"
+	"EXIT    BACK\n"
+	"EXIT HOLD DELETE APP\n"
+	"# TAP   F ON/OFF\n"
+	"# HOLD  KEY LOCK\n"
+	"LAMP    LIGHT\n"
+	"LAMP HOLD  THIS PAGE";
 
 static void draw_help(void)
 {
-	const char *const *l = HELP_MAIN;
+	const char *lines = HELP_MAIN;
 	const char *title = "MAIN";
-	const char *app = 0;
+	uint16_t color = COLOR_INFO;
 	uint8_t y = 14;
 
 	if (s_help_from == SCREEN_MENU || s_help_from == SCREEN_ABOUT) {
-		l = HELP_MENU;
+		lines = HELP_MENU;
 		title = "MENU";
+		color = COLOR_TEXT;
 	} else if (s_help_from == SCREEN_APP && s_app) {
-		l = 0;
 		title = s_app->name;
-		app = s_app->help;
+		lines = s_app->help;
+		color = COLOR_TEXT;
 	}
 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 	UI_TitleBar("KEYS", title);
-	for (; l && *l; l++, y = (uint8_t)(y + 9))
-		UI_PrintString(*l, 2, y, l == HELP_MAIN ? COLOR_INFO : COLOR_TEXT, COLOR_BG, 1);
-	if (app) {                           /* the app's lines, "\n" between */
+	if (lines) {
 		char b[22];
 		unsigned n = 0;
-		for (const char *p = app;; p++) {
+		for (const char *p = lines;; p++) {
 			if (*p == '\n' || !*p) {
 				b[n] = 0;
-				UI_PrintString(b, 2, y, COLOR_TEXT, COLOR_BG, 1);
+				UI_PrintString(b, 2, y, color, COLOR_BG, 1);
 				y = (uint8_t)(y + 9);
 				n = 0;
 				if (!*p)
