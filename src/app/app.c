@@ -5079,7 +5079,11 @@ void APP_Tick(void)
 	    && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_SERIAL))) {
 #if MON_ENABLE
 		int p = PROGRAM_IDLE;
-		if (!pause_cable) {
+#if PROGRAM_BT
+		if (gMonBt && !s_app && !UPD_Busy() && !REMSET_Busy())
+			p = PROGRAM_PollBt();        /* programming on the remote's link (MON_BtReceive); a BT app polls its own */
+#endif
+		if (p == PROGRAM_IDLE && !pause_cable) {
 			uint8_t mb[32];
 			int mn = UART_Receive(mb, sizeof mb, 0);
 			if (mn > 0) {
