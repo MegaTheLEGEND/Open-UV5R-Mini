@@ -833,6 +833,8 @@ export async function hello(link, log = () => {}) {
     if (r.length && r[r.length - 1] === ACK) return true;
     log(`no answer to the hello (try ${i + 1} of 4)`);
   }
+  if (link.link?.ble) throw new Error('The radio did not answer over Bluetooth. On the radio open MENU, BLUETOOTH, '
+    + 'BT CHIRP and leave it open, then try again. Newer firmware answers without it.');
   throw new Error('The radio did not answer. It has to be on and running Open-UV5R-Mini, on its main screen, with ' +
     'the cable in. Another program may hold the cable.');
 }
