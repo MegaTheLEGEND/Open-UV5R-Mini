@@ -181,7 +181,7 @@ Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 
 | `RADIO_ProbeRssi(f, 10000)` | borrowed: tunes to `f`, waits 10,000 µs, reads the level | `int raw = RADIO_ProbeRssi(14550000, 10000);` |
 | `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence | `RADIO_ProbeListen(14550000);` |
 | `RADIO_ProbeLevel()` | the level where `RADIO_ProbeListen` tuned | `int raw = RADIO_ProbeLevel();` |
-| `BK4819_SetFrequency(f)` | for an app that sets the chip itself: writes the frequency to REG_38 and REG_39 as the system tunes it, which writing the registers directly does not match | `BK4819_SetFrequency(14550000);` |
+| `BK4819_SetFrequency(f)` | for an app that sets the chip itself: writes the frequency to REG_38 and REG_39, the same two writes the system makes (the band and the rest of the tuning are the app's own) | `BK4819_SetFrequency(14550000);` |
 
 ### Transmitting
 
