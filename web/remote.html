@@ -71,8 +71,8 @@
     <nav class="site-nav" aria-label="Pages">
       <a href="index.html">About</a>
       <a href="flash.html"><span class="long">Build and flash</span><span class="short">Flash</span></a>
-      <a href="remote.html#apps" id="n-apps">Apps</a>
       <a href="remote.html#remote" id="n-remote"><span class="long">Remote control</span><span class="short">Remote</span></a>
+      <a href="remote.html#apps" id="n-apps">Apps</a>
       <a href="remote.html#tools" id="n-tools">Tools</a>
       <a href="remote.html#make" id="n-make" class="wide-only">Make</a>
       <a href="wiki/index.html">Wiki</a>
@@ -95,7 +95,7 @@
     <button id="b-cable" type="button" class="primary">Connect by cable</button>
     <button id="b-ble" type="button">Connect by Bluetooth</button>
     <button id="b-off" type="button" disabled>Disconnect</button>
-    <button id="b-listen" type="button" disabled title="What the radio hears (AUDIO LINK, needs the receive-audio wire for analog)">Listen</button>
+    <button id="b-listen" type="button" disabled hidden title="What the radio hears (AUDIO LINK, needs the receive-audio wire for analog)">Listen</button>
   </div>
   <p id="rmsg" class="msg"></p>
   <details class="small" id="how"><summary>How to connect</summary>
@@ -203,52 +203,79 @@
   </section>
 
   <section id="p-tools" role="tabpanel" aria-labelledby="t-tools" hidden>
-    <p id="s-off">Change the radio's settings and its power-on picture from here. Connect a radio first. The list comes
-      from the radio, so you only see what its firmware and its apps have.</p>
-    <p id="s-old" class="note" hidden>This radio's firmware is too old to list its settings. Update the system on the
-      <a href="#apps">Apps</a> page. The power-on picture can be changed by cable on the
-      <a href="flash.html">flash page</a>.</p>
-    <p id="s-nosave" class="note" hidden>This build was made without saving, so changes last until the radio is switched
-      off.</p>
-    <div class="set-top"><p id="smsg" class="msg" aria-live="polite"></p>
-      <button id="s-again" type="button" disabled>Read again</button></div>
-    <div id="s-rows"></div>
-    <div id="boot" hidden>
-      <h3 class="sub-h">Power-on picture</h3>
-      <p class="small">Shown for a moment when the radio is switched on. Any picture works, it is cut to the 128 × 128
-        screen. Read the radio's own one and download it first if you want it back later.</p>
-      <div class="pic-row">
-        <canvas id="bt-pic" width="128" height="128" class="pic" aria-label="Picture preview"></canvas>
-        <div>
-          <div class="file-row">
-            <label for="bt-file">Picture<span class="fname">Any image, or a .bin saved here</span></label>
-            <input type="file" id="bt-file" accept="image/*,.bin">
+    <nav class="cps-tabs" role="tablist" aria-label="Tools">
+      <button type="button" role="tab" id="ct-channels" aria-controls="cps-channels" aria-selected="true">Channels</button>
+      <button type="button" role="tab" id="ct-zones" aria-controls="cps-zones" aria-selected="false" tabindex="-1">Zones</button>
+      <button type="button" role="tab" id="ct-settings" aria-controls="cps-settings" aria-selected="false" tabindex="-1">Settings</button>
+      <button type="button" role="tab" id="ct-dtmf" aria-controls="cps-dtmf" aria-selected="false" tabindex="-1">DTMF</button>
+      <button type="button" role="tab" id="ct-vfo" aria-controls="cps-vfo" aria-selected="false" tabindex="-1">VFO</button>
+      <button type="button" role="tab" id="ct-radio" aria-controls="cps-radio" aria-selected="false" tabindex="-1">Radio</button>
+      <button type="button" role="tab" id="ct-file" aria-controls="cps-file" aria-selected="false" tabindex="-1">File</button>
+    </nav>
+    <div class="cps-bar">
+      <button id="cps-read" type="button" class="primary">Read radio</button>
+      <button id="cps-write" type="button" disabled>Write to radio</button>
+      <label class="ack" id="cps-backup-row"><input type="checkbox" id="cps-backup" checked> Download a backup of the radio's copy first</label>
+    </div>
+    <progress id="cps-prog" max="1" value="0" hidden></progress>
+    <p id="cps-msg" class="msg" aria-live="polite"></p>
+    <p id="cps-link" class="msg">Connect by cable at the top to read or write the radio.</p>
+    <p id="cps-noserial" class="note" hidden>This browser has no Web Serial, so this page cannot read or write a radio
+      here. Chrome or Edge on a computer can. A CSV or a backup still opens, edits and saves.</p>
+    <div id="cps-channels" class="cps-pane" role="tabpanel" aria-labelledby="ct-channels"></div>
+    <div id="cps-zones" class="cps-pane" role="tabpanel" aria-labelledby="ct-zones" hidden></div>
+    <div id="cps-settings" class="cps-pane" role="tabpanel" aria-labelledby="ct-settings" hidden></div>
+    <div id="cps-dtmf" class="cps-pane" role="tabpanel" aria-labelledby="ct-dtmf" hidden></div>
+    <div id="cps-vfo" class="cps-pane" role="tabpanel" aria-labelledby="ct-vfo" hidden></div>
+    <div id="cps-file" class="cps-pane" role="tabpanel" aria-labelledby="ct-file" hidden></div>
+    <div id="cps-radio" class="cps-pane" role="tabpanel" aria-labelledby="ct-radio" hidden>
+      <p id="s-off">The radio's own settings, its power-on picture and the Find Hub key, over the page's link at the
+        top. Connect a radio first. The list comes from the radio, so you only see what its firmware and its apps have.</p>
+      <p id="s-old" class="note" hidden>This radio's firmware is too old to list its settings. Update the system on the
+        <a href="#apps">Apps</a> page. The power-on picture can be changed by cable on the
+        <a href="flash.html">flash page</a>.</p>
+      <p id="s-nosave" class="note" hidden>This build was made without saving, so changes last until the radio is switched
+        off.</p>
+      <div class="set-top"><p id="smsg" class="msg" aria-live="polite"></p>
+        <button id="s-again" type="button" disabled>Read again</button></div>
+      <div id="s-rows"></div>
+      <div id="boot" hidden>
+        <h3 class="sub-h">Power-on picture</h3>
+        <p class="small">Shown for a moment when the radio is switched on. Any picture works, it is cut to the 128 × 128
+          screen. Read the radio's own one and download it first if you want it back later.</p>
+        <div class="pic-row">
+          <canvas id="bt-pic" width="128" height="128" class="pic" aria-label="Picture preview"></canvas>
+          <div>
+            <div class="file-row">
+              <label for="bt-file">Picture<span class="fname">Any image, or a .bin saved here</span></label>
+              <input type="file" id="bt-file" accept="image/*,.bin">
+            </div>
+            <label class="ack"><input type="checkbox" id="bt-fit" autocomplete="off"> Fit the whole picture (black bars)</label>
+            <div class="actions">
+              <button id="bt-up" type="button" class="primary" disabled>Upload picture</button>
+              <button id="bt-read" type="button" disabled>Read from radio</button>
+              <button id="bt-off" type="button" disabled>No picture</button>
+              <button id="bt-dl" type="button" disabled>Download .bin</button>
+            </div>
+            <progress id="bt-bar" max="1" value="0" hidden></progress>
+            <p id="bmsg" class="msg" aria-live="polite"></p>
           </div>
-          <label class="ack"><input type="checkbox" id="bt-fit" autocomplete="off"> Fit the whole picture (black bars)</label>
-          <div class="actions">
-            <button id="bt-up" type="button" class="primary" disabled>Upload picture</button>
-            <button id="bt-read" type="button" disabled>Read from radio</button>
-            <button id="bt-off" type="button" disabled>No picture</button>
-            <button id="bt-dl" type="button" disabled>Download .bin</button>
-          </div>
-          <progress id="bt-bar" max="1" value="0" hidden></progress>
-          <p id="bmsg" class="msg" aria-live="polite"></p>
         </div>
       </div>
+      <div id="fh" hidden>
+        <h3 class="sub-h">Find Hub key</h3>
+        <p class="small">Open FIND HUB on the radio (MENU, BLUETOOTH), paste the 40-digit advertisement key and send it.
+          <a href="https://github.com/Megathelegend/Open-UV5R-Mini/blob/main/docs/FINDHUB.md">How to get a key</a>. It goes
+          straight to the radio and is not kept on this page.</p>
+        <form class="cmd-row" id="fh-form">
+          <input id="fh-key" type="text" spellcheck="false" autocomplete="off" aria-label="Advertisement key" placeholder="40 digits, 0-9 and A-F">
+          <button type="submit">Send key</button>
+        </form>
+        <p id="fmsg" class="msg" aria-live="polite"></p>
+      </div>
+      <p class="small">Changes here are kept like ones made on the radio. None of this page has been tried on a radio
+        yet.</p>
     </div>
-    <div id="fh" hidden>
-      <h3 class="sub-h">Find Hub key</h3>
-      <p class="small">Open FIND HUB on the radio (MENU, BLUETOOTH), paste the 40-digit advertisement key and send it.
-        <a href="https://github.com/Megathelegend/Open-UV5R-Mini/blob/main/docs/FINDHUB.md">How to get a key</a>. It goes
-        straight to the radio and is not kept on this page.</p>
-      <form class="cmd-row" id="fh-form">
-        <input id="fh-key" type="text" spellcheck="false" autocomplete="off" aria-label="Advertisement key" placeholder="40 digits, 0-9 and A-F">
-        <button type="submit">Send key</button>
-      </form>
-      <p id="fmsg" class="msg" aria-live="polite"></p>
-    </div>
-    <p class="small">Changes are kept like ones made on the radio. Channels are still <a
-      href="https://chirpmyradio.com">CHIRP</a>'s job. None of this page has been tried on a radio yet.</p>
   </section>
 
   <section id="p-make" role="tabpanel" aria-labelledby="t-make" hidden>

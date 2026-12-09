@@ -3,6 +3,7 @@ import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { Player } from './lib/audio.js';
 import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
+import * as cps from './cps.js';
 import * as make from './make.js';
 import * as sources from './sources.js';
 import { asApp, phone } from './lib/pwa.js';
@@ -57,9 +58,13 @@ async function stopStream() {
 }
 
 async function poll() {
-  if (!link || polling || updating()) return;
-  if ($('p-remote').hidden || document.hidden) { polling = true; await stopStream(); polling = false; return; }
+  if (!link || polling || updating() || cpsRaw) return active || Promise.resolve();
   polling = true;
+  active = pollBody().finally(() => { polling = false; active = null; });
+  return active;
+}
+async function pollBody() {
+  if ($('p-remote').hidden || document.hidden) { await stopStream(); return; }
   try {
     if (!$('live').checked) await stopStream();
     if ($('live').checked && !noStream && await keepStream()) { /* it comes by itself */ }
@@ -83,8 +88,40 @@ async function poll() {
       $('state').textContent = (await link.cmd('state')).join(' ');
     }
   } catch (e) { pic = null; stream = false; if (link) msg('No reply: ' + e.message + '. Is the radio on its normal screens, built with ENABLE_REMOTE?', 'bad'); }
-  polling = false;
 }
+
+// The CPS (cps.js, Tools) works on the page's one connection: it borrows the cable's raw bytes while it reads or writes
+// the radio's memory (src/app/program.c). While it has the cable nothing else sends: no polling, no Listen, and the
+// keys and the apps' buttons are held off (body.cps-link in style.css). release() puts all of that back, after an error
+// or a cancel too.
+let cpsRaw = null, cpsHeard = false, active = null;
+async function cpsBorrow() {
+  if (!link) throw new Error('Connect at the top to read or write the radio.');
+  if (cpsRaw) throw new Error('The CPS already has the cable.');
+  if (updating()) throw new Error('Wait for the app or system update to finish.');
+  const l = link;
+  clearInterval(timer); timer = null;
+  await active;                                // a poll that was already on its way
+  await l.busy;                                // and a settings or app command
+  await stopStream();
+  cpsHeard = !!player;
+  if (cpsHeard) { listenOff(); try { await l.cmd('audio 0'); } catch { /* it stops by itself */ } }
+  if (link !== l) throw new Error('the radio went away');
+  const raw = l.lend();
+  cpsRaw = raw;
+  document.body.classList.add('cps-link');
+  await new Promise(r => setTimeout(r, 60));   // what was still on its way from the line protocol
+  await raw.read(0);
+  return raw;
+}
+async function cpsRelease() {
+  if (cpsRaw) { try { cpsRaw.release(); } catch { /* */ } cpsRaw = null; }
+  document.body.classList.remove('cps-link');
+  if (cpsHeard) { cpsHeard = false; if (link) $('b-listen').click(); }
+  if (link && !timer) { timer = setInterval(poll, link.ble ? 1000 : 200); poll(); }
+}
+// what cps.js asks of the page; it has no link of its own
+cps.usePort({ state: () => (!link ? 'none' : link instanceof SerialRemote ? 'cable' : 'bluetooth'), borrow: cpsBorrow, release: cpsRelease });
 
 async function connect(kind, port = null) {       // port: one this page had open before, or its Bluetooth radio (no picker, no complaints)
   if (connecting) return false;               // a second click while the first still waits for the radio
@@ -118,6 +155,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     poll();
     connected(l, restarted).finally(() => { make.linkChanged(); sources.render(); });
     tools.connected(l);
+    cps.linkChanged();
   } catch (e) {
     if (l) await l.close();
     link = null;
@@ -179,11 +217,15 @@ async function restarted(system) {
 }
 async function disconnect(gone) {
   clearInterval(timer); timer = null;
+  if (cpsRaw) { try { cpsRaw.release(); } catch { /* */ } cpsRaw = null; }
+  cpsHeard = false;
+  document.body.classList.remove('cps-link');
   const l = link; link = null;
   disconnected();
   make.linkChanged();
   sources.render();
   tools.disconnected();
+  cps.linkChanged();
   if (gone !== true) { want = null; wake?.(); }
   if (l) await l.close();
   keepAwake();
@@ -274,7 +316,9 @@ function tab() {
   }
   window.scrollTo(0, 0);
   $('page-h').textContent = TABS[now];
+  document.querySelector('main')?.classList.toggle('wide', now === 'tools');   // the CPS needs the width
   tools.shown(now === 'tools');
+  cps.shown(now === 'tools');
   make.shown(now === 'make');
   if (now === 'remote') poll();
 }

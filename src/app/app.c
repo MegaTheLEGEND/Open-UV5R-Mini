@@ -24,6 +24,7 @@
 #include "app/tot.h"
 #include "store/calib.h"
 #include "store/channels.h"
+#include "store/zones.h"
 #include "app/keys.h"
 #include "app/launch.h"
 #include "app/memory.h"
@@ -221,6 +222,20 @@ typedef struct {
 static Side_t   s_side[2];
 static uint8_t  s_active;                /* 0 = A, 1 = B */
 
+/* Zones (store/zones.h): how many the table has, and each side's, 0 = all channels. UP, DOWN and the channel scan stay
+ * in the side's zone; a channel entered by number need not be in it. Kept in bytes 14-16 of MODE_REC. */
+static uint8_t  s_zones, s_zone[2];
+
+static unsigned zone_of(unsigned side) { return s_zone[side] <= s_zones ? s_zone[side] : 0u; }
+
+static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side's zone */
+{
+	unsigned z = zone_of(s_active);
+	int m = z ? ZONES_Next(z - 1u, n, dir) : -1;
+
+	return m >= 0 ? m : CHANNEL_Next(n, dir);   /* a zone with no channel left: all of them */
+}
+
 /* Modes of apps (MOD_F_MODE, apps.h gAppMode): each side's, by the app's id and which of its modes (an app may offer up
  * to four, map.h ModHead_t modes): id | index << 8, 0: the chip's own, gVfo.mod. Kept in a record of the external flash
  * (channels.h STORE_LO + 8 * 32: 'M', A's id, B's id, the sum, A's index, B's index). The side's VFO is FM meanwhile.
@@ -326,6 +341,14 @@ static void mode_load(void)
 		uint8_t c[7];
 		key_codes(c);
 		keys_load(c);
+	}
+	{
+		uint8_t z[3];
+		EXTFLASH_Read(MODE_REC + 14u, z, sizeof z);
+		if (z[2] == 'Z') {
+			s_zone[0] = z[0];
+			s_zone[1] = z[1];
+		}
 	}
 }
 
@@ -594,6 +617,16 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 			}
 			*q = 0;
 			copy_text(u->big, name, sizeof u->big);
+		}
+		if (zone_of(n)) {                /* in a zone: the number and the zone's name, "005 REPEATER" */
+			char z[ZONES_NAME_LEN + 1u];
+			const char *d3 = UI_FormatDec(b, (uint32_t)ch + 1, 3);
+			char *q = u->label;
+			while (*d3)
+				*q++ = *d3++;
+			*q++ = ' ';
+			ZONES_Name(zone_of(n) - 1u, z);
+			copy_text(q, z, (unsigned)(sizeof u->label - (unsigned)(q - u->label)));
 		}
 	}
 	u->am = vf->mod == MOD_USB ? 2 : vf->mod == MOD_AM || (vf->mod == MOD_AUTO && vf->freq >= 10800000u && vf->freq < 13600000u);
@@ -891,11 +924,11 @@ static void draw_main(void)
 
 /* ------------------------------------------------------------------------------------------- menu */
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
-       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_SET0 };
+       M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_ZONE, M_SET0 };
 static const char *const MENU_NAMES[M_SET0] = {
 	"A/B", "DUAL WATCH", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
-	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME",
+	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME", "ZONE",
 };
 
 /* Settings with a menu row each, kept in one byte: a list of names, or a number shown as add + mul x value with a unit
@@ -1033,7 +1066,7 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
 #define BT_ROW (MON_ENABLE && BT_LE_ENABLE)  /* BLUETOOTH ON/OFF, before the Bluetooth apps */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
-static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE };
+static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE, M_ZONE };
 static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
 static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
@@ -1155,12 +1188,15 @@ static void mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
 	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
-	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[14];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[17];
 	bool same = true;
 
 	for (unsigned i = 0; i < K_COUNT; i++)
 		r[6u + i] = (uint8_t)(s_key_act[i] + 1u);
 	r[6u + K_COUNT] = 'K';
+	r[14] = s_zone[0];
+	r[15] = s_zone[1];
+	r[16] = 'Z';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
 		same = same && was[i] == r[i];
@@ -1413,6 +1449,15 @@ static const char *menu_value(int i, char *b)
 	case M_SLEEPNOW: case M_BTNMAP: return "PRESS MENU";
 	case M_NAME:
 		return s_menu_edit ? s_name_buf : gRadioName;
+	case M_ZONE:
+		if (!s_zones)
+			return "NO ZONES";
+		if (!s_mr)
+			return "VFO: NONE";
+		if (!zone_of(s_active))
+			return "ALL";
+		ZONES_Name(zone_of(s_active) - 1u, b);
+		return b;
 	case M_CHNAME:
 		if (s_menu_edit)
 			return s_name_buf;
@@ -1541,6 +1586,20 @@ static void menu_change(int i, int dir)
 		return;
 	}
 	switch (i) {
+	case M_ZONE: {                       /* the next zone that has a channel, and all of them */
+		unsigned z = zone_of(s_active);
+		if (!s_zones || !s_mr) {
+			RADIO_Beep(400, 120);
+			return;
+		}
+		do
+			z = (z + s_zones + 1u + (dir < 0 ? -1 : 1)) % (s_zones + 1u);
+		while (z && ZONES_Next(z - 1u, -1, +1) < 0);
+		s_zone[s_active] = (uint8_t)z;
+		if (z && !ZONES_Has(z - 1u, (unsigned)s_ch))
+			channel_show(ZONES_Next(z - 1u, s_ch, +1));
+		break;
+	}
 	case M_NAME: case M_CHNAME:          /* the last character, through what a name may have (ui/textentry.c) */
 		TEXT_Key(&s_name_te, dir > 0 ? KEY_UP : KEY_DOWN, SYSTEM_Ms());
 		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
@@ -2102,11 +2161,18 @@ static void scan_map(void)
 static bool scan_next(void)
 {
 	if (s_mr) {
-		int n = s_ch;
-		for (unsigned i = 0; i < CHANNEL_COUNT; i++) {
-			n = (n + (int)CHANNEL_COUNT + SCAN_Dir()) % (int)CHANNEL_COUNT;
-			if ((s_scan_map[n >> 3] & ~s_skip.map[n >> 3]) >> (n & 7) & 1u && channel_set(n))
-				return true;
+		unsigned z = zone_of(s_active);
+		/* in a zone: its SCAN ADD channels, or, when it has none, all of its channels */
+		for (unsigned pass = 0; pass < (z ? 2u : 1u); pass++) {
+			int n = s_ch;
+			for (unsigned i = 0; i < CHANNEL_COUNT; i++) {
+				n = (n + (int)CHANNEL_COUNT + SCAN_Dir()) % (int)CHANNEL_COUNT;
+				uint8_t want = pass ? 0xFFu : s_scan_map[n >> 3];
+				if (!((want & ~s_skip.map[n >> 3]) >> (n & 7) & 1u) || (z && !ZONES_Has(z - 1u, (unsigned)n)))
+					continue;
+				if ((!pass || CHANNEL_Next(n - 1, +1) == n) && channel_set(n))
+					return true;
+			}
 		}
 		SCAN_Stop();                     /* no channel to scan */
 		RADIO_Beep(400, 150);
@@ -2330,7 +2396,7 @@ static void key_main(KEY_Code_t k)
 		return;
 	}
 	if ((k == KEY_ACT_UP || k == KEY_ACT_DOWN) && s_mr)
-		channel_show(CHANNEL_Next(s_ch, k == KEY_ACT_UP ? +1 : -1));
+		channel_show(ch_next(s_ch, k == KEY_ACT_UP ? +1 : -1));
 	else if (k == KEY_ACT_UP)
 		freq_step(+1);
 	else if (k == KEY_ACT_DOWN)
@@ -2433,7 +2499,7 @@ void APP_SetChannelMode(bool mr)
 void APP_Step(int dir)                   /* the next channel, or a frequency step */
 {
 	if (s_mr)
-		channel_show(CHANNEL_Next(s_ch, dir));
+		channel_show(ch_next(s_ch, dir));
 	else
 		freq_step(dir);
 }
@@ -3717,6 +3783,7 @@ static void start_from_stock(void)
 	s_active = 0;
 	side_save();                            /* without stock settings both sides start as the default VFO */
 	s_side[1] = s_side[0];
+	s_zones = s_xf_ok ? (uint8_t)ZONES_Check() : 0u;
 	if (!s_xf_ok || !SETTINGS_Load())
 		return;
 	/* A setting byte outside its menu range shows as the menu's first value (set_value), so it acts as that too:
@@ -5012,7 +5079,11 @@ void APP_Tick(void)
 	    && (!RF_SessionActive() || RF_ServiceDue(RF_SERVICE_SERIAL))) {
 #if MON_ENABLE
 		int p = PROGRAM_IDLE;
-		if (!pause_cable) {
+#if PROGRAM_BT
+		if (gMonBt && !s_app && !UPD_Busy() && !REMSET_Busy())
+			p = PROGRAM_PollBt();        /* programming on the remote's link (MON_BtReceive); a BT app polls its own */
+#endif
+		if (p == PROGRAM_IDLE && !pause_cable) {
 			uint8_t mb[32];
 			int mn = UART_Receive(mb, sizeof mb, 0);
 			if (mn > 0) {
@@ -5585,7 +5656,7 @@ static bool is_setting(int id)           /* a menu row that is a value to change
 #if KEYTEST_ENABLE
 	case M_KEYTEST:
 #endif
-	case M_PCINST:                       /* not over the link */
+	case M_PCINST: case M_ZONE:          /* not over the link */
 		return false;
 	case M_NAME:
 		return SETTINGS_ENABLE_SAVE && s_xf_ok;

@@ -258,6 +258,11 @@ def main():
             os.makedirs(os.path.dirname(os.path.join(out, rel)), exist_ok=True)
             shutil.copy(p, os.path.join(out, rel))
 
+    # the files the page keeps for offline use (web/sw.js SHELL): a missing one is a broken site
+    for rel in ('remote.html', 'style.css', 'app.webmanifest', 'cps.js', 'lib/cps.js', 'img/app-192.png'):
+        if not os.path.exists(os.path.join(out, rel)):
+            sys.exit('the page is missing %s' % rel)
+
     # the wiki (wiki/*.md): Markdown to pages at wiki/, shaped like the page
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 

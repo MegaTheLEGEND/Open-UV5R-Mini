@@ -504,6 +504,53 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
 
+## Zones
+
+Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programming cable).
+
+- [ ] MENU, SCAN, ZONE: lists ALL and each zone with a channel; A and B keep their own
+- [ ] UP, DOWN and the channel scan stay in the zone; a channel typed by number still works
+- [ ] The small line shows the number and the zone name
+- [ ] The zones of both sides are still selected after a restart
+- [ ] CHIRP upload and download afterwards: channels and the zone table are as before
+
+## CPS (Tools, channels)
+
+- [ ] One connection: connect by cable at the top, then Read radio; with nothing connected the page says to connect there, and a file still opens and edits
+- [ ] Connected by Bluetooth: the page says the CPS needs the cable, and Read and Write are off
+- [ ] While Read or Write runs the remote's polling and Listen are off; after it, also after an error or a cancel, they come back
+- [ ] The table: one line a channel (#, name, receive, transmit or offset, tones, power, width, scan, zones); the header stays while only the table scrolls
+- [ ] Click, Shift click and Ctrl click select; double click on name, receive or transmit edits that cell; Enter or a double click elsewhere opens the editor beside the table
+- [ ] The All filter with all 999 places: the table scrolls without a pause and the page does not grow
+- [ ] A cable read: the channel list is the radio's, and Write says the radio already has it, so nothing is written
+- [ ] One name changed and written: the page asks first and counts one channel changed; the radio shows the name after a restart
+- [ ] A channel deleted and one added, written, then read again: the summary and the second read agree
+- [ ] The backup downloaded before the write opens again with File, Open a backup
+- [ ] CHIRP's own download afterwards: the channels are as the page has them, and its upload still works
+- [ ] Settings, DTMF and VFO: one change each, written, and the radio keeps them after a restart
+- [ ] A phone at 375 px: a row shows #, name, receive and a small shift and tone mark; the editor is a sheet over the page; the page does not scroll sideways
+
+## CPS (Bluetooth)
+
+- [x] A write from the web CPS succeeded (Sean, 2026-12-08)
+- [x] Test build installed from a phone over Bluetooth; Read radio then works from the main screen, with no app open (Sean, 2026-12-08)
+- [ ] Connected by Bluetooth, Read radio: the channels come, and the remote works again afterwards
+- [ ] One channel renamed and written over Bluetooth: each block reads back, and the radio shows the name
+- [ ] The same with the older system and BT CHIRP open on the radio
+
+## CPS (TX lock warning)
+
+- [ ] Needs the new system. Read the radio, save a channel that transmits outside what the TX lock allows: the editor says the radio will not transmit there, and why. With TX lock UNLOCKED there is no warning
+
+## CPS (Tools, zones)
+
+- [ ] Read a radio that has zones (MM9PDY's table): the Zones tab lists them with their channel counts, and Write says the radio already has it
+- [ ] A zone renamed and a channel ticked into it, written: the page counts a zone changed, and the radio's MENU, SCAN, ZONE shows the new name
+- [ ] A zone deleted, written: the radio no longer offers it and its channels are still there
+- [ ] A radio whose firmware has none: Write says the firmware has no zones and to update the system
+- [ ] Sorting the channel list and writing: each channel keeps its zones
+- [ ] A phone at 360 px: the zone list and its channel ticks fit, and the page does not scroll sideways
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.
