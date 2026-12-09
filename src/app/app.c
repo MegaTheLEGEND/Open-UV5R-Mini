@@ -133,7 +133,7 @@ static bool     s_ptt_armed;             /* both PTTs released since power-on be
 static uint32_t s_ptt_filtered;         /* voice debounce state, also used to keep handoffs muted during CW waits */
 #endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
-static uint8_t  s_mic_on = 1;            /* MIC METER: 1 shows the bar and reads the chip for it, 0 neither; saved in bit 3 of EXT_BSAVE (inverted) */
+static uint8_t  s_mic_on = 1;            /* MIC METER: 1 shows the bar and reads the chip for it, 0 neither; saved in bit 7 of EXT_SLEEP (inverted) */
 static uint8_t  s_mic;                   /* the microphone level while transmitting after the gain, in quarter segments (0..48), falling slowly */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
@@ -950,7 +950,7 @@ static const char *const MENU_NAMES[M_SET0] = {
  * (stock's bytes: values as CHIRP's UV-5R Mini driver has them, settings_obj in chirp/drivers/baofeng_uv17Pro.py).
  * A new one needs a row here (at the end), its M_ name, its place in a section below, and for a byte of our own a
  * place in gStock.ext (save_now, start_from_stock). The menu and the web page's Tools tab (app/remset.h) then have it. */
-enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF };
+enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF, SET_SIGNED /* the value less .add, shown with its sign */ };
 typedef struct {
 	const char *name;
 	uint8_t    *var;
@@ -985,7 +985,6 @@ static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAM
 static KEY_Code_t s_mon_held = KEY_INVALID;   /* the key MONITOR is open for while held (not =) */
 static const char *const L_BATT[] = { "ICON", "PERCENT", "VOLTS" };
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
-static const char *const L_MICGAIN[] = { "-9", "-6", "-3", "0", "+3", "+6", "+9" };   /* chip steps off the calibrated gain */
 static const char *const L_SLEEP[] = { "OFF", "1 MIN", "5 MIN", "10 MIN", "15 MIN", "30 MIN", "1 HOUR",
                                        "2 HOURS" };
 static const uint16_t SLEEP_S[] = { 0, 60, 300, 600, 900, 1800, 3600, 7200 };
@@ -1041,7 +1040,7 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("AM FIX",     &s_am_fix,          2, L_ONOFF),           /* row 28 */
 	CHOICES("BLUETOOTH",  &s_bt_on,           2, L_ONOFF),           /* row 29 */
 	CHOICES("CHG SLEEP",  &s_chg_sleep,       2, L_ONOFF),           /* row 30 */
-	CHOICES("MIC GAIN",   &gRadioMicTrim,     7, L_MICGAIN),         /* row 31: what is sent, the calibrated gain moved */
+	NUMBER("MIC GAIN",    &gRadioMicTrim,    31,   1,  15, "",   SET_SIGNED),   /* row 31: what is sent: -15..+15 chip steps (0.5 dB each) off the calibrated gain */
 	CHOICES("MIC METER",  &s_mic_on,          2, L_ONOFF),           /* row 32: the bar on the bottom line while transmitting */
 };
 #undef NUMBER
@@ -1281,6 +1280,15 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 		return it->list[v];
 	if (it->style == SET_NUMBER_OFF && !v)
 		return "OFF";
+	if (it->style == SET_SIGNED) {
+		int n = (int)v - (int)it->add;
+
+		p = b;
+		if (n)
+			*p++ = n < 0 ? '-' : '+';
+		put_num(p, (unsigned)(n < 0 ? -n : n));
+		return b;
+	}
 	p = put_num(b, (unsigned)(it->add + it->mul * v));
 	copy_text(p, it->unit, 4);
 	return b;
@@ -3678,8 +3686,8 @@ enum {
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
-	EXT_SLEEP = 14,                  /* sleep time index + 1 (L_SLEEP); 0 = the default */
-	EXT_BSAVE = 15,                  /* bits 0-2: battery save ratio + 1 (L_BSAVE), 0 = from stock's on/off byte; bit 3: MIC METER off; bits 4-7: MIC GAIN + 1, 0 = as calibrated */
+	EXT_SLEEP = 14,                  /* bits 0-6: sleep time index + 1 (L_SLEEP), 0 = the default; bit 7: MIC METER off */
+	EXT_BSAVE = 15,                  /* bits 0-2: battery save ratio + 1 (L_BSAVE), 0 = from stock's on/off byte; bits 3-7: MIC GAIN + 1 (the steps off the calibrated gain + 16), 0 = as calibrated */
 	EXT_FM = 16,                     /* the FM radio's station, 10 kHz, little-endian (16, 17); 0 = not set */
 	EXT_FM_VOL = 18,                 /* the FM radio's volume + 1; 0 = not set */
 	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds), bits 0-1; 0 = not set (on) */
@@ -3824,8 +3832,8 @@ static void start_from_stock(void)
 	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
 	s_chg_sleep = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x80u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
-	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
-		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
+	if (ext_ok() && (gStock.ext[EXT_SLEEP] & 0x7Fu) && (gStock.ext[EXT_SLEEP] & 0x7Fu) <= SLEEP_N)
+		s_sleep_set = (uint8_t)((gStock.ext[EXT_SLEEP] & 0x7Fu) - 1u);
 	if (ext_ok()) {                      /* the FM radio's last station and volume */
 		uint16_t f = (uint16_t)(gStock.ext[EXT_FM] | gStock.ext[EXT_FM + 1] << 8);
 		if (f >= 6400u && f <= 10800u)
@@ -3841,8 +3849,8 @@ static void start_from_stock(void)
 		s_bsave = (uint8_t)((gStock.ext[EXT_BSAVE] & 7u) - 1u);
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
-	s_mic_on = ext_ok() && (gStock.ext[EXT_BSAVE] & 8u) ? 0u : 1u;
-	gRadioMicTrim = ext_ok() && (gStock.ext[EXT_BSAVE] >> 4) && (gStock.ext[EXT_BSAVE] >> 4) <= 7 ? (uint8_t)((gStock.ext[EXT_BSAVE] >> 4) - 1u) : 3u;
+	s_mic_on = ext_ok() && (gStock.ext[EXT_SLEEP] & 0x80u) ? 0u : 1u;
+	gRadioMicTrim = ext_ok() && (gStock.ext[EXT_BSAVE] >> 3) ? (uint8_t)((gStock.ext[EXT_BSAVE] >> 3) - 1u) : 15u;
 	if (ext_ok()) {
 		uint8_t c[K_COUNT];
 		key_codes(c);
@@ -4002,8 +4010,8 @@ static void save_now(void)
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
-	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
-	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | (s_mic_on ? 0u : 8u) | ((gRadioMicTrim + 1u) << 4));   /* bits 4-7: MIC GAIN + 1 */
+	gStock.ext[EXT_SLEEP] = (uint8_t)((s_sleep_set + 1u) | (s_mic_on ? 0u : 0x80u));   /* bit 7: MIC METER off */
+	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | (gRadioMicTrim == 15u ? 0u : ((gRadioMicTrim + 1u) << 3)));   /* bits 3-7: MIC GAIN + 1, 0 = as calibrated */
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
 	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
