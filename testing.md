@@ -530,6 +530,10 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Settings, DTMF and VFO: one change each, written, and the radio keeps them after a restart
 - [ ] A phone at 375 px: a row shows #, name, receive and a small shift and tone mark; the editor is a sheet over the page; the page does not scroll sideways
 
+## CPS (TX lock warning)
+
+- [ ] Needs the new system. Read the radio, save a channel that transmits outside what the TX lock allows: the editor says the radio will not transmit there, and why. With TX lock UNLOCKED there is no warning
+
 ## CPS (Tools, zones)
 
 - [ ] Read a radio that has zones (MM9PDY's table): the Zones tab lists them with their channel counts, and Write says the radio already has it

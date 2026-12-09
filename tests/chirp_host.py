@@ -39,7 +39,7 @@ def build(link):
                     os.path.join(ROOT, 'tests', 'chirp_host.c'), os.path.join(src, 'app', 'program.c'),
                     os.path.join(src, 'app', 'serial.c'),
                     os.path.join(src, 'app', 'serialguard.c'),
-                    os.path.join(src, 'store', 'settings.c'), os.path.join(src, 'radio', 'tones.c'), '-o', dll],
+                    os.path.join(src, 'store', 'settings.c'), os.path.join(src, 'radio', 'tones.c'), os.path.join(src, 'radio', 'txlock.c'), '-o', dll],
                    check=True)
     return ctypes.CDLL(dll)
 
@@ -207,6 +207,9 @@ def run(drv, link):
     for addr in (0xC000, 0xC200, 0xC800):
         pipe.write(b'R' + bytes([addr >> 8, addr & 0xFF, 64]))
         got.append(crypt(pipe.read(68)[4:]))
+    pipe.write(b'R' + bytes([0x90, 0x40, 4]))                             # the TX lock, ours: HAM, ITU or US
+    lock = crypt(pipe.read(8)[4:])
+    check('TX lock read', lock[:2] == b'T' and lock[3] == 0, repr(lock))
     pipe.write(b'W' + bytes([0xB0, 0x00, 64]) + crypt(head))            # the stock logs: refused
     late = pipe.read(1)
     pipe.write(b'E')

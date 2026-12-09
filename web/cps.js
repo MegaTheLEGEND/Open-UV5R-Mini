@@ -511,7 +511,7 @@ function commitCell(slot, key, text) {
       if (!problem) {
         if (key === 'rx') { if (old.tx === old.rx) ch.tx = f; ch.rx = f; }
         else ch.tx = f;
-        const v = Cps.validateChannel(ch);
+        const v = Cps.validateChannel(ch, txLock);
         if (v.errors.length) problem = v.errors.join(' ');
       }
     }
@@ -871,7 +871,7 @@ function renderEditor() {
         <label class="cps-field"><span>Bandwidth</span><select id="ce-bw">
           <option value="0">Wide</option><option value="1">Narrow</option></select></label>
         <label class="cps-field"><span>PTT ID</span><select id="ce-ptt"></select></label>
-        <label class="cps-check"><input id="ce-scan" type="checkbox"> Stop the scan here</label>
+        <label class="cps-check"><input id="ce-scan" type="checkbox"> Skip this channel while scanning</label>
         <fieldset id="ce-zones" class="cps-zpick" hidden><legend>Zones</legend></fieldset>
         <details class="cps-more"><summary>More of the channel record</summary>
           <label class="cps-field"><span>Modulation</span><select id="ce-mod"></select></label>
@@ -920,7 +920,7 @@ function renderEditor() {
   $('ce-tt').value = ch.txTone;
   $('ce-power').value = ch.lowPower ? '1' : '0';
   $('ce-bw').value = ch.narrow ? '1' : '0';
-  $('ce-scan').checked = ch.scan;
+  $('ce-scan').checked = !ch.scan;
   $('ce-ptt').value = ch.pttId;
   $('ce-mod').value = ch.mod;
   $('ce-step').value = ch.step;
@@ -979,7 +979,7 @@ function readEditor() {
     txTone: +$('ce-tt').value,
     lowPower: $('ce-power').value === '1',
     narrow: $('ce-bw').value === '1',
-    scan: $('ce-scan').checked,
+    scan: !$('ce-scan').checked,
     pttId: +$('ce-ptt').value,
     mod: +$('ce-mod').value,
     step: +$('ce-step').value,
@@ -991,7 +991,7 @@ function readEditor() {
 function saveEditor() {
   const ch = readEditor();
   if (ch.rx <= 0) return paneMsg('Give a receive frequency, as MHz with a dot: 145.500.', 'bad', 'ce-msg');
-  const v = Cps.validateChannel(ch);
+  const v = Cps.validateChannel(ch, txLock);
   if (v.errors.length) return paneMsg(v.errors.join(' '), 'bad', 'ce-msg');
   const zoneOn = [...document.querySelectorAll('#ce-zones input[data-zone]')]
     .map(cb => [+cb.dataset.zone, cb.checked]);
@@ -1437,6 +1437,17 @@ let port = null;
 export function usePort(p) { port = p; renderBar(); }
 export function linkChanged() { renderBar(); }
 
+// The radio's TX lock and region, read with the codeplug. The last one read is kept, so that files edited with no
+// radio attached are checked against it too.
+const LOCK_KEY = 'cps-txlock';
+let txLock = null;
+try { txLock = JSON.parse(localStorage.getItem(LOCK_KEY)); } catch { /* */ }
+
+async function readLock(raw) {
+  txLock = await Cps.readTxLock(raw);
+  try { localStorage.setItem(LOCK_KEY, JSON.stringify(txLock)); } catch { /* */ }
+}
+
 function linkState() { return port ? port.state() : 'none'; }
 function flash(t) { msg(t); }
 
@@ -1463,6 +1474,7 @@ async function readRadio() {
   try {
     raw = await port.borrow();
     const fresh = await readFresh(raw);
+    await readLock(raw);
     if (!state.cp || !Cps.channelList(state.cp).length || Cps.sameCodeplug(state.cp, state.base || fresh)) {
       state.cp = fresh;
       state.base = Cps.cloneCodeplug(fresh);
@@ -1500,6 +1512,7 @@ async function writeRadio() {
     const fresh = await readFresh(raw);
     const changes = Cps.changedBlocks(fresh, state.cp);
     const summary = Cps.changeSummary(fresh, state.cp);
+    await readLock(raw);
     state.base = Cps.cloneCodeplug(fresh);
     render();
     if (!changes.length) {

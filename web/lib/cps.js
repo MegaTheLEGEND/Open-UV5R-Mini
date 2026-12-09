@@ -467,14 +467,57 @@ export function inHamBand(f) {
   return HAM_BANDS.some(([lo, hi]) => f >= lo && f <= hi);
 }
 
-export function validateChannel(ch) {
+// Why the radio would refuse to transmit this channel, or '' if it would not (src/radio/txlock.c TXLOCK_Check).
+// lock is what the radio shows in its menu: {mode: 'HAM', region: 'US'}. Without it nothing is claimed.
+export function txBlock(ch, lock) {
+  if (!lock || !ch.tx) return '';
+  const f = ch.tx, { mode } = lock;
+  if (mode === 'UNLOCKED') return '';
+  if (mode === 'LOCKED') return 'all transmit is off';
+  // a build with one fixed region does not list REGION: the local service's name still tells it
+  const region = lock.region || (/GMRS/.test(mode) ? 'US' : /PMR/.test(mode) ? 'EU/UK' : /CB/.test(mode) ? 'AU' : '');
+  const wide = region === 'US' || region === 'AU';
+  // region unknown: only claim a block outside the widest bands
+  const bands = wide || !region ? [[14400000, 14800000], [42000000, 45000000]] : [[14400000, 14600000], [43000000, 44000000]];
+  const ham = bands.some(([lo, hi]) => f >= lo && f < hi);
+  if (mode === 'HAM') return ham ? '' : 'not in an amateur band';
+  if (mode.startsWith('HAM+') && ham) return '';
+  const grid = (base, step, n) => f >= base && (f - base) % step === 0 && (f - base) / step < n;
+  const needs = () => (!ch.lowPower ? 'it needs low power' : !ch.narrow ? 'it needs narrow' : '');
+  const not = what => (mode.startsWith('HAM+') ? `not in an amateur band or on a ${what} channel` : `not a ${what} channel`);
+  if (region === 'US') {
+    if (grid(46256250, 2500, 7) || grid(46255000, 2500, 8) || grid(46755000, 2500, 8)) return '';
+    return grid(46756250, 2500, 7) ? needs() : not('GMRS');
+  }
+  if (region === 'EU/UK') return grid(44600625, 1250, 16) ? needs() : not('PMR446');
+  if (region === 'AU') {
+    if (!grid(47642500, 1250, 80)) return not('UHF CB');
+    if (f >= 47693750 && f <= 47698750) return 'that UHF CB channel is for data only';
+    return ch.narrow ? '' : 'it needs narrow';
+  }
+  return '';
+}
+
+// src/app/program.c answers 0x9040 with 'T', the TxLock_t and the Region_t. Older firmware sends FF: null, no warning.
+export async function readTxLock(link) {
+  const d = await readBlock(link, 0x9040, 4);
+  const region = ['ITU', 'US', 'EU/UK', 'AU'][d[2]];
+  if (d[0] !== 0x54 || !region || d[1] > 4) return null;
+  const local = { US: 'GMRS', 'EU/UK': 'PMR446', AU: 'UHF CB' }[region] || '-';
+  return { mode: ['LOCKED', 'HAM', local, 'HAM+' + local, 'UNLOCKED'][d[1]], region };
+}
+
+export function validateChannel(ch, lock) {
   const errors = [], warnings = [];
   const p = freqProblem(ch.rx);
   if (p) errors.push('Receive: ' + p + '.');
   if (ch.tx) {
     const q = freqProblem(ch.tx);
     if (q) errors.push('Transmit: ' + q + '.');
-    else if (!inHamBand(ch.tx)) warnings.push('Transmit outside the amateur bands: the radio refuses it unless its TX lock allows it.');
+    else {
+      const why = txBlock(ch, lock);
+      if (why) warnings.push(`Saved, but the radio will not transmit here: ${why} (its TX lock is ${lock.mode}).`);
+    }
   }
   if (ch.name.length > 12) errors.push('The name holds 12 characters.');
   if (/[^\x20-\x7E]/.test(ch.name)) errors.push('The name is plain ASCII only.');
@@ -797,7 +840,7 @@ export async function hello(link, log = () => {}) {
 export async function end(link) { try { await link.write(new Uint8Array([0x45])); } catch { /* it ends on quiet too */ } }
 
 export async function readBlock(link, addr, len) {
-  if (!writeAllowed(addr, len) || addr + len > 0x10000) throw new Error(`refusing to read 0x${addr.toString(16)}`);
+  if (!(addr === 0x9040 && len === 4) && (!writeAllowed(addr, len) || addr + len > 0x10000)) throw new Error(`refusing to read 0x${addr.toString(16)}`);
   await link.write(new Uint8Array([0x52, addr >> 8, addr & 0xFF, len]));
   const r = await readN(link, 4 + len, 3000);
   if (r.length < 4 + len) throw new Error(`no answer for the read at 0x${addr.toString(16)}`);

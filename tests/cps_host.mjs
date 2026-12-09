@@ -380,10 +380,25 @@ test('a long name, a tone the radio has not and a bad step are errors', () => {
   assert.match(Cps.validateChannel(Cps.newChannel({ rx: 14550000, rxTone: 500 })).errors.join(' '), /receive tone/);
   assert.match(Cps.validateChannel(Cps.newChannel({ rx: 14550000, step: 12 })).errors.join(' '), /step/);
 });
+test('the TX lock warns only when it would block', () => {
+  const ch = o => Cps.newChannel({ rx: 46256250, tx: 46256250, ...o });
+  const why = (c, mode, region) => Cps.txBlock(c, { mode, region });
+  assert.equal(Cps.validateChannel(ch()).warnings.length, 0, 'no radio read yet');
+  assert.match(why(ch(), 'HAM', 'US'), /amateur/);
+  assert.equal(why(ch(), 'HAM+GMRS', 'US'), '');
+  assert.equal(why(ch(), 'UNLOCKED', 'US'), '');
+  assert.match(why(ch({ tx: 14652000 }), 'LOCKED', 'US'), /off/);
+  assert.equal(why(ch({ tx: 14700000 }), 'HAM', 'US'), '');
+  assert.match(why(ch({ tx: 14700000 }), 'HAM', 'EU/UK'), /amateur/);
+  assert.match(why(ch({ tx: 46756250 }), 'GMRS', 'US'), /low power/);
+  assert.equal(why(ch({ tx: 44600625, lowPower: true, narrow: true }), 'PMR446', 'EU/UK'), '');
+  assert.equal(why(ch({ tx: 0 }), 'LOCKED', 'US'), '', 'receive only');
+});
+
 test('transmit outside the amateur bands is a warning', () => {
-  const v = Cps.validateChannel(Cps.newChannel({ rx: 46256250, tx: 46256250 }));
+  const v = Cps.validateChannel(Cps.newChannel({ rx: 46256250, tx: 46256250 }), { mode: 'HAM', region: 'US' });
   assert.equal(v.errors.length, 0);
-  assert.match(v.warnings.join(' '), /outside the amateur bands/);
+  assert.match(v.warnings.join(' '), /will not transmit here: not in an amateur band/);
 });
 
 /* ----------------------------------------------------------------------------------------------------- presets */

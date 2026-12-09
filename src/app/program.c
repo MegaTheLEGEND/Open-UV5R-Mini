@@ -44,6 +44,7 @@
 #include "driver/uart.h"
 #include "driver/system.h"
 #include "driver/extflash.h"
+#include "radio/txlock.h"
 #include "store/settings.h"
 #if PROGRAM_BT
 #include "bt/bt.h"
@@ -96,6 +97,7 @@ void program_test_wait_ms(uint32_t ms);
 #define CH_END      0x8000u          /* channels, written in place */
 #define VFO_ADDR    0x8000u          /* 64 bytes: VFO A, B (the VFO log's current slot) */
 #define SET_ADDR    0x9000u          /* 64 bytes: settings (the settings log's current slot) */
+#define LOCK_ADDR   0x9040u          /* 4 bytes, read only, ours: 'T', TX lock mode, region, 0 (radio/txlock.h) */
 #define PIC_ADDR    EXTFLASH_PIC_LO  /* the power-on picture, 128 x 128 RGB565 low byte first ("P"/"Q", ours) */
 #define PIC_END     EXTFLASH_PIC_HI
 #define DTMF_ADDR   0xA000u          /* written in place, up to the end of its sector */
@@ -308,6 +310,11 @@ static void read_block(uint32_t a, uint8_t *d, uint32_t n)
 	} else if (a == SET_ADDR && n <= sizeof gStock.raw) {
 		for (i = 0; i < n; i++)
 			d[i] = gStock.raw[i];
+	} else if (a == LOCK_ADDR && n == 4u) {          /* so the web page can say what would not transmit */
+		d[0] = 'T';
+		d[1] = (uint8_t)TXLOCK_Mode();
+		d[2] = (uint8_t)TXLOCK_Region();
+		d[3] = 0;
 	}
 }
 
