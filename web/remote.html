@@ -108,6 +108,11 @@
     .remote-page .adv[open] > summary { position: sticky; top: 0; background: var(--surface); }
     .remote-page #rlog { max-height: 10rem; }
 
+    /* the channel editor sheet sits between the top bar and the bottom bar, its Close always in view */
+    .remote-page .cps-editor { top: auto; bottom: var(--bar); max-height: calc(100dvh - var(--top-h) - var(--bar) - .5rem); }
+    .remote-page .cps-edit-head { position: sticky; top: 0; z-index: 1; margin: -.7rem -.7rem .4rem; padding: .7rem;
+      background: var(--surface); border-bottom: 1px solid var(--rule); }
+    .remote-page .cps-edit-head button { min-height: 2.6rem; }
     .remote-page .cps-toolbar { flex-wrap: wrap; row-gap: .5rem; }
     .remote-page .cps-toolbar button { padding-inline: .7rem; }
 
