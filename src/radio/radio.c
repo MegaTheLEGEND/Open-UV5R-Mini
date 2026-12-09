@@ -168,6 +168,7 @@ static void audio(bool open)
  * AM FIX: the AM demodulator distorts above about -89 dBm, and the chip's own gain control doesn't look after that. So
  * it is stopped (REG_7E bit 15, its place 3), and that place's gain (REG_13) is set here, every 10 ms. */
 bool gRadioAmFix;
+uint8_t gRadioMicTrim = 15;
 enum { D_FM, D_AM, D_FIX, D_USB };
 /* REG_13: bits 8-9 LNA short (0, -19, -24, -28 dB), 5-7 LNA, 3-4 mixer, 0-2 PGA; and the gain against 0x03BE, the usual one */
 static const struct { uint16_t reg; int16_t db; } GAIN[] = {
@@ -196,7 +197,7 @@ static void demod(uint8_t m)
 	BK4819_WriteRegister(0x73, (uint16_t)((BK4819_ReadRegister(0x73) & ~0x10u) | (m ? 0x10u : 0)));
 	if (m == D_FIX || s_demod == D_FIX) {
 		BK4819_WriteRegister(0x7E, (uint16_t)((BK4819_ReadRegister(0x7E) & 0x0FFFu) | (m == D_FIX ? 0xB000u : 0x3000u)));
-		BK4819_WriteRegister(0x13, 0x03BE);
+		BK4819_WriteRegister(0x13, m == D_FIX ? 0x03BE : gVariantRf.agc13);   /* the table's usual gain; the init's */
 		s_gain = 2;
 		s_gain_hold = 0;
 	}
@@ -695,6 +696,7 @@ static void squelch_levels(void)
 		c = (uint8_t)(o - 6u);
 	}
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
+	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
 }
 
 /* A signal is there, tone or not: the chip's own squelch result (REG_0C bit 1, no tone in it). Dual watch uses it
@@ -929,7 +931,12 @@ bool RADIO_StartTx(void)
 	BK4819_SetFilterBandwidth(gVfo.narrow);
 	front_end(band_of(tx_freq()), true);
 	css_set(gVfo.tx_tone);
-	BK4819_SetMicGain(CALIB_MicGain());
+	{
+		/* the calibrated gain, moved by the MIC GAIN setting (one chip step a notch) and kept inside the chip's field */
+		int g = (int)CALIB_MicGain() + (int)(gRadioMicTrim > 30u ? 15u : gRadioMicTrim) - 15;
+
+		BK4819_SetMicGain((uint8_t)(g < 0 ? 0 : g > (int)gVariant.mic_mask ? (int)gVariant.mic_mask : g));
+	}
 	BK4819_TxMute(false);
 	BK4819_TxOn();
 	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));

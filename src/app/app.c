@@ -133,6 +133,10 @@ static bool     s_ptt_armed;             /* both PTTs released since power-on be
 static uint32_t s_ptt_filtered;         /* voice debounce state, also used to keep handoffs muted during CW waits */
 #endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
+static uint8_t  s_awake_led;            /* AWAKE LED: 1 blinks the green LED for 50 ms every 5 s while awake (asleep it is the red one, always); saved in bit 6 of EXT_SLEEP */
+static bool     s_awake_blink;          /* the blink is lit now: the tick that finds the radio busy puts it out */
+static uint8_t  s_mic_on = 1;            /* MIC METER: 1 shows the bar and reads the chip for it, 0 neither; saved in bit 7 of EXT_SLEEP (inverted) */
+static uint8_t  s_mic;                   /* the microphone level while transmitting after the gain, in quarter segments (0..48), falling slowly */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
 static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
@@ -914,6 +918,19 @@ static void main_view(UiMain_t *v)
 		v->bottom_color = COLOR_WARN;
 	} else
 		v->bottom[0] = 0;               /* only DTMF and notifications here (Sean, 2026-11-24): no hints */
+
+	/* the microphone meter shares the line with a text of up to 14 characters */
+	v->mic = 0;
+	if (st == RADIO_TX && s_mic_on) {
+		unsigned n = 0, lit;
+
+		while (v->bottom[n])
+			n++;
+		if (n <= 14) {
+			lit = (unsigned)s_mic / 4u;   /* s_mic is in quarter segments */
+			v->mic = (uint8_t)(1u + (lit > UI_MIC_SEGS ? UI_MIC_SEGS : lit));
+		}
+	}
 }
 
 static void draw_main(void)
@@ -935,7 +952,7 @@ static const char *const MENU_NAMES[M_SET0] = {
  * (stock's bytes: values as CHIRP's UV-5R Mini driver has them, settings_obj in chirp/drivers/baofeng_uv17Pro.py).
  * A new one needs a row here (at the end), its M_ name, its place in a section below, and for a byte of our own a
  * place in gStock.ext (save_now, start_from_stock). The menu and the web page's Tools tab (app/remset.h) then have it. */
-enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF };
+enum { SET_CHOICES, SET_KEYS, SET_NUMBER, SET_NUMBER_OFF, SET_SIGNED /* the value less .add, shown with its sign */ };
 typedef struct {
 	const char *name;
 	uint8_t    *var;
@@ -1025,6 +1042,9 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("AM FIX",     &s_am_fix,          2, L_ONOFF),           /* row 28 */
 	CHOICES("BLUETOOTH",  &s_bt_on,           2, L_ONOFF),           /* row 29 */
 	CHOICES("CHG SLEEP",  &s_chg_sleep,       2, L_ONOFF),           /* row 30 */
+	NUMBER("MIC GAIN",    &gRadioMicTrim,    31,   1,  15, "",   SET_SIGNED),   /* row 31: what is sent: -15..+15 chip steps (0.5 dB each) off the calibrated gain */
+	CHOICES("MIC METER",  &s_mic_on,          2, L_ONOFF),           /* row 32: the bar on the bottom line while transmitting */
+	CHOICES("AWAKE LED",  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
 };
 #undef NUMBER
 #undef BUTTON
@@ -1067,8 +1087,8 @@ static bool s_menu_hidden;               /* the hidden items are in the list */
 static const uint8_t SEC_CH[] = { M_FREQ, M_CHNAME, M_RXTONE, M_TXTONE, M_SHIFT, M_OFFSET, M_POWER, M_BW, M_MOD,
                                   M_STEP, M_SQL, M_SCANADD, M_CHSAVE, M_CHDEL };
 static const uint8_t SEC_SCAN[] = { M_AB, M_MEM, M_DW, M_SCAN, M_SCANMODE, M_SCANLO, M_SCANHI, M_TSCAN, M_TSCANSAVE, M_ZONE };
-static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12) };
-static const uint8_t SEC_SYS[] = { M_VOL, SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
+static const uint8_t SEC_TX[] = { SI(2), SI(3), SI(4), SI(5), SI(6), SI(7), SI(8), SI(9), SI(10), SI(11), SI(12), SI(32) };
+static const uint8_t SEC_SYS[] = { M_VOL, SI(31), SI(1), SI(0), SI(15), SI(16), M_BATT, M_BSAVE, M_SLEEP, SI(30), SI(33), M_SLEEPNOW, SI(13), M_LOCKPTT, SI(28),
                                    SI(14), M_NAME, M_BTNMAP, M_TASKS,
 #if KEYTEST_ENABLE
                                    M_KEYTEST,
@@ -1263,6 +1283,16 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 		return it->list[v];
 	if (it->style == SET_NUMBER_OFF && !v)
 		return "OFF";
+	if (it->style == SET_SIGNED) {
+		int n = (int)v - (int)it->add;
+
+		p = b;
+		if (n)
+			*p++ = n < 0 ? '-' : '+';
+		p = put_num(p, (unsigned)(n < 0 ? -n : n));
+		*p = 0;                          /* put_num does not end the text */
+		return b;
+	}
 	p = put_num(b, (unsigned)(it->add + it->mul * v));
 	copy_text(p, it->unit, 4);
 	return b;
@@ -2170,7 +2200,7 @@ static bool scan_next(void)
 				uint8_t want = pass ? 0xFFu : s_scan_map[n >> 3];
 				if (!((want & ~s_skip.map[n >> 3]) >> (n & 7) & 1u) || (z && !ZONES_Has(z - 1u, (unsigned)n)))
 					continue;
-				if ((!pass || CHANNEL_Next(n - 1, +1) == n) && channel_set(n))
+				if ((!pass || CHANNEL_Filled((uint16_t)n)) && channel_set(n))
 					return true;
 			}
 		}
@@ -3660,8 +3690,8 @@ enum {
 	EXT_EQ = 11,                     /* = key actions + 1 (press 11, double 12, hold 13) in bits 0-5; 0 = the default.
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
-	EXT_SLEEP = 14,                  /* sleep time index + 1 (L_SLEEP); 0 = the default */
-	EXT_BSAVE = 15,                  /* battery save ratio + 1 (L_BSAVE); 0 = from stock's on/off byte */
+	EXT_SLEEP = 14,                  /* bits 0-5: sleep time index + 1 (L_SLEEP), 0 = the default; bit 6: AWAKE LED on; bit 7: MIC METER off */
+	EXT_BSAVE = 15,                  /* bits 0-2: battery save ratio + 1 (L_BSAVE), 0 = from stock's on/off byte; bits 3-7: MIC GAIN + 1 (the steps off the calibrated gain + 16), 0 = as calibrated */
 	EXT_FM = 16,                     /* the FM radio's station, 10 kHz, little-endian (16, 17); 0 = not set */
 	EXT_FM_VOL = 18,                 /* the FM radio's volume + 1; 0 = not set */
 	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds), bits 0-1; 0 = not set (on) */
@@ -3806,8 +3836,8 @@ static void start_from_stock(void)
 	s_bt_on = ext_ok() && (gStock.ext[EXT_BATT] & 0x40u) ? 1 : 0;
 	s_chg_sleep = !(ext_ok() && (gStock.ext[EXT_BATT] & 0x80u));
 	s_lock_ptt = ext_ok() && (gStock.ext[EXT_BATT] & 0x10u) ? 1 : 0;
-	if (ext_ok() && gStock.ext[EXT_SLEEP] && gStock.ext[EXT_SLEEP] <= SLEEP_N)
-		s_sleep_set = (uint8_t)(gStock.ext[EXT_SLEEP] - 1u);
+	if (ext_ok() && (gStock.ext[EXT_SLEEP] & 0x3Fu) && (gStock.ext[EXT_SLEEP] & 0x3Fu) <= SLEEP_N)
+		s_sleep_set = (uint8_t)((gStock.ext[EXT_SLEEP] & 0x3Fu) - 1u);
 	if (ext_ok()) {                      /* the FM radio's last station and volume */
 		uint16_t f = (uint16_t)(gStock.ext[EXT_FM] | gStock.ext[EXT_FM + 1] << 8);
 		if (f >= 6400u && f <= 10800u)
@@ -3819,10 +3849,13 @@ static void start_from_stock(void)
 		for (int i = 0; i < 10; i++)
 			s_aprs[i] = gStock.ext[EXT_APRS + i];
 	}
-	if (ext_ok() && gStock.ext[EXT_BSAVE] && gStock.ext[EXT_BSAVE] <= 4)
-		s_bsave = (uint8_t)(gStock.ext[EXT_BSAVE] - 1u);
+	if (ext_ok() && (gStock.ext[EXT_BSAVE] & 7u) && (gStock.ext[EXT_BSAVE] & 7u) <= 4)
+		s_bsave = (uint8_t)((gStock.ext[EXT_BSAVE] & 7u) - 1u);
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
+	s_mic_on = ext_ok() && (gStock.ext[EXT_SLEEP] & 0x80u) ? 0u : 1u;
+	s_awake_led = ext_ok() && (gStock.ext[EXT_SLEEP] & 0x40u) ? 1u : 0u;
+	gRadioMicTrim = ext_ok() && (gStock.ext[EXT_BSAVE] >> 3) ? (uint8_t)((gStock.ext[EXT_BSAVE] >> 3) - 1u) : 15u;
 	if (ext_ok()) {
 		uint8_t c[K_COUNT];
 		key_codes(c);
@@ -3982,8 +4015,8 @@ static void save_now(void)
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
-	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
-	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
+	gStock.ext[EXT_SLEEP] = (uint8_t)((s_sleep_set + 1u) | (s_mic_on ? 0u : 0x80u) | (s_awake_led ? 0x40u : 0u));   /* bit 7: MIC METER off; bit 6: AWAKE LED on */
+	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | (gRadioMicTrim == 15u ? 0u : ((gRadioMicTrim + 1u) << 3)));   /* bits 3-7: MIC GAIN + 1, 0 = as calibrated */
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
 	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
@@ -4109,6 +4142,7 @@ void APP_Init(void)
 		CALIB_Set(cal);
 		NAME_Load();
 	}
+	BK4819_Filters();                    /* once: NRFB's per-radio filter sets, from the calibration just read */
 	ADC_Init();
 	BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
 	RADIO_Init();
@@ -4340,8 +4374,8 @@ static void eq_tick(bool ptt)
  * sleep_tick busy, which ends the duty cycle and the radio receives as usual.
  *  - Battery save (MENU -> BAT SAVE): after BSAVE_IDLE_MS idle on the main screen, listen 100 ms, off n x 100 ms.
  *  - Sleep, after F4HWN's SetOff (MENU -> SLEEP, or SLEEP NOW): after the set time the last 10 s blink the
- *    backlight; then the panel sleeps, the backlight is off, listen SLEEP_LISTEN_MS, off SLEEP_OFF_MS; the green
- *    LED blinks every 5 s (F4HWN blinks its red one every 2 s). A key wakes it (and is not acted on), as does PTT.
+ *    backlight; then the panel sleeps, the backlight is off, listen SLEEP_LISTEN_MS, off SLEEP_OFF_MS; the red
+ *    LED blinks every 5 s (F4HWN blinks its red one every 2 s; AWAKE LED blinks the green one awake). A key wakes it (and is not acted on), as does PTT.
  *    The charger wakes it too. With CHG SLEEP off the time does not run while it is charged (SLEEP NOW still works): it
  *    does from the unplugging on, SLEEP_AGAIN_MS of it if the charger had woken it.
  *    A signal wakes it too; SLEEP_AGAIN_MS after that signal it sleeps again (2026-11-29: before, it stayed up for the
@@ -4508,6 +4542,7 @@ static void sleep_wake(void)
 	s_sleep_paused = false;
 	if (RADIO_State() != RADIO_RX_OPEN)
 		IO_LedRx(false);
+	IO_LedTx(false);
 	ST7735S_Sleep(false);
 #if APP_FM_ENABLE
 	FMRX_BeepPrepare();                  /* the beeps' DAC again */
@@ -4538,6 +4573,11 @@ static void sleep_tick(bool busy)
 
 	gSystemRest = false;
 	if (busy) {
+		if (s_awake_blink) {
+			s_awake_blink = false;
+			if (RADIO_State() != RADIO_RX_OPEN)
+				IO_LedRx(false);
+		}
 		if (RADIO_State() == RADIO_RX)
 			s_by_signal = false;         /* a key or the like */
 		else if (s_asleep)
@@ -4550,10 +4590,9 @@ static void sleep_tick(bool busy)
 		sleep_enter();
 		return;
 	}
-	if (s_asleep) {                      /* the green LED on for 50 ms every 5 s */
+	if (s_asleep) {                      /* the red LED on for 50 ms every 5 s */
 		s_blink_ms = (uint16_t)(((unsigned)s_blink_ms + APP_TICK_MS) % 5000u);
-		if (RADIO_State() != RADIO_RX_OPEN)
-			IO_LedRx(s_blink_ms < 50u);
+		IO_LedTx(s_blink_ms < 50u);
 		if (sleep_rx_free())
 			duty_tick(SLEEP_OFF_MS, SLEEP_LISTEN_MS);
 		/* the charger comes: the screen on, as with a signal. 300 ms after a listen window the battery is calm again */
@@ -4574,6 +4613,14 @@ static void sleep_tick(bool busy)
 #endif
 		              ;
 		return;
+	}
+	s_blink_ms = (uint16_t)(((unsigned)s_blink_ms + APP_TICK_MS) % 5000u);
+	if (s_awake_led && !s_news_ms && RADIO_State() == RADIO_RX) {      /* AWAKE LED: the green one, 50 ms every 5 s */
+		s_awake_blink = s_blink_ms < 50u;
+		IO_LedRx(s_awake_blink);
+	} else if (s_awake_blink) {
+		s_awake_blink = false;
+		IO_LedRx(false);
 	}
 	if (BATTERY_Charging() && !s_chg_sleep)
 		s_idle_sleep_ms = 0;             /* and no battery save: the receiver's going on and off would hide the unplugging */
@@ -5329,6 +5376,24 @@ void APP_Tick(void)
 			RADIO_EndTx();
 	}
 #endif
+	BT_Quiet(RADIO_State() == RADIO_TX);   /* the Bluetooth chip's advertising is heard in the transmitted audio */
+	/* the microphone meter on the bottom line, after the MIC GAIN: the BK4819's voice amplitude (REG_64, which the UV-K5
+	 * firmware also reads for its transmit bar), on a log scale: 6 dB a segment from 8, a quarter segment a step, kept at
+	 * its peak and let fall by a step a tick. Not measured on a radio: the scale is a guess. */
+	if (s_mic_on && RADIO_State() == RADIO_TX && s_screen == SCREEN_MAIN) {
+		uint16_t a = BK4819_GetVoiceLevel();
+		uint8_t m = 0;
+
+		if (a >= 8u) {
+			unsigned b = 4;                      /* the bit length of a, from 4 */
+
+			while (b < 15u && (a >> b))
+				b++;
+			m = (uint8_t)((b - 3u) * 4u + ((a >> (b - 3u)) & 3u));   /* 8..15 = 4..7 */
+		}
+		s_mic = m > s_mic ? m : (uint8_t)(s_mic ? s_mic - 1u : 0u);
+	} else
+		s_mic = 0;
 	bc_tick();
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */

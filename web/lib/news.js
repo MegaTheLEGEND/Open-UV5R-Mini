@@ -2,8 +2,14 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-09T22:52:00Z', text: 'Asleep flashes red; AWAKE LED setting, green' },
+  { at: '2026-12-09T21:10:00Z', text: 'MIC GAIN setting and a mic meter while sending' },
+  { at: '2026-12-09T21:10:00Z', text: 'No Bluetooth advertising while you transmit' },
   { at: '2026-12-09T03:29:00Z', text: 'Zones: group channels, MENU, SCAN, ZONE' },
   { at: '2026-12-09T03:29:00Z', text: 'Program from the web page, cable or Bluetooth' },
+  { at: '2026-12-08T12:00:00Z', text: 'New RF chip version set up for FSK receive' },
+  { at: '2026-12-08T10:45:00Z', text: 'NRFB: radio chip set up as stock V0.04 does' },
+  { at: '2026-12-08T10:26:06Z', text: 'Frequency trim from the calibration is now used' },
   { at: '2026-12-08T09:20:00Z', text: 'App API: apps can save memory channels' },
   { at: '2026-12-08T09:15:00Z', text: 'App API: apps can pick low or high transmit power' },
   { at: '2026-12-08T09:10:00Z', text: 'App API: one app can open another' },
