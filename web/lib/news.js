@@ -4,6 +4,7 @@
 export const SYSTEM_NEWS = [
   { at: '2026-12-09T03:29:00Z', text: 'Zones: group channels, MENU, SCAN, ZONE' },
   { at: '2026-12-09T03:29:00Z', text: 'Program from the web page, cable or Bluetooth' },
+  { at: '2026-12-08T10:26:06Z', text: 'Frequency trim from the calibration is now used' },
   { at: '2026-12-08T09:20:00Z', text: 'App API: apps can save memory channels' },
   { at: '2026-12-08T09:15:00Z', text: 'App API: apps can pick low or high transmit power' },
   { at: '2026-12-08T09:10:00Z', text: 'App API: one app can open another' },
