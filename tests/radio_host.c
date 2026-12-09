@@ -81,7 +81,7 @@ void BK4819_RxOn(void) { reg30 = 0xBFF1; }
 void BK4819_Sleep(void) { reg30 = 0; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_WaitUs(uint32_t us) { (void)us; }
-uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x63 ? 0 : regs[r & 127]; }
+uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x63 ? 0 : (uint16_t)(regs[r & 127] | (r == BK4819_REG_0C ? 1u << 9 : 0)); }   /* the PLL locks */
 void BK4819_TxOn(void) { reg30 = 0xC1FE; }
 void BK4819_TxPrepare(bool pll_only)
 {
