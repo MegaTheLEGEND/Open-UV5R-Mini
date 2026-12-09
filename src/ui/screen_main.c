@@ -317,6 +317,26 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		draw_tags(s, (uint8_t)(y + 35), active);
 }
 
+/* The microphone meter: in the empty part of the bottom line, centred between the end of the text and the right edge
+ * (the text is at most 14 characters while it is on). Green, then yellow from two thirds, red from five sixths. */
+#define MIC_SEGS UI_MIC_SEGS
+static uint8_t mic_x(const char *text)
+{
+	unsigned n = 0;
+
+	while (text[n])
+		n++;
+	return (uint8_t)(6u * n + (LCD_WIDTH - 6u * n - MIC_SEGS * 3u) / 2u);
+}
+
+static void draw_mic(int8_t lit, uint8_t x0)
+{
+	for (int i = 0; i < MIC_SEGS; i++) {
+		uint16_t c = i >= lit ? COLOR_FAINT : i * 6 >= MIC_SEGS * 5 ? COLOR_TX : i * 3 >= MIC_SEGS * 2 ? COLOR_WARN : COLOR_RX;
+		ST7735S_FillRect((uint8_t)(x0 + 3 * i), BOTTOM_Y + 2, 2, 7, c);
+	}
+}
+
 /* ------------------------------------------------------------------------------------------- whole screen */
 void UI_MainDraw(const UiMain_t *v, bool full)
 {
@@ -325,7 +345,12 @@ void UI_MainDraw(const UiMain_t *v, bool full)
 	draw_status(v, full);
 	draw_side(v, 0, full);
 	draw_side(v, 1, full);
-	if (full || differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color)
+	bool text = full || differ(v->bottom, s_shown.bottom) || v->bottom_color != s_shown.bottom_color;
+	if (text)
 		UI_PrintPadded(v->bottom, 0, BOTTOM_Y + 2, v->bottom_color, COLOR_BG, 21);
+	if (v->mic && (text || v->mic != s_shown.mic))
+		draw_mic((int8_t)(v->mic - 1), mic_x(v->bottom));
+	else if (!v->mic && s_shown.mic && !text)
+		ST7735S_FillRect(mic_x(s_shown.bottom), BOTTOM_Y + 2, MIC_SEGS * 3, 7, COLOR_BG);
 	s_shown = *v;
 }

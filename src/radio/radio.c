@@ -164,6 +164,7 @@ static void audio(bool open)
  * AM FIX: the AM demodulator distorts above about -89 dBm, and the chip's own gain control doesn't look after that. So
  * it is stopped (REG_7E bit 15, its place 3), and that place's gain (REG_13) is set here, every 10 ms. */
 bool gRadioAmFix;
+uint8_t gRadioMicTrim = 15;
 enum { D_FM, D_AM, D_FIX, D_USB };
 /* REG_13: bits 8-9 LNA short (0, -19, -24, -28 dB), 5-7 LNA, 3-4 mixer, 0-2 PGA; and the gain against 0x03BE, the usual one */
 static const struct { uint16_t reg; int16_t db; } GAIN[] = {
@@ -925,7 +926,12 @@ bool RADIO_StartTx(void)
 	BK4819_SetFilterBandwidth(gVfo.narrow);
 	front_end(band_of(tx_freq()), true);
 	css_set(gVfo.tx_tone);
-	BK4819_SetMicGain(CALIB_MicGain());
+	{
+		/* the calibrated gain, moved by the MIC GAIN setting (one chip step a notch) and kept inside the chip's field */
+		int g = (int)CALIB_MicGain() + (int)(gRadioMicTrim > 30u ? 15u : gRadioMicTrim) - 15;
+
+		BK4819_SetMicGain((uint8_t)(g < 0 ? 0 : g > (int)gVariant.mic_mask ? (int)gVariant.mic_mask : g));
+	}
 	BK4819_TxMute(false);
 	BK4819_TxOn();
 	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));
