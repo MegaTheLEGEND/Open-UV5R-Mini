@@ -226,14 +226,29 @@ def main():
             self.end_headers()
             self.wfile.write(body)
 
+        def local(self):
+            """Only the page itself, from this machine: a web page open in the browser must not reach the emulator
+            (the serve line has EXT <file>, which writes a file), and a name that rebinds to 127.0.0.1 must not either."""
+            ok = ('127.0.0.1:%d' % a.port, 'localhost:%d' % a.port)
+            origin = self.headers.get('Origin')
+            if self.headers.get('Host') not in ok or (origin is not None and origin not in ('http://' + h for h in ok)):
+                self.send_error(403)
+                return False
+            return True
+
         def do_GET(self):
+            if not self.local():
+                return
             path, _, query = self.path.partition('?')
             if path == '/':
                 self.reply(PAGE.encode(), 'text/html; charset=utf-8')
             elif path == '/frame':
                 self.reply(emu.frame, 'application/octet-stream')
             elif path == '/state':
-                at = int(query.split('=')[1]) if query.startswith('log=') else 0
+                try:
+                    at = int(query.split('=')[1]) if query.startswith('log=') else 0
+                except ValueError:
+                    at = 0
                 with emu.lock:
                     log = emu.log[at:]
                     n = len(emu.log)
@@ -243,8 +258,15 @@ def main():
                 self.send_error(404)
 
         def do_POST(self):
+            if not self.local():
+                return
             if self.path == '/cmd':
-                emu.send(self.rfile.read(int(self.headers.get('Content-Length', 0))).decode('latin1'))
+                n = int(self.headers.get('Content-Length', 0))
+                line = self.rfile.read(min(n, 4096)).decode('latin1')
+                if line.lstrip().upper().startswith('EXT'):      # writes a file: from boot_chain's own stdin only
+                    self.send_error(403)
+                    return
+                emu.send(line)
                 self.reply(b'ok', 'text/plain')
             else:
                 self.send_error(404)
