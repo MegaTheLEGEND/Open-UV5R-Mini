@@ -133,13 +133,15 @@ CHIRP, `uv5r_flasher.py`): close it first.
   repository has newer is read from GitHub at most once in ten minutes and built on the page. They go into the external flash.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
-- **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, the setting bytes, DTMF and ANI, the VFOs
-  and files, over a cable link of its own (Web Serial, 115200, the protocol of `src/app/program.c`). It writes only the
-  four areas that hold them (channels `0x0000`-`0x7CFF`, VFO `0x8000`, settings `0x9000`, DTMF `0xA000`-`0xA1BF`), only
-  64-byte blocks that differ from a read taken just before, after showing what will change and asking, and it reads each
-  written block back. Nothing above `0xA1BF`: calibration is at `0xF000`. CHIRP's generic CSV and the page's own backup
-  file (the four areas, base64) go both ways. `tests/cps_host.mjs` (in `make check`) runs the data and the protocol
-  against a fake cable. Not tried on a radio yet.
+- **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
+  the VFOs and files, over a cable link of its own (Web Serial, 115200, the protocol of `src/app/program.c`). It writes
+  only the five areas that hold them (channels `0x0000`-`0x7CFF`, VFO `0x8000`, settings `0x9000`, DTMF
+  `0xA000`-`0xA1BF`, zones `0xC000`-`0xCFFF`), only 64-byte blocks that differ from a read taken just before, after
+  showing what will change and asking, and it reads each written block back. The zone table goes as a whole and last,
+  because a write at its first block empties the sector (`src/app/program.c`); a radio with older firmware refuses it and
+  the page says to update the system. Nothing else above `0xA1BF`: calibration is at `0xF000`. CHIRP's generic CSV and
+  the page's own backup file (the areas, base64) go both ways. `tests/cps_host.mjs` (in `make check`) runs the data and
+  the protocol against a fake cable. Not tried on a radio yet.
 - **Tools** (`remote.html#tools`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
   Bluetooth. The radio lists its own settings (`!set`, `src/app/remset.h`): the page is built from that list, so it has
   what the build and the installed apps have, and a new menu row shows up with no change here. The texts under the

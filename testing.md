@@ -524,6 +524,15 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Settings, DTMF and VFO: one change each, written, and the radio keeps them after a restart
 - [ ] A phone at 360 px: the list is readable, the editor fits, and the page does not scroll sideways
 
+## CPS (Tools, zones)
+
+- [ ] Read a radio that has zones (MM9PDY's table): the Zones tab lists them with their channel counts, and Write says the radio already has it
+- [ ] A zone renamed and a channel ticked into it, written: the page counts a zone changed, and the radio's MENU, SCAN, ZONE shows the new name
+- [ ] A zone deleted, written: the radio no longer offers it and its channels are still there
+- [ ] A radio whose firmware has none: Write says the firmware has no zones and to update the system
+- [ ] Sorting the channel list and writing: each channel keeps its zones
+- [ ] A phone at 360 px: the zone list and its channel ticks fit, and the page does not scroll sideways
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.

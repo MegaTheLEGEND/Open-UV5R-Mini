@@ -396,7 +396,7 @@ label.add input { margin: 0; }
 .cps-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 .cps-bar { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin: .2rem 0 .3rem; }
 .cps-bar .ack { margin: 0; }
-.cps-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .6rem 0; }
+.cps-filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: .4rem; margin: .6rem 0; }
 .cps-filters input, .cps-filters select, .cps-field input, .cps-field select, .cps-preset select {
   font: .9rem var(--f-body); padding: .45rem .5rem; border: 1px solid var(--rule); border-radius: 4px;
   background: var(--surface); color: var(--ink); min-width: 0; width: 100%; }
@@ -441,6 +441,28 @@ label.add input { margin: 0; }
 .cps-side .actions { grid-column: 1 / -1; margin: .2rem 0 0; }
 #cps-prog { margin: .2rem 0 .4rem; }
 .cps-pane { min-width: 0; }
+
+/* the zone table: the zones on the left, the selected one's channels on the right */
+.cps-zones { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 23rem); gap: 1.2rem; align-items: start; }
+.cps-zlist { list-style: none; margin: 0; padding: 0; }
+.cps-zrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; align-items: center;
+  border-bottom: 1px solid var(--rule); padding-block: .15rem; }
+.cps-zrow.on { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+.z-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .6rem; align-items: baseline;
+  border: 0; background: none; border-radius: 0; padding: .5rem .4rem; min-height: 2.6rem; text-align: left;
+  font: inherit; color: inherit; min-width: 0; }
+.z-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.z-n { font: .78rem var(--f-mono); color: var(--muted); white-space: nowrap; }
+.z-acts { display: flex; gap: .25rem; flex-wrap: wrap; }
+.z-acts button { padding: .4rem .5rem; font-size: .8rem; min-height: 2.2rem; }
+.z-empty { grid-column: 1 / -1; margin: 0 0 .3rem; }
+.cps-zpick { grid-column: 1 / -1; border: 1px solid var(--rule); border-radius: 4px; padding: .3rem .6rem .5rem;
+  margin: 0; display: grid; gap: .15rem; min-width: 0; }
+.cps-zpick legend { font: 600 .8rem var(--f-label); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--muted); }
+.cps-zch { max-height: 24rem; overflow: auto; }
+@media (max-width: 26rem) { .cps-zrow { grid-template-columns: minmax(0, 1fr); } }
+
 #cps-print { display: none; }
 @media print {
   body > *:not(#cps-print) { display: none !important; }
@@ -454,6 +476,9 @@ label.add input { margin: 0; }
   .cps-tabs button { flex: 0 0 auto; }
   .cps-filters { grid-template-columns: minmax(0, 1fr); }
   .cps-main { grid-template-columns: minmax(0, 1fr); }
+  .cps-zones { grid-template-columns: minmax(0, 1fr); }
+  .z-acts button { min-height: 2.6rem; }
+  .cps-zch { max-height: none; }
   .cps-editor { position: static; }
   .cps-open { grid-template-columns: 2.2rem minmax(0, 1fr); }
   .cps-form { grid-template-columns: minmax(0, 1fr); }

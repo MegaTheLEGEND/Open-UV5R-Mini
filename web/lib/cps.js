@@ -7,8 +7,12 @@
 //   VFO       src/store/settings.h and settings.c (0x8000, 64 bytes: A, B)
 //   settings  src/store/settings.h and the SET_ITEMS table in src/app/app.c (0x9000, 64 bytes)
 //   DTMF/ANI  src/store/settings.h and src/radio/dtmfseq.h (0xA000, 0xA180, 0xA190)
+//   zones     src/store/zones.h (MM9PDY's MMZ1 table at 0xC000: 64-byte header with a CRC-16/XMODEM over bytes 0-61
+//             and the zones, 24 names of 16 bytes, 24 bitmaps of 128 bytes)
 //
-// What is never written: anything above 0xA1BF. Calibration sits at 0xF000 (AGENTS.md rule 6).
+// What is never written: 0xB000, 0xD000 and above. The zone table's own sector at 0xC000 is the one exception, and
+// writing its first block empties the sector on the radio (src/app/program.c), so the whole table goes at once.
+// Calibration sits at 0xF000 (AGENTS.md rule 6).
 
 export const PROG_BAUD = 115200;
 export const HELLO_TEXT = 'PROGRAMCOLORPROU';
@@ -16,13 +20,14 @@ export const BLOCK = 64;
 export const CHANNEL_COUNT = 999;
 export const CHANNEL_SIZE = 32;
 
-// The four areas the page may write. 0x7D00 covers the 999 records (0x7CE0) in whole 64-byte blocks and stops
-// before the VFO block at 0x8000.
+// The five areas the page may write. 0x7D00 covers the 999 records (0x7CE0) in whole 64-byte blocks and stops
+// before the VFO block at 0x8000. The zone table is last: its blocks follow every other area (changedBlocks).
 export const AREAS = {
   channels: { addr: 0x0000, len: 0x7D00, name: 'Channels' },
   vfo: { addr: 0x8000, len: 64, name: 'VFO' },
   settings: { addr: 0x9000, len: 64, name: 'Settings' },
   dtmf: { addr: 0xA000, len: 0x1C0, name: 'DTMF' },
+  zones: { addr: 0xC000, len: 0x1000, name: 'Zones' },
 };
 
 // The radio's own limits (src/radio/radio.h): receive 18-1300 MHz, no 660-840 MHz; a record holds 8 BCD digits.
@@ -240,6 +245,7 @@ export function setChannel(cp, slot, ch) {
 export function clearChannel(cp, slot) {
   if (slot < 0 || slot >= CHANNEL_COUNT) return false;
   cp.channels.fill(0xFF, slot * CHANNEL_SIZE, (slot + 1) * CHANNEL_SIZE);
+  dropZones(cp, [slot]);
   return true;
 }
 
@@ -256,6 +262,194 @@ export function channelList(cp) {
 export function firstFreeSlot(cp, from = 0) {
   for (let i = Math.max(0, from); i < CHANNEL_COUNT; i++) if (channelAt(cp, i)[0] === 0xFF) return i;
   return -1;
+}
+
+/* ---------------------------------------------------------------------------------------------------------- zones */
+
+// The layout is MM9PDY's MMZ1 version 1 (src/store/zones.h), so one table serves both firmwares. Offsets are those of
+// the area, which starts at 0xC000: the header, 24 name records of 16 bytes, then 24 bitmaps of 128 bytes.
+export const ZONE_MAX = 24;
+export const ZONE_NAME_LEN = 12;
+export const ZONE_MAP_LEN = 128;
+const ZONE_NAMES_AT = 0x200;
+const ZONE_MAPS_AT = 0x400;
+
+// CRC-16/XMODEM, the same as src/store/zones.c crc16 and tests/zones_host.py.
+export function crc16(bytes, crc = 0) {
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc & 0xFFFF;
+}
+
+// An empty name, one over 12, or a character outside plain ASCII: the radio refuses a table with one.
+export function zoneNameProblem(name) {
+  const s = String(name ?? '');
+  if (!s) return 'give the zone a name';
+  if (s.length > ZONE_NAME_LEN) return `the name holds ${ZONE_NAME_LEN} characters`;
+  if (/[^\x20-\x7E]/.test(s)) return 'the name is plain ASCII only';
+  return '';
+}
+
+// The name in a 12-byte record, or null when it is not the printable ASCII then zeros the radio requires.
+function zoneNameAt(a, at) {
+  let n = 0;
+  while (n < ZONE_NAME_LEN && a[at + n] >= 0x20 && a[at + n] <= 0x7E) n++;
+  if (!n) return null;
+  for (let i = n; i < ZONE_NAME_LEN; i++) if (a[at + i]) return null;
+  let s = '';
+  for (let i = 0; i < n; i++) s += String.fromCharCode(a[at + i]);
+  return s;
+}
+
+// A zone area as {zones, damaged}: zones is a list of {name, members} with members sorted and 0-based, damaged says a
+// table is there (MMZ1) but the radio would refuse it. A blank area is no table, not a damaged one.
+export function decodeZones(area) {
+  const a = area || new Uint8Array(AREAS.zones.len).fill(0xFF);
+  const none = { zones: [], damaged: false }, bad = { zones: [], damaged: true };
+  if (a.length < AREAS.zones.len) return bad;
+  if (a[0] !== 0x4D || a[1] !== 0x4D || a[2] !== 0x5A || a[3] !== 0x31) return none;
+  const count = a[5];
+  if (a[4] !== 1 || count > ZONE_MAX || a[6] || u16(a, 8) !== CHANNEL_COUNT) return bad;
+  let crc = crc16(a.subarray(0, 62));
+  const zones = [];
+  for (let z = 0; z < count; z++) {
+    const name = zoneNameAt(a, ZONE_NAMES_AT + 16 * z);
+    if (!name) return bad;
+    crc = crc16(a.subarray(ZONE_NAMES_AT + 16 * z, ZONE_NAMES_AT + 16 * z + 16), crc);
+    zones.push({ name, members: [] });
+  }
+  for (let z = 0; z < count; z++) {
+    const base = ZONE_MAPS_AT + ZONE_MAP_LEN * z;
+    // channel 999 has no bit of its own, and three spare bytes follow it
+    if ((a[base + 124] & 0x80) || a[base + 125] || a[base + 126] || a[base + 127]) return bad;
+    for (let n = 0; n < CHANNEL_COUNT; n++) if ((a[base + (n >> 3)] >> (n & 7)) & 1) zones[z].members.push(n);
+    crc = crc16(a.subarray(base, base + ZONE_MAP_LEN), crc);
+  }
+  if (crc !== u16(a, 62)) return bad;
+  return { zones, damaged: false };
+}
+
+function zonesNormal(list) {
+  const all = list || [];
+  if (all.length > ZONE_MAX) throw new Error(`the table holds ${ZONE_MAX} zones`);
+  const out = [];
+  for (const z of all) {
+    const name = String(z.name ?? '');
+    const problem = zoneNameProblem(name);
+    if (problem) throw new Error(`zone ${out.length + 1}: ${problem}`);
+    const members = [...new Set(z.members || [])]
+      .filter(n => Number.isInteger(n) && n >= 0 && n < CHANNEL_COUNT)
+      .sort((x, y) => x - y);
+    out.push({ name, members });
+  }
+  return out;
+}
+
+function sameZoneList(a, b) {
+  return a.length === b.length && a.every((z, i) => z.name === b[i].name && z.members.length === b[i].members.length
+    && z.members.every((n, k) => n === b[i].members[k]));
+}
+
+// The area for a list of zones: header, member counts, CRC-16/XMODEM over header bytes 0-61, the names and the bitmaps,
+// FF everywhere else. When oldArea holds the same list, it comes back byte for byte.
+export function encodeZones(list, oldArea) {
+  const zones = zonesNormal(list);
+  if (oldArea && oldArea.length === AREAS.zones.len) {
+    const old = decodeZones(oldArea);
+    if (!old.damaged && sameZoneList(old.zones, zones)) return new Uint8Array(oldArea);
+  }
+  const out = new Uint8Array(AREAS.zones.len);
+  out[0] = 0x4D; out[1] = 0x4D; out[2] = 0x5A; out[3] = 0x31;      // "MMZ1"
+  out[4] = 1;                                                     // version
+  out[5] = zones.length;
+  out[6] = out[7] = 0;                                            // flags
+  put16(out, 8, CHANNEL_COUNT);
+  zones.forEach((z, i) => {
+    const at = ZONE_NAMES_AT + 16 * i;
+    for (let k = 0; k < ZONE_NAME_LEN && k < z.name.length; k++) out[at + k] = z.name.charCodeAt(k);
+    put16(out, at + 12, z.members.length);
+    const base = ZONE_MAPS_AT + ZONE_MAP_LEN * i;
+    for (const n of z.members) out[base + (n >> 3)] |= 1 << (n & 7);
+  });
+  let crc = crc16(out.subarray(0, 62));
+  crc = crc16(out.subarray(ZONE_NAMES_AT, ZONE_NAMES_AT + 16 * zones.length), crc);
+  crc = crc16(out.subarray(ZONE_MAPS_AT, ZONE_MAPS_AT + ZONE_MAP_LEN * zones.length), crc);
+  put16(out, 62, crc);
+  out.fill(0xFF, 64, ZONE_NAMES_AT);
+  out.fill(0xFF, ZONE_NAMES_AT + 16 * zones.length, ZONE_MAPS_AT);
+  out.fill(0xFF, ZONE_MAPS_AT + ZONE_MAP_LEN * zones.length);
+  return out;
+}
+
+// The zones of a codeplug, as a list of {name, members}. A blank or damaged table is an empty list.
+export function zonesOf(cp) { return decodeZones(cp.zones).zones; }
+
+// Replace the table in a codeplug. The bytes stay as they were when the list is the one the area already holds.
+export function setZones(cp, list) {
+  const out = encodeZones(list, cp.zones);
+  if (out.length === cp.zones.length) cp.zones.set(out); else cp.zones = out;
+  return out;
+}
+
+// Put a channel in a zone or take it out; false when nothing changed.
+export function setZoneMember(cp, z, slot, on) {
+  const zones = zonesOf(cp);
+  if (z < 0 || z >= zones.length || slot < 0 || slot >= CHANNEL_COUNT) return false;
+  const members = zones[z].members, has = members.includes(slot);
+  if (has === !!on) return false;
+  zones[z].members = on ? [...members, slot].sort((a, b) => a - b) : members.filter(n => n !== slot);
+  setZones(cp, zones);
+  return true;
+}
+
+// Channel n is in which zones: a Map from slot to the zone numbers, for a list to show.
+export function zoneIndex(cp) {
+  const out = new Map();
+  zonesOf(cp).forEach((z, i) => {
+    for (const n of z.members) {
+      if (!out.has(n)) out.set(n, []);
+      out.get(n).push(i);
+    }
+  });
+  return out;
+}
+
+// Membership follows the channel record: pairs are [from, to], with to null for a channel that is gone. A table that
+// does not check out is left as it is.
+export function remapZones(cp, pairs) {
+  if (!pairs.length) return false;
+  const { zones, damaged } = decodeZones(cp.zones);
+  if (damaged || !zones.length) return false;
+  const map = new Map(pairs);
+  let touched = false;
+  for (const zone of zones) {
+    const next = [];
+    for (const n of zone.members) {
+      if (!map.has(n)) { next.push(n); continue; }
+      touched = true;
+      const to = map.get(n);
+      if (to != null) next.push(to);
+    }
+    zone.members = [...new Set(next)].sort((a, b) => a - b);
+  }
+  if (touched) setZones(cp, zones);
+  return touched;
+}
+
+// Deleted channels leave their zones.
+export function dropZones(cp, slots) {
+  const { zones, damaged } = decodeZones(cp.zones);
+  if (damaged || !zones.length) return false;
+  const gone = new Set(slots);
+  let touched = false;
+  for (const zone of zones) {
+    const next = zone.members.filter(n => !gone.has(n));
+    if (next.length !== zone.members.length) { zone.members = next; touched = true; }
+  }
+  if (touched) setZones(cp, zones);
+  return touched;
 }
 
 /* ---------------------------------------------------------------------------------------------- validation */
@@ -440,6 +634,7 @@ export function blankCodeplug() {
     vfo: new Uint8Array(AREAS.vfo.len),
     settings: new Uint8Array(AREAS.settings.len),
     dtmf: new Uint8Array(AREAS.dtmf.len).fill(0xFF),
+    zones: new Uint8Array(AREAS.zones.len).fill(0xFF),
     source: '',
   };
 }
@@ -447,7 +642,7 @@ export function blankCodeplug() {
 export function cloneCodeplug(cp) {
   return {
     channels: cp.channels.slice(), vfo: cp.vfo.slice(), settings: cp.settings.slice(), dtmf: cp.dtmf.slice(),
-    source: cp.source || '',
+    zones: cp.zones.slice(), source: cp.source || '',
   };
 }
 
@@ -465,10 +660,22 @@ function writeAllowed(addr, len) {
   return false;
 }
 
-// The 64-byte blocks that differ between two codeplugs, in address order.
+function allFF(b, off, n) {
+  for (let i = 0; i < n; i++) if (b[off + i] !== 0xFF) return false;
+  return true;
+}
+
+function differs(a, b) {
+  if (!a || !b || a.length !== b.length) return true;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return true;
+  return false;
+}
+
+// The 64-byte blocks that differ between two codeplugs: the other areas in address order, then the zone table.
 export function changedBlocks(radio, edited) {
   const out = [];
   for (const [name, area] of Object.entries(AREAS)) {
+    if (name === 'zones') continue;
     const a = radio[name], b = edited[name];
     if (!a || !b) continue;
     for (let off = 0; off < area.len; off += BLOCK) {
@@ -479,6 +686,18 @@ export function changedBlocks(radio, edited) {
       const data = new Uint8Array(n);
       data.set(b.subarray(off, off + n));
       out.push({ area: name, addr: area.addr + off, data });
+    }
+  }
+  // Writing 0xC000 empties the whole sector on the radio (src/app/program.c), so a changed table goes as a whole:
+  // every block of it that holds something, the header block first even when it is blank, after all other areas.
+  const zs = AREAS.zones;
+  if (differs(radio.zones, edited.zones)) {
+    for (let off = 0; off < zs.len; off += BLOCK) {
+      const n = Math.min(BLOCK, zs.len - off);
+      if (off && allFF(edited.zones, off, n)) continue;
+      const data = new Uint8Array(n);
+      data.set(edited.zones.subarray(off, off + n));
+      out.push({ area: 'zones', addr: zs.addr + off, data });
     }
   }
   return out;
@@ -497,8 +716,15 @@ export function changeSummary(radio, edited) {
     }
   }
   const bytes = (k) => radio[k].reduce((n, v, i) => n + (v !== edited[k][i] ? 1 : 0), 0);
+  const za = decodeZones(radio.zones).zones, zb = decodeZones(edited.zones).zones;
+  let zones = 0;
+  for (let i = 0; i < Math.max(za.length, zb.length); i++) {
+    const x = za[i], y = zb[i];
+    if (!x || !y || x.name !== y.name || x.members.length !== y.members.length
+        || x.members.some((n, k) => n !== y.members[k])) zones++;
+  }
   return {
-    added, changed, removed,
+    added, changed, removed, zones,
     settings: bytes('settings'), vfo: bytes('vfo'), dtmf: bytes('dtmf'),
     blocks: changedBlocks(radio, edited).length,
   };
@@ -507,6 +733,7 @@ export function changeSummary(radio, edited) {
 export function summaryText(s) {
   const parts = [`${s.added} channel${s.added === 1 ? '' : 's'} added`,
     `${s.changed} changed`, `${s.removed} removed`];
+  if (s.zones) parts.push(`${s.zones} zone${s.zones === 1 ? '' : 's'} changed`);
   if (s.settings) parts.push(`${s.settings} setting byte${s.settings === 1 ? '' : 's'} changed`);
   if (s.vfo) parts.push('the VFOs changed');
   if (s.dtmf) parts.push('DTMF or ANI changed');
@@ -584,10 +811,19 @@ export async function writeBlock(link, addr, data) {
   f.set([0x57, addr >> 8, addr & 0xFF, data.length]);
   f.set(scramble(data), 4);
   await link.write(f);
-  await readAck(link, `the block at 0x${addr.toString(16)}`);
+  try {
+    await readAck(link, `the block at 0x${addr.toString(16)}`);
+  } catch (e) {
+    const zs = AREAS.zones;
+    if (/refused/.test(e.message) && addr >= zs.addr && addr + data.length <= zs.addr + zs.len) {
+      throw new Error(`The radio refused the zone block at 0x${addr.toString(16)}: its firmware has no zones. ` +
+        'Update the system on the Apps page, then write again.');
+    }
+    throw e;
+  }
 }
 
-// All four areas, in whole 64-byte blocks. The link is left open (end it with end()).
+// Every area, in whole 64-byte blocks. The link is left open (end it with end()).
 export async function readCodeplug(link, { progress = () => {}, log = () => {} } = {}) {
   await hello(link, log);
   const cp = blankCodeplug();
@@ -816,7 +1052,7 @@ function b64decode(text) {
 
 export const BACKUP_FORMAT = 'open-uv5r-mini-cps';
 
-// The page's own file: the four areas as they are, base64, so nothing is lost (safety rule 4).
+// The page's own file: the five areas as they are, base64, so nothing is lost (safety rule 4).
 export function toBackup(cp, note = '') {
   const areas = {};
   for (const k of Object.keys(AREAS)) areas[k] = b64encode(cp[k]);
@@ -828,6 +1064,8 @@ export function fromBackup(obj) {
   if (obj.version !== 1) throw new Error(`a backup of version ${obj.version}, not 1`);
   const cp = blankCodeplug();
   for (const [k, area] of Object.entries(AREAS)) {
+    // a backup from before the zone table opened: no zones (FF) rather than a file that will not load
+    if (typeof obj.areas?.[k] !== 'string' && k === 'zones') continue;
     if (typeof obj.areas?.[k] !== 'string') throw new Error(`the backup has no ${k}`);
     const b = b64decode(obj.areas[k]);
     if (b.length !== area.len) throw new Error(`the backup's ${k} is ${b.length} bytes, not ${area.len}`);
@@ -885,14 +1123,22 @@ export function sortSlots(cp, slots, key) {
   items.sort((a, b) => key === 'name'
     ? (a.ch.name || '').localeCompare(b.ch.name || '', undefined, { sensitivity: 'base' }) || a.ch.rx - b.ch.rx
     : a.ch.rx - b.ch.rx || (a.ch.name || '').localeCompare(b.ch.name || ''));
+  const pairs = [];
+  items.forEach((x, i) => { if (x.slot !== slots[i]) pairs.push([x.slot, slots[i]]); });
   items.forEach((x, i) => cp.channels.set(x.rec, slots[i] * CHANNEL_SIZE));
+  remapZones(cp, pairs);                          // a channel keeps its zones where it goes
   return items.length;
 }
 
 // Move every used channel to the lowest free slots, in order, records as they are.
 export function compact(cp) {
-  const recs = channelList(cp).map(x => channelAt(cp, x.slot).slice());
+  const recs = channelList(cp).map(x => ({ slot: x.slot, rec: channelAt(cp, x.slot).slice() }));
   cp.channels.fill(0xFF);
-  recs.forEach((rec, i) => cp.channels.set(rec, i * CHANNEL_SIZE));
+  const pairs = [];
+  recs.forEach((x, i) => {
+    cp.channels.set(x.rec, i * CHANNEL_SIZE);
+    if (x.slot !== i) pairs.push([x.slot, i]);
+  });
+  remapZones(cp, pairs);
   return recs.length;
 }

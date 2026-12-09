@@ -86,7 +86,9 @@ class FakeRadio {
         this.reply(out);
       } else {
         if (b.length < 4 + len) return;
-        if (addr >= 0xB000) throw new Error('the page wrote 0x' + addr.toString(16) + ', which it may never touch');
+        const inZones = addr >= 0xC000 && addr + len <= 0xD000;
+        if (addr >= 0xB000 && !inZones) throw new Error('the page wrote 0x' + addr.toString(16) + ', which it may never touch');
+        if (addr === 0xC000) this.mem.fill(0xFF, 0xC000, 0xD000);   // a write here empties the sector (program.c)
         this.in = b.subarray(4 + len);
         this.mem.set(crypt(b.subarray(4, 4 + len)), addr);
         this.writes.push({ addr, len });
@@ -348,7 +350,7 @@ test('a row without a Location goes in the first free slot', () => {
 
 /* ------------------------------------------------------------------------------------------------------- backup */
 console.log('backup');
-test('the backup file carries the four areas as they are', () => {
+test('the backup file carries the five areas as they are', () => {
   const cp = memoryCodeplug();
   const text = JSON.stringify(Cps.toBackup(cp));
   const back = Cps.fromBackup(JSON.parse(text));
@@ -435,6 +437,187 @@ test('a sort moves the records as they are', () => {
   assert.equal(cp.channels[3 * 32 + 12], 0x2A);
 });
 
+/* -------------------------------------------------------------------------------------------------------- zones */
+console.log('zones');
+const zoneTable = () => [
+  { name: 'HOME', members: [5, 500, 7] },
+  { name: 'TWELVE CHARS', members: [998] },
+  { name: 'EMPTY', members: [] },
+];
+
+// Our own CRC-16/XMODEM, written here rather than taken from the page.
+function xmodem(bytes, crc = 0) {
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc;
+}
+
+function zonedCodeplug() {
+  const cp = memoryCodeplug();
+  Cps.setZones(cp, [{ name: 'HOME', members: [0, 1, 2] }, { name: 'AWAY', members: [2] }]);
+  return cp;
+}
+
+test('a zone table survives encode and decode, with the member counts', () => {
+  const area = Cps.encodeZones(zoneTable());
+  assert.equal(area.length, 4096);
+  assert.deepEqual([...area.subarray(0, 6)], [0x4D, 0x4D, 0x5A, 0x31, 1, 3], 'MMZ1, version 1, three zones');
+  assert.equal(Cps.u16(area, 8), 999, 'the slot count');
+  assert.equal(area[6], 0);
+  assert.equal(Cps.u16(area, 0x200 + 12), 3, "HOME's member count");
+  assert.equal(Cps.u16(area, 0x200 + 0x10 + 12), 1);
+  assert.equal(Cps.u16(area, 0x200 + 0x20 + 12), 0);
+  assert.equal(area[0x400 + 124] & 0x80, 0, 'channel 999 has no bit');
+  const back = Cps.decodeZones(area);
+  assert.equal(back.damaged, false);
+  assert.deepEqual(back.zones, [
+    { name: 'HOME', members: [5, 7, 500] },
+    { name: 'TWELVE CHARS', members: [998] },
+    { name: 'EMPTY', members: [] },
+  ]);
+});
+
+test('the CRC is CRC-16/XMODEM over header bytes 0-61, the names and the bitmaps', () => {
+  const area = Cps.encodeZones(zoneTable());
+  const count = area[5];
+  let want = xmodem(area.subarray(0, 62));
+  want = xmodem(area.subarray(0x200, 0x200 + 16 * count), want);
+  want = xmodem(area.subarray(0x400, 0x400 + 128 * count), want);
+  assert.equal(Cps.u16(area, 62), want);
+  assert.equal(want, 0x9C4F, 'the same table tests/zones_host.py builds gives the same CRC');
+  // a table as tests/zones_host.py's table() writes it, byte for byte
+  const py = new Uint8Array(4096).fill(0xFF);
+  py.fill(0, 0, 64);
+  py.fill(0, 0x200, 0x200 + 16 * 3);
+  py.fill(0, 0x400, 0x400 + 128 * 3);
+  py.set([0x4D, 0x4D, 0x5A, 0x31, 1, 3, 0, 0, 0xE7, 0x03]);
+  [['HOME', [5, 500, 7]], ['TWELVE CHARS', [998]], ['EMPTY', []]].forEach(([name, members], i) => {
+    const rec = new Uint8Array(16);
+    for (let k = 0; k < name.length; k++) rec[k] = name.charCodeAt(k);
+    rec[12] = members.length & 0xFF; rec[13] = members.length >> 8;
+    py.set(rec, 0x200 + 16 * i);
+    for (const n of members) py[0x400 + 128 * i + (n >> 3)] |= 1 << (n & 7);
+  });
+  Cps.put16(py, 62, Cps.u16(area, 62));
+  assert.deepEqual([...area], [...py]);
+});
+
+test('a table the radio would refuse is damaged, a blank one is not', () => {
+  const area = Cps.encodeZones(zoneTable());
+  assert.deepEqual(Cps.decodeZones(new Uint8Array(4096).fill(0xFF)), { zones: [], damaged: false }, 'blank');
+  assert.deepEqual(Cps.decodeZones(new Uint8Array(4096)), { zones: [], damaged: false }, 'no MMZ1 there');
+  const magic = area.slice(); magic[0] = 0x4E;
+  assert.deepEqual(Cps.decodeZones(magic), { zones: [], damaged: false });
+  const flipped = area.slice(); flipped[0x400] ^= 1;
+  assert.equal(Cps.decodeZones(flipped).damaged, true, 'a changed bitmap fails the CRC');
+  const unnamed = area.slice(); unnamed[0x200] = 0;
+  assert.equal(Cps.decodeZones(unnamed).damaged, true, 'an empty name');
+  const spilled = area.slice(); spilled[0x200 + 12] = 1;
+  assert.equal(Cps.decodeZones(spilled).damaged, true, 'a name with a value after its end');
+  const many = area.slice(); many[5] = 25;
+  assert.equal(Cps.decodeZones(many).damaged, true, 'more than 24 zones');
+  const spare = area.slice(); spare[0x400 + 127] = 1;
+  assert.equal(Cps.decodeZones(spare).damaged, true, 'a bit after channel 999');
+  const slots = area.slice(); slots[8] = 0;
+  assert.equal(Cps.decodeZones(slots).damaged, true, 'another slot count');
+});
+
+test('a name the radio would refuse is refused here', () => {
+  assert.match(Cps.zoneNameProblem(''), /name/);
+  assert.match(Cps.zoneNameProblem('ABCDEFGHIJKLM'), /12 characters/);
+  assert.match(Cps.zoneNameProblem('CAF\u00C9'), /ASCII/);
+  assert.equal(Cps.zoneNameProblem('TWELVE CHARS'), '');
+  assert.throws(() => Cps.encodeZones([{ name: '', members: [] }]), /zone 1/);
+  assert.throws(() => Cps.encodeZones(new Array(25).fill({ name: 'X', members: [] })), /24 zones/);
+});
+
+test('members outside the 999 channels are dropped', () => {
+  const area = Cps.encodeZones([{ name: 'X', members: [0, 998, 999, -1, 1500, 0] }]);
+  assert.deepEqual(Cps.decodeZones(area).zones[0].members, [0, 998]);
+});
+
+test('an unchanged table comes back byte for byte, a changed one drops what is not the table', () => {
+  const old = Cps.encodeZones(zoneTable());
+  old[0x300] = 0x5A;                      // a scan set someone left after a smaller table
+  const same = Cps.encodeZones(Cps.decodeZones(old).zones, old);
+  assert.deepEqual([...same], [...old]);
+  const list = Cps.decodeZones(old).zones;
+  list[0].name = 'AWAY';
+  const changed = Cps.encodeZones(list, old);
+  assert.equal(changed[0x300], 0xFF, 'the old bytes after the table are not kept');
+  assert.equal(Cps.decodeZones(changed).zones[0].name, 'AWAY');
+  assert.equal(Cps.decodeZones(changed).damaged, false);
+});
+
+test('zone membership follows a channel that moves, and leaves with a deleted one', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setChannel(cp, 2, Cps.newChannel({ rx: 44600000, name: 'ZULU' }));
+  Cps.setChannel(cp, 3, Cps.newChannel({ rx: 14550000, name: 'ALPHA' }));
+  Cps.setZones(cp, [{ name: 'A', members: [2] }, { name: 'B', members: [3] }]);
+  Cps.sortSlots(cp, [2, 3], 'name');                          // ALPHA to 2, ZULU to 3
+  assert.equal(Cps.getChannel(cp, 2).name, 'ALPHA');
+  assert.deepEqual(Cps.zonesOf(cp).map(z => z.members), [[3], [2]]);
+  Cps.clearChannel(cp, 2);                                    // ALPHA goes: its zone does not keep it
+  assert.deepEqual(Cps.zonesOf(cp).map(z => z.members), [[3], []]);
+  Cps.compact(cp);                                            // ZULU moves to 1
+  assert.deepEqual(Cps.zonesOf(cp).map(z => z.members), [[0], []]);
+});
+
+test('a swap moves both zones with their channels', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setChannel(cp, 4, Cps.newChannel({ rx: 14550000, name: 'A' }));
+  Cps.setChannel(cp, 5, Cps.newChannel({ rx: 14560000, name: 'B' }));
+  Cps.setZones(cp, [{ name: 'A', members: [4] }, { name: 'B', members: [5] }]);
+  Cps.remapZones(cp, [[4, 5], [5, 4]]);
+  assert.deepEqual(Cps.zonesOf(cp).map(z => z.members), [[5], [4]]);
+  assert.equal(Cps.getChannel(cp, 4).name, 'A', 'the channels themselves did not move here');
+});
+
+test('a channel can be in several zones, and setZoneMember says when it is already', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setZones(cp, [{ name: 'A', members: [1, 2] }, { name: 'B', members: [2] }]);
+  assert.deepEqual(Cps.zoneIndex(cp).get(2), [0, 1]);
+  assert.equal(Cps.zoneIndex(cp).has(0), false);
+  assert.equal(Cps.setZoneMember(cp, 0, 2, true), false, 'already in it');
+  assert.equal(Cps.setZoneMember(cp, 1, 2, false), true);
+  assert.deepEqual(Cps.zonesOf(cp).map(z => z.members), [[1, 2], []]);
+  assert.equal(Cps.decodeZones(cp.zones).damaged, false, 'the CRC is still the table\'s');
+});
+
+test('a damaged table is left as it is by a move', () => {
+  const cp = Cps.blankCodeplug();
+  cp.zones.fill(0x11);
+  const before = cp.zones.slice();
+  Cps.setChannel(cp, 1, Cps.newChannel({ rx: 14550000, name: 'A' }));
+  Cps.remapZones(cp, [[0, 1], [1, 0]]);
+  assert.deepEqual([...cp.zones], [...before]);
+  assert.deepEqual(Cps.zonesOf(cp), []);
+});
+
+test('the change summary mentions zones', () => {
+  const cp = zonedCodeplug();
+  const edited = Cps.cloneCodeplug(cp);
+  Cps.setZones(edited, [{ name: 'HOME', members: [0, 1, 2] }, { name: 'NEW', members: [2, 3] }]);
+  const s = Cps.changeSummary(cp, edited);
+  assert.equal(s.zones, 1);
+  assert.match(Cps.summaryText(s), /1 zone changed/);
+  const none = Cps.changeSummary(cp, Cps.cloneCodeplug(cp));
+  assert.equal(none.zones, 0);
+});
+
+test('a backup without a zone table still loads, as no zones', () => {
+  const cp = zonedCodeplug();
+  const obj = Cps.toBackup(cp);
+  assert.equal(typeof obj.areas.zones, 'string');
+  delete obj.areas.zones;
+  const back = Cps.fromBackup(obj);
+  assert.equal(back.zones.length, 4096);
+  assert.ok(back.zones.every(v => v === 0xFF));
+  assert.deepEqual(Cps.zonesOf(back), []);
+});
+
 /* ---------------------------------------------------------------------------------------------------- the cable */
 console.log('the cable session');
 
@@ -458,7 +641,8 @@ await atest('a read never asks for an address the page may not touch', async () 
   const spy = { read: (ms) => radio.read(ms), write: (b) => { if (b[0] === 0x52) asks.push((b[1] << 8) | b[2]); return radio.write(b); } };
   await Cps.readCodeplug(spy);
   for (const a of asks) {
-    assert.ok(a < 0x7D00 || a === 0x8000 || a === 0x9000 || (a >= 0xA000 && a < 0xA1C0), 'read at 0x' + a.toString(16));
+    assert.ok(a < 0x7D00 || a === 0x8000 || a === 0x9000 || (a >= 0xA000 && a < 0xA1C0)
+      || (a >= 0xC000 && a < 0xD000), 'read at 0x' + a.toString(16));
   }
 });
 
@@ -520,14 +704,58 @@ await atest('the calibration and everything above 0xA1BF is left alone', async (
   assert.equal(radio.mem[0xF000], UNCAL, 'calibration');
 });
 
-await atest('a write outside the four areas is refused before it is sent', async () => {
+await atest('a write outside the five areas is refused before it is sent', async () => {
   const radio = new FakeRadio();
   await Cps.hello(radio);
-  for (const addr of [0xB000, 0x7D00, 0xF000, 0x9000 + 32]) {
+  for (const addr of [0xB000, 0xBFC0, 0xD000, 0x7D00, 0xF000, 0x9000 + 32]) {
     await assert.rejects(() => Cps.writeBlock(radio, addr, new Uint8Array(64)), /refusing/);
   }
+  await assert.rejects(() => Cps.writeBlock(radio, 0xCFC0, new Uint8Array(128)), /refusing/);
   await assert.rejects(() => Cps.writeBlock(radio, 0x9000, new Uint8Array(128)), /refusing/);
   assert.equal(radio.mem[0xF000], UNCAL);
+});
+
+await atest('a channel change alone writes no zone block', async () => {
+  const cp = zonedCodeplug();
+  const edited = Cps.cloneCodeplug(cp);
+  Cps.setChannel(edited, 1, { ...Cps.getChannel(edited, 1), name: 'NEW' });
+  assert.deepEqual(Cps.changedBlocks(cp, edited).filter(c => c.area === 'zones'), []);
+});
+
+await atest('the zone table goes last and as a whole, header first, and the sector ends up exactly it', async () => {
+  const radio = new FakeRadio();
+  const cp = zonedCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  const edited = Cps.cloneCodeplug(cp);
+  Cps.setChannel(edited, 0, { ...Cps.getChannel(edited, 0), name: 'NEW' });
+  Cps.setZones(edited, [{ name: 'HOME', members: [0, 1, 2] }, { name: 'AWAY', members: [2, 3] }]);
+  const changes = Cps.changedBlocks(cp, edited);
+  const zoneBlocks = changes.filter(c => c.area === 'zones');
+  const want = [];
+  for (let off = 0; off < 4096; off += 64) {
+    if (off === 0 || !edited.zones.subarray(off, off + 64).every(v => v === 0xFF)) want.push(0xC000 + off);
+  }
+  assert.deepEqual(zoneBlocks.map(c => c.addr), want, 'every block of the new table that holds something');
+  assert.deepEqual(changes.slice(changes.length - zoneBlocks.length).map(c => c.addr), want, 'after every other area');
+  for (const c of zoneBlocks) assert.equal(c.data.length, 64);
+  await Cps.hello(radio);
+  await Cps.writeChanges(radio, changes);
+  assert.deepEqual([...radio.mem.subarray(0xC000, 0xD000)], [...edited.zones], 'the emptied sector holds the new table');
+  assert.deepEqual(Cps.decodeZones(radio.mem.subarray(0xC000, 0xD000)).zones, Cps.zonesOf(edited));
+  assert.equal(Cps.getChannel({ channels: radio.mem.subarray(0, 0x7D00) }, 0).name, 'NEW');
+  assert.equal(radio.writes[radio.writes.length - 1].addr, want[want.length - 1], 'the zone blocks come last');
+  assert.ok(radio.writes.some(w => w.addr === 0x0000) && radio.writes.findIndex(w => w.addr === 0xC000)
+    > radio.writes.findIndex(w => w.addr === 0x0000), 'and the header block after the channels');
+});
+
+await atest('a radio whose firmware has no zones says so', async () => {
+  const radio = new FakeRadio();
+  const no = { read: (ms) => radio.read(ms), write: (b) => {
+    if (b[0] === 0x57) { radio.reply(new Uint8Array([0x15])); return Promise.resolve(); }
+    return radio.write(b);
+  } };
+  await Cps.hello(no);
+  await assert.rejects(() => Cps.writeBlock(no, 0xC000, new Uint8Array(64)), /has no zones[\s\S]*Update the system/);
 });
 
 await atest('a block the radio refuses stops the write', async () => {
