@@ -116,7 +116,7 @@ check(values(rows) === 'NO SUCH APP, WEATHER, MONITOR, LAMP, NONE, NONE, NONE', 
 await r.key('MENU');
 for (let i = 0; i < 5; i++) await r.key('DOWN');
 await r.key('MENU');                     // SYSTEM
-for (let i = 0; i < 15; i++) await r.key('DOWN');
+for (let i = 0; i < 16; i++) await r.key('DOWN');   // MIC GAIN is the second row of SYSTEM
 await r.key('MENU');                     // BUTTON MAP
 for (let i = 0; i < 3; i++) await r.key('DOWN');
 await r.key('MENU');                     // LAMP PRESS: LAMP, one on
