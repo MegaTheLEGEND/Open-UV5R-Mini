@@ -523,7 +523,7 @@ function commitCell(slot, key, text) {
 
 function buildSettingsPane() {
   $('cps-settings').innerHTML = `
-    <p class="small">These are the setting bytes this page can confirm from the firmware. Every other byte of the
+    <p class="small hint">These are the setting bytes this page can confirm from the firmware. Every other byte of the
       radio's setting block stays exactly as it is.</p>
     <form id="cps-set" class="cps-form"></form>
     <p id="cps-pane-msg-set" class="msg" aria-live="polite"></p>`;
@@ -556,7 +556,7 @@ function putSetting(def, value) {
 
 function buildDtmfPane() {
   $('cps-dtmf').innerHTML = `
-    <p class="small">The codes the radio sends as its own ID (PTT ID), the times between them, and the two code lists.
+    <p class="small hint">The codes the radio sends as its own ID (PTT ID), the times between them, and the two code lists.
       The block's byte 5 is not traced, so it is left as it is.</p>
     <form id="cps-ani" class="cps-form">
       <label class="cps-field"><span>Your ID (up to 5 codes)</span><input id="dt-id" maxlength="5" spellcheck="false"></label>
@@ -568,7 +568,7 @@ function buildDtmfPane() {
       <label class="cps-field"><span>Group call</span><select id="dt-group"></select></label>
       <label class="cps-field"><span>Up code (up to 16)</span><input id="dt-up" maxlength="16" spellcheck="false"></label>
       <label class="cps-field"><span>Down code (up to 16)</span><input id="dt-down" maxlength="16" spellcheck="false"></label>
-      <div class="actions"><button class="primary" type="submit">Save DTMF</button></div>
+      <div class="actions"><button class="primary" type="submit">Save</button></div>
     </form>
     <p id="cps-pane-msg-dtmf" class="msg" aria-live="polite"></p>`;
   const code = $('dt-code'), gap = $('dt-gap');
@@ -611,10 +611,10 @@ function buildVfoPane() {
       <label class="cps-field"><span>Squelch</span><select id="vfo-${side}-sql"></select></label>
     </fieldset>`;
   $('cps-vfo').innerHTML = `
-    <p class="small">The two VFOs as the radio keeps them at 0x8000. The page writes them in one 64-byte block,
+    <p class="small hint">The two VFOs as the radio keeps them at 0x8000. The page writes them in one 64-byte block,
       and only when one of these changed.</p>
     <form id="cps-vfos" class="cps-sides">${fields('A')}${fields('B')}
-      <div class="actions"><button class="primary" type="submit">Save VFOs</button></div>
+      <div class="actions"><button class="primary" type="submit">Save</button></div>
     </form>
     <p id="cps-pane-msg-vfo" class="msg" aria-live="polite"></p>`;
   for (const side of ['A', 'B']) {
@@ -654,15 +654,15 @@ function buildVfoPane() {
 
 function buildFilePane() {
   $('cps-file').innerHTML = `
-    <p class="small">A CHIRP CSV works both ways with CHIRP and other programs. A backup keeps every byte of the five
+    <p class="small hint">A CHIRP CSV works both ways with CHIRP and other programs. A backup keeps every byte of the five
       areas, including what this page does not show. Nothing leaves this browser unless you save it.</p>
     <div class="actions">
-      <button id="f-csv-in" type="button">Import a CHIRP CSV</button>
-      <button id="f-csv-out" type="button">Export a CHIRP CSV</button>
-      <button id="f-open" type="button">Open a backup</button>
-      <button id="f-save" type="button">Save a backup</button>
-      <button id="f-print" type="button">Print the channel list</button>
-      <button id="f-revert" type="button">Discard my changes</button>
+      <button id="f-csv-in" type="button">Import CSV</button>
+      <button id="f-csv-out" type="button">Export CSV</button>
+      <button id="f-open" type="button">Open backup</button>
+      <button id="f-save" type="button">Save backup</button>
+      <button id="f-print" type="button">Print</button>
+      <button id="f-revert" type="button">Discard</button>
     </div>
     <input id="f-csv-file" type="file" accept=".csv,text/csv" hidden>
     <input id="f-json-file" type="file" accept=".json,application/json" hidden>
@@ -776,11 +776,12 @@ function renderBar() {
     : !cable ? 'Connect the cable at the top first' : '';
   const note = $('cps-link');
   if (!note) return;
-  note.textContent = state.busy ? 'The cable is the CPS\'s while this runs.'
-    : linkState() === 'none' ? 'Connect at the top to read or write the radio. Files and editing work without a radio.'
-    : linkState() === 'bluetooth' ? 'Connected by Bluetooth. Reading and writing is slower than by cable. If the radio does not answer, update its system, or open BT CPS (older copies: BT CHIRP) on it.'
-    : 'Cable connected. Read the radio, or write the copy you have.';
-  note.className = 'msg' + '';
+  note.textContent = state.busy ? 'The cable is busy.'
+    : linkState() === 'none' ? 'Connect at the top.'
+    : linkState() === 'bluetooth' ? 'Bluetooth link. Slower than a cable.'
+    : 'Cable link.';
+  note.className = 'msg';
+  note.hidden = !state.busy && linkState() === 'none';   // the top bar says so
 }
 
 // The list's zone filter: one entry a zone, and whether a channel is in none.
@@ -1067,7 +1068,7 @@ function buildZonesPane() {
     <p id="z-damaged" class="note" hidden>The zone table in this copy does not check out, so the radio would ignore
       it. Any change here writes a new table.</p>
     <div class="actions">
-      <button id="z-add" type="button">Add a zone</button>
+      <button id="z-add" type="button">Add zone</button>
       <span id="z-count" class="small"></span>
     </div>
     <p id="cps-pane-msg-zone" class="msg" aria-live="polite"></p>
@@ -1215,8 +1216,8 @@ function renderZoneEditor(zones) {
       <label class="cps-field"><span>Find a channel</span>
         <input id="z-q" type="search" placeholder="Name, number or frequency"></label>
       <div class="actions">
-        <button id="z-addall" type="button">Add all shown</button>
-        <button id="z-remall" type="button">Remove all shown</button>
+        <button id="z-addall" type="button">Add shown</button>
+        <button id="z-remall" type="button">Remove shown</button>
       </div>
       <p id="z-in" class="small"></p>
       <ul id="z-channels" class="cps-list cps-zch"></ul>
@@ -1310,13 +1311,13 @@ function renderBulk() {
         <label class="cps-field"><span>Zone</span><select id="cb-zone"></select></label>
       </div>
       <div class="actions">
-        <button id="cb-apply" type="button" class="primary">Apply to the selection</button>
-        <button id="cb-zadd" type="button">Add to the zone</button>
-        <button id="cb-zrem" type="button">Remove from the zone</button>
-        <button id="cb-sortf" type="button">Sort by frequency</button>
-        <button id="cb-sortn" type="button">Sort by name</button>
-        <button id="cb-del" type="button">Delete the selection</button>
-        <button id="cb-clear" type="button">Clear the selection</button>
+        <button id="cb-apply" type="button" class="primary">Apply</button>
+        <button id="cb-zadd" type="button">Add to zone</button>
+        <button id="cb-zrem" type="button">Remove from zone</button>
+        <button id="cb-sortf" type="button">Sort frequency</button>
+        <button id="cb-sortn" type="button">Sort name</button>
+        <button id="cb-del" type="button">Delete</button>
+        <button id="cb-clear" type="button">Clear</button>
       </div>
       <p id="cb-msg" class="msg" aria-live="polite"></p>`;
     for (const sel of ['cb-rt', 'cb-tt', 'cb-step']) $(sel).append(new Option('Keep', ''));
@@ -1452,7 +1453,7 @@ function linkState() { return port ? port.state() : 'none'; }
 function flash(t) { msg(t); }
 
 async function readFresh(link) {
-  flash('Reading the radio (about ten seconds)…');
+  flash('Reading…');
   $('cps-prog').hidden = false;
   $('cps-prog').value = 0;
   return Cps.readCodeplug(link, { progress: p => { $('cps-prog').value = p; } });
@@ -1467,7 +1468,7 @@ function resetSession() {
 
 async function readRadio() {
   if (state.busy) return;
-  if (linkState() === 'none') return msg('Connect at the top to read the radio.', 'bad');
+  if (linkState() === 'none') return msg('Connect at the top.', 'bad');
   state.busy = true;
   renderBar();
   let raw = null;
@@ -1480,14 +1481,14 @@ async function readRadio() {
       state.base = Cps.cloneCodeplug(fresh);
     } else {
       state.base = Cps.cloneCodeplug(fresh);
-      flash(`The radio was read: ${Cps.channelList(fresh).length} channel(s). Your draft is kept and compared with it before a write.`);
+      flash('Read. Your draft is kept and compared before a write.');
     }
     state.ready = true;
     state.fromRadio = true;
     resetSession();
     state.undo.length = state.redo.length = 0;
     changed();
-    flash(`Read ${Cps.channelList(fresh).length} channel(s), the zones, the settings, VFOs and DTMF. Nothing was written.`, 'good');
+    flash(`Read ${Cps.channelList(fresh).length} channel(s). Nothing was written.`, 'good');
   } catch (e) {
     msg(e.message, 'bad');
   } finally {
@@ -1502,7 +1503,7 @@ async function readRadio() {
 async function writeRadio() {
   if (state.busy) return;
   if (!state.ready) return msg('Read the radio or open a file first.', 'bad');
-  if (linkState() === 'none') return msg('Connect at the top to write the radio.', 'bad');
+  if (linkState() === 'none') return msg('Connect at the top.', 'bad');
   state.busy = true;
   renderBar();
   let raw = null;
@@ -1516,13 +1517,13 @@ async function writeRadio() {
     state.base = Cps.cloneCodeplug(fresh);
     render();
     if (!changes.length) {
-      flash('The radio already has this: nothing was written.', 'good');
+      flash('The radio already has this. Nothing written.', 'good');
       return;
     }
     const had = Cps.channelList(fresh).length;
     if (!confirm(`Write to the radio?\n\n${Cps.summaryText(summary)}\n\nThe radio has ${had} channel(s) now. ` +
       'Only the blocks that differ are sent, the zone table as a whole, and each one is read back.')) {
-      flash('Nothing was written. The read above is now the copy this page compares with.', '');
+      flash('Nothing written. The read above is the copy to compare with.', '');
       return;
     }
     if ($('cps-backup').checked) {
@@ -1631,7 +1632,7 @@ function start() {
   if (restored && state.restoredAt) {
     flash(`Kept the changes from ${new Date(state.restoredAt).toLocaleString()}. Read the radio or open a file to compare them.`);
   } else if (!restored) {
-    flash('Connect by cable at the top to read the radio, or open a CSV or a backup on the File tab.');
+    flash('Connect at the top to read the radio, or open a file.');
   }
   render();
 }

@@ -334,12 +334,12 @@ label.add input { margin: 0; }
   .intro { font-size: 1rem; margin-top: 1rem; }
   .step { padding-block: 1.2rem; }
 
-  button, a.button, .app-acts button, .app-acts .add, .seg button, .ver-row button { min-height: 2.75rem; font-size: .95rem; }
+  button, a.button, .app-acts button, .app-acts .add, .seg button, .ver-row button { min-height: 3rem; font-size: .95rem; }
   a.button { display: inline-grid; place-items: center; }
   button.link { min-height: 0; padding: .2rem .1rem; }
   input[type="text"], input[type="search"], select, .ver-row select, .ver-row input, .filters input, .feat select, .rescue input {
-    min-height: 2.75rem; font-size: 16px; }  /* 16 px: iPhones zoom in on smaller ones */
-  input[type="file"] { width: 100%; min-height: 2.75rem; font-size: .95rem; }
+    min-height: 3rem; font-size: 16px; }  /* 16 px: iPhones zoom in on smaller ones */
+  input[type="file"] { width: 100%; min-height: 3rem; font-size: .95rem; }
   input[type="file"]::file-selector-button { min-height: 2.4rem; padding: 0 .8rem; margin-right: .6rem; }
   details summary { padding-block: .6rem; }
   .actions > button, .actions > a.button { flex: 1 1 auto; }
@@ -367,7 +367,7 @@ label.add input { margin: 0; }
   .link-row { flex-wrap: nowrap; }
   .link-row button { padding-inline: .5rem; }
   #b-off:disabled { display: none; }
-  .linked #how, .linked #b-cable, .linked #b-ble, .linked .brand { display: none; }   /* room for what matters */
+  .linked #b-cable, .linked #b-ble, .linked .brand { display: none; }   /* room for what matters */
   .scroll { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .scroll::-webkit-scrollbar { display: none; }
   .scroll button { flex: 1 0 auto; white-space: nowrap; }
@@ -387,6 +387,9 @@ label.add input { margin: 0; }
   .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pic-row > div { flex-basis: 100%; }
   footer { padding-bottom: 1.2rem; }
+
+  /* the apps page has a bar of its own (remote.html): one menu at a time */
+  .remote-page .site-nav { display: none; }
 }
 
 /* the Tools tab's CPS: one toolbar, a channel table that scrolls in its own box, the editor beside it */
