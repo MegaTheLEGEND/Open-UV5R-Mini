@@ -1286,7 +1286,8 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 		p = b;
 		if (n)
 			*p++ = n < 0 ? '-' : '+';
-		put_num(p, (unsigned)(n < 0 ? -n : n));
+		p = put_num(p, (unsigned)(n < 0 ? -n : n));
+		*p = 0;                          /* put_num does not end the text */
 		return b;
 	}
 	p = put_num(b, (unsigned)(it->add + it->mul * v));
