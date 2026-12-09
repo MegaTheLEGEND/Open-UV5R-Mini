@@ -359,12 +359,33 @@ connBar();
 
 // More: Make, Wiki, Build and flash, About and GitHub, so the bar itself holds four things
 const more = $('nb-more'), sheet = $('more-sheet');
-const closeMore = () => { sheet.hidden = true; more.setAttribute('aria-expanded', 'false'); };
+const back = $('sheet-back');
+const showBack = () => { back.hidden = !(!sheet.hidden || (adv.open && narrow.matches)); };
+const closeMore = () => { sheet.hidden = true; more.setAttribute('aria-expanded', 'false'); showBack(); };
 more.addEventListener('click', () => {
   const open = sheet.hidden;
   sheet.hidden = !open;
   more.setAttribute('aria-expanded', String(open));
+  showBack();
 });
+// a tap anywhere outside the open sheet closes it
+back.addEventListener('click', () => { closeMore(); if (narrow.matches) adv.open = false; showBack(); });
+adv.addEventListener('toggle', showBack);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMore(); if (narrow.matches) adv.open = false; showBack(); } });
+
+// Full screen: the radio's screen and keys alone. The browser's own full screen where there is one, else the page's.
+const leaveFocus = () => {
+  document.body.classList.remove('focus');
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+};
+$('focus-btn').addEventListener('click', async () => {
+  document.body.classList.add('focus');
+  closeMore();
+  try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* the page's own full screen stays */ }
+});
+$('focus-exit').addEventListener('click', leaveFocus);
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('focus'); });
+window.addEventListener('hashchange', leaveFocus);
 sheet.addEventListener('click', e => { if (e.target.closest('a')) closeMore(); });
 window.addEventListener('hashchange', closeMore);
 

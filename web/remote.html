@@ -116,6 +116,37 @@
     .remote-page .cps-toolbar { flex-wrap: wrap; row-gap: .5rem; }
     .remote-page .cps-toolbar button { padding-inline: .7rem; }
 
+    /* the keys and the screen across the whole width */
+    .remote-page .remote { align-items: stretch; }
+    .remote-page main.wrap { max-width: none; width: 100%; margin: 0; box-sizing: border-box; }
+    .remote-page .remote-main { align-items: stretch; }
+    .remote-page .lcd-box { align-self: center; }
+
+    /* a tap outside the open sheet closes it */
+    .sheet-back { position: fixed; inset: 0; z-index: 28; background: rgb(0 0 0 / .35); }
+    .sheet-back[hidden] { display: none; }
+    .focus-btn { display: none; }
+    .remote-page .focus-btn { display: inline-flex; align-items: center; min-height: 2.4rem; padding: 0 .8rem; margin: 0;
+      font-size: .85rem; }
+    .remote-page .remote-tools { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex: none; }
+    .remote-page .remote-tools .help { flex: 1 1 auto; margin: .2rem 0; }
+    #focus-exit { display: none; }
+
+    /* full screen: only the radio's screen and keys */
+    .remote-page.focus .top, .remote-page.focus .bnav, .remote-page.focus .more-sheet, .remote-page.focus .sheet-back,
+    .remote-page.focus .remote-tools, .remote-page.focus .adv, .remote-page.focus #upmsg, .remote-page.focus #link-row,
+    .remote-page.focus #rmsg, .remote-page.focus .install { display: none; }
+    .remote-page.focus main.wrap { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .remote-page.focus .lcd-box { width: min(100%, calc(100dvh - 22.5rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+    .remote-page.focus #focus-exit { display: grid; place-items: center; position: fixed; top: max(8px, env(safe-area-inset-top, 0px));
+      right: max(8px, env(safe-area-inset-right, 0px)); z-index: 40; width: 3rem; height: 3rem; padding: 0; border-radius: 50%;
+      font-size: 1.4rem; line-height: 1; opacity: .75; background: var(--surface); }
+    @media (orientation: landscape) {
+      .remote-page.focus .remote-main { flex-direction: row; align-items: center; justify-content: center; gap: 1.2rem; }
+      .remote-page.focus .lcd-box { flex: 0 0 auto; width: min(46vw, calc(100dvh - 2rem)); }
+      .remote-page.focus .keypad { flex: 1 1 auto; max-width: 30rem; max-height: calc(100dvh - 1rem); }
+    }
+
     /* the apps: search and filter first, air between the cards */
     .remote-page #p-apps .filters { margin-top: .6rem; }
     .remote-page #p-apps .filters input { flex: 1 1 100%; order: -1; }
@@ -254,7 +285,7 @@
 
   <section id="p-remote" role="tabpanel" aria-labelledby="t-remote" hidden>
     <p id="upmsg" class="msg"></p>
-    <details class="small help" id="how"><summary>Help</summary>
+    <div class="remote-tools"><details class="small help" id="how"><summary>Help</summary>
       <p>Chrome or Edge, and a radio running a build with <code>ENABLE_REMOTE</code> on (the default). By cable: plug in the
         K1 cable while the radio is on normally, not in the update mode.</p>
       <p>By Bluetooth, the first time: on the radio set MENU, BLUETOOTH, BLUETOOTH to ON. Within two minutes press Connect
@@ -263,6 +294,7 @@
       <p>Tap a key for a press, hold it for a long press. The page comes back by itself after a refresh, or when the radio
         was off or out of reach.</p>
     </details>
+    <button type="button" id="focus-btn" class="focus-btn">Full screen</button></div>
     <div class="remote">
       <div class="remote-main">
         <div class="lcd-box"><canvas id="lcd" width="256" height="256" aria-label="The radio's screen"></canvas></div>
@@ -417,6 +449,8 @@
   <a href="index.html">About</a>
   <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
 </div>
+<div class="sheet-back" id="sheet-back" hidden></div>
+<button type="button" id="focus-exit" aria-label="Leave full screen">&times;</button>
 <script type="module" src="remote.js"></script>
 </body>
 </html>
