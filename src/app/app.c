@@ -5349,6 +5349,7 @@ void APP_Tick(void)
 			RADIO_EndTx();
 	}
 #endif
+	BT_Quiet(RADIO_State() == RADIO_TX);   /* the Bluetooth chip's advertising is heard in the transmitted audio */
 	/* the microphone meter on the bottom line, after the MIC GAIN: the BK4819's voice amplitude (REG_64, which the UV-K5
 	 * firmware also reads for its transmit bar), on a log scale: 6 dB a segment from 8, a quarter segment a step, kept at
 	 * its peak and let fall by a step a tick. Not measured on a radio: the scale is a guess. */

@@ -3,6 +3,7 @@
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
   { at: '2026-12-09T21:10:00Z', text: 'MIC GAIN setting and a mic meter while sending' },
+  { at: '2026-12-09T21:10:00Z', text: 'No Bluetooth advertising while you transmit' },
   { at: '2026-12-09T03:29:00Z', text: 'Zones: group channels, MENU, SCAN, ZONE' },
   { at: '2026-12-09T03:29:00Z', text: 'Program from the web page, cable or Bluetooth' },
   { at: '2026-12-08T09:20:00Z', text: 'App API: apps can save memory channels' },
