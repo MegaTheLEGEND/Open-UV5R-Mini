@@ -214,7 +214,7 @@ void PROGRAM_Init(void)
 	if (s_off || s_diag == s_diag_buf || PROGRAM_SCREEN_TEST) {
 		ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 		ST7735S_SetBacklight(true);      /* power-on keeps the LCD dark until the picture (app.c) */
-		UI_PrintString("CHIRP CABLE", 31, 52, COLOR_TEXT, COLOR_BG, 1);
+		UI_PrintString("CPS CABLE", 37, 52, COLOR_TEXT, COLOR_BG, 1);
 		UI_PrintString(s_diag, 34, 68, s_off ? COLOR_WARN : COLOR_ACCENT, COLOR_BG, 1);
 		for (int i = 0; i < 30; i++) {
 			SYSTEM_DelayMs(100);
@@ -567,7 +567,7 @@ static int session(void)
 {
 	uint32_t idle = 0;
 
-	screen(s_link == LINK_BT ? "CHIRP BT" : "CHIRP");
+	screen(s_link == LINK_BT ? "CPS BT" : "CPS");
 	s_failed = s_written = s_sec_dirty = false;
 	s_sec_addr = -1;
 	s_in_n = 0;

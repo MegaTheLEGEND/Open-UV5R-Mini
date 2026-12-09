@@ -778,7 +778,7 @@ function renderBar() {
   if (!note) return;
   note.textContent = state.busy ? 'The cable is the CPS\'s while this runs.'
     : linkState() === 'none' ? 'Connect at the top to read or write the radio. Files and editing work without a radio.'
-    : linkState() === 'bluetooth' ? 'Connected by Bluetooth. Reading and writing is slower than by cable. If the radio does not answer, update its system, or open BT CHIRP on it.'
+    : linkState() === 'bluetooth' ? 'Connected by Bluetooth. Reading and writing is slower than by cable. If the radio does not answer, update its system, or open BT CPS (older copies: BT CHIRP) on it.'
     : 'Cable connected. Read the radio, or write the copy you have.';
   note.className = 'msg' + '';
 }
