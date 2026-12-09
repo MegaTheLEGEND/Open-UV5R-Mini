@@ -6,6 +6,9 @@
 #include <stdint.h>
 #include "driver/bk4819-regs.h"
 
+/* REG_00 reads the chip ID: the 0x4829 version (FD6818B) wants REG_73 = 0x4682 for FSK (BK4819_Init). */
+#define BK4819_CHIP_4829 0x4829u
+
 /* Modes of REG_30 as switched by the stock firmware (sub_01E3FC64). */
 typedef enum {
 	BK4819_MODE_OFF = 0,
@@ -51,6 +54,8 @@ typedef enum { BK4819_TONE_OFF = 0, BK4819_TONE_CTCSS, BK4819_TONE_DCS_N, BK4819
 #define BK4819_REG40_TX_DEVIATION  (1u << 12)
 
 void     BK4819_Init(void);
+void     BK4819_RxBand(uint32_t freq_10hz);   /* REG_4F for the band, at every receive set-up (NRFB; NRF none) */
+void     BK4819_Filters(void);      /* once at power-on, after the calibration is read: NRFB's per-radio filter sets */
 uint16_t BK4819_ReadRegister(uint8_t reg);
 void     BK4819_WriteRegister(uint8_t reg, uint16_t value);
 

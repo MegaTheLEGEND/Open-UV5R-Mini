@@ -17,6 +17,13 @@
 #include "driver/bk4819.h"
 #include "driver/io.h"
 
+/* REG_13 as the init leaves it, which AM FIX puts back when it is left: NRF V0.27's, NRFB stock V0.04's */
+#ifdef KIND_NRFB
+#define AGC13 0x03DE
+#else
+#define AGC13 0x03BE
+#endif
+
 bool test_pins[128];
 static uint16_t rssi = 100, reg33, reg30, reg36;
 static int amp, led_rx, led_tx;
@@ -117,6 +124,8 @@ static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 
 static void at(uint32_t f) { gVfo.freq = f; RADIO_Apply(); }
+static uint32_t rxband_f, rxband_n;
+void BK4819_RxBand(uint32_t f) { rxband_f = f; rxband_n++; }
 static void ticks(int n) { while (n--) RADIO_Tick(); }
 
 /* A made-up calibration with the shape of a real one (no radio's own data is kept in the repo). */
@@ -146,8 +155,11 @@ int main(void)
 	/* band switch outputs on receive */
 	at(14552000u);
 	CHECK(test_pins[PIN_RX_FRONT] && !(reg33 & BK4819_GPIO_RX_UHF), "VHF receive front end");
+	CHECK(rxband_n && rxband_f == 14552000u, "the receive set-up sets REG_4F for the band (%u calls, %u)", rxband_n,
+	      rxband_f);
 	at(44600000u);
 	CHECK(!test_pins[PIN_RX_FRONT] && (reg33 & BK4819_GPIO_RX_UHF), "UHF receive front end");
+	CHECK(rxband_f == 44600000u, "and again for UHF (%u)", rxband_f);
 	CHECK(!(reg33 & (BK4819_GPIO_TX_VHF | BK4819_GPIO_TX_UHF)), "no TX path on receive");
 
 	/* squelch: closed on noise, opens on a strong signal, closes again */
@@ -310,6 +322,35 @@ int main(void)
 		CHECK(o == 0x66 - 0x17 && c == 0x65 - 0x17, "UHF squelch 1: %u %u", o, c);
 		CALIB_Squelch(12000000u, 1, &o, &c);    /* airband: level 9 entry, close = open - 3 */
 		CHECK(o == 0x7E && c == 0x7E - 3, "airband squelch: %u %u", o, c);
+		CALIB_Squelch(18500000u, 1, &o, &c);    /* 180-199 MHz: the first VHF offset (0), not the indexed one (9) */
+		CHECK(o == 0x7E && c == 0x7E - 3, "185 MHz squelch: %u %u", o, c);
+		CALIB_Squelch(19500000u, 5, &o, &c);
+		CHECK(o == 0x7E && c == 0x7E - 3, "195 MHz squelch: %u %u", o, c);
+		{   /* the crystal trim, 0xF216 (RE-NOTES): vectors from the stock routine, in 10 Hz units */
+			static const uint32_t F[3] = { 14500000u, 43500000u, 52000000u };
+			static const struct { uint8_t i; uint32_t out[3]; } V[] = {
+				{ 0,  { 14499942u, 43499826u, 51999792u } }, { 7,  { 14499993u, 43499979u, 51999974u } },
+				{ 8,  { 14500000u, 43500000u, 52000000u } }, { 9,  { 14500007u, 43500021u, 52000026u } },
+				{ 12, { 14500029u, 43500087u, 52000104u } }, { 16, { 14500058u, 43500174u, 52000208u } },
+				{ 17, { 14500000u, 43500000u, 52000000u } }, { 255, { 14500000u, 43500000u, 52000000u } },
+			};
+			uint8_t t[CALIB_LEN];
+			memcpy(t, cal, sizeof t);
+			for (unsigned v = 0; v < sizeof V / sizeof V[0]; v++) {
+				t[0x216] = V[v].i;
+				CALIB_Set(t);
+				for (int k = 0; k < 3; k++)
+					CHECK(CALIB_TrimFreq(F[k]) == V[v].out[k], "trim %u at %u: %u", V[v].i, F[k], CALIB_TrimFreq(F[k]));
+			}
+			t[0x216] = 9;
+			CALIB_Set(t);
+			CHECK(CALIB_TrimFreq(14500000u) - 14500000u == 7 && CALIB_TrimFreq(43500000u) - 43500000u == 21,
+			      "F216 = 9 moves 145 MHz by 70 Hz and 435 MHz by 210 Hz");
+			t[0] = 0xFF;                        /* not calibrated at all: no trim, whatever 0xF216 holds */
+			CALIB_Set(t);
+			CHECK(CALIB_TrimFreq(43500000u) == 43500000u, "no trim without calibration");
+			CALIB_Set(cal);
+		}
 		{   /* a calibration that steps one count a level, as the radio read on 2026-12-05 does (RE-NOTES) */
 			uint8_t ramp[CALIB_LEN];
 			memcpy(ramp, cal, sizeof ramp);
@@ -835,6 +876,7 @@ int main(void)
 
 	/* USB and AM FIX: the chip set up, and everything as it was afterwards */
 	{
+		regs[0x73] = 0x4682;                 /* what a 0x4829 chip has from the start-up (bk4819.c) */
 		const uint16_t r3d = regs[0x3D], r73 = regs[0x73];
 		gVfo.squelch = 0;
 		gVfo.tx_freq = 0;
@@ -847,6 +889,7 @@ int main(void)
 		gVfo.mod = MOD_USB;
 		RADIO_Apply();
 		CHECK(af == BK4819_AF_BB2 && regs[0x3D] == 0 && (regs[0x73] & 0x10u) && regs[0x43] == 0x3658, "USB set up");
+		CHECK(regs[0x73] == 0x4692, "USB: only REG_73 bit 4 changes (%04X)", regs[0x73]);
 		CHECK(RADIO_Step() == 50u, "USB step 500 Hz");
 		CHECK(RADIO_TxRefusal() && !RADIO_StartTx(), "no transmit in USB");
 		RADIO_Apply();
@@ -857,6 +900,7 @@ int main(void)
 		gVfo.mod = MOD_FM;
 		RADIO_Apply();
 		CHECK(af == BK4819_AF_FM && regs[0x3D] == r3d && regs[0x73] == r73 && !(regs[0x7E] & 0x8000u), "FM again as before");
+		CHECK(regs[0x73] == 0x4682, "FM again: REG_73 back to 0x4682 (%04X)", regs[0x73]);
 
 		front = true;
 		gRadioAmFix = true;
@@ -890,11 +934,12 @@ int main(void)
 		}
 		gRadioAmFix = false;
 		RADIO_Tick();
-		CHECK(!(regs[0x7E] & 0x8000u) && regs[0x13] == 0x03BE && af == BK4819_AF_AM, "AM FIX off: the chip's own gain control");
+		CHECK(!(regs[0x7E] & 0x8000u) && regs[0x13] == AGC13 && af == BK4819_AF_AM,
+		      "AM FIX off: the chip's own gain control");
 		gRadioAmFix = true;
 		RADIO_Tick();
 		at(14552000u);
-		CHECK(!(regs[0x7E] & 0x8000u) && regs[0x13] == 0x03BE && regs[0x73] == r73, "FM after AM: as before");
+		CHECK(!(regs[0x7E] & 0x8000u) && regs[0x13] == AGC13 && regs[0x73] == r73, "FM after AM: as before");
 		front = gRadioAmFix = false;
 		gVfo.squelch = 3;
 	}
