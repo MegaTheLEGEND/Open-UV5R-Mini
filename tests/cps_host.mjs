@@ -1,10 +1,12 @@
 // The CPS data code (web/lib/cps.js) against the radio's own layouts and a fake cable that speaks
 // src/app/program.c's protocol: round trips, CSV, only changed blocks written, and the addresses never touched.
+// The page lends the CPS the cable's raw bytes (web/lib/remote.js): that link is tested here too.
 //
 //   node tests/cps_host.mjs
 
 import assert from 'node:assert/strict';
 import * as Cps from '../web/lib/cps.js';
+import { LineLink } from '../web/lib/remote.js';
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -790,6 +792,73 @@ await atest('the change summary counts channels and blocks', async () => {
 await atest('the hello is retried and then refused plainly', async () => {
   const deaf = { read: async () => new Uint8Array(0), write: async () => {} };
   await assert.rejects(() => Cps.hello(deaf), /did not answer/);
+});
+
+/* -------------------------------------------------------------------------------------------------- borrowed link */
+console.log('borrowed link');
+
+// The page's line link (SerialRemote in the browser) over the fake radio: what the CPS borrows in remote.js.
+class LendableLink extends LineLink {
+  constructor(radio) { super(); this.radio = radio; }
+  async write(b) {
+    await this.radio.write(b);
+    const got = await this.radio.read(0);
+    if (got.length) this.onBytes(got);
+    return b.length;
+  }
+}
+
+await atest('the lent link takes the bytes and the lines come back after release', async () => {
+  const link = new LendableLink(new FakeRadio());
+  const lines = [];
+  link.onLine = l => lines.push(l);
+  link.onBytes(new TextEncoder().encode('@ok\r\npar'));      // a half line stays in the buffer
+  assert.deepEqual(lines, ['@ok']);
+  const raw = link.lend();
+  await assert.rejects(() => link.cmd('state'), /CPS has/);
+  await assert.rejects(() => link.send('state'), /CPS has/);
+  link.onBytes(new Uint8Array([0x52, 0x00, 0x10, 0x02, 0xAA, 0xBB]));
+  assert.deepEqual([...await raw.read(10)], [0x52, 0x00, 0x10, 0x02, 0xAA, 0xBB]);
+  assert.deepEqual(lines, ['@ok'], 'nothing became a line while the CPS had the link');
+  raw.release();
+  link.onBytes(new TextEncoder().encode('@ok\r\n'));
+  assert.deepEqual(lines, ['@ok', '@ok'], 'the line protocol is back');
+  assert.equal(link.lent, null);
+  assert.equal(link.buf, '', 'the half line from before the borrow is dropped');
+});
+
+await atest('a read on the lent link answers when the radio does, and release wakes it', async () => {
+  const link = new LendableLink(new FakeRadio());
+  const raw = link.lend();
+  const p = raw.read(500);
+  setTimeout(() => link.onBytes(new Uint8Array([0x06])), 10);
+  assert.deepEqual([...await p], [0x06]);
+  const waiting = raw.read(5000), t0 = Date.now();
+  raw.release();
+  assert.equal((await waiting).length, 0, 'nothing rather than a wait to the timeout');
+  assert.ok(Date.now() - t0 < 1000, 'release woke the read');
+  await assert.rejects(() => raw.read(1), /no longer lent/);
+  await assert.rejects(() => raw.write(new Uint8Array([0])), /no longer lent/);
+});
+
+await atest('a codeplug is read over the lent link, and the radio is untouched', async () => {
+  const radio = new FakeRadio();
+  const cp = memoryCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  const link = new LendableLink(radio);
+  const lines = [];
+  link.onLine = l => lines.push(l);
+  const raw = link.lend();
+  const got = await Cps.readCodeplug(raw);
+  await Cps.end(raw);
+  raw.release();
+  assert.equal(Cps.getChannel(got, 0).name, 'CALL 2M');
+  assert.equal(Cps.getChannel(got, 2).rxTone, 885);
+  assert.deepEqual([...got.settings], [...cp.settings]);
+  assert.equal(radio.writes.length, 0, 'nothing was written');
+  assert.equal(radio.mem[0xF000], UNCAL, 'calibration');
+  link.onBytes(new TextEncoder().encode('@ok\r\n'));
+  assert.deepEqual(lines, ['@ok'], 'the line protocol is back');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

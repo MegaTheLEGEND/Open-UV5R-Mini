@@ -516,13 +516,19 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 
 ## CPS (Tools, channels)
 
+- [ ] One connection: connect by cable at the top, then Read radio; with nothing connected the page says to connect there, and a file still opens and edits
+- [ ] Connected by Bluetooth: the page says the CPS needs the cable, and Read and Write are off
+- [ ] While Read or Write runs the remote's polling and Listen are off; after it, also after an error or a cancel, they come back
+- [ ] The table: one line a channel (#, name, receive, transmit or offset, tones, power, width, scan, zones); the header stays while only the table scrolls
+- [ ] Click, Shift click and Ctrl click select; double click on name, receive or transmit edits that cell; Enter or a double click elsewhere opens the editor beside the table
+- [ ] The All filter with all 999 places: the table scrolls without a pause and the page does not grow
 - [ ] A cable read: the channel list is the radio's, and Write says the radio already has it, so nothing is written
 - [ ] One name changed and written: the page asks first and counts one channel changed; the radio shows the name after a restart
 - [ ] A channel deleted and one added, written, then read again: the summary and the second read agree
 - [ ] The backup downloaded before the write opens again with File, Open a backup
 - [ ] CHIRP's own download afterwards: the channels are as the page has them, and its upload still works
 - [ ] Settings, DTMF and VFO: one change each, written, and the radio keeps them after a restart
-- [ ] A phone at 360 px: the list is readable, the editor fits, and the page does not scroll sideways
+- [ ] A phone at 375 px: a row shows #, name, receive and a small shift and tone mark; the editor is a sheet over the page; the page does not scroll sideways
 
 ## CPS (Tools, zones)
 

@@ -134,7 +134,12 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
 - **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
-  the VFOs and files, over a cable link of its own (Web Serial, 115200, the protocol of `src/app/program.c`). It writes
+  the VFOs and files. It uses the page's one connection at the top: for a read or a write it borrows the cable's raw bytes
+  (115200, the protocol of `src/app/program.c`) and gives them back after, and until then nothing else sends: the
+  remote's polling, the settings rows, the keys, the apps' buttons and Listen are held off. Bluetooth cannot carry the
+  protocol yet, so the page says to use the cable; files and editing work without a connection. The channel table shows
+  only the rows in view and scrolls in its own box, with the editor beside it on a wide screen and over the page on a
+  phone. It writes
   only the five areas that hold them (channels `0x0000`-`0x7CFF`, VFO `0x8000`, settings `0x9000`, DTMF
   `0xA000`-`0xA1BF`, zones `0xC000`-`0xCFFF`), only 64-byte blocks that differ from a read taken just before, after
   showing what will change and asking, and it reads each written block back. The zone table goes as a whole and last,

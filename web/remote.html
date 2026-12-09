@@ -213,16 +213,15 @@
       <button type="button" role="tab" id="ct-file" aria-controls="cps-file" aria-selected="false" tabindex="-1">File</button>
     </nav>
     <div class="cps-bar">
-      <button id="cps-connect" type="button" class="primary">Connect cable</button>
+      <button id="cps-read" type="button" class="primary">Read radio</button>
       <button id="cps-write" type="button" disabled>Write to radio</button>
       <label class="ack" id="cps-backup-row"><input type="checkbox" id="cps-backup" checked> Download a backup of the radio's copy first</label>
     </div>
     <progress id="cps-prog" max="1" value="0" hidden></progress>
     <p id="cps-msg" class="msg" aria-live="polite"></p>
+    <p id="cps-link" class="msg">Connect by cable at the top to read or write the radio.</p>
     <p id="cps-noserial" class="note" hidden>This browser has no Web Serial, so this page cannot read or write a radio
       here. Chrome or Edge on a computer can. A CSV or a backup still opens, edits and saves.</p>
-    <p class="small">One connection at a time: if the page's remote control is connected at the top, press Disconnect
-      there first.</p>
     <div id="cps-channels" class="cps-pane" role="tabpanel" aria-labelledby="ct-channels"></div>
     <div id="cps-zones" class="cps-pane" role="tabpanel" aria-labelledby="ct-zones" hidden></div>
     <div id="cps-settings" class="cps-pane" role="tabpanel" aria-labelledby="ct-settings" hidden></div>

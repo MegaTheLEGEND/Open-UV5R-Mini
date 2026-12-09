@@ -1,5 +1,6 @@
 // The CPS in remote.html's Tools tab: the radio's channels, its zone table, its setting bytes, DTMF and ANI, the VFOs,
-// its own tools and files. The data and the cable session are lib/cps.js; this file is the page.
+// its own tools and files. The data and the cable session are lib/cps.js; this file is the page. There is one connection,
+// the page's at the top: remote.js lends the CPS the cable's raw bytes while it reads or writes (usePort below).
 //
 // Writing is guarded (CPS_SPEC.md): only the five areas lib/cps.js knows are written, only 64-byte blocks that differ
 // from a read taken just before, only after the page shows what will change and the user agrees, and every written
@@ -7,7 +8,6 @@
 // whose first block empties a whole sector on the radio, so lib/cps.js sends its blocks as a whole and last.
 
 import * as Cps from './lib/cps.js';
-import { WebSerialLink } from './lib/flasher.js';
 
 const $ = id => document.getElementById(id);
 const WORK = 'cps.work';
@@ -19,11 +19,14 @@ const state = {
   base: null,          // what the radio had, or the file that was opened
   ready: false,        // there is something to write: read this visit, opened, imported or restored
   fromRadio: false,
-  link: null,
   busy: false,
   pane: 'channels',
   sel: new Set(),
+  anchor: -1,          // the last row clicked, for Shift click
   cur: -1,
+  shown: [],           // the channel rows the last filter kept
+  zidx: new Map(),     // slot -> its zones, for the Zones column
+  zoneNames: [],
   undo: [], redo: [],
   q: '', used: 'used', band: 'all', scan: 'all', zone: 'all',
   zoneSel: -1, zq: '',
@@ -187,7 +190,31 @@ function showPane(name) {
 
 function buildChannelsPane() {
   $('cps-channels').innerHTML = `
-    <div class="cps-filters">
+    <div class="cps-toolbar" role="toolbar" aria-label="Channels">
+      <button id="cps-add" class="cps-btn primary" type="button">Add</button>
+      <button id="cps-dup" class="cps-btn" type="button" disabled>Duplicate</button>
+      <button id="cps-del" class="cps-btn" type="button" disabled>Delete</button>
+      <label class="ack cps-allbox"><input type="checkbox" id="cps-all"> All shown</label>
+      <span id="cps-count" class="small"></span>
+      <details class="cps-menu" id="cps-menu">
+        <summary class="cps-btn">More</summary>
+        <div class="cps-menu-box">
+          <button id="cps-up" type="button" disabled>Move up</button>
+          <button id="cps-down" type="button" disabled>Move down</button>
+          <button id="cps-move" type="button" disabled>Move to number</button>
+          <button id="cps-gaps" type="button">Fill gaps</button>
+          <button id="cps-undo" type="button" disabled>Undo</button>
+          <button id="cps-redo" type="button" disabled>Redo</button>
+          <div class="cps-preset">
+            <label>Insert <select id="cps-preset" aria-label="Presets"></select></label>
+            <label class="ack"><input type="checkbox" id="cps-rxonly"> Receive only</label>
+            <button id="cps-insert" type="button">Insert</button>
+          </div>
+          <p id="cps-preset-note" class="small"></p>
+        </div>
+      </details>
+    </div>
+    <div class="cps-findrow">
       <input id="cps-q" type="search" placeholder="Search name, frequency or number" aria-label="Search channels">
       <select id="cps-used" aria-label="Which channels">
         <option value="used">Used</option><option value="all">All</option><option value="empty">Empty</option>
@@ -203,33 +230,22 @@ function buildChannelsPane() {
         <option value="all">All zones</option>
       </select>
     </div>
-    <div class="actions">
-      <button id="cps-add" type="button">Add</button>
-      <button id="cps-dup" type="button" disabled>Duplicate</button>
-      <button id="cps-del" type="button" disabled>Delete</button>
-      <button id="cps-up" type="button" disabled>Move up</button>
-      <button id="cps-down" type="button" disabled>Move down</button>
-      <button id="cps-move" type="button" disabled>Move to number</button>
-      <button id="cps-gaps" type="button">Fill gaps</button>
-      <button id="cps-undo" type="button" disabled>Undo</button>
-      <button id="cps-redo" type="button" disabled>Redo</button>
-    </div>
-    <div class="cps-preset">
-      <label>Insert <select id="cps-preset" aria-label="Presets"></select></label>
-      <label class="ack"><input type="checkbox" id="cps-rxonly"> Receive only</label>
-      <button id="cps-insert" type="button">Insert</button>
-      <span id="cps-preset-note" class="small"></span>
-    </div>
     <div class="cps-main">
       <div class="cps-listbox">
-        <div class="cps-list-head">
-          <label class="ack"><input type="checkbox" id="cps-all"> Select all shown</label>
-          <span id="cps-count" class="small"></span>
+        <div class="cps-tablebox" id="cps-tablebox">
+          <table class="cps-table" id="cps-table">
+            <thead><tr>
+              <th class="c-num">#</th><th class="c-nm">Name</th><th class="c-rx">Receive</th>
+              <th class="c-tx">Transmit</th><th class="c-rt">RX tone</th><th class="c-tt">TX tone</th>
+              <th class="c-pw">Pwr</th><th class="c-bw">Width</th><th class="c-sc">Scan</th>
+              <th class="c-zn">Zones</th><th class="c-mk">Shift / tone</th>
+            </tr></thead>
+            <tbody id="cps-rows"></tbody>
+          </table>
         </div>
-        <ul id="cps-list" class="cps-list"></ul>
-        <p id="cps-more" class="small"></p>
       </div>
       <div id="cps-editor" class="cps-editor" hidden></div>
+      <div id="cps-backdrop" hidden></div>
     </div>
     <div id="cps-bulk" class="cps-bulk" hidden></div>
     <p id="cps-pane-msg" class="msg" aria-live="polite"></p>`;
@@ -249,18 +265,36 @@ function buildChannelsPane() {
     render();
   });
 
-  $('cps-list').addEventListener('click', e => {
-    const cb = e.target.closest('input.cps-cb');
-    if (cb) {
-      const slot = +cb.dataset.slot;
-      if (cb.checked) state.sel.add(slot); else state.sel.delete(slot);
-      if (state.cur === slot && !cb.checked) state.cur = -1;
-      render();
-      return;
-    }
-    const open = e.target.closest('button.cps-open');
-    if (open) openEditor(+open.dataset.slot);
+  $('cps-rows').addEventListener('click', e => {
+    const tr = e.target.closest('tr.cps-tr');
+    if (tr) selectRow(+tr.dataset.slot, e);
   });
+  $('cps-rows').addEventListener('dblclick', e => {
+    const tr = e.target.closest('tr.cps-tr');
+    if (!tr) return;
+    const k = e.target.closest('td')?.dataset.k;
+    if ((k === 'nm' || k === 'rx' || k === 'tx') && Cps.getChannel(state.cp, +tr.dataset.slot)) startCellEdit(tr, k);
+    else openEditor(+tr.dataset.slot);
+  });
+  $('cps-rows').addEventListener('keydown', e => {
+    const tr = e.target.closest('tr.cps-tr');
+    if (!tr) return;
+    const slot = +tr.dataset.slot;
+    if (e.key === 'Enter') { e.preventDefault(); openEditor(slot); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const at = state.shown.findIndex(r => r.slot === slot);
+      const next = state.shown[at + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (next) moveCursor(next.slot, e);
+    } else if (e.key === ' ') { e.preventDefault(); selectRow(slot, e); }
+  });
+  let scrollAt = 0;
+  $('cps-tablebox').addEventListener('scroll', () => {
+    if (editing || scrollAt) return;
+    scrollAt = requestAnimationFrame(() => { scrollAt = 0; paintRows(); });
+  });
+  $('cps-backdrop').addEventListener('click', closeEditor);
+  $('cps-menu').addEventListener('click', e => { if (e.target.closest('button')) $('cps-menu').open = false; });
 
   $('cps-add').addEventListener('click', () => {
     const at = Cps.firstFreeSlot(state.cp);
@@ -313,12 +347,178 @@ function presetChanged() {
   $('cps-preset-note').textContent = p.note;
 }
 
+/* -------------------------------------------------------------------------------------- the channel table */
+
+// Only the rows in view are in the page, between two filler rows, so all 999 slots scroll without a pause.
+let rowH = 0, editing = null;
+
 function openEditor(slot) {
+  if (!Cps.getChannel(state.cp, slot)) return;
   state.cur = slot;
   state.sel.clear();
   state.sel.add(slot);
-  render();
-  $('cps-editor')?.scrollIntoView({ block: 'nearest' });
+  state.anchor = slot;
+  renderChannels();
+}
+
+function closeEditor() {
+  state.cur = -1;
+  hideEditor();
+  paintSelection();
+  syncToolbar();
+}
+
+function selectRow(slot, e) {
+  const s = state.sel;
+  if (e.shiftKey && state.anchor >= 0) {
+    if (!(e.ctrlKey || e.metaKey)) s.clear();
+    for (let i = Math.min(state.anchor, slot); i <= Math.max(state.anchor, slot); i++) s.add(i);
+  } else if (e.ctrlKey || e.metaKey) {
+    if (s.has(slot)) s.delete(slot); else s.add(slot);
+    state.anchor = slot;
+  } else {
+    s.clear(); s.add(slot); state.anchor = slot;
+  }
+  state.cur = slot;
+  paintSelection();
+  syncToolbar();
+  renderEditor();
+  const tr = $('cps-rows')?.querySelector(`tr[data-slot="${slot}"]`);
+  tr?.focus({ preventScroll: true });
+}
+
+function moveCursor(slot, e) {
+  const box = $('cps-tablebox'), tr = $('cps-rows')?.querySelector(`tr[data-slot="${slot}"]`);
+  if (!tr && box) {
+    const head = $('cps-table').tHead.offsetHeight, at = state.shown.findIndex(r => r.slot === slot);
+    if (at >= 0) { box.scrollTop = head + at * (rowH || 26) - box.clientHeight / 2; paintRows(); }
+  }
+  selectRow(slot, e);
+}
+
+function offText(ch) {
+  if (!ch.tx) return 'RX';
+  if (ch.tx === ch.rx) return '';
+  return (ch.tx > ch.rx ? '+' : '-') + Cps.freqText(Math.abs(ch.tx - ch.rx));
+}
+
+function shiftMark(ch) {
+  const shift = !ch.tx ? 'RX' : ch.tx === ch.rx ? '' : ch.tx > ch.rx ? '+' : '-';
+  return [shift, ch.rxTone || ch.txTone ? 'T' : ''].filter(Boolean).join(' ');
+}
+
+function channelRow({ slot, ch }) {
+  const tr = el('tr', 'cps-tr' + (ch ? '' : ' empty') + (state.sel.has(slot) ? ' sel' : '') + (state.cur === slot ? ' cur' : ''));
+  tr.dataset.slot = slot;
+  tr.tabIndex = -1;
+  const zones = ch ? (state.zidx.get(slot) || []).map(i => state.zoneNames[i] || `Zone ${i + 1}`).join(', ') : '';
+  const cells = [
+    ['num', String(slot + 1)], ['nm', ch ? (ch.name || '(no name)') : ''],
+    ['rx', ch ? Cps.freqText(ch.rx) : ''], ['tx', ch ? offText(ch) : ''],
+    ['rt', ch && ch.rxTone ? Cps.toneText(ch.rxTone) : ''], ['tt', ch && ch.txTone ? Cps.toneText(ch.txTone) : ''],
+    ['pw', ch ? (ch.lowPower ? 'L' : 'H') : ''], ['bw', ch ? (ch.narrow ? 'N' : 'W') : ''],
+    ['sc', ch && !ch.scan ? 'skip' : ''], ['zn', zones], ['mk', ch ? shiftMark(ch) : ''],
+  ];
+  for (const [k, text] of cells) {
+    const td = el('td', 'c-' + k, text);
+    td.dataset.k = k;
+    tr.append(td);
+  }
+  return tr;
+}
+
+function padRow(height) {
+  const tr = el('tr', 'cps-pad');
+  tr.setAttribute('aria-hidden', 'true');
+  tr.style.height = height + 'px';
+  const td = el('td');
+  td.colSpan = 11;
+  tr.append(td);
+  return tr;
+}
+
+function paintRows() {
+  const tb = $('cps-rows'), box = $('cps-tablebox');
+  if (!tb || !box) return;
+  const rows = state.shown, head = $('cps-table')?.tHead.offsetHeight || 0;
+  const before = tb.querySelector('tr.cps-tr');
+  if (before && before.offsetHeight) rowH = before.offsetHeight;
+  const h = rowH || 26;
+  const top = Math.max(0, box.scrollTop - head);
+  const first = Math.min(rows.length, Math.max(0, Math.floor(top / h) - 4));
+  const last = Math.min(rows.length, first + Math.ceil((box.clientHeight || 400) / h) + 9);
+  const frag = document.createDocumentFragment();
+  if (first) frag.append(padRow(first * h));
+  for (let i = first; i < last; i++) frag.append(channelRow(rows[i]));
+  if (last < rows.length) frag.append(padRow((rows.length - last) * h));
+  tb.textContent = '';
+  tb.append(frag);
+}
+
+function paintSelection() {
+  const tb = $('cps-rows');
+  if (!tb) return;
+  for (const tr of tb.querySelectorAll('tr.cps-tr')) {
+    const slot = +tr.dataset.slot;
+    tr.classList.toggle('sel', state.sel.has(slot));
+    tr.classList.toggle('cur', state.cur === slot);
+  }
+}
+
+// A double click on the name, receive or transmit cell edits it there.
+function startCellEdit(tr, key) {
+  const slot = +tr.dataset.slot, ch = Cps.getChannel(state.cp, slot);
+  const td = tr.querySelector(`td[data-k="${key}"]`);
+  if (!ch || !td || editing) return;
+  const input = el('input', 'cps-cellinput');
+  input.type = 'text';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', key === 'nm' ? 'Name' : key === 'rx' ? 'Receive frequency' : 'Transmit frequency');
+  if (key === 'nm') input.maxLength = 12;
+  input.value = key === 'nm' ? ch.name : Cps.freqText(key === 'rx' ? ch.rx : (ch.tx || ch.rx));
+  td.textContent = '';
+  td.append(input);
+  editing = { input };
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = save => {
+    if (done) return;
+    done = true;
+    editing = null;
+    const text = input.value;
+    if (save) commitCell(slot, key, text); else paintRows();
+  };
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+function commitCell(slot, key, text) {
+  const old = Cps.getChannel(state.cp, slot);
+  if (!old) return;
+  const ch = { ...old };
+  let problem = '';
+  if (key === 'nm') ch.name = text.trim().slice(0, 12);
+  else {
+    const f = Cps.parseFreq(text);
+    if (f <= 0) problem = 'Give a frequency, as MHz with a dot: 145.500.';
+    else {
+      problem = Cps.freqProblem(f) || '';
+      if (!problem) {
+        if (key === 'rx') { if (old.tx === old.rx) ch.tx = f; ch.rx = f; }
+        else ch.tx = f;
+        const v = Cps.validateChannel(ch);
+        if (v.errors.length) problem = v.errors.join(' ');
+      }
+    }
+  }
+  if (problem) { paneMsg(problem, 'bad'); paintRows(); return; }
+  edit(() => Cps.setChannel(state.cp, slot, ch));
+  paneMsg('Saved.', 'good');
 }
 
 function buildSettingsPane() {
@@ -523,10 +723,9 @@ function buildFilePane() {
 function wireBar() {
   const has = !!navigator.serial;
   $('cps-noserial').hidden = has;
-  $('cps-connect').hidden = !has;
-  $('cps-connect').addEventListener('click', () => (state.link ? closeLink() : connect()));
+  $('cps-read').addEventListener('click', readRadio);
   $('cps-write').addEventListener('click', writeRadio);
-  if (!has) $('cps-write').hidden = $('cps-backup-row').hidden = true;
+  if (!has) $('cps-read').hidden = $('cps-write').hidden = $('cps-backup-row').hidden = true;
 }
 
 /* ---------------------------------------------------------------------------------------------------- render */
@@ -540,7 +739,7 @@ function visibleRows() {
     inZone = state.zone === 'none' ? s => !index.has(s) : s => (index.get(s) || []).includes(+state.zone);
   }
   const out = [];
-  for (let i = 0; i < Cps.CHANNEL_COUNT && out.length < ROW_LIMIT; i++) {
+  for (let i = 0; i < Cps.CHANNEL_COUNT; i++) {
     const ch = Cps.getChannel(state.cp, i);
     if (inZone && !(ch && inZone(i))) continue;
     if (state.used === 'used' && !ch) continue;
@@ -570,11 +769,18 @@ function render() {
 
 function renderBar() {
   if (!$('cps-write')) return;
-  const connected = !!state.link;
-  $('cps-connect').textContent = connected ? 'Disconnect' : 'Connect cable';
-  $('cps-write').disabled = !connected || state.busy || !state.cp || !state.ready;
+  const cable = linkState() === 'cable';
+  $('cps-read').disabled = !cable || state.busy;
+  $('cps-write').disabled = !cable || state.busy || !state.cp || !state.ready;
   $('cps-write').title = !state.ready ? 'Read the radio or open a file first'
-    : !connected ? 'Connect the cable first' : '';
+    : !cable ? 'Connect the cable at the top first' : '';
+  const note = $('cps-link');
+  if (!note) return;
+  note.textContent = state.busy ? 'The cable is the CPS\'s while this runs.'
+    : linkState() === 'none' ? 'Connect by cable at the top to read or write the radio. Files and editing work without a radio.'
+    : linkState() === 'bluetooth' ? 'Connected by Bluetooth. The CPS needs the cable for now: Bluetooth cannot read or write the radio. Editing files works.'
+    : 'Cable connected. Read the radio, or write the copy you have.';
+  note.className = 'msg' + (linkState() === 'bluetooth' ? ' warn' : '');
 }
 
 // The list's zone filter: one entry a zone, and whether a channel is in none.
@@ -595,45 +801,24 @@ function refreshZoneFilter() {
 }
 
 function renderChannels() {
-  const list = $('cps-list');
-  if (!list) return;
+  if (!$('cps-rows')) return;
   refreshZoneFilter();
-  const rows = visibleRows();
-  list.textContent = '';
-  for (const { slot, ch } of rows) {
-    const li = el('li', 'cps-row' + (state.cur === slot ? ' on' : '') + (ch ? '' : ' empty'));
-    li.dataset.slot = slot;
-    const wrap = el('label', 'cps-cbwrap');
-    const cb = el('input', 'cps-cb');
-    cb.type = 'checkbox';
-    cb.dataset.slot = slot;
-    cb.checked = state.sel.has(slot);
-    cb.setAttribute('aria-label', `Select channel ${slot + 1}`);
-    wrap.append(cb);
-    const b = el('button', 'cps-open');
-    b.type = 'button';
-    b.dataset.slot = slot;
-    b.append(el('span', 'cps-n', String(slot + 1)));
-    if (ch) {
-      b.append(el('span', 'cps-nm', ch.name || '(no name)'));
-      b.append(el('span', 'cps-fq', Cps.freqText(ch.rx)));
-      const tags = [ch.tx ? Cps.freqText(ch.tx) : 'RX only'];
-      if (ch.rxTone) tags.push(Cps.toneText(ch.rxTone) + (ch.txTone === ch.rxTone ? '' : ' / ' + Cps.toneText(ch.txTone)));
-      if (ch.narrow) tags.push('N');
-      if (ch.lowPower) tags.push('L');
-      if (!ch.scan) tags.push('no scan');
-      b.append(el('span', 'cps-tag', tags.join(' · ')));
-    } else {
-      b.append(el('span', 'cps-nm', 'Empty'), el('span', 'cps-fq', ''), el('span', 'cps-tag', ''));
-    }
-    li.append(wrap, b);
-    list.append(li);
-  }
+  state.zidx = Cps.zoneIndex(state.cp);
+  state.zoneNames = Cps.zonesOf(state.cp).map(z => z.name);
+  if (state.cur >= 0 && !Cps.getChannel(state.cp, state.cur)) state.cur = -1;
+  state.shown = visibleRows();
+  paintRows();
+  syncToolbar();
+  if (state.cur >= 0) renderEditor(); else hideEditor();
+}
+
+function syncToolbar() {
+  if (!$('cps-count')) return;
+  const rows = state.shown;
   const total = Cps.channelList(state.cp).length;
   const shown = rows.filter(r => r.ch).length;
   $('cps-count').textContent = state.used === 'used'
     ? `${total} channel(s)` : `${shown} shown of ${total} used`;
-  $('cps-more').textContent = rows.length >= ROW_LIMIT ? `Only the first ${ROW_LIMIT} are listed: narrow the search.` : '';
   $('cps-all').checked = rows.some(r => r.ch) && rows.filter(r => r.ch).every(r => state.sel.has(r.slot));
 
   const one = selectedSlots();
@@ -646,7 +831,13 @@ function renderChannels() {
   $('cps-undo').disabled = !state.undo.length;
   $('cps-redo').disabled = !state.redo.length;
   renderBulk();
-  if (state.cur >= 0) renderEditor();
+}
+
+function hideEditor() {
+  const box = $('cps-editor');
+  if (box) { box.hidden = true; box.dataset.slot = ''; }
+  const backdrop = $('cps-backdrop');
+  if (backdrop) backdrop.hidden = true;
 }
 
 function renderEditor() {
@@ -654,8 +845,10 @@ function renderEditor() {
   if (!box) return;
   const slot = state.cur;
   const ch = Cps.getChannel(state.cp, slot);
+  if (!ch) { hideEditor(); return; }
   box.hidden = false;
-  if (!ch) { box.hidden = true; return; }
+  const backdrop = $('cps-backdrop');
+  if (backdrop) backdrop.hidden = false;
   if (box.dataset.slot !== String(slot)) {
     box.dataset.slot = String(slot);
     box.innerHTML = `
@@ -701,7 +894,7 @@ function renderEditor() {
     for (let i = 0; i <= 9; i++) $('ce-sql').append(new Option(String(i), i));
     Cps.PTT_ID.forEach((t, i) => $('ce-ptt').append(new Option(t, i)));
 
-    $('ce-close').addEventListener('click', () => { state.cur = -1; box.dataset.slot = ''; box.hidden = true; render(); });
+    $('ce-close').addEventListener('click', closeEditor);
     $('ce-save').addEventListener('click', saveEditor);
     $('ce-dup').addEventListener('click', () => $('cps-dup').click());
     $('ce-del').addEventListener('click', deleteSelected);
@@ -1237,29 +1430,39 @@ function renderFile() {
 
 /* ------------------------------------------------------------------------------------------------ the cable */
 
+// The page owns the one connection (remote.js). The CPS borrows the cable's raw bytes for a read or a write, and
+// remote.js takes them back after it, also after an error or a cancel. No port is opened or closed here.
+let port = null;
+
+export function usePort(p) { port = p; renderBar(); }
+export function linkChanged() { renderBar(); }
+
+function linkState() { return port ? port.state() : 'none'; }
 function flash(t) { msg(t); }
 
-async function readFresh() {
+async function readFresh(link) {
   flash('Reading the radio (about ten seconds)…');
-  const cp = await Cps.readCodeplug(state.link, { progress: p => { $('cps-prog').hidden = false; $('cps-prog').value = p; } });
-  await Cps.end(state.link);
-  $('cps-prog').hidden = true;
-  return cp;
+  $('cps-prog').hidden = false;
+  $('cps-prog').value = 0;
+  return Cps.readCodeplug(link, { progress: p => { $('cps-prog').value = p; } });
 }
 
-async function connect() {
-  if (!navigator.serial) return msg('This browser has no Web Serial. Use Chrome or Edge on a computer.', 'bad');
+function resetSession() {
+  state.sel.clear();
+  state.anchor = -1;
+  state.cur = -1;
+  hideEditor();
+}
+
+async function readRadio() {
   if (state.busy) return;
+  if (linkState() !== 'cable') return msg('Connect by cable at the top to read the radio.', 'bad');
   state.busy = true;
   renderBar();
-  let link = null;
+  let raw = null;
   try {
-    const port = await navigator.serial.requestPort();
-    link = new WebSerialLink(port);
-    await link.open(Cps.PROG_BAUD);
-    state.link = link;
-    resetSession();
-    const fresh = await readFresh();
+    raw = await port.borrow();
+    const fresh = await readFresh(raw);
     if (!state.cp || !Cps.channelList(state.cp).length || Cps.sameCodeplug(state.cp, state.base || fresh)) {
       state.cp = fresh;
       state.base = Cps.cloneCodeplug(fresh);
@@ -1269,45 +1472,32 @@ async function connect() {
     }
     state.ready = true;
     state.fromRadio = true;
+    resetSession();
+    state.undo.length = state.redo.length = 0;
     changed();
     flash(`Read ${Cps.channelList(fresh).length} channel(s), the zones, the settings, VFOs and DTMF. Nothing was written.`, 'good');
   } catch (e) {
-    if (link) { try { await link.close(); } catch { /* */ } }
-    state.link = null;
-    msg('Not connected: ' + e.message, 'bad');
+    msg(e.message, 'bad');
   } finally {
+    if (raw) { try { await Cps.end(raw); } catch { /* */ } }
+    await port?.release();
     state.busy = false;
     $('cps-prog').hidden = true;
     renderBar();
   }
 }
 
-function resetSession() {
-  state.sel.clear();
-  state.cur = -1;
-  const box = $('cps-editor');
-  if (box) { box.hidden = true; box.dataset.slot = ''; }
-}
-
-async function closeLink() {
-  const l = state.link;
-  state.link = null;
-  renderBar();
-  if (!l) return;
-  try { await l.write(new Uint8Array([0x45])); } catch { /* */ }
-  try { await l.close(); } catch { /* */ }
-  msg('Disconnected.');
-}
-
 async function writeRadio() {
-  if (!state.link) return msg('Connect the cable first.', 'bad');
   if (state.busy) return;
   if (!state.ready) return msg('Read the radio or open a file first.', 'bad');
+  if (linkState() !== 'cable') return msg('Connect by cable at the top to write the radio.', 'bad');
   state.busy = true;
   renderBar();
+  let raw = null;
   try {
+    raw = await port.borrow();
     // Safety rule 1: a read taken here, then what would change, then the question.
-    const fresh = await readFresh();
+    const fresh = await readFresh(raw);
     const changes = Cps.changedBlocks(fresh, state.cp);
     const summary = Cps.changeSummary(fresh, state.cp);
     state.base = Cps.cloneCodeplug(fresh);
@@ -1327,11 +1517,10 @@ async function writeRadio() {
     }
     flash('Writing…');
     $('cps-prog').hidden = false;
-    await Cps.writeChanges(state.link, changes, {
+    await Cps.writeChanges(raw, changes, {
       progress: p => { $('cps-prog').value = p; },
       log: t => flash(t),
     });
-    await Cps.end(state.link);
     $('cps-prog').hidden = true;
     state.base = Cps.cloneCodeplug(state.cp);
     state.fromRadio = true;
@@ -1341,6 +1530,8 @@ async function writeRadio() {
   } catch (e) {
     flash(e.message, 'bad');
   } finally {
+    if (raw) { try { await Cps.end(raw); } catch { /* */ } }
+    await port?.release();
     state.busy = false;
     $('cps-prog').hidden = true;
     renderBar();
@@ -1395,10 +1586,7 @@ document.addEventListener('keydown', e => {
   const t = e.target;
   const typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
   if (e.key === 'Escape' && state.cur >= 0 && !typing) {
-    state.cur = -1;
-    const box = $('cps-editor');
-    if (box) { box.hidden = true; box.dataset.slot = ''; }
-    render();
+    closeEditor();
     return;
   }
   if (typing) return;
@@ -1430,7 +1618,7 @@ function start() {
   if (restored && state.restoredAt) {
     flash(`Kept the changes from ${new Date(state.restoredAt).toLocaleString()}. Read the radio or open a file to compare them.`);
   } else if (!restored) {
-    flash('Connect the cable to read the radio, or open a CSV or a backup on the File tab.');
+    flash('Connect by cable at the top to read the radio, or open a CSV or a backup on the File tab.');
   }
   render();
 }
