@@ -530,6 +530,12 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Settings, DTMF and VFO: one change each, written, and the radio keeps them after a restart
 - [ ] A phone at 375 px: a row shows #, name, receive and a small shift and tone mark; the editor is a sheet over the page; the page does not scroll sideways
 
+## CPS (Bluetooth)
+
+- [ ] Connected by Bluetooth, Read radio: the channels come, and the remote works again afterwards
+- [ ] One channel renamed and written over Bluetooth: each block reads back, and the radio shows the name
+- [ ] The same with the older system and BT CHIRP open on the radio
+
 ## CPS (TX lock warning)
 
 - [ ] Needs the new system. Read the radio, save a channel that transmits outside what the TX lock allows: the editor says the radio will not transmit there, and why. With TX lock UNLOCKED there is no warning

@@ -184,7 +184,10 @@ export class BleRemote extends LineLink {
     const svc = await gatt.getPrimaryService(NUS);
     this.rx = await svc.getCharacteristic(NUS_RX);
     this.tx = await svc.getCharacteristic(NUS_TX);
-    this.tx.addEventListener('characteristicvaluechanged', e => this.onBytes(e.target.value));
+    this.tx.addEventListener('characteristicvaluechanged', e => {
+      const v = e.target.value;          // a DataView: as bytes
+      this.onBytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    });
     await this.tx.startNotifications();
   }
   // Links can stop in the middle of much data, some with the browser none the wiser: a new one to the same radio. hold: one that

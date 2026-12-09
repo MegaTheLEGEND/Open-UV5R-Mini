@@ -769,7 +769,7 @@ function render() {
 
 function renderBar() {
   if (!$('cps-write')) return;
-  const cable = linkState() === 'cable';
+  const cable = linkState() !== 'none';
   $('cps-read').disabled = !cable || state.busy;
   $('cps-write').disabled = !cable || state.busy || !state.cp || !state.ready;
   $('cps-write').title = !state.ready ? 'Read the radio or open a file first'
@@ -777,10 +777,10 @@ function renderBar() {
   const note = $('cps-link');
   if (!note) return;
   note.textContent = state.busy ? 'The cable is the CPS\'s while this runs.'
-    : linkState() === 'none' ? 'Connect by cable at the top to read or write the radio. Files and editing work without a radio.'
-    : linkState() === 'bluetooth' ? 'Connected by Bluetooth. The CPS needs the cable for now: Bluetooth cannot read or write the radio. Editing files works.'
+    : linkState() === 'none' ? 'Connect at the top to read or write the radio. Files and editing work without a radio.'
+    : linkState() === 'bluetooth' ? 'Connected by Bluetooth. Reading and writing is slower than by cable. If the radio does not answer, update its system, or open BT CHIRP on it.'
     : 'Cable connected. Read the radio, or write the copy you have.';
-  note.className = 'msg' + (linkState() === 'bluetooth' ? ' warn' : '');
+  note.className = 'msg' + '';
 }
 
 // The list's zone filter: one entry a zone, and whether a channel is in none.
@@ -1467,7 +1467,7 @@ function resetSession() {
 
 async function readRadio() {
   if (state.busy) return;
-  if (linkState() !== 'cable') return msg('Connect by cable at the top to read the radio.', 'bad');
+  if (linkState() === 'none') return msg('Connect at the top to read the radio.', 'bad');
   state.busy = true;
   renderBar();
   let raw = null;
@@ -1502,7 +1502,7 @@ async function readRadio() {
 async function writeRadio() {
   if (state.busy) return;
   if (!state.ready) return msg('Read the radio or open a file first.', 'bad');
-  if (linkState() !== 'cable') return msg('Connect by cable at the top to write the radio.', 'bad');
+  if (linkState() === 'none') return msg('Connect at the top to write the radio.', 'bad');
   state.busy = true;
   renderBar();
   let raw = null;

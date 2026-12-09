@@ -96,8 +96,7 @@ async function pollBody() {
 // or a cancel too.
 let cpsRaw = null, cpsHeard = false, active = null;
 async function cpsBorrow() {
-  if (!link) throw new Error('Connect by cable at the top to read or write the radio.');
-  if (!(link instanceof SerialRemote)) throw new Error('The CPS needs the cable for now: Bluetooth cannot carry it yet.');
+  if (!link) throw new Error('Connect at the top to read or write the radio.');
   if (cpsRaw) throw new Error('The CPS already has the cable.');
   if (updating()) throw new Error('Wait for the app or system update to finish.');
   const l = link;
