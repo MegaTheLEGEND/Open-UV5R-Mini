@@ -829,8 +829,10 @@ export async function hello(link, log = () => {}) {
   for (let i = 0; i < 4; i++) {
     await link.read(0);
     await link.write(text);
-    const r = await readN(link, 1, 1500);
-    if (r.length && r[r.length - 1] === ACK) return true;
+    // A second hello inside a session is read by the radio as commands ("PROG" is a picture read) and answered, so
+    // wait long enough for a slow link, and throw away whatever else comes before the first block is asked for.
+    const r = await readN(link, 1, link.link?.ble ? 3500 : 1500);
+    if (r.includes(ACK)) { await quiet(link); return true; }
     log(`no answer to the hello (try ${i + 1} of 4)`);
   }
   if (link.link?.ble) throw new Error('The radio did not answer over Bluetooth. On the radio open MENU, BLUETOOTH, '
@@ -843,11 +845,37 @@ export async function end(link) { try { await link.write(new Uint8Array([0x45]))
 
 export async function readBlock(link, addr, len) {
   if (!(addr === 0x9040 && len === 4) && (!writeAllowed(addr, len) || addr + len > 0x10000)) throw new Error(`refusing to read 0x${addr.toString(16)}`);
-  await link.write(new Uint8Array([0x52, addr >> 8, addr & 0xFF, len]));
-  const r = await readN(link, 4 + len, 3000);
-  if (r.length < 4 + len) throw new Error(`no answer for the read at 0x${addr.toString(16)}`);
-  if (r[0] !== 0x52 || ((r[1] << 8) | r[2]) !== addr) throw new Error(`the reply at 0x${addr.toString(16)} is for another address`);
-  return scramble(r.subarray(4, 4 + len));
+  const head = [0x52, addr >> 8, addr & 0xFF, len];
+  let got = new Uint8Array(0);
+  for (let tryN = 0; tryN < 3; tryN++) {
+    await link.write(new Uint8Array(head));
+    // the reply is looked for, not assumed to start the stream: a Bluetooth link can still be delivering other bytes
+    const end = now() + 3000;
+    got = new Uint8Array(0);
+    while (now() < end) {
+      for (let i = 0; i + 4 + len <= got.length; i++) {
+        if (head.every((v, k) => got[i + k] === v)) return scramble(got.subarray(i + 4, i + 4 + len));
+      }
+      const more = await link.read(100);
+      if (more && more.length) {
+        const j = new Uint8Array(got.length + more.length);
+        j.set(got); j.set(more, got.length); got = j;
+      } else await sleep(2);
+    }
+    await quiet(link);
+  }
+  const seen = [...got.subarray(0, 8)].map(v => v.toString(16).padStart(2, '0')).join(' ');
+  throw new Error(`no good answer for the read at 0x${addr.toString(16)} (${got.length} bytes came${seen ? ': ' + seen : ''})`);
+}
+
+// until nothing has come for 300 ms (3 s at most)
+async function quiet(link) {
+  const end = now() + 3000;
+  let last = now();
+  while (now() < end && now() - last < 300) {
+    const more = await link.read(50);
+    if (more && more.length) last = now(); else await sleep(10);
+  }
 }
 
 export async function writeBlock(link, addr, data) {

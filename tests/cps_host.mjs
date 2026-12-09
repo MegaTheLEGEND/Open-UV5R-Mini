@@ -395,6 +395,17 @@ test('the TX lock warns only when it would block', () => {
   assert.equal(why(ch({ tx: 0 }), 'LOCKED', 'US'), '', 'receive only');
 });
 
+await atest('a read finds its reply behind bytes that were still on the way', async () => {
+  let pending = new Uint8Array(0);
+  const link = {
+    async write(b) { pending = new Uint8Array([0x40, 0x6F, 0x6B, 0x52, 0x41, 0x4D, 0x06, b[0], b[1], b[2], b[3], ...new Array(b[3]).fill(0)]); },
+    async read() { const out = pending; pending = new Uint8Array(0); return out; },
+  };
+  const d = await Cps.readBlock(link, 0, 64);
+  assert.equal(d.length, 64);
+  assert.ok(d.every(v => v === 0));
+});
+
 test('transmit outside the amateur bands is a warning', () => {
   const v = Cps.validateChannel(Cps.newChannel({ rx: 46256250, tx: 46256250 }), { mode: 'HAM', region: 'US' });
   assert.equal(v.errors.length, 0);
