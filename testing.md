@@ -514,6 +514,16 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] The zones of both sides are still selected after a restart
 - [ ] CHIRP upload and download afterwards: channels and the zone table are as before
 
+## CPS (Tools, channels)
+
+- [ ] A cable read: the channel list is the radio's, and Write says the radio already has it, so nothing is written
+- [ ] One name changed and written: the page asks first and counts one channel changed; the radio shows the name after a restart
+- [ ] A channel deleted and one added, written, then read again: the summary and the second read agree
+- [ ] The backup downloaded before the write opens again with File, Open a backup
+- [ ] CHIRP's own download afterwards: the channels are as the page has them, and its upload still works
+- [ ] Settings, DTMF and VFO: one change each, written, and the radio keeps them after a restart
+- [ ] A phone at 360 px: the list is readable, the editor fits, and the page does not scroll sideways
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.

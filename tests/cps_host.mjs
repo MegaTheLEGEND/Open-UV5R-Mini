@@ -1,0 +1,568 @@
+// The CPS data code (web/lib/cps.js) against the radio's own layouts and a fake cable that speaks
+// src/app/program.c's protocol: round trips, CSV, only changed blocks written, and the addresses never touched.
+//
+//   node tests/cps_host.mjs
+
+import assert from 'node:assert/strict';
+import * as Cps from '../web/lib/cps.js';
+
+let passed = 0, failed = 0;
+function test(name, fn) {
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') throw new Error('a test returned a promise: use atest');
+    passed++;
+    console.log('  ok   ' + name);
+  } catch (e) {
+    failed++;
+    console.log('  FAIL ' + name + ': ' + e.message);
+  }
+}
+async function atest(name, fn) {
+  try { await fn(); passed++; console.log('  ok   ' + name); }
+  catch (e) { failed++; console.log('  FAIL ' + name + ': ' + e.message); }
+}
+
+const KEY = [0x43, 0x4F, 0x20, 0x37];
+function crypt(bytes) {
+  const out = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) {
+    const k = KEY[i & 3], b = bytes[i];
+    out[i] = k !== 0x20 && b !== 0 && b !== 0xFF && b !== k && b !== (~k & 0xFF) ? b ^ k : b;
+  }
+  return out;
+}
+
+// A radio's external flash with the programming protocol in front of it. 0xF000 holds a pattern that must survive.
+const UNCAL = 0x5A;
+class FakeRadio {
+  constructor() {
+    this.mem = new Uint8Array(0x10000).fill(0xFF);
+    this.mem.fill(UNCAL, 0xF000, 0x10000);
+    this.in = new Uint8Array(0);
+    this.out = new Uint8Array(0);
+    this.writes = [];
+    this.ended = false;
+    this.hello = false;
+  }
+  async read(ms) {
+    if (!this.out.length && ms > 0) await new Promise(r => setTimeout(r, Math.min(ms, 5)));
+    const b = this.out;
+    this.out = new Uint8Array(0);
+    return b;
+  }
+  async write(bytes) {
+    const b = new Uint8Array(this.in.length + bytes.length);
+    b.set(this.in); b.set(bytes, this.in.length); this.in = b;
+    this.step();
+  }
+  reply(bytes) {
+    const b = new Uint8Array(this.out.length + bytes.length);
+    b.set(this.out); b.set(bytes, this.out.length); this.out = b;
+  }
+  step() {
+    for (;;) {
+      const b = this.in;
+      if (!b.length) return;
+      const text = new TextDecoder().decode(b.subarray(0, Math.min(16, b.length)));
+      if (!this.hello && text.startsWith('PROGRAMCOLORPROU'.slice(0, Math.min(16, b.length)))) {
+        if (b.length < 16) return;
+        this.in = b.subarray(16);
+        this.hello = true;
+        this.reply(new Uint8Array([0x06]));
+        continue;
+      }
+      const cmd = b[0];
+      if (cmd === 0x45) { this.in = b.subarray(1); this.ended = true; this.hello = false; continue; }
+      if (cmd !== 0x52 && cmd !== 0x57) { this.in = b.subarray(1); continue; }
+      if (b.length < 4) return;
+      const addr = (b[1] << 8) | b[2], len = b[3];
+      if (addr + len > 0x10000 || len > 0x80) throw new Error('the page asked for 0x' + addr.toString(16) + '+' + len);
+      if (cmd === 0x52) {
+        this.in = b.subarray(4);
+        const out = new Uint8Array(4 + len);
+        out.set([0x52, b[1], b[2], len]);
+        out.set(crypt(this.mem.subarray(addr, addr + len)), 4);
+        this.reply(out);
+      } else {
+        if (b.length < 4 + len) return;
+        if (addr >= 0xB000) throw new Error('the page wrote 0x' + addr.toString(16) + ', which it may never touch');
+        this.in = b.subarray(4 + len);
+        this.mem.set(crypt(b.subarray(4, 4 + len)), addr);
+        this.writes.push({ addr, len });
+        this.reply(new Uint8Array([0x06]));
+      }
+    }
+  }
+}
+
+function memoryCodeplug() {
+  const cp = Cps.blankCodeplug();
+  const put = (slot, over) => Cps.setChannel(cp, slot, Cps.newChannel({
+    rx: 14550000, tx: 14550000, name: 'TEST ' + (slot + 1), scan: true, hasExt: false, ...over,
+  }));
+  put(0, { rx: 14652000, tx: 14652000, name: 'CALL 2M' });
+  put(1, { rx: 46256250, tx: 0, name: 'FRS 1', narrow: true });
+  put(2, { rx: 43350000, tx: 43410000, name: 'RPT', rxTone: 885, txTone: 885 });
+  cp.vfo.set(Cps.encodeVfo(cp.vfo.subarray(0, 32), {
+    freq: 14550000, offset: 600000, shift: 1, rxTone: 0, txTone: 0, power: 0, narrow: false, step: 4, squelch: 3,
+  }), 0);
+  cp.vfo.set(Cps.encodeVfo(cp.vfo.subarray(32, 64), {
+    freq: 43350000, offset: 0, shift: 0, rxTone: 0, txTone: 0, power: 1, narrow: true, step: 6, squelch: 5,
+  }), 32);
+  cp.settings[0x00] = 4;
+  cp.settings[0x03] = 2;
+  cp.dtmf.set(Cps.encodeAni({ id: '12345', pttUp: true, pttDown: false, codeTime: 1, gapTime: 2, separator: 3,
+    group: 4, up: '12345', down: '99' }, cp.dtmf), 0);
+  return cp;
+}
+
+/* -------------------------------------------------------------------------------------------------------- bytes */
+console.log('bytes');
+test('BCD frequency round trip', () => {
+  const b = new Uint8Array(4);
+  for (const f of [14550000, 46256250, 16240000, 99999999, 1800000]) {
+    Cps.putBcdFreq(b, 0, f);
+    assert.equal(Cps.bcdFreq(b), f);
+  }
+  assert.equal([...b].length, 4);
+});
+test('BCD rejects a nibble that is not a digit', () => {
+  assert.equal(Cps.bcdFreq(new Uint8Array([0x1A, 0, 0, 0])), -1);
+});
+test('frequency text keeps 3 to 5 decimals', () => {
+  assert.equal(Cps.freqText(14550000), '145.500');
+  assert.equal(Cps.freqText(46256250), '462.5625');
+  assert.equal(Cps.freqText(16240000), '162.400');
+  assert.equal(Cps.freqText(0), '');
+});
+test('frequency text parses back', () => {
+  for (const f of [14550000, 46256250, 16240000, 99999999]) assert.equal(Cps.parseFreq(Cps.freqText(f)), f);
+  assert.equal(Cps.parseFreq('145,5'), 14550000);
+  assert.equal(Cps.parseFreq(''), 0);
+  assert.equal(Cps.parseFreq('nonsense'), -1);
+});
+
+/* -------------------------------------------------------------------------------------------------------- tones */
+console.log('tones');
+test('CTCSS and DCS as src/radio/tones.c keeps them', () => {
+  assert.equal(Cps.CTCSS.length, 51);
+  assert.equal(Cps.DCS.length, 105);
+  assert.equal(Cps.CTCSS[9], 885);
+  assert.equal(Cps.toneText(885), '88.5');
+  assert.equal(Cps.toneText(0), 'Off');
+  assert.equal(Cps.toneText(1), 'D023N');
+  assert.equal(Cps.toneText(1 + Cps.DCS.length), 'D023I');
+  assert.equal(Cps.toneCode(1), 19);
+  assert.equal(Cps.toneCode(1 + Cps.DCS.length), 19);
+});
+test('every tone the page offers the radio has', () => {
+  const opts = Cps.toneOptions();
+  assert.equal(opts.length, 1 + Cps.CTCSS.length + 2 * Cps.DCS.length);
+  for (const o of opts.slice(1)) assert.notEqual(Cps.toneKind(o.value), Cps.TONE_NONE, 'tone ' + o.value);
+});
+test('a tone the radio does not have normalises to none', () => {
+  assert.equal(Cps.toneNormalise(500), 0);
+  assert.equal(Cps.toneNormalise(0xFFFF), 0);
+  assert.equal(Cps.toneNormalise(885), 885);
+});
+
+/* ----------------------------------------------------------------------------------------------------- channels */
+console.log('channels');
+test('a channel record survives decode, encode and decode', () => {
+  const rec = Cps.encodeChannel(Cps.newChannel({
+    rx: 43350000, tx: 43410000, rxTone: 885, txTone: 1, lowPower: true, pttId: 3, narrow: true, scan: true,
+    name: 'RPT 70', hasExt: false,
+  }), null);
+  const ch = Cps.decodeChannel(rec);
+  assert.equal(ch.rx, 43350000);
+  assert.equal(ch.tx, 43410000);
+  assert.equal(ch.rxTone, 885);
+  assert.equal(ch.txTone, 1);
+  assert.equal(ch.lowPower, true);
+  assert.equal(ch.pttId, 3);
+  assert.equal(ch.narrow, true);
+  assert.equal(ch.scan, true);
+  assert.equal(ch.name, 'RPT 70');
+  assert.equal(ch.hasExt, false);
+  const again = Cps.encodeChannel(ch, rec);
+  assert.deepEqual([...again], [...rec]);
+});
+test('a receive-only channel is TX FF FF FF FF', () => {
+  const rec = Cps.encodeChannel(Cps.newChannel({ rx: 16240000, tx: 0, name: 'WX1' }), null);
+  assert.deepEqual([...rec.subarray(4, 8)], [0xFF, 0xFF, 0xFF, 0xFF]);
+  assert.equal(Cps.decodeChannel(rec).tx, 0);
+});
+test('bytes the page does not model are kept', () => {
+  const old = new Uint8Array(32).fill(0);
+  old[0] = 0x45; old[1] = 0x51; old[2] = 0x00; old[3] = 0x00;   // 145.50000
+  old[4] = 0x45; old[5] = 0x51; old[6] = 0x00; old[7] = 0x00;
+  old[12] = 0x07;            // signal code
+  old[13] = 0xFC;            // PTT ID bits above the two the page keeps
+  old[14] = 0x80;            // a bit above the power
+  old[15] = 0x03;            // bits beside narrow and scan
+  old.fill(0x77, 16, 20);    // our own bytes, with no check byte: not ours
+  const ch = Cps.decodeChannel(old);
+  assert.equal(ch.hasExt, false);
+  const rec = Cps.encodeChannel(ch, old);
+  assert.equal(rec[12], 0x07);
+  assert.equal(rec[13], 0xFC);
+  assert.equal(rec[14], 0x80);
+  assert.equal(rec[15], 0x03);
+  assert.deepEqual([...rec.subarray(16, 20)], [0x77, 0x77, 0x77, 0x77], 'bytes 16-19 kept when not edited');
+});
+test('our own bytes 16-19 are read and written with the check byte', () => {
+  const rec = Cps.encodeChannel(Cps.newChannel({ rx: 14550000, name: 'X', hasExt: true, mode: 3, mod: 2, step: 5, squelch: 7 }), null);
+  const ch = Cps.decodeChannel(rec);
+  assert.equal(ch.hasExt, true);
+  assert.equal(ch.mode, 3);
+  assert.equal(ch.mod, 2);
+  assert.equal(ch.step, 5);
+  assert.equal(ch.squelch, 7);
+  assert.equal(rec[19], (0x5A ^ ((rec[16] + rec[17] + rec[18]) & 0xFF)) & 0xFF);
+});
+test('a name ends at 12 characters and pads with zero', () => {
+  const rec = Cps.encodeChannel(Cps.newChannel({ rx: 14550000, name: 'ABCDEFGHIJKL' }), null);
+  assert.equal(Cps.decodeChannel(rec).name, 'ABCDEFGHIJKL');
+  assert.equal(rec[31], 0x4C);
+  const short = Cps.encodeChannel(Cps.newChannel({ rx: 14550000, name: 'AB' }), null);
+  assert.equal(short[22], 0);
+  assert.equal(short[23], 0);
+});
+test('an empty slot decodes to nothing', () => {
+  assert.equal(Cps.decodeChannel(new Uint8Array(32).fill(0xFF)), null);
+  assert.equal(Cps.decodeChannel(Cps.encodeChannel(Cps.newChannel({ rx: 0 }), null)), null);
+});
+
+/* ----------------------------------------------------------------------------------------------------- settings */
+console.log('settings');
+test('the settings table names the bytes src/app/app.c has', () => {
+  const byOff = new Map(Cps.SETTINGS.map(s => [s.off, s]));
+  assert.equal(byOff.get(0x03).options.length, 5);         // BACKLIGHT, L_BACKLIGHT
+  assert.equal(byOff.get(0x05).options.length, 13);        // TX TIMEOUT, 13 values
+  assert.equal(byOff.get(0x0A).options.length, 3);         // SCAN MODE, L_SCANMODE
+  assert.equal(byOff.get(0x15).options.length, 11);        // RPT TAIL, 11 values
+  assert.equal(byOff.get(0x21).options.length, 11);        // MENU EXIT, L_MENU_EXIT
+  assert.equal(byOff.get(0x02).options.length, 9);         // VOX LEVEL, 1..9
+  assert.equal(byOff.get(0x20).options.length, 16);        // VOX DELAY, 500..2000 ms
+  assert.equal(byOff.get(0x39).options.length, 8);         // DTMF HOLD, 3..10 s
+});
+test('a setting reads and writes its byte only', () => {
+  const cp = Cps.blankCodeplug();
+  cp.settings.fill(0xEE);
+  const def = Cps.SETTINGS.find(s => s.off === 0x0A);
+  Cps.setSetting(cp, def, 2);
+  assert.equal(cp.settings[0x0A], 2);
+  for (let i = 0; i < cp.settings.length; i++) if (i !== 0x0A) assert.equal(cp.settings[i], 0xEE, 'byte ' + i);
+  assert.equal(Cps.settingText(def, 2), 'Search');
+  assert.equal(Cps.settingText(def, 9), 'Unknown (9)');
+});
+
+/* ---------------------------------------------------------------------------------------------------- DTMF/ANI */
+console.log('DTMF and ANI');
+test('the ANI block survives a round trip and keeps the byte it does not model', () => {
+  const buf = new Uint8Array(Cps.AREAS.dtmf.len).fill(0xFF);
+  buf[5] = 0x42;
+  const ani = { id: '12345', pttUp: true, pttDown: true, codeTime: 2, gapTime: 4, separator: 5, group: 6,
+    up: '12345ABCD*#', down: '99#' };
+  const out = Cps.encodeAni(ani, buf);
+  const back = Cps.decodeAni(out);
+  assert.deepEqual(back, ani);
+  assert.deepEqual([...out.subarray(0, 5)], [1, 2, 3, 4, 5], 'the ID is DTMF codes, as the two lists are');
+  assert.equal(back.up, '12345ABCD*#');
+  assert.equal(out[5], 0x42, 'byte 5 is not traced: kept');
+});
+test('the code lists are at 0xA180 and 0xA190 as 0-15, 0xFF ending', () => {
+  const buf = new Uint8Array(Cps.AREAS.dtmf.len).fill(0xFF);
+  const out = Cps.encodeAni({ ...Cps.decodeAni(buf), up: '0A*', down: '#' }, buf);
+  assert.deepEqual([...out.subarray(0x180, 0x184)], [0, 10, 14, 0xFF]);
+  assert.deepEqual([...out.subarray(0x190, 0x192)], [15, 0xFF], "'#' is 15");
+});
+
+/* -------------------------------------------------------------------------------------------------------- VFOs */
+console.log('VFOs');
+test('a VFO record survives decode, encode and decode', () => {
+  const rec = new Uint8Array(32);
+  const v = { freq: 43350000, offset: 1600000, shift: -1, rxTone: 885, txTone: 0, power: 1, narrow: true, step: 6, squelch: 5 };
+  const enc = Cps.encodeVfo(rec, v);
+  const back = Cps.decodeVfo(enc);
+  assert.deepEqual(back, v);
+  assert.deepEqual([...enc.subarray(0, 3)], [4, 3, 3], 'the frequency is one decimal digit a byte');
+});
+test('byte 18 follows src/store/settings.c: kept on the same frequency, 4 on airband', () => {
+  const rec = new Uint8Array(32);
+  rec[18] = 0x11;
+  const same = Cps.decodeVfo(Cps.encodeVfo(rec, { freq: 14550000, offset: 0, shift: 0, rxTone: 0, txTone: 0, power: 0, narrow: false, step: 4, squelch: 0xFF }));
+  assert.equal(same.freq, 14550000);
+  const move = Cps.encodeVfo(rec, { freq: 11800000, offset: 0, shift: 0, rxTone: 0, txTone: 0, power: 0, narrow: false, step: 4, squelch: 0xFF });
+  assert.equal(move[18], 4, 'airband');
+});
+
+/* ---------------------------------------------------------------------------------------------------------- CSV */
+console.log('CSV');
+test('a CHIRP CSV in and out keeps the channels', () => {
+  const cp = memoryCodeplug();
+  const text = Cps.csvFromCodeplug(cp);
+  const head = text.split('\r\n')[0];
+  assert.equal(head, Cps.CSV_HEAD.join(','));
+  const rows = Cps.channelsFromCsv(text);
+  assert.equal(rows.length, 3);
+  const back = Cps.blankCodeplug();
+  Cps.applyCsv(back, rows);
+  for (const slot of [0, 1, 2]) {
+    const a = Cps.getChannel(cp, slot), b = Cps.getChannel(back, slot);
+    assert.equal(b.rx, a.rx, 'rx of ' + slot);
+    assert.equal(b.tx, a.tx, 'tx of ' + slot);
+    assert.equal(b.name, a.name, 'name of ' + slot);
+    assert.equal(b.rxTone, a.rxTone, 'rx tone of ' + slot);
+    assert.equal(b.txTone, a.txTone, 'tx tone of ' + slot);
+    assert.equal(b.narrow, a.narrow, 'bandwidth of ' + slot);
+  }
+});
+test('CSV tones: Tone is TX only, TSQL both, TSQL-R send, DTCS a code', () => {
+  const text = 'Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode,TStep,Skip,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n'
+    + '1,ONE,145.500000,,0.000000,Tone,88.5,100.0,,NN,FM,5.00,,,,\r\n'
+    + '2,TWO,145.600000,,0.000000,TSQL,88.5,77.0,,NN,NFM,5.00,,,,\r\n'
+    + '3,THREE,145.700000,-,0.600000,TSQL-R,71.9,88.5,,NN,FM,5.00,,,,\r\n'
+    + '4,FOUR,433.500000,,0.000000,DTCS,88.5,88.5,023,NR,FM,5.00,S,,,,\r\n';
+  const rows = Cps.channelsFromCsv(text);
+  assert.equal(rows[0].ch.txTone, 885, 'Tone sends rToneFreq');
+  assert.equal(rows[0].ch.rxTone, 0);
+  assert.equal(rows[1].ch.rxTone, 770, 'TSQL is cToneFreq both ways');
+  assert.equal(rows[1].ch.txTone, 770);
+  assert.equal(rows[1].ch.narrow, true);
+  assert.equal(rows[2].ch.txTone, 885);
+  assert.equal(rows[2].ch.rxTone, 0);
+  assert.equal(rows[2].ch.tx, 14570000 - 60000);
+  assert.equal(rows[3].ch.txTone, 1, 'polarity: send first');
+  assert.equal(rows[3].ch.rxTone, 1 + Cps.DCS.length, 'then receive');
+  assert.equal(rows[3].ch.scan, false, 'S in Skip');
+});
+test('a row without a Location goes in the first free slot', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setChannel(cp, 0, Cps.newChannel({ rx: 14550000, name: 'A' }));
+  const r = Cps.applyCsv(cp, Cps.channelsFromCsv('Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode,TStep,Skip,Comment,URCALL,RPT1CALL,RPT2CALL,DVCODE\r\n,B,145.600000,,,,,,,,FM,,,,\r\n'));
+  assert.equal(r.placed, 1);
+  assert.equal(Cps.getChannel(cp, 1).name, 'B');
+});
+
+/* ------------------------------------------------------------------------------------------------------- backup */
+console.log('backup');
+test('the backup file carries the four areas as they are', () => {
+  const cp = memoryCodeplug();
+  const text = JSON.stringify(Cps.toBackup(cp));
+  const back = Cps.fromBackup(JSON.parse(text));
+  for (const [k, area] of Object.entries(Cps.AREAS)) {
+    assert.equal(back[k].length, area.len);
+    assert.deepEqual([...back[k]], [...cp[k]], k);
+  }
+});
+test('a file that is not a backup is refused', () => {
+  assert.throws(() => Cps.fromBackup({ format: 'something' }), /not a CPS backup/);
+  assert.throws(() => Cps.fromBackup({ format: Cps.BACKUP_FORMAT, version: 1, areas: { channels: 'AA==' } }), /no vfo|not/);
+});
+
+/* --------------------------------------------------------------------------------------------------- validation */
+console.log('validation');
+test('frequencies outside what the radio and a record take are errors', () => {
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 1000000 })).errors[0], /below 18 MHz/);
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 140000000 })).errors[0], /above 1300 MHz/);
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 70000000 })).errors[0], /gap/);
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 120000000 })).errors[0], /999\.99999/);
+  assert.equal(Cps.validateChannel(Cps.newChannel({ rx: 14550000 })).errors.length, 0);
+});
+test('a long name, a tone the radio has not and a bad step are errors', () => {
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 14550000, name: 'ABCDEFGHIJKLM' })).errors.join(' '), /12 characters/);
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 14550000, rxTone: 500 })).errors.join(' '), /receive tone/);
+  assert.match(Cps.validateChannel(Cps.newChannel({ rx: 14550000, step: 12 })).errors.join(' '), /step/);
+});
+test('transmit outside the amateur bands is a warning', () => {
+  const v = Cps.validateChannel(Cps.newChannel({ rx: 46256250, tx: 46256250 }));
+  assert.equal(v.errors.length, 0);
+  assert.match(v.warnings.join(' '), /outside the amateur bands/);
+});
+
+/* ----------------------------------------------------------------------------------------------------- presets */
+console.log('presets');
+test('presets insert the channels, receive only where they should be', () => {
+  const cp = Cps.blankCodeplug();
+  const noaa = Cps.PRESETS.find(p => p.id === 'noaa');
+  assert.equal(Cps.insertPreset(cp, noaa), 7);
+  assert.equal(Cps.getChannel(cp, 0).rx, 16240000);
+  assert.equal(Cps.getChannel(cp, 0).tx, 0, 'NOAA is receive only');
+  const call = Cps.PRESETS.find(p => p.id === 'call');
+  Cps.insertPreset(cp, call);
+  const last = Cps.getChannel(cp, 8);
+  assert.equal(last.rx, 44600000);
+  assert.equal(last.tx, 44600000, 'calling frequencies transmit');
+  for (const p of Cps.PRESETS) for (const [name] of p.channels) assert.ok(name.length <= 12, p.id + ': ' + name);
+  const frs = Cps.PRESETS.find(p => p.id === 'frs');
+  assert.equal(Cps.insertPreset(cp, frs, false), 22);
+  assert.equal(Cps.getChannel(cp, 9).tx, 46256250, 'FRS can transmit when asked to');
+});
+
+/* ------------------------------------------------------------------------------------------------------ sorting */
+console.log('sorting and gaps');
+test('sorting a selection by frequency and by name', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setChannel(cp, 2, Cps.newChannel({ rx: 44600000, name: 'ZULU' }));
+  Cps.setChannel(cp, 3, Cps.newChannel({ rx: 14550000, name: 'ALPHA' }));
+  Cps.setChannel(cp, 4, Cps.newChannel({ rx: 43350000, name: 'MIKE' }));
+  Cps.sortSlots(cp, [2, 3, 4], 'freq');
+  assert.deepEqual([2, 3, 4].map(s => Cps.getChannel(cp, s).name), ['ALPHA', 'MIKE', 'ZULU']);
+  Cps.sortSlots(cp, [2, 3, 4], 'name');
+  assert.deepEqual([2, 3, 4].map(s => Cps.getChannel(cp, s).name), ['ALPHA', 'MIKE', 'ZULU']);
+});
+test('fill gaps moves the used channels to the front', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setChannel(cp, 7, Cps.newChannel({ rx: 14550000, name: 'A' }));
+  Cps.setChannel(cp, 9, Cps.newChannel({ rx: 14560000, name: 'B' }));
+  cp.channels[7 * 32 + 12] = 0x2A;            // a signal code the page does not model
+  assert.equal(Cps.compact(cp), 2);
+  assert.equal(Cps.getChannel(cp, 0).name, 'A');
+  assert.equal(Cps.getChannel(cp, 1).name, 'B');
+  assert.equal(cp.channels[12], 0x2A, 'every byte goes with its channel');
+  assert.equal(Cps.channelList(cp).length, 2);
+});
+test('a sort moves the records as they are', () => {
+  const cp = Cps.blankCodeplug();
+  Cps.setChannel(cp, 2, Cps.newChannel({ rx: 44600000, name: 'ZULU' }));
+  Cps.setChannel(cp, 3, Cps.newChannel({ rx: 14550000, name: 'ALPHA' }));
+  cp.channels[2 * 32 + 12] = 0x2A;
+  Cps.sortSlots(cp, [2, 3], 'name');
+  assert.equal(Cps.getChannel(cp, 2).name, 'ALPHA');
+  assert.equal(Cps.getChannel(cp, 3).name, 'ZULU');
+  assert.equal(cp.channels[3 * 32 + 12], 0x2A);
+});
+
+/* ---------------------------------------------------------------------------------------------------- the cable */
+console.log('the cable session');
+
+await atest('reading the whole codeplug gets every area back', async () => {
+  const radio = new FakeRadio();
+  const cp = memoryCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  const got = await Cps.readCodeplug(radio);
+  for (const [k, area] of Object.entries(Cps.AREAS)) {
+    assert.deepEqual([...got[k]], [...cp[k]], k);
+    assert.equal(got[k].length, area.len);
+  }
+  assert.equal(Cps.getChannel(got, 2).name, 'RPT');
+  await Cps.end(radio);
+  assert.equal(radio.ended, true);
+});
+
+await atest('a read never asks for an address the page may not touch', async () => {
+  const radio = new FakeRadio();
+  const asks = [];
+  const spy = { read: (ms) => radio.read(ms), write: (b) => { if (b[0] === 0x52) asks.push((b[1] << 8) | b[2]); return radio.write(b); } };
+  await Cps.readCodeplug(spy);
+  for (const a of asks) {
+    assert.ok(a < 0x7D00 || a === 0x8000 || a === 0x9000 || (a >= 0xA000 && a < 0xA1C0), 'read at 0x' + a.toString(16));
+  }
+});
+
+await atest('only the block that changed is written, and read back', async () => {
+  const radio = new FakeRadio();
+  const cp = memoryCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  const edited = Cps.cloneCodeplug(cp);
+  Cps.setChannel(edited, 1, { ...Cps.getChannel(edited, 1), name: 'NEW' });   // slot 1: bytes 32-63, block 0
+  const changes = Cps.changedBlocks(cp, edited);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].addr, 0);
+  assert.equal(changes[0].data.length, 64);
+  await Cps.hello(radio);
+  assert.equal(await Cps.writeChanges(radio, changes), 1);
+  assert.equal(radio.writes.length, 1);
+  assert.equal(radio.writes[0].addr, changes[0].addr);
+  assert.equal(Cps.getChannel({ channels: radio.mem.subarray(0, 0x7D00) }, 1).name, 'NEW');
+});
+
+await atest('a settings byte writes the whole 0x9000 block, once', async () => {
+  const radio = new FakeRadio();
+  const cp = memoryCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  const edited = Cps.cloneCodeplug(cp);
+  edited.settings[0x00] = 7;
+  const changes = Cps.changedBlocks(cp, edited);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].addr, 0x9000);
+  assert.equal(changes[0].data.length, 64);
+  await Cps.hello(radio);
+  await Cps.writeChanges(radio, changes);
+  assert.deepEqual(radio.writes, [{ addr: 0x9000, len: 64 }]);
+  assert.equal(radio.mem[0x9000], 7);
+});
+
+await atest('nothing is written when nothing changed', async () => {
+  const radio = new FakeRadio();
+  const cp = memoryCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  assert.equal(Cps.changedBlocks(cp, Cps.cloneCodeplug(cp)).length, 0);
+  await Cps.hello(radio);
+  assert.equal(await Cps.writeChanges(radio, []), 0);
+  assert.equal(radio.writes.length, 0);
+});
+
+await atest('the calibration and everything above 0xA1BF is left alone', async () => {
+  const radio = new FakeRadio();
+  const cp = memoryCodeplug();
+  for (const [k, area] of Object.entries(Cps.AREAS)) radio.mem.set(cp[k], area.addr);
+  const before = radio.mem.slice(0xA1C0);
+  const edited = Cps.blankCodeplug();
+  edited.channels.fill(0x00);                 // every block differs
+  edited.vfo.fill(0x01); edited.settings.fill(0x02); edited.dtmf.fill(0x03);
+  const changes = Cps.changedBlocks(cp, edited);
+  await Cps.hello(radio);
+  await Cps.writeChanges(radio, changes, { readBack: false });
+  assert.deepEqual([...radio.mem.subarray(0xA1C0)], [...before], 'nothing above the DTMF block');
+  assert.equal(radio.mem[0xF000], UNCAL, 'calibration');
+});
+
+await atest('a write outside the four areas is refused before it is sent', async () => {
+  const radio = new FakeRadio();
+  await Cps.hello(radio);
+  for (const addr of [0xB000, 0x7D00, 0xF000, 0x9000 + 32]) {
+    await assert.rejects(() => Cps.writeBlock(radio, addr, new Uint8Array(64)), /refusing/);
+  }
+  await assert.rejects(() => Cps.writeBlock(radio, 0x9000, new Uint8Array(128)), /refusing/);
+  assert.equal(radio.mem[0xF000], UNCAL);
+});
+
+await atest('a block the radio refuses stops the write', async () => {
+  const radio = new FakeRadio();
+  const no = { read: (ms) => radio.read(ms), write: (b) => { if (b[0] === 0x57) { radio.reply(new Uint8Array([0x15])); return Promise.resolve(); } return radio.write(b); } };
+  await Cps.hello(no);
+  await assert.rejects(() => Cps.writeBlock(no, 0x0000, new Uint8Array(64)), /refused/);
+  await assert.rejects(() => Cps.writeChanges(no, [{ addr: 0, data: new Uint8Array(64) }]), /refused/);
+});
+
+await atest('the scramble is its own inverse and skips the bytes the radio skips', async () => {
+  const b = new Uint8Array([0x00, 0xFF, 0x43, 0xBC, 0x20, 0x12, 0x34]);
+  const once = Cps.scramble(b);
+  assert.deepEqual([...once], [0x00, 0xFF, 0x43, 0xBC ^ 0x37, 0x20 ^ 0x43, 0x12 ^ 0x4F, 0x34]);
+  assert.deepEqual([...Cps.scramble(once)], [...b]);
+});
+
+await atest('the change summary counts channels and blocks', async () => {
+  const cp = memoryCodeplug();
+  const edited = Cps.cloneCodeplug(cp);
+  Cps.setChannel(edited, 1, Cps.newChannel({ rx: 14560000, name: 'EX FRS' }));
+  Cps.setChannel(edited, 5, Cps.newChannel({ rx: 14570000, name: 'ADDED' }));
+  Cps.clearChannel(edited, 2);
+  const s = Cps.changeSummary(cp, edited);
+  assert.equal(s.added, 1);
+  assert.equal(s.changed, 1);
+  assert.equal(s.removed, 1);
+  assert.equal(s.blocks, 3);
+  assert.match(Cps.summaryText(s), /1 channel added, 1 changed, 1 removed/);
+});
+
+await atest('the hello is retried and then refused plainly', async () => {
+  const deaf = { read: async () => new Uint8Array(0), write: async () => {} };
+  await assert.rejects(() => Cps.hello(deaf), /did not answer/);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

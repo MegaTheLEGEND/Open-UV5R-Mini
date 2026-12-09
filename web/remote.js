@@ -3,6 +3,7 @@ import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { Player } from './lib/audio.js';
 import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
+import * as cps from './cps.js';
 import * as make from './make.js';
 import * as sources from './sources.js';
 import { asApp, phone } from './lib/pwa.js';
@@ -275,6 +276,7 @@ function tab() {
   window.scrollTo(0, 0);
   $('page-h').textContent = TABS[now];
   tools.shown(now === 'tools');
+  cps.shown(now === 'tools');
   make.shown(now === 'make');
   if (now === 'remote') poll();
 }

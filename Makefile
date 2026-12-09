@@ -263,6 +263,7 @@ check:
 	$(PYTHON) tests/cw_app_host.py
 	node tests/rf_example_host.mjs
 	node tests/pin_example_host.mjs
+	node tests/cps_host.mjs
 	python tests/pin_host.py
 	python tests/analog_host.py
 	python tests/adc_host.py
