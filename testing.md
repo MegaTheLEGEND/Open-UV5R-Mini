@@ -552,6 +552,12 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Sorting the channel list and writing: each channel keeps its zones
 - [ ] A phone at 360 px: the zone list and its channel ticks fit, and the page does not scroll sideways
 
+## Microphone meter (main screen)
+
+- [ ] Holding PTT and speaking: a bar of 12 segments (green, yellow, red) moves at the right of the bottom line, beside "TX 0:42" on the left
+- [ ] Silence gives an empty bar; speaking loudly fills it to red but not every time. If it is always full or always empty, say so: the scale (96 of 255) is a guess
+- [ ] The bar is gone when PTT is released, and there is none on receive
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.

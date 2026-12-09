@@ -133,6 +133,7 @@ static bool     s_ptt_armed;             /* both PTTs released since power-on be
 static uint32_t s_ptt_filtered;         /* voice debounce state, also used to keep handoffs muted during CW waits */
 #endif
 static KEY_Code_t s_key_held;           /* the key down now (key_event; defined there) */
+static uint8_t  s_mic;                   /* the microphone level while transmitting (the VOX level, 0..255), falling slowly */
 static uint32_t s_trx_ms;                /* how long the radio has been transmitting, or receiving with squelch open */
 static uint8_t  s_tot_left_s;            /* seconds before the TX time-out ends this transmission, in the last 10 */
 static uint8_t  s_am_fix = 1;            /* MENU -> AM FIX (radio.c) */
@@ -914,6 +915,19 @@ static void main_view(UiMain_t *v)
 		v->bottom_color = COLOR_WARN;
 	} else
 		v->bottom[0] = 0;               /* only DTMF and notifications here (Sean, 2026-11-24): no hints */
+
+	/* the microphone meter shares the line with a text of up to 14 characters */
+	v->mic = 0;
+	if (st == RADIO_TX) {
+		unsigned n = 0, lit;
+
+		while (v->bottom[n])
+			n++;
+		if (n <= 14) {
+			lit = (unsigned)s_mic * UI_MIC_SEGS / 96u;
+			v->mic = (uint8_t)(1u + (lit > UI_MIC_SEGS ? UI_MIC_SEGS : lit));
+		}
+	}
 }
 
 static void draw_main(void)
@@ -5329,6 +5343,14 @@ void APP_Tick(void)
 			RADIO_EndTx();
 	}
 #endif
+	/* the microphone meter on the bottom line: the level VOX reads (ADC channel PA1), kept at its peak and let fall */
+	if (RADIO_State() == RADIO_TX && s_screen == SCREEN_MAIN) {
+		uint16_t a = ADC_Read(ADC_CH_PA1, 1);
+		uint8_t m = a == 0xFFFFu ? 0 : (uint8_t)(a >> 2);
+
+		s_mic = m > s_mic ? m : (uint8_t)(s_mic - (s_mic >> 4) - (s_mic ? 1 : 0));
+	} else
+		s_mic = 0;
 	bc_tick();
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
