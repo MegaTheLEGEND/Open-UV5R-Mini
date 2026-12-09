@@ -504,6 +504,16 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
 
+## Zones
+
+Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programming cable).
+
+- [ ] MENU, SCAN, ZONE: lists ALL and each zone with a channel; A and B keep their own
+- [ ] UP, DOWN and the channel scan stay in the zone; a channel typed by number still works
+- [ ] The small line shows the number and the zone name
+- [ ] The zones of both sides are still selected after a restart
+- [ ] CHIRP upload and download afterwards: channels and the zone table are as before
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.

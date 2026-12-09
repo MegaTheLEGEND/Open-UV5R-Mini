@@ -190,6 +190,31 @@ def run(drv, link):
     check('picture: a block past its end refused', late != b'\x06', repr(late))
     check('picture: nothing else changed', bytes(flash)[0xC8000:] == before[0xC8000:]
           and bytes(flash)[0xB000:0xC0000] == before[0xB000:0xC0000])
+
+    # the zone table (store/zones.h), 64 bytes a frame, scrambled as CHIRP's frames are; 0xC000 empties the sector
+    def crypt(b):
+        return bytes(x if k == 0x20 or x in (0, 0xFF, k, k ^ 0xFF) else x ^ k
+                     for x, k in zip(b, (b'CO 7' * len(b))[:len(b)]))
+    pipe = Pipe(lib, link == 'bt')
+    pipe.write(b'PROGRAMCOLORPROU')
+    check('zones: hello acked', pipe.read(1) == b'\x06')
+    before = bytes(flash)
+    head, names = bytes(range(64)), bytes(range(100, 164))
+    acks, got = b'', []
+    for addr, data in ((0xC800, names), (0xC000, head), (0xC200, names)):   # the stray one goes with the erase
+        pipe.write(b'W' + bytes([addr >> 8, addr & 0xFF, 64]) + crypt(data))
+        acks += pipe.read(1)
+    for addr in (0xC000, 0xC200, 0xC800):
+        pipe.write(b'R' + bytes([addr >> 8, addr & 0xFF, 64]))
+        got.append(crypt(pipe.read(68)[4:]))
+    pipe.write(b'W' + bytes([0xB0, 0x00, 64]) + crypt(head))            # the stock logs: refused
+    late = pipe.read(1)
+    pipe.write(b'E')
+    wait_session(6)
+    check('zones: written and read back', acks == b'\x06' * 3 and got == [head, names, b'\xFF' * 64])
+    check('zones: 0xB000 refused', late != b'\x06', repr(late))
+    check('zones: only their sector changed', bytes(flash)[:0xC000] == before[:0xC000]
+          and bytes(flash)[0xD000:] == before[0xD000:])
     stop.set()
     return ['%s: %s' % (link, f) for f in fails]
 

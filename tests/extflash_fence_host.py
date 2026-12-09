@@ -15,8 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, '.github'))
 import guard  # noqa: E402
 
-# what may be written: channels and settings, the power-on picture, a waiting update, the apps
-ALLOWED = [(0x000000, 0x00B000), (0x0C0000, 0x0C8000), (0x0C9000, 0x100000), (0x100000, 0x200000)]
+# what may be written: channels and settings, the zone table, the power-on picture, a waiting update, the apps
+ALLOWED = [(0x000000, 0x00B000), (0x00C000, 0x00D000), (0x0C0000, 0x0C8000), (0x0C9000, 0x100000), (0x100000, 0x200000)]
 
 GPIO_H = '''#include <stdbool.h>
 #include <stdint.h>
@@ -55,7 +55,7 @@ static void ask(char what, uint32_t a, uint32_t n)
 
 int main(void)
 {
-	static const uint32_t edge[] = { 0, 0xB000, 0xF000, 0x10000, 0xC0000, 0xC8000, 0xC9000, 0x100000, 0x200000 };
+	static const uint32_t edge[] = { 0, 0xB000, 0xC000, 0xD000, 0xF000, 0x10000, 0xC0000, 0xC8000, 0xC9000, 0x100000, 0x200000 };
 	static const uint32_t len[] = { 1, 2, 16, 0x1000, 0x10000, 0x200000, 0xFFFFFFFFu };
 	for (uint32_t a = 0; a < 0x1000000u; a += 0x1000u) ask('e', a, 0x1000);
 	ask('e', 0xFFFFF000u, 0x1000);

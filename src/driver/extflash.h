@@ -20,8 +20,10 @@ void     EXTFLASH_Init(void);
 uint32_t EXTFLASH_ReadId(void);
 void     EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len);
 
-#define EXTFLASH_WRITE_LO 0x0000u      /* only these three areas may be erased or programmed */
+#define EXTFLASH_WRITE_LO 0x0000u      /* only these areas may be erased or programmed */
 #define EXTFLASH_WRITE_HI 0xB000u
+#define EXTFLASH_ZONES_LO 0xC000u      /* and the zone table's sector (store/zones.h), written by programming only */
+#define EXTFLASH_ZONES_HI 0xD000u
 #define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture */
 #define EXTFLASH_PIC_HI   0x0C8000u
 #define EXTFLASH_STAGE_LO 0x0C9000u    /* a system patch on its way (module/map.h MAP_XSTAGE_MARK) */
