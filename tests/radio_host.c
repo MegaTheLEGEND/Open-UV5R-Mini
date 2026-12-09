@@ -100,9 +100,20 @@ void BK4819_TxTonesOff(void) { tx_tones_on = 0; tx_w1 = tx_w2 = 0; }
 void BK4819_TxMonitor(bool on) { tx_mon = on; reg30 = on ? 0xC3FA : 0xC1FE; }
 void SYSTEM_DelayMs(uint32_t ms) { delay_ms += ms; }
 static uint32_t raw_clock, raw_step = 50u;
+static uint32_t raw_jump_at, raw_jump_by;
 static bool     clock_frozen;
 static uint32_t tps = 375000u;
-uint32_t SYSTEM_Raw(void) { return clock_frozen ? raw_clock : (raw_clock += raw_step); }   /* RADIO_SendAfsk and CW wait on it */
+uint32_t SYSTEM_Raw(void)
+{
+	if (!clock_frozen) {
+		raw_clock += raw_step;
+		if (raw_jump_by && raw_clock >= raw_jump_at) {
+			raw_clock += raw_jump_by;
+			raw_jump_by = 0;
+		}
+	}
+	return raw_clock;
+}
 uint32_t SYSTEM_TicksPerSec(void) { return tps; }
 void SYSTEM_WatchdogClear(void) {}
 static int tail_mode = -1;     /* -1 none, 0 55 Hz, 1 DCS */
@@ -958,7 +969,7 @@ int main(void)
 	} else {
 		uint8_t saved;
 
-		raw_step = 1u;                  /* the ramp's lateness is half a millisecond: poll it at the timer's count */
+		raw_step = 1u;                  /* the ramp waits poll the timer's count */
 		CALIB_Set(cal);
 		at(14552000u);
 		gVfo.power = POWER_LOW;
@@ -1064,6 +1075,32 @@ int main(void)
 		CHECK(!RADIO_CwKeyTx(true) && !RADIO_CwActive() && !led_tx,
 		      "CW: a stopped timer fails closed, the PA off");
 		clock_frozen = false;
+		{
+			uint32_t start;
+			unsigned writes;
+
+			RADIO_Overlay(true);
+			CHECK(RADIO_CwPrepare(), "CW: PA-off path ready for the ramp delay test");
+			start = raw_clock;
+			writes = reg_writes;
+			raw_jump_at = start + 1u + 375u;
+			raw_jump_by = 210u;
+			CHECK(RADIO_CwKeyTx(true) && led_tx && reg_writes - writes == 16u &&
+			      raw_clock - start <= 1502u &&
+			      regs[BK4819_REG_36] == (uint16_t)(CALIB_PaBias(14552000u, POWER_LOW) << 8 | CALIB_PaGain(POWER_LOW)),
+			      "CW ramp: a delayed rise skips two expired steps and reaches calibrated power on schedule");
+			start = raw_clock;
+			raw_jump_at = start + 1501u;
+			raw_jump_by = 194u;
+			CHECK(RADIO_CwKeyTx(false) && !led_tx && reg36 == 0x7F && RADIO_State() == RADIO_RX_OPEN &&
+			      tuned_freq == 14552070u && raw_clock - start <= 3947u,
+			      "CW ramp: a 4.517 ms fall completes its PA-off and receive sequence");
+			CHECK(RADIO_CwPrepare(), "CW: prepared before a longer ramp overrun");
+			raw_step = 750u;
+			CHECK(!RADIO_CwKeyTx(true) && !RADIO_CwActive() && reg36 == 0x7F && !led_tx,
+			      "CW ramp: a longer delay still shuts the PA off");
+			RADIO_Overlay(false);
+		}
 		raw_step = 50u;
 		CHECK(RADIO_StartTx(), "CW: the voice path is back after the failure");
 		RADIO_EndTx();

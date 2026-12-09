@@ -250,6 +250,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] MORSE with dual watch on: no switching to the other side while sending or hearing; it resumes after 5 s of quiet.
   Paddles plugged in at power-on work.
 - \[x\] NRFB, 2026-12-07: the operator confirmed the paddle response fix on CW3 with MORSE 1.5.
+- [x] NRFB held-dah bench test at a 144.048 MHz dial setting and 15 WPM on system 02AFBC0C with MORSE 1.10.
+  The SDR captured 264 consecutive marks with 320 ms median spacing and no long gaps. The radio keyed 293
+  elements over the full hold, handled ten ramp delays past the old cutoff and logged zero PLL or timing faults.
+- [ ] Repeat held dits and dahs with the port on NRF and NRFB. Check QSK receive recovery with a weak CW signal.
 - [ ] Compare short taps on both paddles in LOCAL and QSK. Hold a paddle through EXIT and check that
   voice PTT waits for the next press.
 - [ ] CW without a permit to transmit: a channel outside the amateur bands, a receive-only channel, an erased

@@ -262,6 +262,10 @@ restores the RX frequency with its 700 Hz offset and selects beat audio (AF BB2)
 On one NRFB at 144.048 MHz with the PA off, the standard calibration locked in 96 of 120 trials. With the
 synthesizer isolated during calibration, all 120 trials reported sustained lock after the TX circuitry started.
 
+A trace on that radio recorded a final PA falling step serviced at 4.517 ms. It was due at 4 ms and exceeded the
+old 0.501 ms overrun limit. The ramp uses the elapsed timer count to select the current bias step, allowing
+about 0.75 ms of lateness. A stopped timer or a longer overrun closes the PA.
+
 ## GPIO setup (board init `sub_01E485EC`)
 
 Generated with `python tools/re/gpio_init.py build/app.dis sub_01E485EC`:
