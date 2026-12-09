@@ -532,6 +532,7 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 
 ## CPS (Bluetooth)
 
+- [x] Test build installed from a phone over Bluetooth; Read radio then works from the main screen, with no app open (Sean, 2026-12-08)
 - [ ] Connected by Bluetooth, Read radio: the channels come, and the remote works again afterwards
 - [ ] One channel renamed and written over Bluetooth: each block reads back, and the radio shows the name
 - [ ] The same with the older system and BT CHIRP open on the radio
