@@ -2200,7 +2200,7 @@ static bool scan_next(void)
 				uint8_t want = pass ? 0xFFu : s_scan_map[n >> 3];
 				if (!((want & ~s_skip.map[n >> 3]) >> (n & 7) & 1u) || (z && !ZONES_Has(z - 1u, (unsigned)n)))
 					continue;
-				if ((!pass || CHANNEL_Next(n - 1, +1) == n) && channel_set(n))
+				if ((!pass || CHANNEL_Filled((uint16_t)n)) && channel_set(n))
 					return true;
 			}
 		}

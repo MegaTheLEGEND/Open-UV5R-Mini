@@ -517,6 +517,7 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 
 - [ ] MENU, SCAN, ZONE: lists ALL and each zone with a channel; A and B keep their own
 - [ ] UP, DOWN and the channel scan stay in the zone; a channel typed by number still works
+- [ ] Delete some channels from the radio while they still belong to the selected zone. UP, DOWN and scan stay responsive and skip the deleted slots.
 - [ ] The small line shows the number and the zone name
 - [ ] The zones of both sides are still selected after a restart
 - [ ] CHIRP upload and download afterwards: channels and the zone table are as before
