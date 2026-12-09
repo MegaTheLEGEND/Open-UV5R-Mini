@@ -555,8 +555,9 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 ## Microphone meter (main screen)
 
 - [ ] Holding PTT and speaking: a bar of 12 segments (green, yellow, red) moves at the right of the bottom line, beside "TX 0:42" on the left
-- [ ] Silence gives an empty bar; speaking loudly fills it to red but not every time. If it is always full or always empty, say so: the scale (96 of 255) is a guess
+- [ ] Silence gives an empty bar; speaking loudly fills it to red but not every time. If it is always full or always empty, say so: the scale (a square root: 5 segments at level 13, full at 72, of 255) is a guess
 - [ ] The bar is gone when PTT is released, and there is none on receive
+- [ ] MENU, MIC GAIN: -9 to +9 moves the transmit audio the other station hears (try it on a second radio); AS SET is the calibrated gain; the setting is still there after a restart
 
 ## Layout 4 (bigger firmware)
 

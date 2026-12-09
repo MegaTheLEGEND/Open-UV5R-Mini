@@ -924,7 +924,11 @@ static void main_view(UiMain_t *v)
 		while (v->bottom[n])
 			n++;
 		if (n <= 14) {
-			lit = (unsigned)s_mic * UI_MIC_SEGS / 96u;
+			/* a square-root scale: ordinary speech (about 10 to 20 of 255 here, Sean 2026-12-09) reads 5 to 6 segments,
+			 * blowing into it (70 and more) fills the bar */
+			unsigned sq = (unsigned)s_mic * 2u;
+			for (lit = 0; (lit + 1u) * (lit + 1u) <= sq && lit < UI_MIC_SEGS; )
+				lit++;
 			v->mic = (uint8_t)(1u + (lit > UI_MIC_SEGS ? UI_MIC_SEGS : lit));
 		}
 	}
@@ -984,6 +988,7 @@ static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAM
 static KEY_Code_t s_mon_held = KEY_INVALID;   /* the key MONITOR is open for while held (not =) */
 static const char *const L_BATT[] = { "ICON", "PERCENT", "VOLTS" };
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
+static const char *const L_MICGAIN[] = { "-9", "-6", "-3", "AS SET", "+3", "+6", "+9" };   /* chip steps off the calibrated gain */
 static const char *const L_SLEEP[] = { "OFF", "1 MIN", "5 MIN", "10 MIN", "15 MIN", "30 MIN", "1 HOUR",
                                        "2 HOURS" };
 static const uint16_t SLEEP_S[] = { 0, 60, 300, 600, 900, 1800, 3600, 7200 };
@@ -1028,6 +1033,7 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES("BATTERY",    &s_batt_show,       3, L_BATT),
 	CHOICES("SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP),
 	CHOICES("BAT SAVE",   &s_bsave,           4, L_BSAVE),
+	CHOICES("MIC GAIN",   &gRadioMicTrim,     7, L_MICGAIN),   /* what is sent: moves the calibrated gain */
 	BUTTON("= PRESS", K_EQ),
 	BUTTON("= DOUBLE", K_EQ2),
 	BUTTON("= HOLD", K_EQHOLD),
@@ -3675,7 +3681,7 @@ enum {
 	                                  * The other keys of BUTTON MAP, 6 bits each, are where there was room: LAMP in bits
 	                                  * 2-7 of EXT_DEBUG, A/B and V/M in those of EXT_MOD_A's two, MENU in bits 6-7 here */
 	EXT_SLEEP = 14,                  /* sleep time index + 1 (L_SLEEP); 0 = the default */
-	EXT_BSAVE = 15,                  /* battery save ratio + 1 (L_BSAVE); 0 = from stock's on/off byte */
+	EXT_BSAVE = 15,                  /* bits 0-3: battery save ratio + 1 (L_BSAVE), 0 = from stock's on/off byte; bits 4-7: MIC GAIN + 1, 0 = as calibrated */
 	EXT_FM = 16,                     /* the FM radio's station, 10 kHz, little-endian (16, 17); 0 = not set */
 	EXT_FM_VOL = 18,                 /* the FM radio's volume + 1; 0 = not set */
 	EXT_DEBUG = 19,                  /* MENU -> ABOUT's debug switch + 1 (DEBUGGING builds), bits 0-1; 0 = not set (on) */
@@ -3833,10 +3839,11 @@ static void start_from_stock(void)
 		for (int i = 0; i < 10; i++)
 			s_aprs[i] = gStock.ext[EXT_APRS + i];
 	}
-	if (ext_ok() && gStock.ext[EXT_BSAVE] && gStock.ext[EXT_BSAVE] <= 4)
-		s_bsave = (uint8_t)(gStock.ext[EXT_BSAVE] - 1u);
+	if (ext_ok() && (gStock.ext[EXT_BSAVE] & 15u) && (gStock.ext[EXT_BSAVE] & 15u) <= 4)
+		s_bsave = (uint8_t)((gStock.ext[EXT_BSAVE] & 15u) - 1u);
 	else
 		s_bsave = gStock.raw[SET_POWER_SAVE] ? 3 : 0;
+	gRadioMicTrim = ext_ok() && (gStock.ext[EXT_BSAVE] >> 4) && (gStock.ext[EXT_BSAVE] >> 4) <= 7 ? (uint8_t)((gStock.ext[EXT_BSAVE] >> 4) - 1u) : 3u;
 	if (ext_ok()) {
 		uint8_t c[K_COUNT];
 		key_codes(c);
@@ -3997,7 +4004,7 @@ static void save_now(void)
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));
 	gStock.ext[EXT_SLEEP] = (uint8_t)(s_sleep_set + 1u);
-	gStock.ext[EXT_BSAVE] = (uint8_t)(s_bsave + 1u);
+	gStock.ext[EXT_BSAVE] = (uint8_t)((s_bsave + 1u) | ((gRadioMicTrim + 1u) << 4));   /* bits 4-7: MIC GAIN + 1 */
 	gStock.ext[EXT_FM] = (uint8_t)s_fm_10k;
 	gStock.ext[EXT_FM + 1] = (uint8_t)(s_fm_10k >> 8);
 	gStock.ext[EXT_FM_VOL] = s_fm_vol <= 15u ? (uint8_t)(s_fm_vol + 1u) : 0u;
