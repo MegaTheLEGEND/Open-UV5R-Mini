@@ -82,6 +82,8 @@ bool         RADIO_CwKeyTx(bool on);       /* a mark on, or off back to receive 
 bool         RADIO_CwActive(void);         /* a CW session is set up (between marks too) */
 bool         RADIO_CwKeyed(void);
 bool         RADIO_CwReady(void);          /* set up, and the transmitter is on */
+bool         RADIO_CwCheckPll(void);       /* ends NRFB CW transmit if the synthesizer is unlocked */
+bool         RADIO_CwPllFault(void);       /* the last CW prepare or key transition failed on lock */
 void APP_ContactPoll(void);                /* app.c, weak: the contacts inside a bounded CW wait; no bus or radio calls */
 void         RADIO_Beep(uint16_t hz, uint16_t ms);
 void         RADIO_BeepCancel(void);     /* the sidetone off now (the countdown, the beep amp) */

@@ -13,6 +13,7 @@
 #include "driver/io.h"
 #include "driver/system.h"
 #include "module/feature.h"
+#include "module/map.h"
 #include "variant.h"
 
 Vfo_t gVfo;
@@ -30,8 +31,11 @@ static uint16_t s_rssi;
 typedef struct {
 	uint16_t r40, r50, r58;
 	uint8_t bias, gain;
-	bool active, keyed;
+	bool active : 1;
+	bool keyed : 1;
+	bool pll_fault : 1;
 } CwTx_t;
+_Static_assert(sizeof(CwTx_t) == 10, "CW keeps its existing RAM budget");
 static CwTx_t s_cw_tx __attribute__((section(".ram2.cwtx")));
 static uint8_t s_open_count, s_close_count;
 static uint16_t s_beep_ms;
@@ -950,6 +954,12 @@ bool RADIO_StartTx(void)
 #define CW_PA_OFF_REG30 ((uint16_t)(BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN))
 #define CW_RAMP_STEPS 16u
 #define CW_RAMP_MS    4u
+#define CW_RAMP_LATE_STEPS 3u
+#define CW_WAIT_FAILED UINT32_MAX
+#define CW_VCO_POWER_MS 1u
+#define CW_VCO_CAL_MS   4u
+#define CW_TX_ENABLE_MS 3u
+#define CW_PLL_LOCK     (1u << 9)       /* FD6818 REG_0C */
 
 #if INPUT_ENABLE
 void APP_ContactPoll(void) __attribute__((weak));   /* app.c, with INPUT_ENABLE: the core's contacts in a bounded wait */
@@ -963,7 +973,7 @@ static uint32_t cw_ticks(uint32_t tps, uint32_t ms)
 /* No variable-speed delay and no idle callback (the BK4819 bus must not be re-entered): the poll hook only reads
  * contacts. A late or stopped timer fails closed; the poll limit bounds a stopped clock even though that clock cannot
  * supply a wall-time deadline, and is reset whenever the raw timer moves. */
-static bool cw_wait(uint32_t start, uint32_t after, uint32_t late)
+static uint32_t cw_wait(uint32_t start, uint32_t after, uint32_t late)
 {
 	uint32_t previous = start;
 	unsigned stalled = 0;
@@ -976,15 +986,15 @@ static bool cw_wait(uint32_t start, uint32_t after, uint32_t late)
 #endif
 		if (now == previous) {
 			if (++stalled >= 4096u)
-				return false;
+				return CW_WAIT_FAILED;
 		} else {
 			previous = now;
 			stalled = 0;
 		}
 		if (elapsed > after + late)
-			return false;
+			return CW_WAIT_FAILED;
 		if (elapsed >= after)
-			return true;
+			return elapsed;
 		SYSTEM_WatchdogClear();
 	}
 }
@@ -1009,6 +1019,16 @@ static void cw_restore(void)
 bool RADIO_CwActive(void) { return s_cw_tx.active; }
 bool RADIO_CwKeyed(void) { return s_cw_tx.keyed; }
 bool RADIO_CwReady(void) { return s_cw_tx.active && s_state == RADIO_TX; }
+bool RADIO_CwPllFault(void) { return s_cw_tx.pll_fault; }
+
+bool RADIO_CwCheckPll(void)
+{
+	if (gVariantKind != SYS_KIND_NRFB || (BK4819_ReadRegister(BK4819_REG_0C) & CW_PLL_LOCK))
+		return true;
+	RADIO_EndTx();
+	s_cw_tx.pll_fault = true;
+	return false;
+}
 
 static bool cw_receive_gap(void)
 {
@@ -1017,7 +1037,7 @@ static bool cw_receive_gap(void)
 	/* cw_force_off has closed the gate and zeroed the bias after the fall. */
 	BK4819_WriteRegister(BK4819_REG_30, 0);
 	front_end_off();
-	if (!cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)))
+	if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 		goto fail;
 	BK4819_WriteRegister(BK4819_REG_40, s_cw_tx.r40);
 	BK4819_WriteRegister(BK4819_REG_50, s_cw_tx.r50);
@@ -1032,7 +1052,7 @@ static bool cw_receive_gap(void)
 	if (!s_overlay)
 		BK4819_DtmfRxOn();
 	front_end(band_of(gVfo.freq), false);
-	if (!cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)))
+	if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 		goto fail;
 	s_state = s_overlay || s_monitor || gVfo.squelch == 0 ? RADIO_RX_OPEN : RADIO_RX;
 	audio(s_state == RADIO_RX_OPEN);
@@ -1045,7 +1065,9 @@ fail:
 bool RADIO_CwPrepare(void)
 {
 	uint32_t tps = SYSTEM_TicksPerSec();
+	bool isolated = gVariantKind == SYS_KIND_NRFB;
 
+	s_cw_tx.pll_fault = false;
 	if (!s_cw_tx.active) {
 		if (s_state == RADIO_TX || RADIO_CwTxRefusalAt(tx_freq()))
 			return false;              /* the radio is keyed by something else, or the checks say no */
@@ -1068,7 +1090,7 @@ bool RADIO_CwPrepare(void)
 		return false;
 	}
 	if (s_state == RADIO_TX)
-		return true;                   /* prepared already, in the gap after a mark */
+		return RADIO_CwCheckPll();      /* prepared already, with the PA off */
 	/* RX_OPEN is no longer true once preparation starts muting and changing the path. A failed wait must take
 	 * RADIO_EndTx's complete receive branch. */
 	s_state = RADIO_RX;
@@ -1076,7 +1098,7 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_30, 0);
 	BK4819_SetPa(0, 0);
 	front_end_off();
-	if (!cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)))
+	if (!isolated && cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 		goto fail;
 	demod(D_FM);
 	BK4819_DtmfRxOff();
@@ -1087,8 +1109,25 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_40, (uint16_t)(s_cw_tx.r40 & ~BK4819_REG40_TX_DEVIATION));
 	BK4819_SetFrequency(tx_freq());
 	BK4819_SetFilterBandwidth(gVfo.narrow);
-	BK4819_TxPrepare();
-	if (!cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)))
+	BK4819_TxPrepare(isolated);
+	if (isolated) {
+		uint32_t late = cw_ticks(tps, 1u);
+
+		/* On NRFB, calibrate with only the PLL/VCO running. Enabling the TX circuitry can
+		 * briefly drop lock. Keep the calibration bit high and check again before selecting TX. */
+		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_POWER_MS), late) == CW_WAIT_FAILED)
+			goto fail;
+		BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_VCO_CAL | BK4819_REG30_PLL_VCO);
+		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_CAL_MS), late) == CW_WAIT_FAILED)
+			goto fail;
+		if (!RADIO_CwCheckPll())
+			return false;
+		BK4819_WriteRegister(BK4819_REG_30, CW_PA_OFF_REG30);
+		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_TX_ENABLE_MS), late) == CW_WAIT_FAILED)
+			goto fail;
+		if (!RADIO_CwCheckPll())
+			return false;
+	} else if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 		goto fail;
 	front_end(band_of(tx_freq()), true);
 	s_state = RADIO_TX;
@@ -1108,37 +1147,49 @@ bool RADIO_CwKeyTx(bool on)
 	};
 	uint32_t tps, start, span, late;
 
+	s_cw_tx.pll_fault = false;
 	if (!s_cw_tx.active || (on && !RADIO_CwReady()))
 		return false;
 	if (on == s_cw_tx.keyed)
 		return true;
+	if (!RADIO_CwCheckPll())
+		return false;
 	tps = SYSTEM_TicksPerSec();
 	if (tps < 1000u) {
 		RADIO_EndTx();
 		return false;
 	}
 	span = cw_ticks(tps, CW_RAMP_MS);
-	late = tps / 2000u + 1u;
+	late = span * CW_RAMP_LATE_STEPS / CW_RAMP_STEPS + 1u;
 	if (on) {
 		/* Select the calibrated gain while bias and PACTL are zero, before opening the PA gate. */
 		BK4819_WriteRegister(BK4819_REG_36, (uint16_t)(s_cw_tx.gain & ~0x80u));
 		BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_ON);
 	}
 	start = SYSTEM_Raw();
-	for (unsigned i = 1; i <= CW_RAMP_STEPS; i++) {
+	for (unsigned i = 1; i <= CW_RAMP_STEPS;) {
 		uint32_t at = (span * i + CW_RAMP_STEPS - 1u) / CW_RAMP_STEPS;
-		if (!cw_wait(start, at, late)) {
+		uint32_t elapsed = cw_wait(start, at, late);
+		if (elapsed == CW_WAIT_FAILED) {
 			RADIO_EndTx();
 			return false;
 		}
-		unsigned level = rise[on ? i : CW_RAMP_STEPS - i];
+		if (on && i == 1u && !RADIO_CwCheckPll())
+			return false;
+		/* Use the bias for the current ramp time when service falls briefly behind.
+		 * Replaying expired steps would extend the envelope into the next keyer interval. */
+		unsigned step = elapsed >= span ? CW_RAMP_STEPS : elapsed * CW_RAMP_STEPS / span;
+		unsigned level = rise[on ? step : CW_RAMP_STEPS - step];
 		uint8_t bias = (uint8_t)((s_cw_tx.bias * level + 127u) / 255u);
 		/* Keep the selected gain at zero bias too; the ordinary 0x007F off value comes only after the PA gate has
 		 * closed, so key-up never briefly raises the internal gain. */
 		BK4819_WriteRegister(BK4819_REG_36, bias ? (uint16_t)(bias << 8 | s_cw_tx.gain)
 		                                            : (uint16_t)(s_cw_tx.gain & ~0x80u));
+		i = step + 1u;
 	}
 	if (on) {
+		if (!RADIO_CwCheckPll())
+			return false;
 		s_cw_tx.keyed = true;
 		IO_LedTx(true);
 		return true;
