@@ -12,6 +12,7 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - \[-\] It starts as fast as before
 - \[-\] Switch off. Hold PTT-A + `=`, switch on: `UPDATE...` shows
 - [ ] A full cable update from there works (**prove this before testing any patch**)
+  - \[x\] NRFB V0.05, one radio (2026-12-10): works on the second try; the first stopped in the loader fetch (step 4, before any flash write) and the radio started as before after a power cycle ([UPDATE-MODE](docs/UPDATE-MODE.md))
 - [ ] Receive, transmit, menu, settings and channels are as before
 - [ ] Every app opens: APPS, BLUETOOTH, ABOUT → SYSTEM INFO
 - [ ] After a day of use: no restarts, nothing odd on the screen
