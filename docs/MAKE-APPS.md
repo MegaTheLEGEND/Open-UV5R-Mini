@@ -157,6 +157,36 @@ There is no `printf`; `malloc` and `free` are the app's own heap (see [The app i
 | --- | --- | --- |
 | `KEY_Digit(k)` | 0 to 9, or -1 for another key | `int d = KEY_Digit(k); if (d >= 0) ...` |
 
+### The help page
+
+The last text of `USER_APP` is what the flashlight key held shows. The radio draws it as a table that UP and DOWN
+scroll. Write it the same way in every app:
+
+```c
+USER_APP("MYAPP", enter, key, tick, leave,
+         "MENU  START / STOP
+"
+         "UP/DN  TUNE
+"
+         "4 6  TRANSPOSE
+"
+         "HOLD 0  RESET
+"
+         "EXIT  LEAVE
+"
+         "NEEDS THE RX WIRE");
+```
+
+| Rule | Detail |
+| --- | --- |
+| One action a line | the key names, two spaces, what it does |
+| Key names | `0` to `9`, ranges (`1-8`), `*` `#` `=` `F` `A/B` `V/M` `MENU` `EXIT` `UP` `DN` `DOWN` `UP/DN` `LAMP` `PTT`, with `HOLD` or `TAP` before them, `X2` for twice |
+| Length | up to 11 characters of action fit on one row; longer ones wrap |
+| Notes | a line that does not start with a key name goes across the table, up to 20 characters a row |
+| Continuation | a line that starts with a space continues the one before it |
+
+The radio adds `#` (F) and `LAMP` (light) at the end, then the BUTTON MAP buttons that open this app. Do not list them.
+
 ### Shortcuts for BUTTON MAP
 
 An app can offer actions of its own to the radio's buttons:

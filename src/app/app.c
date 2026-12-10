@@ -76,6 +76,7 @@
 #include "ui/helper.h"
 #include "ui/textentry.h"
 #include "ui/screen_main.h"
+#include "ui/screen_help.h"
 #include "ui/screen_menu.h"
 #include "ui/theme.h"
 #include "ui/status.h"
@@ -3674,11 +3675,13 @@ static KEY_Code_t key_event(void)
 /* ------------------------------------------------------------------------------------------- key help */
 /* The lamp key held, on any screen: what the keys do there (Sean, 2026-11-27). EXIT goes back. */
 static Screen_t s_help_from;
+static uint8_t  s_help_top, s_help_rows;     /* the table's first row on the screen, and how many it has */
 
 static void help_open(void)
 {
 	if (s_screen != SCREEN_HELP)
 		s_help_from = s_screen;
+	s_help_top = 0;
 	s_screen = SCREEN_HELP;
 	s_redraw = true;
 }
@@ -3691,67 +3694,97 @@ static void help_close(void)
 
 static const char HELP_MAIN[] =
 	"HOLD, OR F THEN KEY:\n"
-	"1 STEP     2 A/B\n"
-	"3 VFO/MR   4 FCOPY\n"
-	"5 SPECTRUM 6 POWER\n"
-	"7 F7:VOX   8 WATCH\n"
-	"9 MONITOR  0 FM RADIO\n"
-	"* SCAN     F * TONES\n"
-	"F UP/DN    SQUELCH\n"
-	"TAP: # F   * W/N\n"
-	"SCAN: 0 SKIP 1 UNSKIP\n"
-	"F A/B REV F V/M >VFO\n"
-	"HOLD # KEY LOCK";
+	"1  STEP\n"
+	"2  A/B\n"
+	"3  VFO/MR\n"
+	"4  FCOPY\n"
+	"5  SPECTRUM\n"
+	"6  POWER\n"
+	"7  VOX (HOLD)\n"
+	"8  WATCH MODE\n"
+	"9  MONITOR\n"
+	"0  FM RADIO\n"
+	"*  SCAN\n"
+	"F *  TONE SCAN\n"
+	"F UP/DN  SQUELCH\n"
+	"SHORT PRESS:\n"
+	"#  F\n"
+	"*  W/N\n"
+	"WHILE SCANNING:\n"
+	"0  SKIP\n"
+	"1  UNSKIP\n"
+	"AFTER F:\n"
+	"A/B  REVERSE\n"
+	"V/M  CH TO VFO\n"
+	"HOLD #  KEY LOCK";
 
 static const char HELP_MENU[] =
-	"UP/DN   MOVE\n"
-	"0-9     ITEM NUMBER\n"
-	"MENU    OPEN / SET\n"
-	"EXIT    BACK\n"
-	"EXIT HOLD DELETE APP\n"
-	"# TAP   F ON/OFF\n"
-	"# HOLD  KEY LOCK\n"
-	"LAMP    LIGHT\n"
-	"LAMP HOLD  THIS PAGE";
+	"UP/DN  MOVE\n"
+	"0-9  ITEM NUMBER\n"
+	"MENU  OPEN / SET\n"
+	"EXIT  BACK\n"
+	"HOLD EXIT  DELETE APP\n"
+	"#  F ON/OFF\n"
+	"HOLD #  KEY LOCK\n"
+	"LAMP  LIGHT\n"
+	"HOLD LAMP  THIS PAGE";
+
+/* added under every app's own */
+static const char HELP_APP[] =
+	"#  F ON/OFF\n"
+	"LAMP  LIGHT";
+
+/* BUTTON MAP's buttons as rows of the help. app 0: every one that does something, as on the main screen; else only
+ * those that open this app, which work from the main screen. */
+static void help_buttons(const AppDef_t *app)
+{
+	static const char *const KEY[K_COUNT] = { "=  ", "X2 =  ", "HOLD =  ", "LAMP  ", "HOLD A/B  ", "HOLD V/M  ",
+	                                          "HOLD MENU  " };
+	bool head = false;
+
+	for (int k = 0; k < K_COUNT; k++) {
+		uint8_t a = s_key_act[k];
+		SetItem_t it = { .var = &s_key_act[k], .list = L_KEYACT, .style = SET_KEYS };
+		char line[40], b[8];
+		int i;
+
+		if (a == KA_NONE || (app && (a < KA_APP0 || MODULES_Find((uint8_t)(a - KA_APP0)) != app)))
+			continue;
+		i = set_index(&it);
+		if (i < 0)                       /* an app that is not in the radio now */
+			continue;
+		if (!head)
+			UI_HelpAdd(app ? "FROM MAIN SCREEN:" : "YOUR BUTTONS:");
+		head = true;
+		copy_text(line, KEY[k], 16);
+		unsigned n = 0;
+		while (line[n])
+			n++;
+		copy_text(line + n, set_label(&it, (uint8_t)i, b), sizeof line - n - 1u);
+		UI_HelpAdd(line);
+	}
+}
 
 static void draw_help(void)
 {
-	const char *lines = HELP_MAIN;
-	const char *title = "MAIN";
-	uint16_t color = COLOR_INFO;
-	uint8_t y = 14;
+	const char *lines = HELP_MAIN, *more = 0, *title = "MAIN";
 
 	if (s_help_from == SCREEN_MENU || s_help_from == SCREEN_ABOUT) {
 		lines = HELP_MENU;
 		title = "MENU";
-		color = COLOR_TEXT;
 	} else if (s_help_from == SCREEN_APP && s_app) {
 		title = s_app->name;
 		lines = s_app->help;
-		color = COLOR_TEXT;
+		more = HELP_APP;
 	}
-	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
-	UI_TitleBar("KEYS", title);
-	if (lines) {
-		char b[22];
-		unsigned n = 0;
-		for (const char *p = lines;; p++) {
-			if (*p == '\n' || !*p) {
-				b[n] = 0;
-				UI_PrintString(b, 2, y, color, COLOR_BG, 1);
-				y = (uint8_t)(y + 9);
-				n = 0;
-				if (!*p)
-					break;
-			} else if (n < sizeof b - 1u)
-				b[n++] = *p;
-		}
-	}
-	if (s_help_from == SCREEN_APP) {
-		UI_PrintString("# TAP   F ON/OFF", 2, y, COLOR_DIM, COLOR_BG, 1);
-		UI_PrintString("LAMP    LIGHT", 2, (uint8_t)(y + 9), COLOR_DIM, COLOR_BG, 1);
-	}
-	UI_PrintString("EXIT: BACK", 2, 118, COLOR_DIM, COLOR_BG, 1);
+	UI_HelpBegin(title, s_help_top);
+	if (lines == HELP_MAIN)
+		help_buttons(0);
+	UI_HelpAdd(lines);
+	UI_HelpAdd(more);
+	if (more)
+		help_buttons(s_app);
+	s_help_rows = (uint8_t)UI_HelpEnd();
 }
 
 /* ------------------------------------------------------------------------------------------- entry points */
@@ -5674,6 +5707,13 @@ void APP_Tick(void)
 		else if (s_screen == SCREEN_HELP) {
 			if (k == KEY_ACT_EXIT)
 				help_close();
+			else if (k == KEY_ACT_UP && s_help_top) {
+				s_help_top--;
+				s_redraw = true;
+			} else if (k == KEY_ACT_DOWN && s_help_top + UI_HELP_ROWS < s_help_rows) {
+				s_help_top++;
+				s_redraw = true;
+			}
 		} else if (k == KEY_HASH && !gTextActive)
 			s_fkey = !s_fkey;                    /* F; while typing (ui/textentry.h) # is the field's letters/numbers */
 		else if (s_screen == SCREEN_MAIN)
