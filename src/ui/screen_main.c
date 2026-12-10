@@ -352,9 +352,11 @@ void UI_MainDraw(const UiMain_t *v, bool full)
 	if (full)
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
 	draw_status(v, full);
-	if (v->single)
+	if (v->single) {
+		if (full)                            /* the line over the bottom text, where side B's panel ends */
+			ST7735S_FillRect(0, PANEL_Y0 + 2 * PANEL_H + PANEL_GAP - 1, LCD_WIDTH, 1, COLOR_BAR);
 		draw_side(v, v->active, full);
-	else {
+	} else {
 		draw_side(v, 0, full);
 		draw_side(v, 1, full);
 	}
