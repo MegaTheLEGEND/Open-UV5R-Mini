@@ -181,7 +181,8 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 
 ## Licence
 
-[MIT with the Commons Clause](LICENSE.md). You may use, copy, change and share this, also inside a business. You may
+[MIT with the Commons Clause](LICENSE.md). If you share it or something made from it, credit this project and link to
+the original repository. You may use, copy, change and share this, also inside a business. You may
 not sell it, or sell a product or service whose value comes mostly from it. This summary is not the licence; the text
 in [LICENSE.md](LICENSE.md) is.
 
