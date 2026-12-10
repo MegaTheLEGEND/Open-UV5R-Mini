@@ -15,7 +15,6 @@
 #define SINGLE_Y    20u
 #define SINGLE_BIG  26u
 #define SINGLE_TAGS 52u
-#define SINGLE_BAR  74u
 
 static UiMain_t s_shown;
 
@@ -270,7 +269,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			UI_DrawIcon(s->state == UI_STATE_TX ? &ICON_STATE_TX : &ICON_STATE_RX, 92, (uint8_t)(y + 1),
 			            s->state == UI_STATE_TX ? COLOR_TX : COLOR_RX, COLOR_BG);
 	}
-	if (!v->single && !a && (changed || s->meter != o->meter || s->state != o->state))
+	if (!a && (changed || s->meter != o->meter || s->state != o->state))
 		draw_meter((uint8_t)(y + 1), s->meter, s->state);
 	if (typing) {
 		if (!full && !typed && o->rx_only)
@@ -322,10 +321,6 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 	    || differ(s->mode, o->mode)
 	    || s->shift != o->shift || s->tone_kind != o->tone_kind || differ(s->tone, o->tone))
 		draw_tags(s, (uint8_t)(y + tags), active);
-	if (v->single && (full || s->meter != o->meter || s->state != o->state))
-		for (int i = 0; i < UI_METER_BARS; i++)
-			ST7735S_FillRect((uint8_t)(2 + 18 * i), (uint8_t)(y + SINGLE_BAR), 16, 10,
-			                 i < s->meter ? (s->state == UI_STATE_TX ? COLOR_TX : COLOR_RX) : COLOR_FAINT);
 }
 
 /* The microphone meter: in the empty part of the bottom line, centred between the end of the text and the right edge

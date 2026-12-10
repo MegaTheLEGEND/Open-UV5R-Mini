@@ -5,7 +5,7 @@
  *   y 64-111  side B: the same
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
- * With `single` set only the active side is shown, in the middle of the screen, with a wide signal bar under it.
+ * With `single` set only the active side is shown, in the middle of the screen, with more room between its rows.
  *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
