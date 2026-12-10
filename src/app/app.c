@@ -246,6 +246,7 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
  * Bytes 6-12 of it: BUTTON MAP's seven keys as a whole byte each (the action + 1, 0 = the default), and 'K' at 13 once they
  * are there (1.0.18): the settings' own bytes have 6 bits for each, which ended app ids at 39. */
 #define MODE_REC (STORE_LO + 8u * 32u)
+static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -345,6 +346,11 @@ static void mode_load(void)
 		uint8_t c[7];
 		key_codes(c);
 		keys_load(c);
+	}
+	{
+		uint8_t v[2];
+		EXTFLASH_Read(MODE_REC + 25u, v, sizeof v);
+		s_one = v[1] == 'V' && v[0] == 1u;
 	}
 	{
 		uint8_t z[3];
@@ -841,6 +847,7 @@ static void main_view(UiMain_t *v)
 	}
 
 	v->dual_watch = s_dw_runs;           /* gone while it is paused (Sean, 2026-11-28) */
+	v->single = s_one && !gStock.raw[SET_DUAL_WATCH];
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
 	v->lamp = s_lamp_mode != 0;
@@ -943,7 +950,7 @@ static void draw_main(void)
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
        M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_ZONE, M_SET0 };
 static const char *const MENU_NAMES[M_SET0] = {
-	"A/B", "DUAL WATCH", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
+	"A/B", "WATCH MODE", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
 	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME", "ZONE",
 };
@@ -963,7 +970,12 @@ typedef struct {
 	uint16_t mul, add;
 	uint8_t  count, style;
 } SetItem_t;
+static void mode_save(void);
+static unsigned watch_mode(void);
 static const char *const L_ONOFF[] = { "OFF", "ON" };
+/* WATCH MODE: the stock setting says whether both sides are watched, s_one whether only one is shown. A system or a
+ * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
+static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
 static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
@@ -977,13 +989,14 @@ static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SQL_UP = 12, KA_SQL_DOWN,
        KA_REVERSE = 15, KA_TOVFO, KA_APP0 = 23, KA_MAX = 63 };
 static const char *const L_KEYACT[] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
-                                        "LAMP", "DUAL WATCH", "KEY LOCK",
+                                        "LAMP", "WATCH MODE", "KEY LOCK",
                                         "SQUELCH +", "SQUELCH -", "REVERSE", "CH TO VFO" };
 static const uint8_t KA_IDS[] = { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK,
                                   KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO };   /* as L_KEYACT */
 #define KA_N ((int)sizeof KA_IDS)
 enum { K_EQ, K_EQ2, K_EQHOLD, K_LAMP, K_AB, K_VM, K_MENU, K_COUNT };
 static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAMP };
+static uint8_t s_key_sub[K_COUNT];       /* a key set to an app: 0 opens it, 1-4 its shortcut (APP_SHORTCUTS) */
 static KEY_Code_t s_mon_held = KEY_INVALID;   /* the key MONITOR is open for while held (not =) */
 static const char *const L_BATT[] = { "ICON", "PERCENT", "VOLTS" };
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
@@ -1208,7 +1221,7 @@ static void mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
 	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
-	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[17];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[27];
 	bool same = true;
 
 	for (unsigned i = 0; i < K_COUNT; i++)
@@ -1217,6 +1230,11 @@ static void mode_save(void)
 	r[14] = s_zone[0];
 	r[15] = s_zone[1];
 	r[16] = 'Z';
+	for (unsigned i = 0; i < K_COUNT; i++)
+		r[17u + i] = s_key_sub[i];       /* which of the app's shortcuts */
+	r[17u + K_COUNT] = 'S';
+	r[25] = s_one;
+	r[26] = 'V';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
 		same = same && was[i] == r[i];
@@ -1242,42 +1260,75 @@ static void keys_load(const uint8_t c[])
 	for (unsigned i = 0; i < K_COUNT; i++)
 		if (k[i] && k[i] != 0xFFu && k[i] - 1u <= KA_APP0 + KA_APP_MAX && key6((uint8_t)(k[i] - 1u)) == c[i])
 			s_key_act[i] = (uint8_t)(k[i] - 1u);
+	{
+		uint8_t sub[K_COUNT + 1u];
+
+		EXTFLASH_Read(MODE_REC + 17u, sub, sizeof sub);
+		if (sub[K_COUNT] == 'S')
+			for (unsigned i = 0; i < K_COUNT; i++)
+				if (sub[i] <= 4u && k[i] && s_key_act[i] == (uint8_t)(k[i] - 1u))
+					s_key_sub[i] = sub[i];
+	}
 }
-static int ka_apps(void)
+/* The apps' part of the choices: each app, then its shortcuts. Walks to position want (-1: none), or to the choice
+ * (action, sub) when action is not 0. Returns the position found, or -1 - how many there are. */
+static int ka_walk(int want, uint8_t action, uint8_t sub, uint8_t *act_out, uint8_t *sub_out, char *label)
 {
 	const AppDef_t *a;
-	int n = 0;
+	int at = 0;
 
-	for (int i = 0; (a = menu_app(M_APP0 + i)) != 0; i++)
-		n += MODULES_Id(a) <= KA_APP_MAX;
-	return n;
+	for (int i = 0; (a = menu_app(M_APP0 + i)) != 0; i++) {
+		char names[20];
+		uint8_t id = MODULES_Id(a);
+		unsigned count;
+
+		if (id > KA_APP_MAX)
+			continue;
+		count = MODULES_Shortcuts(id, names);
+		for (unsigned k = 0, p = 0; k <= count; k++, at++) {
+			if (at == want || (action && action == KA_APP0 + id && sub == k)) {
+				if (act_out)
+					*act_out = (uint8_t)(KA_APP0 + id);
+				if (sub_out)
+					*sub_out = (uint8_t)k;
+				if (label) {                     /* "APP", or "APP NAME" */
+					unsigned n = 0;
+
+					for (; a->name[n] && n < 12u; n++)
+						label[n] = a->name[n];
+					if (k) {
+						label[n++] = ' ';
+						for (unsigned q = p; q < sizeof names && names[q] && n < 25u; q++)
+							label[n++] = names[q];
+					}
+					label[n] = 0;
+				}
+				return at;
+			}
+			if (k)                               /* past the name just passed */
+				while (p < sizeof names - 1u && names[p++])
+					;
+		}
+	}
+	return -1 - at;
 }
+
+static int ka_apps(void) { return -1 - ka_walk(-1, 0, 0, 0, 0, 0); }
 
 static int set_count(const SetItem_t *it)
 {
 	return it->style == SET_KEYS ? KA_N + ka_apps() : it->count;
 }
 
-static uint8_t ka_at(int i)
-{
-	const AppDef_t *a;
-
-	if (i < KA_N)
-		return KA_IDS[i];
-	i -= KA_N;
-	for (int n = 0; (a = menu_app(M_APP0 + n)) != 0; n++)
-		if (MODULES_Id(a) <= KA_APP_MAX && i-- == 0)
-			return (uint8_t)(KA_APP0 + MODULES_Id(a));
-	return KA_NONE;
-}
 
 static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 {
 	char *p;
 
 	if (it->style == SET_KEYS && v >= KA_N) {
-		const AppDef_t *a = menu_app(M_APP0 + v - KA_N);
-		return a ? a->name : "";
+		static char label[26];
+
+		return ka_walk(v - KA_N, 0, 0, 0, 0, label) >= 0 ? label : "";
 	}
 	if (it->style == SET_CHOICES || it->style == SET_KEYS)
 		return it->list[v];
@@ -1301,15 +1352,36 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 static int set_index(const SetItem_t *it)        /* -1: an app that is not in the radio (now) */
 {
 	if (it->style == SET_KEYS) {
-		int i = set_count(it);
-		while (--i >= 0 && ka_at(i) != *it->var)
+		uint8_t sub = s_key_sub[it->var - s_key_act];
+		int i = KA_N;
+
+		while (--i >= 0 && KA_IDS[i] != *it->var)
 			;
-		return i;
+		if (i >= 0 || *it->var < KA_APP0)
+			return i;
+		i = ka_walk(-1, *it->var, sub, 0, 0, 0);
+		if (i < 0 && sub)                    /* the app is there, that shortcut of it no more */
+			i = ka_walk(-1, *it->var, 0, 0, 0, 0);
+		return i < 0 ? -1 : KA_N + i;
 	}
 	return *it->var < it->count ? *it->var : 0;
 }
 
-static void set_to(const SetItem_t *it, int i) { *it->var = it->style == SET_KEYS ? ka_at(i) : (uint8_t)i; }
+static void set_to(const SetItem_t *it, int i)
+{
+	if (it->style == SET_KEYS) {
+		uint8_t act = KA_NONE, sub = 0;
+
+		if (i < KA_N)
+			act = KA_IDS[i];
+		else
+			(void)ka_walk(i - KA_N, 0, 0, &act, &sub, 0);
+		*it->var = act;
+		s_key_sub[it->var - s_key_act] = sub;
+		return;
+	}
+	*it->var = (uint8_t)i;
+}
 
 static const char *set_value(const SetItem_t *it, char *b)
 {
@@ -1410,7 +1482,7 @@ static const char *menu_value(int i, char *b)
 		return menu_app(i) ? "OPEN" : "";
 	switch (i) {
 	case M_AB:      return L_AB[s_active ? 1 : 0];
-	case M_DW:      return L_ONOFF[gStock.raw[SET_DUAL_WATCH] ? 1 : 0];
+	case M_DW:      return L_WATCH[watch_mode()];
 	case M_MEM:     return L_MEM[s_mr ? 1 : 0];
 	case M_SCAN:    return "START";
 	case M_SCANLO: case M_SCANHI: {
@@ -1606,6 +1678,8 @@ static int first_free_channel(void)
 }
 #endif
 
+static unsigned watch_mode(void) { return gStock.raw[SET_DUAL_WATCH] ? 2u : s_one ? 0u : 1u; }
+
 static void menu_change(int i, int dir)
 {
 	if (i >= M_SET0 && i < M_SETEND) {
@@ -1690,9 +1764,14 @@ static void menu_change(int i, int dir)
 	case M_AB:
 		side_switch();
 		return;
-	case M_DW:
-		gStock.raw[SET_DUAL_WATCH] = !gStock.raw[SET_DUAL_WATCH];
+	case M_DW: {
+		unsigned m = (watch_mode() + 3u + (unsigned)(dir ? dir : 1)) % 3u;
+		gStock.raw[SET_DUAL_WATCH] = m == 2u;
+		s_one = m == 0u;
+		mode_save();
+		s_redraw = true;
 		break;
+	}
 	case M_TSCANSAVE:
 		gStock.raw[0x2B] = (uint8_t)((tsave_index() + 3 + dir) % 3);
 		break;
@@ -2262,6 +2341,7 @@ static void scan_start(int dir)
 }
 
 static void key_action(uint8_t a);
+static void key_do(int k);
 #if SETTINGS_ENABLE_SAVE
 static void save_soon(void);
 #endif
@@ -2335,12 +2415,13 @@ static bool key_fn(KEY_Code_t k, bool held)
 		return true;
 	case KEY_ACT_AB: case KEY_ACT_VM: case KEY_ACT_MENU:
 		if (held) {                      /* BUTTON MAP */
-			uint8_t a = s_key_act[k == KEY_ACT_AB ? K_AB : k == KEY_ACT_VM ? K_VM : K_MENU];
+			int b = k == KEY_ACT_AB ? K_AB : k == KEY_ACT_VM ? K_VM : K_MENU;
+			uint8_t a = s_key_act[b];
 			if (a == KA_MONITOR) {
 				s_mon_held = k;          /* open while held (eq_tick) */
 				RADIO_Monitor(true);
 			} else
-				key_action(a);
+				key_do(b);
 			return true;
 		}
 		if (k == KEY_ACT_MENU)
@@ -3613,7 +3694,7 @@ static const char HELP_MAIN[] =
 	"1 STEP     2 A/B\n"
 	"3 VFO/MR   4 FCOPY\n"
 	"5 SPECTRUM 6 POWER\n"
-	"7 F7:VOX   8 DUAL W\n"
+	"7 F7:VOX   8 WATCH\n"
 	"9 MONITOR  0 FM RADIO\n"
 	"* SCAN     F * TONES\n"
 	"F UP/DN    SQUELCH\n"
@@ -4313,6 +4394,20 @@ static void key_action(uint8_t a)
 #endif
 }
 
+/* the action of a BUTTON MAP key, with its shortcut */
+static void key_do(int k)
+{
+	uint8_t a = s_key_act[k];
+
+	if (a >= KA_APP0 && s_key_sub[k]) {
+		const AppDef_t *app = MODULES_Find((uint8_t)(a - KA_APP0));
+
+		if (app)
+			LAUNCH_Shortcut((uint8_t)(a - KA_APP0), s_key_sub[k]);
+	}
+	key_action(a);
+}
+
 static void eq_tick(bool ptt)
 {
 	static uint8_t  taps;
@@ -4348,7 +4443,7 @@ static void eq_tick(bool ptt)
 		if (s_key_act[K_EQHOLD] == KA_MONITOR)
 			RADIO_Monitor(true);         /* open while held */
 		else
-			key_action(s_key_act[K_EQHOLD]);
+			key_do(K_EQHOLD);
 	}
 	if (!down && held) {
 		held = false;
@@ -4358,10 +4453,10 @@ static void eq_tick(bool ptt)
 	if (!down && taps) {
 		if (taps >= 2) {
 			taps = 0;
-			key_action(s_key_act[K_EQ2]);
+			key_do(K_EQ2);
 		} else if (s_key_act[K_EQ2] == KA_NONE || ms >= EQ_DOUBLE_MS) {
 			taps = 0;
-			key_action(s_key_act[K_EQ]);
+			key_do(K_EQ);
 		}
 	}
 	was = down;
@@ -5573,7 +5668,7 @@ void APP_Tick(void)
 			if (s_screen != SCREEN_MAIN)
 				lamp_step();
 			else if (!s_entry_len)
-				key_action(s_key_act[K_LAMP]);
+				key_do(K_LAMP);
 		} else if (k == KEY_LONG(KEY_ACT_LAMP))
 			help_open();
 		else if (s_screen == SCREEN_HELP) {
@@ -5847,7 +5942,7 @@ static int list_info(int id, int *at)
 	}
 	switch (id) {
 	case M_AB:       *at = s_active; return 2;
-	case M_DW:       *at = gStock.raw[SET_DUAL_WATCH] ? 1 : 0; return 2;
+	case M_DW:       *at = (int)watch_mode(); return 3;
 	case M_MEM:      *at = s_mr; return 2;
 	case M_SCANMODE: *at = scanmode_index(); return 3;
 	case M_TSCANSAVE: *at = tsave_index(); return 3;
@@ -5881,7 +5976,8 @@ const char *SETLIST_Option(int id, int k, char b[24])
 		return set_label(&SET_ITEMS[id - M_SET0], (uint8_t)k, b);
 	switch (id) {
 	case M_AB:       return L_AB[k];
-	case M_DW: case M_SCANADD: return L_ONOFF[k];
+	case M_DW:       return L_WATCH[k];
+	case M_SCANADD:  return L_ONOFF[k];
 	case M_MEM:      return L_MEM[k];
 	case M_SCANMODE: return L_SCANMODE[k];
 	case M_TSCANSAVE: return L_TSAVE[k];

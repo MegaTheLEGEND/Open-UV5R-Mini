@@ -123,7 +123,7 @@ await r.key('MENU');                     // LAMP PRESS: LAMP, one on
 await r.key('UP');
 await r.key('MENU');
 rows = await r.rows();
-check(values(rows) === 'NO SUCH APP, WEATHER, MONITOR, DUAL WATCH, NONE, NONE, NONE' || rows[3].value === 'POWER', 'changed on the radio: ' + values(rows));
+check(values(rows) === 'NO SUCH APP, WEATHER, MONITOR, WATCH MODE, NONE, NONE, NONE' || rows[3].value === 'POWER', 'changed on the radio: ' + values(rows));
 await r.key('EXIT');
 await at(r, 'screen MENU', 'EXIT: SYSTEM');
 await r.key('MENU');                     // on BUTTON MAP's row: in again, at its first row
