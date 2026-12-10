@@ -34,6 +34,7 @@ typedef struct {
 	bool active : 1;
 	bool keyed : 1;
 	bool pll_fault : 1;
+	bool pitch : 1;            /* RADIO_TxPitch has the tone generators (here for the free bit) */
 } CwTx_t;
 _Static_assert(sizeof(CwTx_t) == 10, "CW keeps its existing RAM budget");
 static CwTx_t s_cw_tx __attribute__((section(".ram2.cwtx")));
@@ -1198,6 +1199,17 @@ bool RADIO_CwKeyTx(bool on)
 	return cw_receive_gap();
 }
 
+static void pitch_off(void)
+{
+	if (!s_cw_tx.pitch)
+		return;
+	s_cw_tx.pitch = false;
+	BK4819_TxTonesOff();
+	BK4819_TxMonitor(false);
+	BK4819_SetVolume(gVfo.volume);
+	IO_Amp(AUDIO_TONE, false);
+}
+
 void RADIO_EndTx(void)
 {
 	if (s_state != RADIO_TX && !s_cw_tx.active)
@@ -1212,7 +1224,10 @@ void RADIO_EndTx(void)
 		cw_restore();                  /* RX_Apply rebuilds mode, tone and squelch, but not these */
 		s_cw_tx.active = false;
 	} else
+	{
+		pitch_off();
 		RADIO_TxToneOff();
+	}
 	BK4819_SetPa(0, 0);
 	BK4819_CssOff();
 	front_end(band_of(gVfo.freq), false);
@@ -1240,6 +1255,7 @@ bool RADIO_TxTone(uint8_t code, bool monitor)
 		BK4819_TxTonePair(BK4819_ToneWord(DTMF_HZ[code][0]), BK4819_ToneWord(DTMF_HZ[code][1]));
 		return true;
 	}
+	pitch_off();
 	RADIO_TxToneOff();
 	BK4819_TxTonesOn(code < 16);
 	if (monitor) {
@@ -1280,6 +1296,24 @@ bool RADIO_SendAfsk(const uint8_t *frame, unsigned len, unsigned pre_flags)
 			SYSTEM_WatchdogClear();
 	}
 	RADIO_TxToneOff();
+	return true;
+}
+
+/* Any two pitches on the channel, for apps: the two tone generators in the stock sidetone mode (microphone out, heard
+ * locally). It stays until RADIO_EndTx. The key scan's RADIO_TxToneOff leaves it alone; a DTMF key takes the
+ * generators over, and the next call takes them back. 0 Hz: that one silent. */
+bool RADIO_TxPitch(uint16_t hz1, uint16_t hz2)
+{
+	if (s_state != RADIO_TX || s_cw_tx.active)
+		return false;
+	if (!s_cw_tx.pitch) {
+		RADIO_TxToneOff();
+		BK4819_TxTonesOn(true);
+		IO_Amp(AUDIO_TONE, true);
+		BK4819_TxMonitor(true);
+		s_cw_tx.pitch = true;
+	}
+	BK4819_TxTonePair(hz1 ? BK4819_ToneWord(hz1) : 0, hz2 ? BK4819_ToneWord(hz2) : 0);
 	return true;
 }
 

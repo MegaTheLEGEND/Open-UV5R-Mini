@@ -586,4 +586,6 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] RELAY (`web/examples/launch.c`, built on the make page): MENU reopens it with HOP 1, FROM RELAY; EXIT goes to the radio screen
 - [ ] An RF app asking RF_POWER_LOW with the channel on HIGH transmits at low power, and the channel is HIGH again after
 - [ ] MEMORY 999 (`web/examples/memory.c`): MENU saves channel 999 and it shows in channel mode; MENU again removes it
+- [ ] An app with APP_SHORTCUTS (RICKROLL): BUTTON MAP lists "RICKROLL PLAY"; set it on MENU HOLD, hold MENU: the app opens and transmits at once. The plain "RICKROLL" choice only opens it. Both are kept after a restart.
+- [ ] RADIO_TxPitch (RICKROLL, on a second radio): the melody and the second voice are heard, notes change cleanly, EXIT ends the transmission, voice PTT works normally afterwards. A DTMF key during it does not leave it silent.
 - [ ] MENU, SYSTEM, AWAKE LED (under CHG SLEEP), off by default. Off: only the sleeping radio shows a LED, a red flash every 5 s. On: the green LED also flashes briefly every 5 s while the radio is awake and listening; it does not flash during a transmission or while a signal is open. The setting is still there after a restart. (Sean on one NRF radio, 2026-12-09: "that works"; which parts of this box were tried was not said.)

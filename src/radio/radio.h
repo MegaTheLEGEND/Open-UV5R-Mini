@@ -122,6 +122,8 @@ bool         RADIO_MonitorOn(void);
  * 1000, 1450, 1750 or 2100 Hz. Until RADIO_TxToneOff. monitor: heard locally with the mic left out (stock setting
  * 0x09 bit 0). Does nothing unless transmitting. */
 bool         RADIO_TxTone(uint8_t code, bool monitor);
+/* Two pitches in Hz on the channel while transmitting (0: that one silent), until RADIO_EndTx. False: not transmitting. */
+bool         RADIO_TxPitch(uint16_t hz1, uint16_t hz2);
 void         RADIO_TxToneOff(void);
 bool         RADIO_SendAfsk(const uint8_t *frame, unsigned len, unsigned pre_flags);   /* APRS, while transmitting */
 void         RADIO_TxToneSilence(void);        /* between the codes of a sequence (generator left on) */
