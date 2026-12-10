@@ -5,6 +5,8 @@
  *   y 64-111  side B: the same
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
+ * With `single` set only the active side is shown, in the middle of the screen, with a wide signal bar under it.
+ *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
  * The app fills a UiMain_t with what should be on screen and calls UI_MainDraw; only what changed is drawn again
@@ -44,6 +46,7 @@ typedef struct {
 typedef struct {
 	UiSide_t side[2];       /* 0 = A, 1 = B */
 	uint8_t  active;        /* the side keys act on */
+	bool     single;        /* WATCH MODE SINGLE VFO: only the active side is drawn, with more room */
 	char     entry[10];     /* typed digits, shown large on the active side; "" when not typing */
 	uint8_t  fkey;          /* UI_F_ (ui/status.h) */
 	bool     dual_watch, scan, scan_hold, lamp, strobe, warning, locked;

@@ -246,6 +246,7 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
  * Bytes 6-12 of it: BUTTON MAP's seven keys as a whole byte each (the action + 1, 0 = the default), and 'K' at 13 once they
  * are there (1.0.18): the settings' own bytes have 6 bits for each, which ended app ids at 39. */
 #define MODE_REC (STORE_LO + 8u * 32u)
+static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -345,6 +346,11 @@ static void mode_load(void)
 		uint8_t c[7];
 		key_codes(c);
 		keys_load(c);
+	}
+	{
+		uint8_t v[2];
+		EXTFLASH_Read(MODE_REC + 25u, v, sizeof v);
+		s_one = v[1] == 'V' && v[0] == 1u;
 	}
 	{
 		uint8_t z[3];
@@ -841,6 +847,7 @@ static void main_view(UiMain_t *v)
 	}
 
 	v->dual_watch = s_dw_runs;           /* gone while it is paused (Sean, 2026-11-28) */
+	v->single = s_one && !gStock.raw[SET_DUAL_WATCH];
 	v->scan = SCAN_Active() || SCAN_Holding();
 	v->scan_hold = SCAN_Holding();
 	v->lamp = s_lamp_mode != 0;
@@ -943,7 +950,7 @@ static void draw_main(void)
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
        M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_SCANLO, M_SCANHI, M_NAME, M_ZONE, M_SET0 };
 static const char *const MENU_NAMES[M_SET0] = {
-	"A/B", "DUAL WATCH", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
+	"A/B", "WATCH MODE", "MEMORY", "SCAN", "SCAN MODE", "SQUELCH", "VOLUME", "STEP", "BANDWIDTH", "MODULATION",
 	"RX TONE", "TX TONE", "SHIFT", "OFFSET", "TX POWER", "TONE SCAN", "TSCAN SAVE", "SAVE CH", "DEL CH", "SCAN ADD",
 	"CH NAME", "FREQUENCY", "SCAN FROM", "SCAN TO", "RADIO NAME", "ZONE",
 };
@@ -963,7 +970,12 @@ typedef struct {
 	uint16_t mul, add;
 	uint8_t  count, style;
 } SetItem_t;
+static void mode_save(void);
+static unsigned watch_mode(void);
 static const char *const L_ONOFF[] = { "OFF", "ON" };
+/* WATCH MODE: the stock setting says whether both sides are watched, s_one whether only one is shown. A system or a
+ * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
+static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
 static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
@@ -977,7 +989,7 @@ static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SQL_UP = 12, KA_SQL_DOWN,
        KA_REVERSE = 15, KA_TOVFO, KA_APP0 = 23, KA_MAX = 63 };
 static const char *const L_KEYACT[] = { "NONE", "MONITOR", "SCAN", "A/B", "VFO/MR", "W/N", "POWER",
-                                        "LAMP", "DUAL WATCH", "KEY LOCK",
+                                        "LAMP", "WATCH MODE", "KEY LOCK",
                                         "SQUELCH +", "SQUELCH -", "REVERSE", "CH TO VFO" };
 static const uint8_t KA_IDS[] = { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK,
                                   KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO };   /* as L_KEYACT */
@@ -1209,7 +1221,7 @@ static void mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
 	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
-	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[25];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[27];
 	bool same = true;
 
 	for (unsigned i = 0; i < K_COUNT; i++)
@@ -1221,6 +1233,8 @@ static void mode_save(void)
 	for (unsigned i = 0; i < K_COUNT; i++)
 		r[17u + i] = s_key_sub[i];       /* which of the app's shortcuts */
 	r[17u + K_COUNT] = 'S';
+	r[25] = s_one;
+	r[26] = 'V';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
 		same = same && was[i] == r[i];
@@ -1468,7 +1482,7 @@ static const char *menu_value(int i, char *b)
 		return menu_app(i) ? "OPEN" : "";
 	switch (i) {
 	case M_AB:      return L_AB[s_active ? 1 : 0];
-	case M_DW:      return L_ONOFF[gStock.raw[SET_DUAL_WATCH] ? 1 : 0];
+	case M_DW:      return L_WATCH[watch_mode()];
 	case M_MEM:     return L_MEM[s_mr ? 1 : 0];
 	case M_SCAN:    return "START";
 	case M_SCANLO: case M_SCANHI: {
@@ -1664,6 +1678,8 @@ static int first_free_channel(void)
 }
 #endif
 
+static unsigned watch_mode(void) { return gStock.raw[SET_DUAL_WATCH] ? 2u : s_one ? 0u : 1u; }
+
 static void menu_change(int i, int dir)
 {
 	if (i >= M_SET0 && i < M_SETEND) {
@@ -1748,9 +1764,14 @@ static void menu_change(int i, int dir)
 	case M_AB:
 		side_switch();
 		return;
-	case M_DW:
-		gStock.raw[SET_DUAL_WATCH] = !gStock.raw[SET_DUAL_WATCH];
+	case M_DW: {
+		unsigned m = (watch_mode() + 3u + (unsigned)(dir ? dir : 1)) % 3u;
+		gStock.raw[SET_DUAL_WATCH] = m == 2u;
+		s_one = m == 0u;
+		mode_save();
+		s_redraw = true;
 		break;
+	}
 	case M_TSCANSAVE:
 		gStock.raw[0x2B] = (uint8_t)((tsave_index() + 3 + dir) % 3);
 		break;
@@ -3673,7 +3694,7 @@ static const char HELP_MAIN[] =
 	"1 STEP     2 A/B\n"
 	"3 VFO/MR   4 FCOPY\n"
 	"5 SPECTRUM 6 POWER\n"
-	"7 F7:VOX   8 DUAL W\n"
+	"7 F7:VOX   8 WATCH\n"
 	"9 MONITOR  0 FM RADIO\n"
 	"* SCAN     F * TONES\n"
 	"F UP/DN    SQUELCH\n"
@@ -5921,7 +5942,7 @@ static int list_info(int id, int *at)
 	}
 	switch (id) {
 	case M_AB:       *at = s_active; return 2;
-	case M_DW:       *at = gStock.raw[SET_DUAL_WATCH] ? 1 : 0; return 2;
+	case M_DW:       *at = (int)watch_mode(); return 3;
 	case M_MEM:      *at = s_mr; return 2;
 	case M_SCANMODE: *at = scanmode_index(); return 3;
 	case M_TSCANSAVE: *at = tsave_index(); return 3;
@@ -5955,7 +5976,8 @@ const char *SETLIST_Option(int id, int k, char b[24])
 		return set_label(&SET_ITEMS[id - M_SET0], (uint8_t)k, b);
 	switch (id) {
 	case M_AB:       return L_AB[k];
-	case M_DW: case M_SCANADD: return L_ONOFF[k];
+	case M_DW:       return L_WATCH[k];
+	case M_SCANADD:  return L_ONOFF[k];
 	case M_MEM:      return L_MEM[k];
 	case M_SCANMODE: return L_SCANMODE[k];
 	case M_TSCANSAVE: return L_TSAVE[k];
