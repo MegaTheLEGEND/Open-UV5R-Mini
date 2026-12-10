@@ -2,6 +2,8 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-09T23:22:00Z', text: 'CW: ramps stay on time, NRFB waits for lock' },
+  { at: '2026-12-09T23:22:00Z', text: 'Zones: deleted channels no longer slow it' },
   { at: '2026-12-09T22:52:00Z', text: 'Asleep flashes red; AWAKE LED setting, green' },
   { at: '2026-12-09T21:10:00Z', text: 'MIC GAIN setting and a mic meter while sending' },
   { at: '2026-12-09T21:10:00Z', text: 'No Bluetooth advertising while you transmit' },
