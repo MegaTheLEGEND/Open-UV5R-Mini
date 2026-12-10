@@ -181,8 +181,8 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 
 ## Licence
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). You may use, copy, change and share this for any noncommercial purpose,
-including personal and hobby use. You may not use it commercially, and that includes selling it or radios with it
-on them. This summary is not the licence; the text in [LICENSE.md](LICENSE.md) is.
+[MIT with the Commons Clause](LICENSE.md). You may use, copy, change and share this, also inside a business. You may
+not sell it, or sell a product or service whose value comes mostly from it. This summary is not the licence; the text
+in [LICENSE.md](LICENSE.md) is.
 
 Third-party parts keep their own licences ([docs/THIRD-PARTY.md](docs/THIRD-PARTY.md)).
