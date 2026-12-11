@@ -589,6 +589,23 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Back to stock from layout 4.
 - [ ] The Apps page on a radio still on the old layout shows the cable update notice.
 
+## Theme
+
+System with the theme table (the colors of the radio's own screens) and the THEME app from the Apps page. Tried so far
+only through the cable monitor and screenshots on one NRF radio (2026-12-11), not by a person holding it.
+
+- [ ] THEME (MENU, APPS): the ten rows and the preview; 1 presets, MENU picks one, 2 applies it: the status bar, the
+      main screen, the menu and the help screen all change at once
+- [ ] Each of the six presets: nothing unreadable on the main screen, the menu (selected row), the status bar and a tag
+- [ ] After switching the radio off and on the colors are still the ones applied
+- [ ] Hold EXIT while switching on: the default colors, and the saved theme is still there the next time without EXIT
+- [ ] A white background with white text: REFUSED with the reason; nothing changes
+- [ ] 3 puts the defaults back, also after a restart
+- [ ] Applying twice within a second: the second says to try again
+- [ ] While transmitting or during a cable update an apply is refused
+- [ ] The built-in apps (FM RADIO, WEATHER, HEARD) and apps from the Apps page keep their default colors
+- [ ] Power the radio off while an apply runs (a few tries): it starts with the old colors or the defaults, never a broken screen
+
 ## Apps opening apps
 
 - [ ] RELAY (`web/examples/launch.c`, built on the make page): MENU reopens it with HOP 1, FROM RELAY; EXIT goes to the radio screen

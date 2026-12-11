@@ -261,7 +261,7 @@ round those checks, so don't. You are the one who is on the air.
 
 `SYS_Feature` gives one of these tables, or 0 where the system has not got it: check it, and let the app run without it.
 Each member is called through the pointer, as the examples do. The tables are in `app/input.h`, `app/serial.h`,
-`app/io.h` (IO and PERF), `app/rf.h` (RF), `app/appdata.h` (store), `app/light.h` (lights) and `app/zone.h` (zones); `app/userapp.h` includes
+`app/io.h` (IO and PERF), `app/rf.h` (RF), `app/appdata.h` (store), `app/light.h` (lights), `app/zone.h` (zones) and `ui/theme.h` (theme); `app/userapp.h` includes
 all but `app/rf.h`, which an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
 
 ```c
@@ -278,6 +278,7 @@ const LightFeature_t   *light = (const LightFeature_t *)SYS_Feature(SYS_FEATURE_
 const LaunchFeature_t  *launch = (const LaunchFeature_t *)SYS_Feature(SYS_FEATURE_LAUNCH, LAUNCH_FEATURE_REV);
 const MemoryFeature_t  *mem   = (const MemoryFeature_t *)SYS_Feature(SYS_FEATURE_MEMORY, MEMORY_FEATURE_REV);
 const ZoneFeature_t    *zone  = (const ZoneFeature_t *)SYS_Feature(SYS_FEATURE_ZONE, ZONE_FEATURE_REV);
+const ThemeFeature_t   *theme = (const ThemeFeature_t *)SYS_Feature(SYS_FEATURE_THEME, THEME_FEATURE_REV);
 ```
 
 The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
@@ -317,6 +318,9 @@ The full behaviour of a table is under [Features an app can do without](#feature
 | `light` | `led` | red and green, each on or off (PR0, PB9) | `light->led(true, true);` |
 | `zone` | `get` | the side's zone (0 is A, 1 is B): 0 all channels, 1 to the count; 0 if the side is neither | `unsigned z = zone->get(0);` |
 | `zone` | `set` | the selected side into that zone; false, and nothing changed, when there are no zones, the side shows a VFO, the number is past the count, or the zone has no filled channel | `zone->set(z);` |
+| `theme` | `get` | the color of one role, `THEME_BG` to `THEME_WARN`, in the order of the `COLOR_*` macros; 0 for a role that is not there | `uint16_t bg = theme->get(THEME_BG);` |
+| `theme` | `set` | all ten colors (`THEME_COUNT`) in `THEME_*` order; false, and nothing changed, when the count is not 10 or a color would be unreadable on `THEME_BG` | `uint16_t c[THEME_COUNT] = { COLOR_BG, COLOR_BAR, COLOR_TEXT, COLOR_DIM, COLOR_FAINT, COLOR_ACCENT, COLOR_INFO, COLOR_RX, COLOR_TX, COLOR_WARN }; theme->set(c, THEME_COUNT);` |
+| `theme` | `reset` | the defaults, written over the record | `theme->reset();` |
 
 ## The interface, and what a system promises
 
@@ -374,6 +378,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 8 | `LaunchFeature_t` (`app/launch.h`) | open another app and hand it a message |
 | 9 | `MemoryFeature_t` (`app/memory.h`) | save and remove memory channels |
 | 10 | `ZoneFeature_t` (`app/zone.h`) | which zone each side is in, and set the selected side's |
+| 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -526,6 +531,26 @@ from the flash itself. This table does not list them.
   channel is not in the zone, the side moves to the next filled member. The choice is saved the same way as the menu's.
 
 Switch sides on the main screen before setting the other side.
+
+### Screen colors
+
+`SYS_FEATURE_THEME` (`ThemeFeature_t`, `ui/theme.h`). The system's screens draw with ten colors, and the table reads
+and writes them.
+
+- `get(role)` is one color, `THEME_BG`, `THEME_BAR`, `THEME_TEXT`, `THEME_DIM`, `THEME_FAINT`, `THEME_ACCENT`,
+  `THEME_INFO`, `THEME_RX`, `THEME_TX` or `THEME_WARN`, in the order of the `COLOR_*` macros. Any other role is 0.
+- `set(c, 10)` takes all ten, in that order, as RGB565. It is false, and changes nothing, when the count is not 10,
+  when `TEXT`, `DIM`, `RX`, `TX`, `WARN`, `ACCENT` or `INFO` is too close to `BG` to read (the sum of the 8-bit red,
+  green and blue differences: 300 for `TEXT`, 150 for `DIM`, 200 for the five others; `BAR` and `FAINT` have no
+  minimum), when `TEXT` is not at least 90 brighter or darker than `ACCENT` (the menu's selected row) or 100 than `BAR`,
+  or `DIM` 40 than `BAR` (brightness is 0.299 R + 0.587 G + 0.114 B), when it is called less than a second after the
+  last write, or when the radio is transmitting, updating or being programmed. Each call erases and writes one flash
+  sector, so set the colors when the person asks, not in a loop.
+- `reset()` puts the defaults back, the same way.
+
+The colors are kept in the radio's external flash and survive a restart. An app that was built into the system, or
+installed from the page, keeps the colors it was written with: its own `COLOR_*` are the defaults, not the radio's.
+Holding EXIT at power-on starts with the defaults and leaves the record alone.
 
 ### What happens when an app goes
 

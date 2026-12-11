@@ -1,0 +1,284 @@
+/* PC test of ui/theme.c (tests/theme_host.py builds and runs it): the theme record, the colors and their checks.
+ *
+ * What it asserts:
+ *  - a blank sector and a record with the wrong magic, version, count or CRC leave the defaults;
+ *  - a valid record is read, byte for byte as docs/RE-NOTES.md and src/ui/theme.c describe it;
+ *  - THEME_Init(false) (EXIT held at power-on) does not read the flash at all;
+ *  - THEME_Set refuses a length other than 10 and every unreadable color, and changes neither the flash nor gTheme;
+ *  - a good theme is erased and programmed, read back by THEME_Init, and the screens are asked to draw again;
+ *  - THEME_Reset erases the sector and puts the defaults back;
+ *  - no write while transmitting, an update or a programming session has the radio, or when the flash fails.
+ */
+#include <stdio.h>
+#include <string.h>
+#include "driver/extflash.h"
+#include "radio/radio.h"
+#include "ui/theme.h"
+
+uint32_t gAppsUptimeMs;                  /* the clock theme.c's write gap reads */
+/* every call below is a new moment, a long one after the last; (THEME_Set)(...) is the call itself */
+#define THEME_Set(c, n)  (gAppsUptimeMs += 5000u, (THEME_Set)((c), (n)))
+#define THEME_Reset()    (gAppsUptimeMs += 5000u, (THEME_Reset)())
+
+static int fails;
+
+/* the radio's side, as app.c has it */
+static RadioState_t s_state;
+static bool         s_upd, s_prog;
+static int          s_redraws;
+
+RadioState_t RADIO_State(void) { return s_state; }
+bool UPD_Busy(void) { return s_upd; }
+bool PROGRAM_Busy(void) { return s_prog; }
+void APP_ThemeChanged(void) { s_redraws++; }
+
+/* a sector's worth of external flash at 0xB000 */
+#define SECTOR 0x1000u
+static uint8_t s_flash[SECTOR];
+static int     s_reads, s_erases, s_programs;
+static bool    s_erase_ok = true, s_program_ok = true;
+
+void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len)
+{
+	s_reads++;
+	for (uint32_t i = 0; i < len; i++) {
+		uint32_t a = addr + i;
+		buf[i] = a >= EXTFLASH_THEME_LO && a < EXTFLASH_THEME_HI ? s_flash[a - EXTFLASH_THEME_LO] : 0xFFu;
+	}
+}
+
+int EXTFLASH_Erase4K(uint32_t addr)
+{
+	s_erases++;
+	if (!s_erase_ok || addr != EXTFLASH_THEME_LO)
+		return -1;
+	memset(s_flash, 0xFF, sizeof s_flash);
+	return 0;
+}
+
+int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len)
+{
+	s_programs++;
+	if (!s_program_ok || addr != EXTFLASH_THEME_LO || len > sizeof s_flash)
+		return -1;
+	memcpy(s_flash, buf, len);
+	return 0;
+}
+
+static const uint16_t DEFAULTS[THEME_COUNT] = {
+	THEME_DEFAULT_BG, THEME_DEFAULT_BAR, THEME_DEFAULT_TEXT, THEME_DEFAULT_DIM, THEME_DEFAULT_FAINT,
+	THEME_DEFAULT_ACCENT, THEME_DEFAULT_INFO, THEME_DEFAULT_RX, THEME_DEFAULT_TX, THEME_DEFAULT_WARN,
+};
+
+/* the record as src/ui/theme.c and docs/RE-NOTES.md say: magic, version, count, ten colors, CRC of the 26 */
+static uint16_t crc16(uint16_t crc, const uint8_t *p, unsigned n)
+{
+	while (n--) {
+		crc ^= (uint16_t)(*p++ << 8);
+		for (int i = 0; i < 8; i++)
+			crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
+	}
+	return crc;
+}
+
+static void record(uint8_t *b, const uint16_t *c)
+{
+	uint16_t crc;
+
+	memset(b, 0, 28);
+	b[0] = 'T'; b[1] = 'H'; b[2] = 'M'; b[3] = '1'; b[4] = 1; b[5] = THEME_COUNT;
+	for (unsigned i = 0; i < THEME_COUNT; i++) {
+		b[6 + 2u * i] = (uint8_t)c[i];
+		b[7 + 2u * i] = (uint8_t)(c[i] >> 8);
+	}
+	crc = crc16(0, b, 6 + 2 * THEME_COUNT);
+	b[6 + 2 * THEME_COUNT] = (uint8_t)crc;
+	b[7 + 2 * THEME_COUNT] = (uint8_t)(crc >> 8);
+}
+
+static void put_record(const uint16_t *c)
+{
+	memset(s_flash, 0xFF, sizeof s_flash);
+	record(s_flash, c);
+}
+
+static void ok(bool cond, const char *what)
+{
+	printf("%s %s\n", cond ? "ok  " : "FAIL", what);
+	if (!cond)
+		fails++;
+}
+
+static bool same(const uint16_t *c)
+{
+	for (unsigned i = 0; i < THEME_COUNT; i++)
+		if (gTheme[i] != c[i])
+			return false;
+	return true;
+}
+
+static bool defaults_now(void)
+{
+	return same(DEFAULTS);
+}
+
+static bool flash_blank(void)
+{
+	for (unsigned i = 0; i < sizeof s_flash; i++)
+		if (s_flash[i] != 0xFFu)
+			return false;
+	return true;
+}
+
+/* THEME_Set with only role changed to color: refused, and nothing written */
+static bool refused(unsigned role, uint16_t color)
+{
+	uint16_t c[THEME_COUNT];
+	int      e = s_erases, p = s_programs, r = s_redraws;
+
+	memcpy(c, DEFAULTS, sizeof c);
+	c[role] = color;
+	return !THEME_Set(c, THEME_COUNT) && defaults_now() && s_erases == e && s_programs == p
+	       && s_redraws == r;
+}
+
+int main(void)
+{
+	uint16_t c[THEME_COUNT], back[THEME_COUNT];
+	uint8_t  want[28];
+	int      r;
+
+	/* a blank sector: the defaults */
+	memset(s_flash, 0xFF, sizeof s_flash);
+	THEME_Init(true);
+	ok(defaults_now(), "blank flash: the defaults");
+	ok(THEME_Get(THEME_BG) == THEME_DEFAULT_BG && THEME_Get(THEME_WARN) == THEME_DEFAULT_WARN,
+	   "THEME_Get reads the roles in COLOR_* order");
+	ok(THEME_Get(THEME_COUNT) == 0 && THEME_Get(99) == 0, "a role that is not there reads 0");
+
+	/* EXIT held at power-on: no read at all, and the defaults */
+	r = s_reads;
+	THEME_Init(false);
+	ok(s_reads == r && defaults_now(), "THEME_Init(false): the defaults, and the flash is not read");
+
+	/* a valid record */
+	memcpy(c, DEFAULTS, sizeof c);
+	c[THEME_RX] = RGB565(0, 255, 0);
+	put_record(c);
+	THEME_Init(true);
+	ok(same(c), "a valid record: its colors");
+
+	/* and the ways a record is not valid */
+	put_record(c);
+	s_flash[0] = 'X';
+	THEME_Init(true);
+	ok(defaults_now(), "wrong magic: the defaults");
+	put_record(c);
+	s_flash[4] = 2;
+	THEME_Init(true);
+	ok(defaults_now(), "wrong version: the defaults");
+	put_record(c);
+	s_flash[5] = 9;
+	THEME_Init(true);
+	ok(defaults_now(), "wrong count: the defaults");
+	put_record(c);
+	s_flash[10] ^= 0x01u;
+	THEME_Init(true);
+	ok(defaults_now(), "a bad CRC: the defaults");
+
+	/* a length other than 10, and the unreadable colors */
+	THEME_Init(true);
+	memcpy(c, DEFAULTS, sizeof c);
+	r = s_erases;
+	ok(!THEME_Set(c, 9) && s_erases == r && defaults_now(), "9 colors: refused, nothing written");
+	ok(!THEME_Set(0, THEME_COUNT), "no colors at all: refused");
+	ok(refused(THEME_TEXT, THEME_DEFAULT_BG), "TEXT on BG (no contrast): refused");
+	ok(refused(THEME_DIM, RGB565(20, 20, 20)), "DIM too close to BG: refused");
+	ok(refused(THEME_RX, RGB565(20, 20, 20)), "RX too close to BG: refused");
+	ok(refused(THEME_TX, RGB565(20, 20, 20)), "TX too close to BG: refused");
+	ok(refused(THEME_ACCENT, THEME_DEFAULT_TEXT), "a selected row you cannot read (TEXT on ACCENT): refused");
+	ok(refused(THEME_BAR, THEME_DEFAULT_TEXT), "TEXT on a bar of its own color: refused");
+	{
+		/* green text on a mint row: the channels differ a lot, the brightness does not */
+		uint16_t m[THEME_COUNT];
+		int      e = s_erases;
+
+		memcpy(m, DEFAULTS, sizeof m);
+		m[THEME_TEXT] = RGB565(128, 255, 128);
+		m[THEME_ACCENT] = RGB565(0, 255, 160);
+		ok(!THEME_Set(m, THEME_COUNT) && s_erases == e, "green text on a mint selection: refused (brightness, not hue)");
+	}
+	ok(refused(THEME_WARN, RGB565(20, 20, 20)), "WARN too close to BG: refused");
+	ok(refused(THEME_ACCENT, RGB565(20, 20, 20)), "ACCENT too close to BG: refused");
+	ok(refused(THEME_INFO, RGB565(20, 20, 20)), "INFO too close to BG: refused");
+	{
+		uint16_t dark[THEME_COUNT];
+		memcpy(dark, DEFAULTS, sizeof dark);
+		dark[THEME_BAR] = THEME_DEFAULT_BG;
+		dark[THEME_FAINT] = THEME_DEFAULT_BG;
+		r = s_erases;
+		ok(THEME_Set(dark, THEME_COUNT) && s_erases == r + 1, "BAR and FAINT have no minimum: accepted");
+	}
+
+	/* a good theme: erased, programmed as the record says, read back */
+	THEME_Reset();
+	memcpy(c, DEFAULTS, sizeof c);
+	c[THEME_ACCENT] = RGB565(255, 0, 255);
+	c[THEME_TX] = RGB565(255, 80, 80);
+	record(want, c);
+	r = s_redraws;
+	s_erases = s_programs = 0;
+	ok(THEME_Set(c, THEME_COUNT), "a readable theme: accepted");
+	ok(same(c), "gTheme is the theme");
+	ok(s_erases == 1 && s_programs == 1, "the sector is erased and the record programmed");
+	ok(memcmp(s_flash, want, sizeof want) == 0, "the record is magic, version, count, colors, CRC");
+	ok(s_redraws == r + 1, "the screens are asked to draw again");
+	memset(back, 0, sizeof back);
+	THEME_Init(true);
+	ok(same(c), "THEME_Set then THEME_Init: the same colors (a restart)");
+
+	/* reset */
+	s_erases = 0;
+	ok(THEME_Reset(), "THEME_Reset: accepted");
+	ok(s_erases == 1 && defaults_now() && flash_blank(), "the sector is erased and the defaults stand");
+	THEME_Init(true);
+	ok(defaults_now(), "and that is what a restart shows");
+
+	/* the guards: no write with the radio transmitting, updating or programming */
+	memcpy(c, DEFAULTS, sizeof c);
+	c[THEME_INFO] = RGB565(0, 255, 255);
+	s_erases = s_programs = 0;
+	s_state = RADIO_TX;
+	ok(!THEME_Set(c, THEME_COUNT) && !THEME_Reset() && s_erases == 0, "transmitting: refused, nothing written");
+	s_state = RADIO_RX;
+	s_upd = true;
+	ok(!THEME_Set(c, THEME_COUNT) && !THEME_Reset() && s_erases == 0, "an update coming in: refused");
+	s_upd = false;
+	s_prog = true;
+	ok(!THEME_Set(c, THEME_COUNT) && !THEME_Reset() && s_erases == 0, "programming: refused");
+	s_prog = false;
+
+	/* the flash failing, and a theme already set */
+	s_erase_ok = false;
+	ok(!THEME_Set(c, THEME_COUNT) && defaults_now(), "a failed erase: refused, gTheme unchanged");
+	s_erase_ok = true;
+	s_program_ok = false;
+	ok(!THEME_Set(c, THEME_COUNT) && defaults_now(), "a failed program: refused, gTheme unchanged");
+	s_program_ok = true;
+
+	/* a write too soon after the last is refused, one a second later is not */
+	{
+		uint16_t g[THEME_COUNT];
+		int e;
+
+		memcpy(g, DEFAULTS, sizeof g);
+		ok(THEME_Reset(), "the gap: a first write");
+		e = s_erases;
+		ok(!(THEME_Set)(g, THEME_COUNT) && s_erases == e, "the gap: a second write at once is refused, nothing erased");
+		gAppsUptimeMs += 1000u;
+		ok((THEME_Set)(g, THEME_COUNT), "the gap: accepted a second later");
+	}
+
+	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
+	return fails != 0;
+}

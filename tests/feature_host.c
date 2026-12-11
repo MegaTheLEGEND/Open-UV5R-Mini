@@ -18,6 +18,7 @@
 #include "app/rf.h"
 #include "app/zone.h"
 #include "app/serial.h"
+#include "ui/theme.h"
 #include "module/feature.h"
 
 static int fails;
@@ -69,6 +70,13 @@ bool APP_MemoryRemove(uint16_t n) { (void)n; return false; }
 static unsigned s_zone_side, s_zone_set;
 unsigned APP_Zone(unsigned side) { s_zone_side = side; return 0; }
 bool APP_ZoneSet(unsigned zone) { s_zone_set = zone; return false; }
+
+/* ui/theme.c's: this test asks what SYS_Feature hands out, not what the flash does (tests/theme_host.py tests it) */
+static unsigned s_theme_role, s_theme_set;
+static int      s_theme_resets;
+uint16_t THEME_Get(unsigned role) { s_theme_role = role; return 0; }
+bool THEME_Set(const uint16_t *c, unsigned n) { (void)c; s_theme_set = n; return false; }
+bool THEME_Reset(void) { s_theme_resets++; return false; }
 
 /* app/light.c's: this test asks what SYS_Feature hands out, not what the lamps do (tests/feature_host.py builds
  * the table; the drivers are the firmware's) */
@@ -126,6 +134,17 @@ int main(void)
 	ok(SYS_Feature(SYS_FEATURE_ZONE, ZONE_FEATURE_REV + 1) == 0, "a newer zone revision: NULL");
 	ok(zn && zn->get(1) == 0 && s_zone_side == 1, "the table's get is the system's APP_Zone");
 	ok(zn && zn->set(3) == false && s_zone_set == 3, "and its set is the system's APP_ZoneSet");
+
+	/* the screen's colors: the table, at its revision, with its three calls */
+	const ThemeFeature_t *th = SYS_Feature(SYS_FEATURE_THEME, THEME_FEATURE_REV);
+	uint16_t colors[THEME_COUNT];
+	ok(th && th->size == sizeof(ThemeFeature_t) && th->rev == THEME_FEATURE_REV,
+	   "the theme feature, at its revision and size");
+	ok(SYS_Feature(SYS_FEATURE_THEME, THEME_FEATURE_REV + 1) == 0, "a newer theme revision: NULL");
+	ok(th && th->get(3) == 0 && s_theme_role == 3, "the table's get is the system's THEME_Get");
+	ok(th && th->set(colors, THEME_COUNT) == false && s_theme_set == THEME_COUNT,
+	   "and its set is the system's THEME_Set");
+	ok(th && th->reset() == false && s_theme_resets == 1, "and its reset is the system's THEME_Reset");
 
 	/* the table is the open app's, like the core's own functions */
 	INPUT_Tick(10, KEY_INVALID, 0, 0);

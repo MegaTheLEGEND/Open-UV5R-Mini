@@ -846,10 +846,17 @@ Two reads identical. The contents are **not encrypted**.
 | --- | --- |
 | `0x000000`–`0x009000` | channel memory: 32-byte records, the frequency first in BCD (`50622546` = 462.5625 MHz), names such as `FRS 1` and `GMRS 1` |
 | `0x009000`–`0x010000` | settings |
+| `0x00B000`–`0x00C000` | ours: the screen's colors (`src/ui/theme.c`), one sector; blank in the radios read |
 | `0x00F000`–`0x00F280` | per-radio calibration (inside the settings range; see "Calibration" in the peripheral sweep) |
 | `0x010000`–`0x08C000` | font and icon bitmaps |
 | `0x0C4000`–`0x0D0000` | RGB565 picture data |
 | `0x100000`–`0x200000` | blank |
+
+The theme record at `0xB000` (`SYS_FEATURE_THEME`, `ui/theme.c`) was outside the write fence until 2026-12-11. It is
+`'T' 'H' 'M' '1'`, then version 1, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
+`ui/theme.h`) and a CRC16/XMODEM of the 26 bytes before it. A blank sector or a record with a wrong magic, version,
+count or CRC leaves the defaults. Nothing else is written there; `0xC000` (zones) and `0xF000` (calibration) stay
+refused.
 
 The top megabyte is blank, so the 1 MB dump in briand's issue #2 likely has everything after all.
 
