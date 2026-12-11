@@ -164,6 +164,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this build, change, and stay after off and on (their code was rewritten for the Tools tab)
 - [ ] MENU → SYSTEM → BUTTON MAP: opens, EXIT goes back to its row; = PRESS, = DOUBLE, = HOLD are as they were set before this build
 - [ ] BUTTON MAP: an app on LAMP PRESS, A/B HOLD, V/M HOLD, MENU HOLD and the = keys opens; still set after off and on
+- [x] Hold `*` 1 s: keys lock, and again unlocks (main screen, menu, in an app). Hold `#` on the main screen: scan. Tap `*`: W/N. Tap `#`: F (Sean, NRF, 2026-12-10: works)
 - [ ] BUTTON MAP: A/B, V/M and MENU tapped work as before, also with a hold set; the flashlight key held is still the help page
 - [ ] BUTTON MAP: MONITOR on a hold is open while the key is down; with an action on LAMP PRESS the light still works in apps and menus
 - [ ] 840–1300 MHz: type `1296*5` MENU, 915000, 840000; UP over 660 goes to 840; something strong is heard (a 900 MHz signal near by); PTT there is refused

@@ -92,6 +92,22 @@ check(values(rows) === 'NONE, NONE, HEARD, WEATHER, HEARD, KEY LOCK, WEATHER', '
 await r.key('VM', 900);                  // KEY LOCK
 await r.key('LAMP');
 await at(r, 'screen MAIN', 'V/M held locked the keys: the flashlight key opens nothing');
+// the holds: * is the key lock (printed on the key), # is scan
+await r.key('*', 1500);
+await r.key('MENU');
+await at(r, 'screen MENU', '* held unlocked the keys');
+await r.key('*', 1500);
+await r.key('EXIT');
+await at(r, 'screen MENU', '* held in the menu locked them: EXIT does nothing');
+await r.key('*', 1500);
+await r.home();
+const freq = async () => /freq (\S+)/.exec(await r.state())[1];
+const f0 = await freq();
+await r.key('#', 900);
+await r.wait(1500);
+const f1 = await freq();
+check(f1 !== f0, `# held scans: ${f0} -> ${f1}`);
+await r.key('EXIT');
 r.end();
 
 // what an older build saved: = keys with numbers of their own (10 SPECTRUM, 17 WEATHER, 1 MONITOR), a debug byte, B on AM (SPECTRUM is not installed here since 1.0.18: NO SUCH APP)

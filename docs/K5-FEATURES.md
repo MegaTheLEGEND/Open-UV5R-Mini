@@ -84,7 +84,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 4.14 | Menu index shown while editing | have | NN/MM in the corner |
 | 4.15 | Reordered, renamed menu entries | have | sections CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM, numbered on across them; a typed number jumps to its item |
 | 4.16 | Navigation layout per radio model (`SetNav`) | n/a | one keypad here |
-| 4.17 | Key lock: keys only, or keys and PTT (`SetLck`) | have | # held locks keys; MENU → SYSTEM → LOCK PTT makes the lock hold PTT too; PC-checked only |
+| 4.17 | Key lock: keys only, or keys and PTT (`SetLck`) | have | * held locks keys; MENU → SYSTEM → LOCK PTT makes the lock hold PTT too; PC-checked only |
 | 4.18 | F-key layer and long-press actions, assignable short/long actions per key | have | `#` is F (tap), held 1 s locks; digits and `*` held, or F then the key; BUTTON MAP sets `=` pressed, pressed twice and held, the flashlight key, A/B, V/M and MENU held: any action or app [4.3] |
 | 4.19 | F+UP / F+DOWN squelch, saved; F+F1 / F+F2 step | partial | F then UP/DOWN: squelch; also SQUELCH + and SQUELCH - as `=` key actions; F then 1 (or 1 held): next step; PC-checked only |
 | 4.20 | Quick actions: RX mode, main VFO only, wide/narrow, 1750, mute, audio profile, max power, offset removal | partial | `*` toggles wide/narrow; F A/B reverse, F V/M channel to VFO; the rest todo |

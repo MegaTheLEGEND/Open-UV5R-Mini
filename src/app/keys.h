@@ -14,7 +14,7 @@
 #define KEY_ACT_LAMP  KEY_LAMP     /* flashlight on / off */
 #define KEY_ACT_AB    KEY_AB       /* side A / B */
 #define KEY_ACT_VM    KEY_VM       /* VFO / channel mode */
-#define KEY_ACT_LOCK  ((KEY_Code_t)0xFE)   /* not a key: # held for KEY_LOCK_MS (app.c key_event) */
+#define KEY_ACT_LOCK  ((KEY_Code_t)0xFE)   /* not a key: * held for KEY_LOCK_MS (app.c key_event) */
 #define KEY_LOCK_MS      1000u
 /* a key held this long does its second job (app.c key_event): KEY_LONG(key); a shorter press acts when let go */
 #define KEY_LONG_MS      500u
