@@ -113,7 +113,7 @@ export async function readFonts(link) {
 }
 
 // A whole slot back: 96 bytes a line, as readBoot does for the picture.
-async function readFontSlot(link, slot) {
+export async function readFontSlot(link, slot) {
   const out = new Uint8Array(FONT_SLOT), many = link.ble ? 2 : 4;
   for (let off = 0; off < FONT_SLOT;) {
     const start = off;

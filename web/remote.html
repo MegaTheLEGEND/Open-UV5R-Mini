@@ -397,8 +397,8 @@
           </div>
           <div>
             <div class="file-row">
-              <label for="ft-file">Font<span class="fname">.otf, .ttf, .woff or .woff2, 5 MB at most</span></label>
-              <input type="file" id="ft-file" accept=".otf,.ttf,.woff,.woff2">
+              <label for="ft-file">Font<span class="fname">.otf, .ttf, .woff, .woff2 (5 MB at most) or a saved .fnt</span></label>
+              <input type="file" id="ft-file" accept=".otf,.ttf,.woff,.woff2,.fnt">
             </div>
             <div class="set"><label class="set-name" for="ft-h">Cell height</label>
               <div class="set-ctl"><select id="ft-h"></select></div></div>
@@ -427,6 +427,19 @@
               <button id="ft-use" type="button" disabled>Upload and use</button>
               <button id="ft-builtin" type="button" disabled>Use built-in</button>
               <button id="ft-clear" type="button" disabled>Remove from slot</button>
+            </div>
+            <div class="actions">
+              <button id="ft-pull" type="button" disabled>Read from slot</button>
+              <button id="ft-dl" type="button" disabled>Download .fnt</button>
+            </div>
+            <p class="small">Read from slot loads the font that is in the chosen slot, to save it as a file, to copy it to
+              the other slot or to edit it. A saved .fnt file opens with the Font box above.</p>
+            <div id="ft-editor" hidden>
+              <div class="set"><label class="set-name" for="ft-char">Edit a character</label>
+                <div class="set-ctl"><select id="ft-char"></select></div></div>
+              <canvas id="ft-edit" class="pic" aria-label="Glyph editor"></canvas>
+              <p class="small">Click or drag to turn pixels on, with Shift to turn them off. Upload sends the edited font.
+                Changing the size or the other controls above draws a font file again and drops the edits.</p>
             </div>
             <progress id="ft-bar" max="1" value="0" hidden></progress>
             <p id="ftmsg" class="msg" aria-live="polite"></p>
