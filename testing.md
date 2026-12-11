@@ -288,6 +288,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] It never says EMPTY on a battery that is not: transmitting at high power with the battery low, a day's use
 - [ ] The voltage it shows against a meter; what it draws while it is dark; the pack's voltage after a night of it
 - [ ] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
+- [ ] Wire rate and battery reading (system update, wire needed): P25 listening for a minute plays the voice without gaps; the battery still reads right during and after
+- [ ] P25 1.5: a real P25 transmission decodes and the voice is heard on the speaker (tried with a test signal from a UV-K5 only, counted, not listened to)
+- [ ] DMR 1.2: a real DMR transmission shows the colour code and caller, and the voice is heard (with a UV-K5 test signal the radio played about half and did not read the caller)
 
 ## 6. Computer and phone
 
