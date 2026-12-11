@@ -72,6 +72,7 @@
 #include "driver/keyboard.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
+#include "driver/wire.h"
 #include "driver/uart.h"
 #include "ui/helper.h"
 #include "ui/textentry.h"
@@ -5558,7 +5559,10 @@ void APP_Tick(void)
 		s_flat_s = 0;
 	}
 	if ((s_batt_ticks = (uint16_t)(s_batt_ticks + APP_TICK_MS)) >= 1000u && RADIO_State() != RADIO_TX) {
-		uint32_t sum = ADC_Sum(ADC_CH_BATTERY, 32);
+		/* A reading holds the receive wire's sampling for about 10 ms (driver/wire.h): once a second that put a hole in every
+		 * decoder's audio (P25 lost frames, 2026-12-11). While the wire is in use, read about every 10 s, the last value between. */
+		uint32_t sum = WIRE_On() && gAppsUptimeMs % 10000u >= 1500u && BATTERY_Raw() ? (uint32_t)BATTERY_Raw() * 128u
+		             : ADC_Sum(ADC_CH_BATTERY, 32);
 		s_batt_ticks = 0;
 		BATTERY_Set(sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / 32u));
 		/* what draws current: while a station is heard or an app plays it changes all the time */
