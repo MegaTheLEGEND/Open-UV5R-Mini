@@ -16,7 +16,10 @@ patches.
 ## Status
 
 **Works on one radio at 9600 baud** (NRF, 2026-11-22 and later): stock put on from ours and ours from stock, several times each way, with
-`tools/uv5r_flasher.py` and the web flasher. On NRFB it has only been tested on the PC. `python tests/update_host.py` runs `update.c` against
+`tools/uv5r_flasher.py` and the web flasher. On NRFB V0.05 one radio was updated from ours to ours with it
+(2026-12-10, 9600 baud). The first try stopped while the radio fetched the loader: one 512-byte block arrived corrupt four times,
+`host_read` gave up, and the radio waited in update mode. This was step 4, before the first flash write (step 6,
+`UPDATE_StoreLoader`): after a power cycle the radio started the old firmware. The second try finished, with 18 retries in the loader fetch. NRFB V0.04 has only been tested on the PC. `python tests/update_host.py` runs `update.c` against
 `flash_radio()` from `tools/uv5r_flasher.py`, the code that flashes real radios: the ping, rate, header, records and loader, the hand-over record
 (byte for byte stock's), the finished update, and a file without a loader refused (0x83). `python tests/uart_host.py` checks the receive path.
 

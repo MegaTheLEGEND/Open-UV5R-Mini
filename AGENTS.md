@@ -65,6 +65,7 @@ make check                                             # host tests; needs build
 make TOOLCHAIN=<path>/pi32v2-llvm/bin                  # firmware.bin
 make ufw TOOLCHAIN=...                                 # build/open-uv5r-mini.ufw, with the stock loader
 make ufw-nrfb TOOLCHAIN=... ENABLE_DEBUGGING=1         # the debug build: it must link
+                                                       # (needs stock V0.04; with only V0.05: make ufw-nrfb05)
 ```
 
 **Watch the size of the system image.** Before you commit a firmware change, `make ufw-nrfb ENABLE_DEBUGGING=1` must link, with
@@ -200,6 +201,15 @@ then `tools/lift/lift.py --variant nrfb`.
   rather than in a loop.
 - `build/lift/lifted.c` is ~20 MB. Search it; don't read it whole.
 - Don't leave a bare `python -` (or any command reading stdin) running: it waits for ever.
+- A cable update that stops while the flasher's `radio:` lines still say `step 1` to `step 5` (before `Hand-over`): the
+  radio has only read into RAM so far. Its first flash write is step 6 (`UPDATE_StoreLoader`, `src/update/update.c`), so
+  switching it off and on starts the old firmware (seen once on NRFB V0.05, 2026-12-10), and it can be flashed again.
+  From step 6 on, and above all after `Hand-over` (the loader erases the app area), don't switch it off. Leaving it on
+  and running the flasher again probably recovers it, as the flasher first listens for a loader part-way through an
+  update, but that has not been tried ([UPDATE-MODE](docs/UPDATE-MODE.md)).
+- Emulator: a fast VFO scan redraws the main screen only when it stops on something, and `RX <frequency>` (a signal on
+  one frequency) did not stop it in our tries (2026-12-10). Check a scan with `RX 1`, then `RX 0`, and read where it
+  stopped.
 
 ## Writing style
 
