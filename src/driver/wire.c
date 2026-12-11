@@ -24,7 +24,8 @@ static volatile uint32_t s_t1_con, s_t1_cnt, s_t1_prd, s_adc_con, s_adc_res;
 #define PC6     IO_PORTC(6)
 #define CH      11u                      /* PC6's SAR channel (JieLi's adc_api.h) */
 #define WORD    (0x004Au | CH << 8)      /* no start delay, divider 2: 4 us a conversion (tests/p25live_app.c) */
-#define PRD     (24000000u / 4u / WIRE_RATE)
+#define PRD     (24000000u / 4u / WIRE_RATE - 1u)   /* the timer counts PRD + 1 ticks a period: without the -1 the wire ran
+                                                       0.4 % slow, and P25 over it lost a third of its voice (2026-12-11) */
 
 static volatile WireTap_t s_tap;
 void (*volatile gWireAfter)(void);
