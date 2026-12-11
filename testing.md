@@ -529,6 +529,9 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] The small line shows the number and the zone name
 - [ ] The zones of both sides are still selected after a restart
 - [ ] CHIRP upload and download afterwards: channels and the zone table are as before
+- [ ] ZONES app (Apps page, system with the zone table; open it from BUTTON MAP): it lists ALL CHANNELS and each zone, MENU puts the selected side in the zone, V/M lists the zone's channels, EXIT leaves. Switch sides on the main screen and do side B
+- [ ] ZONES with the side on a VFO: it says so and changes nothing
+- [ ] TEXT 1.7 and AES TEXT 2.6 on two radios: a message gets its = mark (the other radio answers) when the channel is a little noisy; the microphone stays off while it sends, also on an NRFB radio, and works again after
 
 ## CPS (Tools, channels)
 
