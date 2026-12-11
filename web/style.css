@@ -179,6 +179,8 @@ footer p { max-width: 70ch; }
 /* radio tools: the power-on picture */
 .sub-h { font: 600 .95rem/1.3 var(--f-label); letter-spacing: .04em; text-transform: uppercase; margin: 1.2rem 0 .3rem; }
 .pic-row { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
+.pic-col { display: flex; flex-direction: column; gap: .5rem; }
+#ft-menu-pic { width: 100%; max-width: 640px; height: auto; }
 .pic-row > div { flex: 1 1 18rem; min-width: 0; }
 .pic { width: 128px; height: 128px; image-rendering: pixelated; border: 1px solid var(--rule); background: #000; flex: none; }
 #ft-pic { width: 100%; max-width: 640px; height: auto; }

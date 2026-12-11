@@ -8,7 +8,10 @@
 
 import { GLYPH_COUNT, FIRST_CHAR, bpcOf, glyphsFromAlpha as packAlpha } from './fontpack.js';
 
-export const CELL_MIN = 8, CELL_MAX = 14, WIDTH_MIN = 4, WIDTH_MAX = 15, SHIFT_MAX = 3;
+export const CELL_MIN = 6, CELL_MAX = 14, WIDTH_MIN = 4, WIDTH_MAX = 15, SHIFT_MAX = 3;
+// A font used for the menus is drawn in the radio's 6 x 8 cell (src/ui/userfont.h, UFONT_SYS_W/UFONT_SYS_H), so its
+// own cell is at most that.
+export const MENU_W_MIN = 4, MENU_W_MAX = 6, MENU_H_MIN = 6, MENU_H_MAX = 8;
 
 let s_seq = 0;
 
@@ -38,7 +41,7 @@ function planesOf(ctx, cellW, cellH, size, baseline, bold, measure) {
   return planes;
 }
 
-// A font file into {width, height, glyphs, preview}. options: height (the cell, 8..14), width ('auto' or 4..15),
+// A font file into {width, height, glyphs, preview}. options: height (the cell, 6..14), width ('auto' or 4..15),
 // threshold (1..254 of the alpha channel), bold, baselineShift (-3..3).
 export async function fontToGlyphs(source, options = {}) {
   const cellH = options.height ?? 12, want = options.width ?? 'auto', threshold = options.threshold ?? 128;
@@ -130,4 +133,33 @@ export function drawPreview(canvas, { width, height, glyphs }, text = 'FRS1 CALL
   for (let r = 0; r < 2; r++)
     for (let i = 0; i < 32; i++)
       put(String.fromCharCode(FIRST_CHAR + r * 32 + i), pad + i * width * small, pad + height * scale + pad + r * height * small, small);
+}
+
+// The menus as the radio draws them: a character is a 6 x 8 cell (6 columns, 8 rows), the glyph in its top left and the
+// rest of the cell background. Two sample rows at 3x, the second on the selection's color. Only a font of at most 6 x 8
+// can be used this way, so a column is one byte.
+export function drawMenuPreview(canvas, { width, height, glyphs }, scale = 3) {
+  const cw = 6, ch = 8, pad = 4, rows = ['CHANNEL 1-14', 'SCAN 15-24'], rh = ch * scale + 2;
+  canvas.width = pad + 16 * cw * scale + pad;
+  canvas.height = pad + rows.length * rh + pad;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  rows.forEach((text, r) => {
+    const y = pad + r * rh, sel = r === 1;
+    if (sel) {
+      ctx.fillStyle = '#2882ff';
+      ctx.fillRect(0, y - 1, canvas.width, rh);
+    }
+    ctx.fillStyle = sel ? '#000' : '#fff';
+    for (let i = 0; i < text.length && i < 16; i++) {
+      let c = text.charCodeAt(i);
+      if (c >= 97 && c <= 122) c -= 32;
+      if (c < FIRST_CHAR || c >= FIRST_CHAR + GLYPH_COUNT) c = '?'.charCodeAt(0);
+      const g = glyphs[c - FIRST_CHAR];
+      for (let col = 0; col < width && col < cw; col++)
+        for (let row = 0; row < height && row < ch; row++)
+          if ((g[col] >> row) & 1) ctx.fillRect(pad + i * cw * scale + col * scale, y + row * scale, scale, scale);
+    }
+  });
 }

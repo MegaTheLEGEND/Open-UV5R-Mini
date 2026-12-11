@@ -624,6 +624,19 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 - [ ] A name too long for the font (a long channel name): the main screen uses the built-in font, as before
 - [ ] THEME on a system of revision 1 (one from before the fonts): the colors still work, and 4 shows NEEDS A NEWER
       SYSTEM
+- [ ] Tools page, Use for: Menus and settings (or Both) only offers a cell 6 to 8 high and 4 to 6 wide, with the line
+      that says why; the second preview shows two menu rows in the radio's 6 x 8 cells
+- [ ] THEME, 4, then 6 (MENUS): BUILT-IN and the two slots, a slot bigger than 6 x 8 shown as TOO BIG and stepped
+      over, MENU applies it; 4 goes back to NAME
+- [ ] A 6 x 8 font applied to the menus: every menu page, the settings, the status bar and the big frequency on the
+      main screen are drawn in it at once
+- [ ] The same slot used for the channel name and the menus at once: both are in it
+- [ ] A font too big for the menus offered through the monitor link ('font use 2 sys'): refused with 6 x 8 at most, and
+      the menus keep their font
+- [ ] Use built-in with Menus and settings: the built-in font is back on every screen, and the channel name's font
+      stays
+- [ ] Use built-in with Both: both are back, the second write waits out the one-second gap
+- [ ] An older system (no third field in 'font get'): the Use for choices for the menus are not offered
 
 ## Apps opening apps
 

@@ -34,10 +34,28 @@ bool UPD_Busy(void) { return s_upd; }
 bool PROGRAM_Busy(void) { return s_prog; }
 void APP_ThemeChanged(void) { s_redraws++; }
 
-/* ui/userfont.c's: the font itself, and its tests, are in tests/userfont_host.c */
+/* ui/userfont.c's: the font itself, and its tests, are in tests/userfont_host.c. A slot with a font, or none, of this
+ * size (a 6 x 8 font fits the menus). */
+static bool     s_font;
+static unsigned s_font_w = 6, s_font_h = 8;
+
 bool UFONT_SlotInfo(unsigned slot, char name[17], uint8_t *w, uint8_t *h)
-{ (void)slot; (void)name; (void)w; (void)h; return false; }
-bool UFONT_Reload(void) { return false; }
+{
+	if (!s_font || slot < 1 || slot > 2)
+		return false;
+	if (name)
+		strcpy(name, "TINY");
+	if (w)
+		*w = (uint8_t)s_font_w;
+	if (h)
+		*h = (uint8_t)s_font_h;
+	return true;
+}
+bool UFONT_Reload(void) { return s_font; }
+bool UFONT_SysReload(void) { return s_font; }
+bool UFONT_SysReady(void) { return s_font; }
+void UFONT_Init(void) { }
+void UFONT_SysInit(void) { }
 
 /* a sector's worth of external flash at 0xB000 */
 #define SECTOR 0x1000u
@@ -121,6 +139,24 @@ static void record2(uint8_t *b, const uint16_t *c, unsigned slot)
 	b[28] = (uint8_t)(crc >> 8);
 }
 
+/* version 3: the channel name's font slot, the system font's slot, and the CRC of the 28 bytes before it */
+static void record3(uint8_t *b, const uint16_t *c, unsigned slot, unsigned sys)
+{
+	uint16_t crc;
+
+	memset(b, 0, 30);
+	b[0] = 'T'; b[1] = 'H'; b[2] = 'M'; b[3] = '1'; b[4] = 3; b[5] = THEME_COUNT;
+	for (unsigned i = 0; i < THEME_COUNT; i++) {
+		b[6 + 2u * i] = (uint8_t)c[i];
+		b[7 + 2u * i] = (uint8_t)(c[i] >> 8);
+	}
+	b[26] = (uint8_t)slot;
+	b[27] = (uint8_t)sys;
+	crc = crc16(0, b, 28);
+	b[28] = (uint8_t)crc;
+	b[29] = (uint8_t)(crc >> 8);
+}
+
 static void put_record(const uint16_t *c)
 {
 	memset(s_flash, 0xFF, sizeof s_flash);
@@ -131,6 +167,12 @@ static void put_record2(const uint16_t *c, unsigned slot)
 {
 	memset(s_flash, 0xFF, sizeof s_flash);
 	record2(s_flash, c, slot);
+}
+
+static void put_record3(const uint16_t *c, unsigned slot, unsigned sys)
+{
+	memset(s_flash, 0xFF, sizeof s_flash);
+	record3(s_flash, c, slot, sys);
 }
 
 static void ok(bool cond, const char *what)
@@ -168,7 +210,7 @@ static bool refused(unsigned role, uint16_t color)
 int main(void)
 {
 	uint16_t c[THEME_COUNT];
-	uint8_t  want[29];
+	uint8_t  want[30];
 	int      r;
 
 	/* a blank sector: the defaults */
@@ -196,6 +238,21 @@ int main(void)
 	put_record2(c, 1);
 	THEME_Init(true);
 	ok(same(c) && THEME_FontGet() == 1, "a version 2 record: its colors and its font slot");
+	ok(THEME_SysFontGet() == 0, "and no system font: a version 2 record has no such slot");
+
+	/* version 3: the system font's slot after the channel name's */
+	s_font = true;
+	put_record3(c, 1, 2);
+	THEME_Init(true);
+	ok(same(c) && THEME_FontGet() == 1 && THEME_SysFontGet() == 2, "a version 3 record: its colors and both slots");
+	put_record3(c, 0, 3);
+	THEME_Init(true);
+	ok(defaults_now() && THEME_FontGet() == 0 && THEME_SysFontGet() == 0,
+	   "a system slot that is not there: the defaults");
+	put_record3(c, 1, 1);
+	s_flash[29] ^= 1;
+	THEME_Init(true);
+	ok(defaults_now() && THEME_SysFontGet() == 0, "a version 3 record with a bad CRC: the defaults");
 	put_record2(c, 3);
 	THEME_Init(true);
 	ok(defaults_now() && THEME_FontGet() == 0, "a font slot that is not there: the defaults");
@@ -261,7 +318,7 @@ int main(void)
 	memcpy(c, DEFAULTS, sizeof c);
 	c[THEME_ACCENT] = RGB565(255, 0, 255);
 	c[THEME_TX] = RGB565(255, 80, 80);
-	record2(want, c, 0);
+	record3(want, c, 0, 0);
 	r = s_redraws;
 	s_erases = s_programs = 0;
 	ok(THEME_Set(c, THEME_COUNT), "a readable theme: accepted");
@@ -279,10 +336,53 @@ int main(void)
 	ok(THEME_Reset(), "THEME_Reset: accepted");
 	ok(s_erases == 1 && s_programs == 1 && defaults_now() && THEME_FontGet() == 1,
 	   "the defaults stand and the font slot stays");
-	record2(want, DEFAULTS, 1);
-	ok(memcmp(s_flash, want, sizeof want) == 0, "the record says the default colors and slot 1");
+	record3(want, DEFAULTS, 1, 0);
+	ok(memcmp(s_flash, want, sizeof want) == 0, "the record says the default colors and slot 1, and no system font");
 	THEME_Init(true);
 	ok(defaults_now() && THEME_FontGet() == 1, "and that is what a restart shows");
+
+	/* the system font: a slot of at most 6 x 8, and the other settings stay */
+	s_font = true;
+	s_font_w = 6;
+	s_font_h = 8;
+	put_record3(DEFAULTS, 1, 0);
+	THEME_Init(true);
+	gAppsUptimeMs += 5000u;
+	ok(!THEME_SysFontSet(3) && THEME_SysFontGet() == 0, "slot 3 for the menus: refused");
+	s_font_w = 7;
+	gAppsUptimeMs += 5000u;
+	ok(!THEME_SysFontSet(1), "7 columns for the menus: refused (the cell is 6)");
+	s_font_w = 6;
+	s_font_h = 9;
+	gAppsUptimeMs += 5000u;
+	ok(!THEME_SysFontSet(1), "9 rows for the menus: refused (the cell is 8)");
+	s_font_h = 8;
+	s_font = false;
+	gAppsUptimeMs += 5000u;
+	ok(!THEME_SysFontSet(1), "an empty slot for the menus: refused");
+	s_font = true;
+	s_erases = s_programs = 0;
+	gAppsUptimeMs += 5000u;
+	ok(THEME_SysFontSet(1) && THEME_SysFontGet() == 1, "a 6 x 8 slot for the menus: accepted");
+	ok(THEME_FontGet() == 1 && defaults_now(), "and the channel name's font and the colors stay");
+	record3(want, DEFAULTS, 1, 1);
+	ok(s_erases == 1 && s_programs == 1 && memcmp(s_flash, want, sizeof want) == 0,
+	   "the record says both slots, the colors and the CRC");
+	THEME_Init(true);
+	ok(THEME_SysFontGet() == 1 && THEME_FontGet() == 1, "a restart: both slots again");
+	gAppsUptimeMs += 5000u;
+	ok(THEME_SysFontSet(0) && THEME_SysFontGet() == 0 && THEME_FontGet() == 1, "back to the built-in menus: the name's font stays");
+	ok(!(THEME_SysFontSet)(0), "within a second of the last write: refused");
+	gAppsUptimeMs += 1000u;
+	ok((THEME_SysFontSet)(0), "a second later: accepted");
+	s_state = RADIO_TX;
+	gAppsUptimeMs += 5000u;
+	ok(!THEME_SysFontSet(1), "transmitting: refused");
+	s_state = RADIO_RX;
+	s_prog = true;
+	gAppsUptimeMs += 5000u;
+	ok(!THEME_SysFontSet(1), "programming: refused");
+	s_prog = false;
 
 	/* the guards: no write with the radio transmitting, updating or programming */
 	memcpy(c, DEFAULTS, sizeof c);

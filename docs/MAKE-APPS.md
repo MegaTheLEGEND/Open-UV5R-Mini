@@ -378,7 +378,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 8 | `LaunchFeature_t` (`app/launch.h`) | open another app and hand it a message |
 | 9 | `MemoryFeature_t` (`app/memory.h`) | save and remove memory channels |
 | 10 | `ZoneFeature_t` (`app/zone.h`) | which zone each side is in, and set the selected side's |
-| 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults; and the channel name's font (revision 2) |
+| 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults; the channel name's font (revision 2) and the menus' font (revision 3) |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -555,8 +555,14 @@ and writes them.
   columns and height in rows. False for an empty slot and for a slot number other than 1 and 2. The radio draws a
   channel name in that font on the main screen when the whole name fits; a font is 1 to 15 columns and 1 to 14 rows,
   with 64 glyphs for `0x20` to `0x5F` and one bit a pixel.
+- `sysfont_get()` is the SYSTEM font's slot (revision 3): the font every string drawn through `UI_PrintString` uses,
+  the menus, the settings, the status bar, the lists and the big frequency. 0 for the built-in font, 1 or 2 for a slot.
+  It is a setting of its own: the same slot may draw the channel name too.
+- `sysfont_set(slot)` chooses it, with the current colors and fonts. Only a slot of at most 6 columns by 8 rows can be
+  the system font, because every screen's layout assumes the built-in 6 x 8 cell; the glyph is drawn in its top left
+  and the rest of the cell is background. False like `font_set`, and also for a slot whose font is larger.
 
-The colors and the font slot are kept in the radio's external flash and survive a restart. An app that was built into the system, or
+The colors and the two font slots are kept in the radio's external flash and survive a restart. An app that was built into the system, or
 installed from the page, keeps the colors it was written with: its own `COLOR_*` are the defaults, not the radio's.
 Holding EXIT at power-on starts with the defaults and leaves the record alone.
 

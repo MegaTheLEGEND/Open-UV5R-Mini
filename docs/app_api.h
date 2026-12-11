@@ -154,7 +154,7 @@ typedef struct {
 } ZoneFeature_t;
 
 /* ui/theme.h */
-#define THEME_FEATURE_REV 2u
+#define THEME_FEATURE_REV 3u
 /* The table an app reads through SYS_Feature (module/feature.h, SYS_FEATURE_THEME). */
 typedef struct {
 	uint16_t size, rev;
@@ -165,6 +165,9 @@ typedef struct {
 	unsigned (*font_get)(void);
 	bool     (*font_set)(unsigned slot);
 	bool     (*font_info)(unsigned slot, char name[17], uint8_t *w, uint8_t *h);
+	/* revision 3: the system font, the one every screen is drawn in */
+	unsigned (*sysfont_get)(void);
+	bool     (*sysfont_set)(unsigned slot);
 } ThemeFeature_t;
 
 /* ---- 2. Functions and variables ---- */

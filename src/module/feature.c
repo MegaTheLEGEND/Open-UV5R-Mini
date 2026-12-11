@@ -121,8 +121,8 @@ static const ZoneFeature_t ZONE_FEATURE = {
 	.set = APP_ZoneSet,
 };
 
-/* The screen's ten colors and the channel name's font (ui/theme.c, ui/userfont.c), which the system's screens draw
- * with. */
+/* The screen's ten colors and the fonts (ui/theme.c, ui/userfont.c), which the system's screens draw with: the
+ * channel name's, and the system font every string is drawn in. */
 static const ThemeFeature_t THEME_FEATURE = {
 	.size = sizeof(ThemeFeature_t),
 	.rev = THEME_FEATURE_REV,
@@ -132,6 +132,8 @@ static const ThemeFeature_t THEME_FEATURE = {
 	.font_get = THEME_FontGet,
 	.font_set = THEME_FontSet,
 	.font_info = UFONT_SlotInfo,
+	.sysfont_get = THEME_SysFontGet,
+	.sysfont_set = THEME_SysFontSet,
 };
 
 static const struct {

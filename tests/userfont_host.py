@@ -27,6 +27,7 @@ def build():
                         '-DPROGRAM_HOST_TEST', '-I', SRC,
                         os.path.join(ROOT, 'tests', 'userfont_host.c'),
                         os.path.join(SRC, 'ui', 'theme.c'), os.path.join(SRC, 'ui', 'userfont.c'),
+                        os.path.join(SRC, 'ui', 'helper.c'), os.path.join(SRC, 'ui', 'font.c'),
                         os.path.join(SRC, 'app', 'remset.c'), os.path.join(SRC, 'app', 'program.c'),
                         os.path.join(SRC, 'app', 'serial.c'), os.path.join(SRC, 'app', 'serialguard.c'),
                         os.path.join(SRC, 'store', 'settings.c'), os.path.join(SRC, 'radio', 'tones.c'),
@@ -58,18 +59,22 @@ def main():
     rc |= ok('EXTFLASH_FONT_LO' in read('src', 'driver', 'extflash.h')
              and 'EXTFLASH_FONT_LO' in read('src', 'driver', 'extflash.c'),
              'extflash: the font sector is one of the areas it writes')
-    rc |= ok('table SYS_FEATURE_THEME 11 2 6 28 size rev get set reset font_get font_set font_info'
-             in read('tools', 'api.baseline'), 'api.baseline: the table at revision 2')
-    rc |= ok('font_get' in read('src', 'module', 'abi.h') and 'sizeof(ThemeFeature_t) == 28'
+    rc |= ok('table SYS_FEATURE_THEME 11 3 8 36 size rev get set reset font_get font_set font_info sysfont_get sysfont_set'
+             in read('tools', 'api.baseline'), 'api.baseline: the table at revision 3')
+    rc |= ok('sysfont_get' in read('src', 'module', 'abi.h') and 'sizeof(ThemeFeature_t) == 36'
              in read('src', 'module', 'abi.h'), 'abi.h: the table\'s new layout')
-    rc |= ok('font_info' in read('docs', 'app_api.h'), 'docs/app_api.h: the new members')
+    rc |= ok('sysfont_set' in read('docs', 'app_api.h'), 'docs/app_api.h: the new members')
     rc |= ok('c.font' in read('web', 'lib', 'settings.js'), 'web/lib/settings.js: readConf reads font')
     settings = read('web', 'lib', 'settings.js')
     rc |= ok(all(n in settings for n in ('readFonts', 'writeFont', 'useFont')),
              'web/lib/settings.js: the page\'s font slot helpers')
     rc |= ok('font use' in read('src', 'app', 'remset.c') and 'font use N' in read('src', 'app', 'remset.h'),
              'remset: font use and font get are the link\'s commands')
-    rc |= ok('UFONT_Init()' in read('src', 'app', 'app.c'), 'app.c: the font is set up at power-on')
+    rc |= ok('font use N [sys]' in read('src', 'app', 'remset.h'), 'remset.h: the menus\' font is a command too')
+    rc |= ok('UFONT_Init()' in read('src', 'ui', 'theme.c') and 'UFONT_SysInit()' in read('src', 'ui', 'theme.c'),
+             'theme.c: both fonts are set up at power-on')
+    rc |= ok('UFONT_SysGlyph' in read('src', 'ui', 'helper.c'),
+             'helper.c: UI_PrintString draws the system font when there is one')
 
     if rc:
         print('FAIL')

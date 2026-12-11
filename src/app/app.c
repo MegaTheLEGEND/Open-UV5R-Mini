@@ -4281,8 +4281,7 @@ void APP_Init(void)
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
-	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);
-	UFONT_Init();                        /* the channel name's font (ui/userfont.c), after the record */
+	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);   /* and with it the two fonts (ui/userfont.c) */
 	SHELF_Init();
 	MODULES_Reshelve();
 	gAppsFlashOk = s_xf_ok;

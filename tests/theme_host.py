@@ -43,7 +43,7 @@ def main():
              and '#include "ui/theme.h"' in read('src', 'module', 'feature.c'),
              'feature.c: the theme table is one of the system\'s')
     rc |= ok('SYS_FEATURE_THEME 11u' in read('src', 'module', 'feature.h'), 'feature.h: id 11')
-    rc |= ok('table SYS_FEATURE_THEME 11 2 6 28 size rev get set reset font_get font_set font_info'
+    rc |= ok('table SYS_FEATURE_THEME 11 3 8 36 size rev get set reset font_get font_set font_info sysfont_get sysfont_set'
              in read('tools', 'api.baseline'), 'api.baseline: the release records the table')
     rc |= ok('ui/theme.h' in read('src', 'app', 'userapp.h'), 'userapp.h: an app sees the colors')
 

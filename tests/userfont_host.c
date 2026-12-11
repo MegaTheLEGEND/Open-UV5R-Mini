@@ -7,13 +7,18 @@
  *  - UFONT_Init takes the theme record's slot, UFONT_Print addresses each glyph in the flash and pushes the pixels
  *    the font says (a known 2x3 font), maps lowercase to uppercase and anything else to '?', and stops at the LCD's
  *    edge;
- *  - the theme record: version 1 has no font slot, version 2 does;
+ *  - the theme record: version 1 has no font slot, version 2 the channel name's, version 3 both;
  *  - THEME_FontSet refuses an empty slot, a slot that is not 1 or 2, the radio transmitting, an update, and a write
  *    within a second of the last; a good one is written and used at once;
+ *  - THEME_SysFontSet: the same, and only a slot of at most 6 x 8 (UFONT_SYS_W/H), which keeps the name's font;
+ *  - UFONT_SysGlyph: the 64 glyphs read once, lowercase as uppercase and anything else '?', and NULL with no font;
+ *  - ui/helper.c's draw_char against the fake LCD: the built-in 6 x 8 cell, pixel for pixel, when there is no system
+ *    font, and a 4 x 5 font in that cell at scale 1 and 2 when there is;
  *  - the remote link's 'font w', 'font r', 'font x' and 'font end': the bytes reach the slot, a read gives them back,
  *    blanking one slot keeps the other, and the active slot falls back to 0 when its font is gone;
- *  - 'font use N': the built-in font, either slot, a slot with no font and the one-second gap;
- *  - 'font get': the active slot and both names, '-' for an empty slot and '_' for a space;
+ *  - 'font use N': the built-in font, either slot, a slot with no font and the one-second gap; 'font use N sys':
+ *    the menus' font, a slot with no font, one too big for the menus, and the gap;
+ *  - 'font get': the name's slot, both names and the menus' slot, '-' for an empty slot and '_' for a space;
  *  - '@conf' says the link has two font slots;
  *  - and with a slot's image from a file on the command line (tests/fontpack_c_host.py): the header the real validator
  *    accepts and the pixels of one glyph, so the page's packer and this radio's reader agree.
@@ -26,6 +31,7 @@
 #include "driver/extflash.h"
 #include "driver/st7735s.h"
 #include "radio/radio.h"
+#include "ui/helper.h"
 #include "ui/theme.h"
 #include "ui/userfont.h"
 
@@ -42,7 +48,8 @@ static void ok(bool cond, const char *what)
 
 /* a moment later, so the theme's one-second gap is not in the way; (THEME_FontSet)(...) is the call itself */
 #define later()  (gAppsUptimeMs += 5000u)
-#define THEME_FontSet(s)  (later(), (THEME_FontSet)(s))
+#define THEME_FontSet(s)     (later(), (THEME_FontSet)(s))
+#define THEME_SysFontSet(s)  (later(), (THEME_SysFontSet)(s))
 
 /* ------------------------------------------------------------------------------------------- the radio's side */
 static RadioState_t s_state = RADIO_RX;
@@ -198,21 +205,23 @@ static void font_build(unsigned slot, const char *name, unsigned w, unsigned h, 
 	b[31] = (uint8_t)(crc >> 8);
 }
 
-/* the theme record, version 2: magic, 2, 10 colors, the font slot, the CRC of the 27 bytes before it */
-static void record2(uint8_t *b, const uint16_t *c, unsigned slot)
+/* the theme record, version 3: magic, 3, 10 colors, the name's font slot, the menus' font slot, the CRC of the 28
+ * bytes before it */
+static void record3(uint8_t *b, const uint16_t *c, unsigned slot, unsigned sys)
 {
 	uint16_t crc;
 
-	memset(b, 0, 29);
-	b[0] = 'T'; b[1] = 'H'; b[2] = 'M'; b[3] = '1'; b[4] = 2; b[5] = THEME_COUNT;
+	memset(b, 0, 30);
+	b[0] = 'T'; b[1] = 'H'; b[2] = 'M'; b[3] = '1'; b[4] = 3; b[5] = THEME_COUNT;
 	for (unsigned i = 0; i < THEME_COUNT; i++) {
 		b[6 + 2u * i] = (uint8_t)c[i];
 		b[7 + 2u * i] = (uint8_t)(c[i] >> 8);
 	}
 	b[26] = (uint8_t)slot;
-	crc = crc16(0, b, 27);
-	b[27] = (uint8_t)crc;
-	b[28] = (uint8_t)(crc >> 8);
+	b[27] = (uint8_t)sys;
+	crc = crc16(0, b, 28);
+	b[28] = (uint8_t)crc;
+	b[29] = (uint8_t)(crc >> 8);
 }
 
 static const uint16_t DEFAULTS[THEME_COUNT] = {
@@ -223,6 +232,15 @@ static const uint16_t DEFAULTS[THEME_COUNT] = {
 /* the tiny font: 2 columns, 3 rows, one byte a column; 'A' and '?', everything else empty */
 static uint8_t s_tiny[2 * 1 * 64];
 
+/* the system font: 4 columns, 5 rows; 'A' its top left and bottom right corners, '?' a cross in column 1 */
+static uint8_t s_wide[4 * 1 * 64];
+
+/* a font as large as a slot allows (15 x 14, two bytes a column): too big for the menus, fine for a name */
+static uint8_t s_big[15 * 2 * 64];
+
+/* a font of the menus' whole cell: 6 columns by 8 rows */
+static uint8_t s_sys6[6 * 1 * 64];
+
 static void tiny(void)
 {
 	memset(s_tiny, 0, sizeof s_tiny);
@@ -231,6 +249,28 @@ static void tiny(void)
 	s_tiny[(0x3F - 0x20) * 2] = 0x02;          /* '?': row 1 */
 	s_tiny[(0x3F - 0x20) * 2 + 1] = 0x02;
 	font_build(1, "TINY", 2, 3, s_tiny);
+}
+
+static void wide(void)
+{
+	unsigned a = (0x41 - 0x20) * 4, q = (0x3F - 0x20) * 4;
+
+	memset(s_wide, 0, sizeof s_wide);
+	s_wide[a] = 0x11;                  /* rows 0 and 4 */
+	s_wide[a + 3] = 0x11;
+	s_wide[q + 1] = 0x0A;              /* rows 1 and 3 */
+	font_build(1, "MENU", 4, 5, s_wide);
+}
+
+/* the fake LCD's last window as 48 characters, rows of six: '#' a foreground pixel */
+static void grid(char *out, unsigned w, unsigned h)
+{
+	unsigned i = 0;
+
+	for (unsigned r = 0; r < h; r++)
+		for (unsigned c = 0; c < w; c++)
+			out[i++] = s_px[r * w + c] ? '#' : '.';
+	out[i] = 0;
 }
 
 /* the answer of a command that may have taken it (0) */
@@ -244,12 +284,12 @@ static void blank_flash(void)
 	memset(s_flash, 0xFF, sizeof s_flash);
 }
 
-/* the theme record with the font slot set, and the system started as app.c does */
-static void start(unsigned slot)
+/* the theme record with its font slots set, and the system started as app.c does */
+static void start(unsigned slot, unsigned sys)
 {
-	uint8_t b[29];
+	uint8_t b[30];
 
-	record2(b, DEFAULTS, slot);
+	record3(b, DEFAULTS, slot, sys);
 	memset(s_flash + EXTFLASH_THEME_LO, 0xFF, 0x1000);
 	memcpy(s_flash + EXTFLASH_THEME_LO, b, sizeof b);
 	THEME_Init(true);
@@ -307,7 +347,7 @@ static int file_mode(unsigned slot, const char *path)
 	char    name[17];
 	uint8_t w, h;
 	FILE   *f;
-	uint8_t b[29];
+	uint8_t b[30];
 
 	setvbuf(stdout, NULL, _IONBF, 0);
 	if (slot < 1 || slot > UFONT_SLOTS) {
@@ -331,7 +371,7 @@ static int file_mode(unsigned slot, const char *path)
 		memcpy(slot_mem(slot), img, sizeof img);
 	}
 	fclose(f);
-	record2(b, DEFAULTS, slot);
+	record3(b, DEFAULTS, slot, 0);
 	memcpy(s_flash + EXTFLASH_THEME_LO, b, sizeof b);
 	THEME_Init(true);
 	UFONT_Init();
@@ -414,9 +454,9 @@ int main(int argc, char **argv)
 	ok(UFONT_SlotInfo(2, 0, 0, 0), "an empty name is still a font");
 
 	/* the record's slot and the draw */
-	start(0);
+	start(0, 0);
 	ok(!UFONT_Ready() && UFONT_Width() == 0 && UFONT_Height() == 0, "a record with slot 0: the built-in font");
-	start(1);
+	start(1, 0);
 	ok(UFONT_Ready() && UFONT_Width() == 2 && UFONT_Height() == 3, "slot 1: the font is ready, 2 x 3");
 
 	s_npx = s_bad = s_windows = s_mon_n = 0;
@@ -443,6 +483,62 @@ int main(int argc, char **argv)
 	ok(UFONT_Print("AA", 0, 0, 0x1234, 0, 1) == 2 && s_windows == 1, "max_chars stops the string");
 	ok(s_bad == 0, "every window stayed on the LCD");
 
+	/* ui/helper.c's draw_char: with no system font the built-in 6 x 8 cell, pixel for pixel (the grid each character
+	 * has always drawn: 'A' and '?', 6 columns a row) */
+	s_npx = s_bad = s_windows = 0;
+	UI_PrintString("A", 0, 0, 0x1234, 0, 1);
+	{
+		char g[64];
+		grid(g, 6, 8);
+		ok(s_npx == 48 && s_bad == 0 && s_lw == 6 && s_lh == 8, "the built-in font fills the 6 x 8 cell");
+		ok(strcmp(g, ".###..#...#.#...#.#...#.#####.#...#.#...#.......") == 0, "'A' as it has always been drawn");
+	}
+	s_npx = 0;
+	UI_PrintString("?", 0, 0, 0x1234, 0, 1);
+	{
+		char g[64];
+		grid(g, 6, 8);
+		ok(strcmp(g, ".###..#...#.....#....#....#...........#.........") == 0, "'?' as it has always been drawn");
+	}
+
+	/* the system font: 4 columns by 5 rows, 'A' its top left and bottom right corners, '?' a cross in column 1 */
+	wide();
+	start(1, 1);
+	ok(UFONT_SysReady() && UFONT_SysWidth() == 4 && UFONT_SysHeight() == 5, "a 4 x 5 font in slot 1 is the system font");
+	{
+		uint8_t w = 0, h = 0;
+		const uint8_t *g = UFONT_SysGlyph('a', &w, &h);
+		ok(g && w == 4 && h == 5 && g[0] == 0x11 && g[3] == 0x11, "lowercase 'a' is 'A''s glyph");
+		g = UFONT_SysGlyph('~', &w, &h);
+		ok(g && g[1] == 0x0A && g[0] == 0 && g[2] == 0, "a character outside 0x20..0x5F is '?'");
+	}
+	s_npx = s_bad = s_windows = 0;
+	UI_PrintString("A", 0, 0, 0x1234, 0, 1);
+	{
+		char g[64];
+		grid(g, 6, 8);
+		ok(s_npx == 48 && s_bad == 0 && s_lw == 6 && s_lh == 8, "the system font is drawn in the same 6 x 8 cell");
+		ok(strcmp(g, "#..#....................#..#....................") == 0, "its glyph in the top left, the rest of the cell background");
+	}
+	s_npx = s_bad = s_windows = 0;
+	UI_PrintString("a", 0, 0, 0x1234, 0, 2);
+	{
+		unsigned lit = 0;
+		for (unsigned i = 0; i < 12u * 16u; i++)
+			lit += s_px[i] == 0x1234;
+		ok(s_windows == 1 && s_lw == 12 && s_lh == 16 && s_bad == 0, "at scale 2 the cell is 12 x 16");
+		ok(s_npx == 12u * 16u && lit == 16, "and each of its 4 set pixels is 2 x 2");
+	}
+	later();
+	ok(THEME_SysFontSet(0) && !UFONT_SysReady() && UFONT_SysGlyph('A', 0, 0) == 0, "the built-in menus again: no system font");
+	s_npx = s_bad = 0;
+	UI_PrintString("A", 0, 0, 0x1234, 0, 1);
+	{
+		char g[64];
+		grid(g, 6, 8);
+		ok(strcmp(g, ".###..#...#.#...#.#...#.#####.#...#.#...#.......") == 0, "and the built-in font is drawn as before");
+	}
+
 	/* THEME_FontSet */
 	later();
 	ok(THEME_FontSet(3) == false && THEME_FontGet() == 1, "slot 3: refused");
@@ -454,7 +550,7 @@ int main(int argc, char **argv)
 	later();
 	ok(THEME_FontSet(1) && THEME_FontGet() == 1, "slot 1, which has a font: accepted");
 	ok(UFONT_Ready(), "and the font is there at once");
-	start(1);
+	start(1, 0);
 	ok(THEME_FontGet() == 1 && UFONT_Ready(), "a restart: slot 1 again");
 	{
 		int r = s_redraws;
@@ -473,9 +569,47 @@ int main(int argc, char **argv)
 		ok((THEME_FontSet)(1), "a second later: accepted");
 	}
 
+	/* THEME_SysFontSet: the same rules, and a slot of at most 6 x 8 */
+	font_build(1, "MENU6", 6, 8, s_sys6);
+	font_build(2, "BIG", 15, 14, s_big);
+	start(1, 0);
+	later();
+	ok(!THEME_SysFontSet(2), "a 15 x 14 slot for the menus: refused");
+	later();
+	ok(THEME_FontSet(2) && UFONT_Width() == 15 && UFONT_Height() == 14, "15 x 14 for the channel name: fine");
+	later();
+	ok(THEME_SysFontSet(1) && THEME_SysFontGet() == 1, "a 6 x 8 slot for the menus: accepted");
+	ok(THEME_FontGet() == 2, "and the channel name's font stays");
+	ok(UFONT_SysReady() && UFONT_SysWidth() == 6 && UFONT_SysHeight() == 8, "and it is the system font at once");
+	ok(colors_are(DEFAULTS), "the colors are still the ones it had");
+	start(0, 0);
+	later();
+	ok(!THEME_SysFontSet(3) && THEME_SysFontGet() == 0, "slot 3 for the menus: refused");
+	memset(slot_mem(2), 0xFF, UFONT_SLOT_SIZE);
+	later();
+	ok(!THEME_SysFontSet(2), "an empty slot for the menus: refused");
+	later();
+	ok(THEME_SysFontSet(1) && THEME_SysFontGet() == 1, "slot 1 for the menus: accepted");
+	ok(!(THEME_SysFontSet)(1), "within a second of it: refused, nothing written");
+	later();
+	ok((THEME_SysFontSet)(1), "a second later: accepted");
+	{
+		int r = s_redraws;
+		s_state = RADIO_TX;
+		later();
+		ok(!THEME_SysFontSet(0) && s_redraws == r, "transmitting: refused");
+		s_state = RADIO_RX;
+		s_upd = true;
+		later();
+		ok(!THEME_SysFontSet(0), "an update coming in: refused");
+		s_upd = false;
+	}
+	start(1, 1);
+	ok(THEME_SysFontGet() == 1 && UFONT_SysReady(), "a restart: the menus' font again");
+
 	/* the link's commands, from a blank sector */
 	blank_flash();
-	start(0);
+	start(0, 0);
 	s_erase_ok = s_program_ok = true;
 	{
 		uint8_t *want = s_flash + 0x100000;      /* a copy of the font on its way, away from the slots */
@@ -512,8 +646,8 @@ int main(int argc, char **argv)
 		/* the link's 'font get' and 'font use' */
 		s_nlines = 0;
 		ok(REMSET_Font("get") == 0 && s_nlines == 1, "'font get': one line");
-		ok(strcmp(s_lines[0], "@font 1 TINY|-") == 0,
-		   "the active slot, the slot's name and '-' for the empty one");
+		ok(strcmp(s_lines[0], "@font 1 TINY|- 0") == 0,
+		   "the active slot, the slot's name, '-' for the empty one and the menus' slot");
 		later();
 		ok(REMSET_Font("use 0") == 0 && THEME_FontGet() == 0 && !UFONT_Ready(), "'font use 0': the built-in font");
 		ok(strcmp(why(REMSET_Font("use 0")), "not saved, try again in a moment") == 0 && THEME_FontGet() == 0,
@@ -523,6 +657,22 @@ int main(int argc, char **argv)
 		ok(strcmp(why(REMSET_Font("use 2")), "that slot has no font") == 0 && THEME_FontGet() == 1,
 		   "'font use 2' with no font in it: that slot has no font");
 		ok(strcmp(why(REMSET_Font("use 3")), "no such font slot") == 0, "'font use 3': no such font slot");
+
+		/* 'font use N sys': the menus' font, which has to fit 6 x 8 */
+		later();
+		ok(REMSET_Font("use 1 sys") == 0 && THEME_SysFontGet() == 1 && UFONT_SysReady(),
+		   "'font use 1 sys': the slot draws the menus");
+		ok(strcmp(why(REMSET_Font("use 2 sys")), "that slot has no font") == 0 && THEME_SysFontGet() == 1,
+		   "'font use 2 sys' with no font in it: that slot has no font");
+		ok(strcmp(why(REMSET_Font("use 3 sys")), "no such font slot") == 0, "'font use 3 sys': no such font slot");
+		font_build(2, "BIG", 15, 14, s_big);
+		later();
+		ok(strcmp(why(REMSET_Font("use 2 sys")), "that font is too big for menus (6 x 8 at most)") == 0,
+		   "'font use 2 sys' on a 15 x 14 font: that font is too big for menus");
+		later();
+		ok(REMSET_Font("use 1") == 0 && THEME_FontGet() == 1 && THEME_SysFontGet() == 1,
+		   "'font use 1' is still the channel name's, and the menus keep theirs");
+		memset(slot_mem(2), 0xFF, UFONT_SLOT_SIZE);
 
 		s_nlines = 0;
 		ok(REMSET_Font("r 1 0 1") == 0 && s_nlines == 1, "'font r': one line");
@@ -537,6 +687,7 @@ int main(int argc, char **argv)
 		ok(REMSET_Font("x 1") == 0, "'font x 1': the slot blank again");
 		ok(slot_mem(1)[0] == 0xFF && slot_mem(1)[UFONT_SLOT_SIZE - 1] == 0xFF, "all 0xFF");
 		ok(THEME_FontGet() == 0 && !UFONT_Ready(), "the active slot was that font: back to the built-in one");
+		ok(THEME_SysFontGet() == 0 && !UFONT_SysReady(), "and the menus' slot was it too: back to the built-in font");
 		ok(colors_are(DEFAULTS), "and the record's colors are still the ones it had");
 		ok(REMSET_Font("x 1") == 0 && THEME_FontGet() == 0, "blanking it again changes nothing");
 
@@ -544,10 +695,10 @@ int main(int argc, char **argv)
 		memset(s_flash + EXTFLASH_FONT_LO, 0xFF, 0x1000);
 		font_build(1, "MY FONT", 2, 3, s_tiny);
 		font_build(2, "SECOND", 2, 3, s_tiny);
-		start(0);
+		start(0, 0);
 		s_nlines = 0;
-		ok(REMSET_Font("get") == 0 && s_nlines == 1 && strcmp(s_lines[0], "@font 0 MY_FONT|SECOND") == 0,
-		   "'font get': a space in a name is '_', and the slot in use is 0");
+		ok(REMSET_Font("get") == 0 && s_nlines == 1 && strcmp(s_lines[0], "@font 0 MY_FONT|SECOND 0") == 0,
+		   "'font get': a space in a name is '_', and the slots in use are 0");
 
 		/* slot 2 crossed by slot 1's blanking */
 		memset(s_flash + EXTFLASH_FONT_LO, 0xFF, 0x1000);
@@ -566,7 +717,7 @@ int main(int argc, char **argv)
 	ok(strcmp(why(REMSET_Font("end")), "an update is coming in") == 0, "and while an update is coming in");
 	s_upd = false;
 	ok(strcmp(why(REMSET_Font("nonsense")),
-	          "font r SLOT OFF, font w SLOT OFF base64, font x SLOT, font use N, font get, font end") == 0,
+	          "font r SLOT OFF, font w SLOT OFF base64, font x SLOT, font use N [sys], font get, font end") == 0,
 	   "anything else: the commands");
 	/* '@conf' */
 	s_nlines = 0;

@@ -262,32 +262,24 @@ const char *REMSET_Boot(const char *s)
 #endif
 }
 
-/* ------------------------------------------------------------------ the channel name's font
+/* ------------------------------------------------------------------ the fonts
  * !font w SLOT OFF BASE64   up to 96 bytes at byte OFF (0..2047) of slot SLOT (1 or 2)
  * !font r SLOT OFF LINES    96 bytes a line: @d OFF base64
  * !font x SLOT              the slot blank again, 0xFF
  * !font use N               the channel name's font: 0 the built-in one, 1 or 2 a slot
- * !font get                 @font ACTIVE NAME1|NAME2 ('-' for an empty slot, a space as '_')
- * !font end                 writes what is still in memory, then uses the slot if it is the active one
+ * !font use N sys           the SYSTEM font (ui/helper.c draws every string in it): only a slot of at most 6 x 8
+ * !font get                 @font ACTIVE NAME1|NAME2 SYS ('-' for an empty slot, a space as '_', SYS 0 built in)
+ * !font end                 writes what is still in memory, then checks both fonts against the slots
  */
 #if HAVE_FONT
-/* after the write: the active slot's font again, or slot 0 when it is empty now */
+/* after the write: both active slots checked against the flash again (THEME_FontsReload). A slot that is empty now,
+ * or too big for the screens, sets its setting back to 0; a font that changed is read again; and every screen is drawn
+ * again. One record write and one redraw, because the same slot may have been both. */
 static const char *font_end(void)
 {
-	char    name[17];
-	uint8_t w, h;
-	unsigned active;
-
 	if (!PROGRAM_FontEnd())
 		return "the flash did not take it";
-	active = THEME_FontGet();
-	if (!active)
-		return 0;
-	if (!UFONT_SlotInfo(active, name, &w, &h))
-		return THEME_FontSet(0) ? 0 : "the font is not valid, and the record did not take the built-in one";
-	(void)UFONT_Reload();
-	APP_ThemeChanged();
-	return 0;
+	return THEME_FontsReload() ? 0 : "the font is not valid, and the record did not take the built-in one";
 }
 #endif
 
@@ -343,12 +335,25 @@ const char *REMSET_Font(const char *s)
 		return font_end();
 	}
 	if (word(&s, "use")) {
+		uint8_t w = 0, h = 0;
+		bool    have;
+
 		if (!dec(&s, &slot) || slot < 0 || slot > 2)
 			return "no such font slot";
+		have = !slot || UFONT_SlotInfo((unsigned)slot, 0, &w, &h);
+		if (word(&s, "sys")) {         /* the system font: every string of every screen */
+			if (THEME_SysFontSet((unsigned)slot))
+				return 0;
+			if (slot && !have)
+				return "that slot has no font";
+			if (slot && (w > UFONT_SYS_W || h > UFONT_SYS_H))
+				return "that font is too big for menus (6 x 8 at most)";
+			return "not saved, try again in a moment";
+		}
 		if (THEME_FontSet((unsigned)slot))
 			return 0;
 		/* the slot's own refusal says itself; anything else is the write gap or the busy radio */
-		if (slot && !UFONT_SlotInfo((unsigned)slot, 0, 0, 0))
+		if (slot && !have)
 			return "that slot has no font";
 		return "not saved, try again in a moment";
 	}
@@ -366,11 +371,13 @@ const char *REMSET_Font(const char *s)
 				for (const char *q = name; *q; q++)
 					*o++ = *q == ' ' ? '_' : *q;
 		}
+		*o++ = ' ';
 		*o = 0;
+		put_int(o, (int)THEME_SysFontGet());   /* the third field: an older page reads the first two and stops */
 		MON_Line(b);
 		return 0;
 	}
-	return "font r SLOT OFF, font w SLOT OFF base64, font x SLOT, font use N, font get, font end";
+	return "font r SLOT OFF, font w SLOT OFF base64, font x SLOT, font use N [sys], font get, font end";
 #else
 	(void)s;
 	return "not in this build";

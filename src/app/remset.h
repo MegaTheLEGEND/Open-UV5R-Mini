@@ -14,8 +14,9 @@
  *   !font w SLOT OFF base64   up to 96 bytes of it
  *   !font x SLOT              the slot blank again, 0xFF
  *   !font use N               the channel name's font: 0 the built-in one, 1 or 2 a slot
- *   !font get                 @font ACTIVE NAME1|NAME2, '-' for an empty slot, a space as '_'
- *   !font end                 writes what is still in memory, then uses or drops the slot
+ *   !font use N [sys]         the menus' and settings' font, a slot of 6 x 8 at most
+ *   !font get                 @font ACTIVE NAME1|NAME2 SYS, '-' for an empty slot, a space as '_'
+ *   !font end                 writes what is still in memory, then checks both fonts' slots
  *
  *   KIND  list (A choices, B the one set, -1 = none of them; VALUE in put: its number), text (A the longest),
  *         num (whole, A to B; a unit may follow in VALUE), dec (with a point, A to B), step (put + or -)

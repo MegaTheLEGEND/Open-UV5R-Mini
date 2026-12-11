@@ -69,6 +69,8 @@ bool THEME_Set(const uint16_t *c, unsigned n) { (void)c; (void)n; return false; 
 bool THEME_Reset(void) { return false; }
 unsigned THEME_FontGet(void) { return 0; }
 bool THEME_FontSet(unsigned slot) { (void)slot; return false; }
+unsigned THEME_SysFontGet(void) { return 0; }
+bool THEME_SysFontSet(unsigned slot) { (void)slot; return false; }
 bool UFONT_SlotInfo(unsigned slot, char name[17], uint8_t *w, uint8_t *h)
 { (void)slot; (void)name; (void)w; (void)h; return false; }
 

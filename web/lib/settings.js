@@ -80,8 +80,9 @@ export async function readBoot(link, { progress = () => {} } = {}) {
   return out;
 }
 
-// 'font get': the active slot and the two slots' names ('-' for an empty one). The sizes come from the slots'
-// headers, one short read each, so the page can say what is in them.
+// 'font get': the channel name's slot, the two slots' names ('-' for an empty one) and, from a system with the
+// third field, the system font's slot. The sizes come from the slots' headers, one short read each, so the page can
+// say what is in them.
 async function fontSlot(link, n) {
   const out = new Uint8Array(FONT_LINE);
   for (const l of await cmd(link, `font r ${n} 0 1`)) {
@@ -93,12 +94,13 @@ async function fontSlot(link, n) {
   return parseFontHeader(out);
 }
 
-// { active: 0..2, slots: [{name, width, height}, null] } for slot 1 and slot 2
+// { active: 0..2, sys: 0..2 or null (an older system has no third field), slots: [{name, width, height}, null] }
 export async function readFonts(link) {
   const lines = await cmd(link, 'font get');
   const l = lines.find(x => x.startsWith('font '));
   if (!l) throw new Error('the radio did not answer with its font slots');
   const w = l.split(' '), names = (w[2] || '-|-').split('|');
+  const sys = w.length > 3 && /^\d+$/.test(w[3]) ? +w[3] : null;   // no third field: a system from before the menu font
   const slots = [];
   for (let i = 0; i < 2; i++) {
     const name = names[i] && names[i] !== '-' ? names[i] : '';
@@ -107,7 +109,7 @@ export async function readFonts(link) {
     try { hdr = await fontSlot(link, i + 1); } catch { /* the name alone still lists it */ }
     slots.push({ name: hdr?.name || name, width: hdr?.width || 0, height: hdr?.height || 0 });
   }
-  return { active: +w[1] || 0, slots };
+  return { active: +w[1] || 0, sys, slots };
 }
 
 // A whole slot back: 96 bytes a line, as readBoot does for the picture.
@@ -141,9 +143,10 @@ export async function writeFont(link, slot, bytes, { progress = () => {} } = {})
   progress(1);
 }
 
-// 'font use N': 0 the built-in font, 1 or 2 a slot. Throws the radio's own reason (an empty slot, the write gap).
-export async function useFont(link, n) {
-  await cmd(link, `font use ${n}`);
+// 'font use N': 0 the built-in font, 1 or 2 a slot. target is 'name' (the channel name) or 'sys' (every screen's
+// text). Throws the radio's own reason (an empty slot, one too big for the 6 x 8 menu cell, the write gap).
+export async function useFont(link, n, target = 'name') {
+  await cmd(link, `font use ${n}${target === 'sys' ? ' sys' : ''}`);
 }
 
 export async function writeBoot(link, pix, { progress = () => {} } = {}) {

@@ -4,7 +4,8 @@
 import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot, readFonts, writeFont, useFont, NoSettings } from './lib/settings.js';
 import { PIC_BYTES, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
 import { packFont } from './lib/fontpack.js';
-import { fontToGlyphs, drawPreview, CELL_MIN, CELL_MAX, WIDTH_MIN, WIDTH_MAX, SHIFT_MAX } from './lib/fontconv.js';
+import { fontToGlyphs, drawPreview, drawMenuPreview, CELL_MIN, CELL_MAX, WIDTH_MIN, WIDTH_MAX, SHIFT_MAX,
+         MENU_W_MIN, MENU_W_MAX, MENU_H_MIN, MENU_H_MAX } from './lib/fontconv.js';
 import { updating, hasApp } from './apps.js';
 
 const $ = id => document.getElementById(id);
@@ -223,14 +224,31 @@ $('bt-dl').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
-// --- the channel name's font (src/ui/userfont.h; packed by lib/fontpack.js, drawn by lib/fontconv.js)
+// --- the fonts (src/ui/userfont.h; packed by lib/fontpack.js, drawn by lib/fontconv.js). One slot can draw the channel
+// name, the menus and settings, or both; a menu font has to fit the radio's 6 x 8 cell.
 const FT_MAX = 5 * 1024 * 1024;
-for (let h = CELL_MIN; h <= CELL_MAX; h++) $('ft-h').append(new Option(h === CELL_MAX ? h + ' (the big line)' : h + ' pixels', h));
-$('ft-h').value = 12;
-$('ft-w').append(new Option('Auto', 'auto'));
-for (let w = WIDTH_MIN; w <= WIDTH_MAX; w++) $('ft-w').append(new Option(w + ' columns', w));
+const wantsMenu = () => $('ft-for').value !== 'name';
+const menuFits = s => !!s && s.width > 0 && s.width <= MENU_W_MAX && s.height <= MENU_H_MAX;
+
+// the cell choices: the radio's whole range for a name, 6 x 8 at most for the menus
+function fillLimits() {
+  const sys = wantsMenu(), hmin = sys ? MENU_H_MIN : CELL_MIN, hmax = sys ? MENU_H_MAX : CELL_MAX;
+  const wmin = sys ? MENU_W_MIN : WIDTH_MIN, wmax = sys ? MENU_W_MAX : WIDTH_MAX;
+  const hl = $('ft-h'), wl = $('ft-w'), h0 = +hl.value || 12, w0 = wl.value;
+  hl.textContent = '';
+  for (let h = hmin; h <= hmax; h++) hl.append(new Option(h === CELL_MAX ? h + ' (the big line)' : h + ' pixels', h));
+  hl.value = Math.max(hmin, Math.min(hmax, h0));
+  wl.textContent = '';
+  if (!sys) wl.append(new Option('Auto', 'auto'));
+  for (let w = wmin; w <= wmax; w++) wl.append(new Option(w + ' columns', w));
+  wl.value = w0 !== 'auto' ? String(Math.max(wmin, Math.min(wmax, +w0 || wmin))) : sys ? String(wmax) : 'auto';
+  const why = $('ft-why');
+  why.hidden = !sys;
+  why.textContent = sys ? `Menus and settings use the radio's 6 x 8 cell, so the font is ${wmin} to ${wmax} columns and ${hmin} to ${hmax} pixels high.` : '';
+}
 for (let s = -SHIFT_MAX; s <= SHIFT_MAX; s++) $('ft-s').append(new Option(s > 0 ? '+' + s : String(s), s));
 $('ft-s').value = 0;
+fillLimits();
 
 const fontOpts = () => ({ height: +$('ft-h').value, width: $('ft-w').value === 'auto' ? 'auto' : +$('ft-w').value,
   threshold: +$('ft-t').value, bold: $('ft-b').checked, baselineShift: +$('ft-s').value });
@@ -240,15 +258,19 @@ async function convert() {
   try {
     ftFont = await fontToGlyphs(ftData, fontOpts());
     drawPreview($('ft-pic'), ftFont);
+    $('ft-menu-pic').hidden = !wantsMenu();
+    if (wantsMenu()) drawMenuPreview($('ft-menu-pic'), ftFont);
     fontMsg(ftFont.preview.smear ? 'This font has no bold face: the letters are one pixel thicker.' : '');
   } catch (e) {
     ftFont = null;
     $('ft-pic').getContext('2d').clearRect(0, 0, $('ft-pic').width, $('ft-pic').height);
+    $('ft-menu-pic').hidden = true;
     fontMsg('Not drawn: ' + e.message, 'bad');
   }
   buttons();
 }
 const reconvert = () => { clearTimeout(ftTimer); ftTimer = setTimeout(convert, 150); };
+$('ft-for').addEventListener('change', () => { fillLimits(); reconvert(); });
 for (const id of ['ft-h', 'ft-w', 'ft-t', 'ft-b', 'ft-s']) {
   $(id).addEventListener('change', reconvert);
   $(id).addEventListener('input', reconvert);
@@ -277,18 +299,52 @@ async function fontJob(what, fn) {
   if (link) readSlots();
 }
 const fprogress = p => { $('ft-bar').value = p; };
+// A system from before the menu font answers 'font get' with two fields: no 'Menus and settings' then.
+function setSysChoice(ok) {
+  for (const o of $('ft-for').options)
+    if (o.value !== 'name') {
+      o.disabled = !ok;
+      o.hidden = !ok;
+    }
+  if (!ok && wantsMenu()) {
+    $('ft-for').value = 'name';
+    fillLimits();
+    reconvert();
+  }
+}
+
 async function readSlots() {
   if (!link || !conf?.font || job) return;
   const l = link;
   try {
     const f = await readFonts(l);
     if (link !== l) return;
-    $('ft-slots').textContent = f.slots.map((s, i) => s
-      ? `Slot ${i + 1}: ${s.name}${s.width ? ` ${s.width}x${s.height}` : ''}${f.active === i + 1 ? ' (in use)' : ''}`
-      : `Slot ${i + 1}: empty`).join(' · ');
+    setSysChoice(f.sys !== null);
+    const name = n => f.slots[n - 1]?.name || 'empty';
+    const at = n => (n ? `slot ${n} ${name(n)}` : 'built-in');
+    const one = (s, i) => s
+      ? `Slot ${i + 1}: ${s.name}${s.width ? ` ${s.width}x${s.height}` : ''}, ${menuFits(s) ? 'menus yes' : 'menus no'}`
+      : `Slot ${i + 1}: empty`;
+    $('ft-slots').textContent = [
+      `Name font: ${at(f.active)}`,
+      f.sys === null ? 'Menu font: needs a newer system' : `Menu font: ${at(f.sys)}`,
+      ...f.slots.map(one),
+    ].join(' · ');
   } catch (e) {
     if (link === l) $('ft-slots').textContent = 'The slots were not read: ' + e.message;
   }
+}
+
+// 'name', 'sys' or both, in that order. The record's two writes are a second apart, so 'both' waits for the gap.
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function applyFont(l, slot) {
+  const target = $('ft-for').value;
+  const all = target === 'both' ? ['name', 'sys'] : [target];
+  for (const t of all) {
+    if (t === 'sys' && all.length > 1) await wait(1100);
+    await useFont(l, slot, t);
+  }
+  return target;
 }
 const pack = () => packFont({ width: ftFont.width, height: ftFont.height, name: $('ft-name').value, glyphs: ftFont.glyphs });
 $('ft-up').addEventListener('click', () => fontJob('Uploading', async l => {
@@ -298,13 +354,17 @@ $('ft-up').addEventListener('click', () => fontJob('Uploading', async l => {
 $('ft-use').addEventListener('click', () => fontJob('Uploading', async l => {
   const slot = +$('ft-slot').value;
   await writeFont(l, slot, pack(), { progress: p => fprogress(p * 0.8) });
-  await useFont(l, slot);
+  const target = await applyFont(l, slot);
   fprogress(1);
-  fontMsg('Saved and in use: the main screen draws the channel name in it.', 'good');
+  fontMsg(target === 'name' ? 'Saved and in use: the main screen draws the channel name in it.'
+    : target === 'sys' ? 'Saved and in use: every screen draws its text in it.'
+    : 'Saved and in use: the channel name and every screen draw it.', 'good');
 }));
 $('ft-builtin').addEventListener('click', () => fontJob('Choosing the built-in font', async l => {
-  await useFont(l, 0);
-  fontMsg('The built-in font is back.', 'good');
+  const target = await applyFont(l, 0);
+  fontMsg(target === 'name' ? 'The built-in font is back on the main screen.'
+    : target === 'sys' ? 'The built-in font is back on every screen.'
+    : 'The built-in font is back everywhere.', 'good');
 }));
 $('ft-clear').addEventListener('click', () => {
   const slot = +$('ft-slot').value;
@@ -344,6 +404,9 @@ export function disconnected() {
   $('ft-file').value = '';
   $('ftmsg').textContent = '';
   $('ft-slots').textContent = '';
+  $('ft-for').value = 'name';
+  $('ft-menu-pic').hidden = true;
+  fillLimits();
   $('s-off').hidden = false;
   $('s-again').disabled = true;
   msg('');

@@ -386,12 +386,15 @@
         </div>
       </div>
       <div id="fonts" hidden>
-        <h3 class="sub-h">Channel name font</h3>
-        <p class="small">The channel's name on the main screen in a font of your own, in place of the radio's. A font
-          file is drawn into the radio's 64 characters: A to Z, 0 to 9 and the signs. Lowercase is drawn as uppercase.
-          Use only a font you have the right to put on your radio.</p>
+        <h3 class="sub-h">Fonts</h3>
+        <p class="small">The channel's name on the main screen, or the menus and settings, in a font of your own, in
+          place of the radio's. A font file is drawn into the radio's 64 characters: A to Z, 0 to 9 and the signs.
+          Lowercase is drawn as uppercase. Use only a font you have the right to put on your radio.</p>
         <div class="pic-row">
-          <canvas id="ft-pic" width="512" height="120" class="pic" aria-label="Font preview"></canvas>
+          <div class="pic-col">
+            <canvas id="ft-pic" width="512" height="120" class="pic" aria-label="Font preview"></canvas>
+            <canvas id="ft-menu-pic" width="300" height="58" class="pic" aria-label="Menu preview" hidden></canvas>
+          </div>
           <div>
             <div class="file-row">
               <label for="ft-file">Font<span class="fname">.otf, .ttf, .woff or .woff2, 5 MB at most</span></label>
@@ -412,6 +415,13 @@
                 autocapitalize="characters" placeholder="FONT"></div></div>
             <div class="set"><label class="set-name" for="ft-slot">Slot</label>
               <div class="set-ctl"><select id="ft-slot"><option value="1">1</option><option value="2">2</option></select></div></div>
+            <div class="set"><label class="set-name" for="ft-for">Use for</label>
+              <div class="set-ctl"><select id="ft-for">
+                <option value="name">Channel name</option>
+                <option value="menu">Menus and settings</option>
+                <option value="both">Both</option>
+              </select></div></div>
+            <p id="ft-why" class="small" hidden></p>
             <div class="actions">
               <button id="ft-up" type="button" class="primary" disabled>Upload</button>
               <button id="ft-use" type="button" disabled>Upload and use</button>

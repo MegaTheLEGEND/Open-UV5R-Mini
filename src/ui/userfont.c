@@ -9,6 +9,12 @@
  * image 32 bytes of .bss rather than up to 1920. */
 static uint8_t s_hdr[UFONT_HEADER];
 
+/* The system font: the active slot's 64 glyphs, at most 6 bytes each (the height is at most 8, so a column is one
+ * byte), 384 bytes, and its place and size. UI_PrintString draws a character from here, with no flash read. */
+static uint8_t s_sys[UFONT_SYS_W * UFONT_COUNT];
+static uint8_t s_sys_slot;               /* 0: the built-in font */
+static uint8_t s_sys_w, s_sys_h;
+
 static uint16_t crc16(uint16_t crc, const uint8_t *p, unsigned n)
 {
 	while (n--) {
@@ -107,6 +113,60 @@ bool UFONT_Reload(void)
 void UFONT_Init(void)
 {
 	(void)UFONT_Reload();
+}
+
+bool UFONT_SysReload(void)
+{
+	unsigned slot = THEME_SysFontGet();
+	char     name[17];
+	uint8_t  w, h;
+
+	s_sys_slot = 0;
+	if (slot < 1 || slot > UFONT_SLOTS)
+		return false;
+	/* the slot's own check (magic, size, CRC), then the cell a menu row has: 6 x 8 */
+	if (!UFONT_SlotInfo(slot, name, &w, &h) || w > UFONT_SYS_W || h > UFONT_SYS_H)
+		return false;
+	EXTFLASH_Read(slot_base(slot) + UFONT_HEADER, s_sys, (uint32_t)w * UFONT_COUNT);
+	s_sys_slot = (uint8_t)slot;
+	s_sys_w = w;
+	s_sys_h = h;
+	return true;
+}
+
+void UFONT_SysInit(void)
+{
+	(void)UFONT_SysReload();
+}
+
+bool UFONT_SysReady(void)
+{
+	return s_sys_slot != 0;
+}
+
+uint8_t UFONT_SysWidth(void)
+{
+	return s_sys_slot ? s_sys_w : 0;
+}
+
+uint8_t UFONT_SysHeight(void)
+{
+	return s_sys_slot ? s_sys_h : 0;
+}
+
+const uint8_t *UFONT_SysGlyph(unsigned c, uint8_t *w, uint8_t *h)
+{
+	if (!s_sys_slot)
+		return 0;
+	if (c >= 'a' && c <= 'z')
+		c -= 'a' - 'A';
+	if (c < UFONT_FIRST || c >= UFONT_FIRST + UFONT_COUNT)
+		c = '?';
+	if (w)
+		*w = s_sys_w;
+	if (h)
+		*h = s_sys_h;
+	return s_sys + (c - UFONT_FIRST) * s_sys_w;
 }
 
 bool UFONT_Ready(void)

@@ -854,11 +854,18 @@ Two reads identical. The contents are **not encrypted**.
 | `0x100000`–`0x200000` | blank |
 
 The theme record at `0xB000` (`SYS_FEATURE_THEME`, `ui/theme.c`) was outside the write fence until 2026-12-11. It is
-`'T' 'H' 'M' '1'`, then version 2, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
-`ui/theme.h`), the channel name's font slot (0 built in, 1 or 2 a font of `ui/userfont.h`) and a CRC16/XMODEM of the
-27 bytes before it. Version 1, which has no font slot and the CRC right after the colors, is read too and means slot
-0. A blank sector or a record with a wrong magic, version, count, slot or CRC leaves the defaults. Nothing else is
-written there; `0xC000` (zones) and `0xF000` (calibration) stay refused.
+`'T' 'H' 'M' '1'`, then version 3, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
+`ui/theme.h`), the channel name's font slot at `+26` (0 built in, 1 or 2 a font of `ui/userfont.h`), the SYSTEM font's
+slot at `+27` (the font every string drawn through `UI_PrintString` uses, 0 built in, 1 or 2 a font of at most 6 x 8)
+and a CRC16/XMODEM of the 28 bytes before it. Version 2 (the name's slot, the CRC at 27) and version 1 (no fonts, the
+CRC at 26) are read too; both mean system slot 0. A blank sector or a record with a wrong magic, version, count, slot
+or CRC leaves the defaults. Nothing else is written there; `0xC000` (zones) and `0xF000` (calibration) stay refused.
+
+A slot is the system font only if its width is at most 6 and its height at most 8: the built-in cell is 6 x 8 (5
+columns plus one of spacing, 8 rows) and every screen's layout assumes it. The glyph is drawn in the top left of the
+cell, the rest of the cell is background, and each font pixel is `scale` x `scale` as the built-in font's are. A slot of
+any size up to 15 x 14 is still fine as the channel name's font. The system font's 64 glyphs are read from the flash
+once at power-on (`UFONT_SysInit`, 384 bytes of `.bss`), so drawing a character costs no flash read.
 
 ### Channel-name fonts
 
@@ -886,11 +893,14 @@ other character as `?`. Blanks are the chip's `0xFF`, which programming cannot m
 sector and writes the other slot back (`PROGRAM_FontBlank`).
 
 The monitor link's commands (debug builds, `app/monitor.h`): `!font w SLOT OFF BASE64` up to 96 bytes, `!font r SLOT
-OFF [LINES]` answers `@d OFF base64`, `!font x SLOT` blanks the slot, `!font use N` chooses the font (0 the built-in
-one, 1 or 2 a slot; `that slot has no font` for an empty slot and `not saved, try again in a moment` for the one-second
-write gap or a busy radio), `!font get` answers `@font ACTIVE NAME1|NAME2` with a slot's name or `-` and a space in a
-name as `_`, `!font end` writes what is in memory and then uses or drops the slot; `!set` answers `font=2` in its
-`@conf` line. A font arrives in a byte-order-independent form: the header is built by the Tools page
+OFF [LINES]` answers `@d OFF base64`, `!font x SLOT` blanks the slot, `!font use N` chooses the channel name's font (0
+the built-in one, 1 or 2 a slot; `that slot has no font` for an empty slot and `not saved, try again in a moment` for
+the one-second write gap or a busy radio), `!font use N sys` chooses the system font (`that slot has no font`, or `that
+font is too big for menus (6 x 8 at most)` for a slot larger than the cell), `!font get` answers `@font ACTIVE
+NAME1|NAME2 SYS` with a slot's name or `-`, a space in a name as `_` and the system font's slot last (an older page
+reads the first two fields and stops), `!font end` writes what is in memory and then checks both slots: a slot that is
+empty now, or too big for the menus, sets its setting back to 0 in one record write, and every screen is drawn again;
+`!set` answers `font=2` in its `@conf` line. A font arrives in a byte-order-independent form: the header is built by the Tools page
 (`web/lib/fontpack.js` packs it, `web/lib/fontconv.js` renders a font file into the 64 glyphs), not by the radio.
 
 The top megabyte is blank, so the 1 MB dump in briand's issue #2 likely has everything after all.

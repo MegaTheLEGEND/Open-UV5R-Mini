@@ -31,7 +31,7 @@ enum {
 	THEME_COUNT
 };
 
-#define THEME_FEATURE_REV 2u
+#define THEME_FEATURE_REV 3u
 
 #ifdef THEME_DYNAMIC
 extern uint16_t gTheme[THEME_COUNT];
@@ -74,6 +74,18 @@ unsigned THEME_FontGet(void);
  * second of the last write, not while transmitting, updating or programming), and the new font is used at once. */
 bool     THEME_FontSet(unsigned slot);
 
+/* The SYSTEM font: the slot every string drawn through UI_PrintString uses, 0 for the built-in font. It is a setting
+ * of its own, so the same slot may draw the channel name and the screens at once. Only a slot of at most 6 columns by
+ * 8 rows (UFONT_SYS_W, UFONT_SYS_H) can be the system font: every screen's layout assumes that cell. The same rules
+ * as THEME_FontSet, and the other font, the colors and the rest of the record stay as they are. */
+unsigned THEME_SysFontGet(void);
+bool     THEME_SysFontSet(unsigned slot);
+
+/* After the remote link wrote or blanked a font (app/remset.c's 'font end'): both slots checked against the flash. An
+ * empty slot, or one too big for the screens, is set back to 0 in one record write; a font that changed is read again;
+ * and every screen is drawn again. False when the record had to change and the flash did not take it. */
+bool     THEME_FontsReload(void);
+
 /* app/app.c: the colors changed, so every screen is drawn again. */
 void     APP_ThemeChanged(void);
 
@@ -87,6 +99,9 @@ typedef struct {
 	unsigned (*font_get)(void);
 	bool     (*font_set)(unsigned slot);
 	bool     (*font_info)(unsigned slot, char name[17], uint8_t *w, uint8_t *h);
+	/* revision 3: the system font, the one every screen is drawn in */
+	unsigned (*sysfont_get)(void);
+	bool     (*sysfont_set)(unsigned slot);
 } ThemeFeature_t;
 
 #endif
