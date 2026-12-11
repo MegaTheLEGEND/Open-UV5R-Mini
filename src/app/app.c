@@ -2408,10 +2408,12 @@ static bool key_fn(KEY_Code_t k, bool held)
 		RADIO_Beep(400, 120);
 #endif
 		return true;
-	case KEY_STAR:                       /* held: scan; F then *: the tone scan (K5: CTCSS / DCS scan) */
+	case KEY_HASH:                       /* held: scan (# tapped is F, taken before this) */
 		if (held)
 			key_action(KA_SCAN);
-		else if (!s_mr)
+		return held;
+	case KEY_STAR:                       /* F then *: the tone scan (K5: CTCSS / DCS scan); held is the key lock */
+		if (!s_mr)
 			tscan_start();
 		return true;
 	case KEY_ACT_AB: case KEY_ACT_VM: case KEY_ACT_MENU:
@@ -3590,15 +3592,15 @@ static KEY_Code_t mon_key(KEY_Code_t raw)
 static bool       s_wait_release;
 
 /* Most keys act when pressed. Keys with a second job held act when let go if they were let go soon enough, or as
- * KEY_LONG(key) once held KEY_LONG_MS (as on the UV-K5): the lamp (help), # (F; held: the key lock), and on the
- * main screen the digits, * and the keys with a hold in BUTTON MAP (key_fn); EXIT on an app in the menu (held: delete it). */
+ * KEY_LONG(key) once held KEY_LONG_MS (as on the UV-K5): the lamp (help), * (held: the key lock, printed on the key),
+ * and on the main screen the digits, # (F; held: scan) and the keys with a hold in BUTTON MAP (key_fn); EXIT on an app in the menu (held: delete it). */
 static bool key_holds(KEY_Code_t k)
 {
-	if (k == KEY_HASH || k == KEY_ACT_LAMP)
+	if (k == KEY_STAR || k == KEY_ACT_LAMP)
 		return true;
 	if (s_screen == SCREEN_MENU && k == KEY_ACT_EXIT)
 		return menu_on_app() && !s_menu_del && !s_menu_num_len;
-	return s_screen == SCREEN_MAIN && (KEY_Digit(k) >= 0 || k == KEY_STAR || (k == KEY_ACT_AB && s_key_act[K_AB])
+	return s_screen == SCREEN_MAIN && (KEY_Digit(k) >= 0 || k == KEY_HASH || (k == KEY_ACT_AB && s_key_act[K_AB])
 	                                   || (k == KEY_ACT_VM && s_key_act[K_VM]) || (k == KEY_ACT_MENU && s_key_act[K_MENU]));
 }
 
@@ -3661,11 +3663,11 @@ static KEY_Code_t key_event(void)
 			return k;
 		}
 	}
-	if (pend && !fired && k == KEY_HASH && held >= KEY_LOCK_MS) {
+	if (pend && !fired && k == KEY_STAR && held >= KEY_LOCK_MS) {
 		fired = true;
-		return KEY_ACT_LOCK;                 /* # held: lock or unlock the keys */
+		return KEY_ACT_LOCK;                 /* * held: lock or unlock the keys */
 	}
-	if (pend && !fired && k != KEY_HASH && held >= KEY_LONG_MS) {
+	if (pend && !fired && k != KEY_STAR && held >= KEY_LONG_MS) {
 		fired = true;
 		return KEY_LONG(k);
 	}
@@ -3704,7 +3706,7 @@ static const char HELP_MAIN[] =
 	"8  WATCH MODE\n"
 	"9  MONITOR\n"
 	"0  FM RADIO\n"
-	"*  SCAN\n"
+	"#  SCAN\n"
 	"F *  TONE SCAN\n"
 	"F UP/DN  SQUELCH\n"
 	"SHORT PRESS:\n"
@@ -3716,7 +3718,7 @@ static const char HELP_MAIN[] =
 	"AFTER F:\n"
 	"A/B  REVERSE\n"
 	"V/M  CH TO VFO\n"
-	"HOLD #  KEY LOCK";
+	"HOLD *  KEY LOCK";
 
 static const char HELP_MENU[] =
 	"UP/DN  MOVE\n"
@@ -3725,7 +3727,7 @@ static const char HELP_MENU[] =
 	"EXIT  BACK\n"
 	"HOLD EXIT  DELETE APP\n"
 	"#  F ON/OFF\n"
-	"HOLD #  KEY LOCK\n"
+	"HOLD *  KEY LOCK\n"
 	"LAMP  LIGHT\n"
 	"HOLD LAMP  THIS PAGE";
 
@@ -5344,7 +5346,7 @@ void APP_Tick(void)
 	if (ptt_locked) {
 		static bool said;
 		if ((ptt_a || ptt_b) && !said)
-			note("LOCKED: HOLD #", COLOR_WARN);
+			note("LOCKED: HOLD *", COLOR_WARN);
 		said = ptt_a || ptt_b;
 		ptt_a = ptt_b = false;
 	}
@@ -5625,7 +5627,7 @@ void APP_Tick(void)
 		flat_key();
 	if (k != KEY_INVALID || s_key_held != KEY_INVALID)   /* a press lights the screen and still does its job */
 		light_wake();
-	/* Key lock (stock setting 0x1B, kept across power-off): # held 1 s locks and unlocks; while locked, only PTT
+	/* Key lock (stock setting 0x1B, kept across power-off): * held 1 s locks and unlocks; while locked, only PTT
 	 * works. Auto lock (setting 0x10): locks after KEY_AUTOLOCK_MS on the main screen with no key (our timing). */
 	if (k == KEY_ACT_LOCK) {
 		gStock.raw[SET_KEY_LOCK] = !gStock.raw[SET_KEY_LOCK];
@@ -5640,8 +5642,8 @@ void APP_Tick(void)
 	           && k != KEY_LONG(KEY_ACT_LAMP)
 	           && !(s_screen == SCREEN_HELP && k == KEY_ACT_EXIT)) {
 		/* the flashlight and its help still work while locked */
-		if (k != KEY_HASH)
-			note("LOCKED: HOLD #", COLOR_WARN);
+		if (k != KEY_STAR)
+			note("LOCKED: HOLD *", COLOR_WARN);
 		k = KEY_INVALID;
 	}
 	if (k != KEY_INVALID || ptt || s_screen != SCREEN_MAIN || s_entry_len)

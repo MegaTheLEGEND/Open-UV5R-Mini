@@ -59,12 +59,12 @@ Every key was checked on a radio (KEY TEST ROWS readout, then each key pressed, 
 | MENU (5) | open the menu; in the menu, edit / confirm; in frequency entry, accept |
 | UP (6) / DOWN (7) | step up / down; menu up / down |
 | EXIT (8) | cancel entry; leave the menu |
-| `*` (12) | wide / narrow; held: scan; F then `*`: tone scan |
+| `*` (12) | wide / narrow; held 1 s: key lock (the lock printed on the key); F then `*`: tone scan |
 | `0` / `1` while scanning | stopped on a signal: `0` skips it until power-off; `1` takes all skips back |
 | F then A/B | reverse: receive and transmit frequencies (and tones) swapped; again: back |
 | F then V/M | the channel into the VFO, to tune or change |
 | F then 4 | FREQ COPY |
-| `#` (20) | F (the function key, as the UV-K5's): a tap turns it on and off, shown as a yellow F at the left of every top bar; held 1 s: key lock |
+| `#` (20) | F (the function key, as the UV-K5's): a tap turns it on and off, shown as a yellow F at the left of every top bar; held on the main screen: scan |
 | A/B (3) | side A / B |
 | V/M (2) | VFO / channel mode |
 | flashlight (4) | lamp off, on, strobe (as stock; strobe rate is a guess); on the main screen what BUTTON MAP says; held: the key help page for that screen, EXIT leaves it |
