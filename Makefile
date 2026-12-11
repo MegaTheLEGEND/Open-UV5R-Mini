@@ -268,6 +268,8 @@ check:
 	node tests/rf_example_host.mjs
 	node tests/pin_example_host.mjs
 	node tests/cps_host.mjs
+	node tests/fontpack_host.mjs
+	$(PYTHON) tests/fontpack_c_host.py
 	python tests/pin_host.py
 	python tests/analog_host.py
 	python tests/adc_host.py
@@ -276,6 +278,7 @@ check:
 	$(PYTHON) tests/extflash_fence_host.py
 	$(PYTHON) tests/zones_host.py
 	$(PYTHON) tests/theme_host.py
+	$(PYTHON) tests/userfont_host.py
 	$(PYTHON) tests/trim_wire_host.py
 	$(PYTHON) tests/nrfb_regs_host.py
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)

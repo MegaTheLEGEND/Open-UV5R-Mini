@@ -2,11 +2,12 @@
  *
  * What it asserts:
  *  - a blank sector and a record with the wrong magic, version, count or CRC leave the defaults;
- *  - a valid record is read, byte for byte as docs/RE-NOTES.md and src/ui/theme.c describe it;
+ *  - a valid record is read, byte for byte as docs/RE-NOTES.md and src/ui/theme.c describe it, version 1 as well as
+ *    version 2 with its font slot;
  *  - THEME_Init(false) (EXIT held at power-on) does not read the flash at all;
  *  - THEME_Set refuses a length other than 10 and every unreadable color, and changes neither the flash nor gTheme;
  *  - a good theme is erased and programmed, read back by THEME_Init, and the screens are asked to draw again;
- *  - THEME_Reset erases the sector and puts the defaults back;
+ *  - THEME_Reset puts the default colors back and keeps the font slot, which its record says;
  *  - no write while transmitting, an update or a programming session has the radio, or when the flash fails.
  */
 #include <stdio.h>
@@ -14,6 +15,7 @@
 #include "driver/extflash.h"
 #include "radio/radio.h"
 #include "ui/theme.h"
+#include "ui/userfont.h"
 
 uint32_t gAppsUptimeMs;                  /* the clock theme.c's write gap reads */
 /* every call below is a new moment, a long one after the last; (THEME_Set)(...) is the call itself */
@@ -31,6 +33,11 @@ RadioState_t RADIO_State(void) { return s_state; }
 bool UPD_Busy(void) { return s_upd; }
 bool PROGRAM_Busy(void) { return s_prog; }
 void APP_ThemeChanged(void) { s_redraws++; }
+
+/* ui/userfont.c's: the font itself, and its tests, are in tests/userfont_host.c */
+bool UFONT_SlotInfo(unsigned slot, char name[17], uint8_t *w, uint8_t *h)
+{ (void)slot; (void)name; (void)w; (void)h; return false; }
+bool UFONT_Reload(void) { return false; }
 
 /* a sector's worth of external flash at 0xB000 */
 #define SECTOR 0x1000u
@@ -70,7 +77,8 @@ static const uint16_t DEFAULTS[THEME_COUNT] = {
 	THEME_DEFAULT_ACCENT, THEME_DEFAULT_INFO, THEME_DEFAULT_RX, THEME_DEFAULT_TX, THEME_DEFAULT_WARN,
 };
 
-/* the record as src/ui/theme.c and docs/RE-NOTES.md say: magic, version, count, ten colors, CRC of the 26 */
+/* the record as src/ui/theme.c and docs/RE-NOTES.md say: magic, version, count, ten colors, CRC of the 26 (version 1,
+ * before the font slot) */
 static uint16_t crc16(uint16_t crc, const uint8_t *p, unsigned n)
 {
 	while (n--) {
@@ -96,10 +104,33 @@ static void record(uint8_t *b, const uint16_t *c)
 	b[7 + 2 * THEME_COUNT] = (uint8_t)(crc >> 8);
 }
 
+/* version 2: the same, then the channel name's font slot and the CRC of the 27 bytes before it */
+static void record2(uint8_t *b, const uint16_t *c, unsigned slot)
+{
+	uint16_t crc;
+
+	memset(b, 0, 29);
+	b[0] = 'T'; b[1] = 'H'; b[2] = 'M'; b[3] = '1'; b[4] = 2; b[5] = THEME_COUNT;
+	for (unsigned i = 0; i < THEME_COUNT; i++) {
+		b[6 + 2u * i] = (uint8_t)c[i];
+		b[7 + 2u * i] = (uint8_t)(c[i] >> 8);
+	}
+	b[26] = (uint8_t)slot;
+	crc = crc16(0, b, 27);
+	b[27] = (uint8_t)crc;
+	b[28] = (uint8_t)(crc >> 8);
+}
+
 static void put_record(const uint16_t *c)
 {
 	memset(s_flash, 0xFF, sizeof s_flash);
 	record(s_flash, c);
+}
+
+static void put_record2(const uint16_t *c, unsigned slot)
+{
+	memset(s_flash, 0xFF, sizeof s_flash);
+	record2(s_flash, c, slot);
 }
 
 static void ok(bool cond, const char *what)
@@ -122,14 +153,6 @@ static bool defaults_now(void)
 	return same(DEFAULTS);
 }
 
-static bool flash_blank(void)
-{
-	for (unsigned i = 0; i < sizeof s_flash; i++)
-		if (s_flash[i] != 0xFFu)
-			return false;
-	return true;
-}
-
 /* THEME_Set with only role changed to color: refused, and nothing written */
 static bool refused(unsigned role, uint16_t color)
 {
@@ -144,8 +167,8 @@ static bool refused(unsigned role, uint16_t color)
 
 int main(void)
 {
-	uint16_t c[THEME_COUNT], back[THEME_COUNT];
-	uint8_t  want[28];
+	uint16_t c[THEME_COUNT];
+	uint8_t  want[29];
 	int      r;
 
 	/* a blank sector: the defaults */
@@ -167,6 +190,19 @@ int main(void)
 	put_record(c);
 	THEME_Init(true);
 	ok(same(c), "a valid record: its colors");
+	ok(THEME_FontGet() == 0, "version 1 has no font slot: the built-in font");
+
+	/* version 2: the font slot after the colors */
+	put_record2(c, 1);
+	THEME_Init(true);
+	ok(same(c) && THEME_FontGet() == 1, "a version 2 record: its colors and its font slot");
+	put_record2(c, 3);
+	THEME_Init(true);
+	ok(defaults_now() && THEME_FontGet() == 0, "a font slot that is not there: the defaults");
+	put_record2(c, 1);
+	s_flash[27] ^= 1;
+	THEME_Init(true);
+	ok(defaults_now() && THEME_FontGet() == 0, "a version 2 record with a bad CRC: the defaults");
 
 	/* and the ways a record is not valid */
 	put_record(c);
@@ -225,24 +261,28 @@ int main(void)
 	memcpy(c, DEFAULTS, sizeof c);
 	c[THEME_ACCENT] = RGB565(255, 0, 255);
 	c[THEME_TX] = RGB565(255, 80, 80);
-	record(want, c);
+	record2(want, c, 0);
 	r = s_redraws;
 	s_erases = s_programs = 0;
 	ok(THEME_Set(c, THEME_COUNT), "a readable theme: accepted");
 	ok(same(c), "gTheme is the theme");
 	ok(s_erases == 1 && s_programs == 1, "the sector is erased and the record programmed");
-	ok(memcmp(s_flash, want, sizeof want) == 0, "the record is magic, version, count, colors, CRC");
+	ok(memcmp(s_flash, want, sizeof want) == 0, "the record is magic, version, count, colors, slot, CRC");
 	ok(s_redraws == r + 1, "the screens are asked to draw again");
-	memset(back, 0, sizeof back);
 	THEME_Init(true);
 	ok(same(c), "THEME_Set then THEME_Init: the same colors (a restart)");
 
-	/* reset */
-	s_erases = 0;
-	ok(THEME_Reset(), "THEME_Reset: accepted");
-	ok(s_erases == 1 && defaults_now() && flash_blank(), "the sector is erased and the defaults stand");
+	/* reset: the colors only, the font slot stays */
+	put_record2(c, 1);
 	THEME_Init(true);
-	ok(defaults_now(), "and that is what a restart shows");
+	s_erases = s_programs = 0;
+	ok(THEME_Reset(), "THEME_Reset: accepted");
+	ok(s_erases == 1 && s_programs == 1 && defaults_now() && THEME_FontGet() == 1,
+	   "the defaults stand and the font slot stays");
+	record2(want, DEFAULTS, 1);
+	ok(memcmp(s_flash, want, sizeof want) == 0, "the record says the default colors and slot 1");
+	THEME_Init(true);
+	ok(defaults_now() && THEME_FontGet() == 1, "and that is what a restart shows");
 
 	/* the guards: no write with the radio transmitting, updating or programming */
 	memcpy(c, DEFAULTS, sizeof c);

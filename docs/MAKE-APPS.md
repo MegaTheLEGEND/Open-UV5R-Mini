@@ -378,7 +378,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 8 | `LaunchFeature_t` (`app/launch.h`) | open another app and hand it a message |
 | 9 | `MemoryFeature_t` (`app/memory.h`) | save and remove memory channels |
 | 10 | `ZoneFeature_t` (`app/zone.h`) | which zone each side is in, and set the selected side's |
-| 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults |
+| 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults; and the channel name's font (revision 2) |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -546,9 +546,17 @@ and writes them.
   or `DIM` 40 than `BAR` (brightness is 0.299 R + 0.587 G + 0.114 B), when it is called less than a second after the
   last write, or when the radio is transmitting, updating or being programmed. Each call erases and writes one flash
   sector, so set the colors when the person asks, not in a loop.
-- `reset()` puts the defaults back, the same way.
+- `reset()` puts the defaults back, the same way. It changes the colors only: the font slot stays.
+- `font_get()` is the active font slot: 0 for the built-in 5x7 font, 1 or 2 for an installed one.
+- `font_set(slot)` chooses it, with the current colors. It is false, and changes nothing, for a slot other than 0, 1
+  and 2, for a slot with no valid font, and under the same rules as `set`: less than a second after the last write,
+  or while the radio is transmitting, updating or being programmed. Slot 0 is always allowed.
+- `font_info(slot, name, w, h)` reads a slot's font without using it: its name (17 bytes, zero terminated), width in
+  columns and height in rows. False for an empty slot and for a slot number other than 1 and 2. The radio draws a
+  channel name in that font on the main screen when the whole name fits; a font is 1 to 15 columns and 1 to 14 rows,
+  with 64 glyphs for `0x20` to `0x5F` and one bit a pixel.
 
-The colors are kept in the radio's external flash and survive a restart. An app that was built into the system, or
+The colors and the font slot are kept in the radio's external flash and survive a restart. An app that was built into the system, or
 installed from the page, keeps the colors it was written with: its own `COLOR_*` are the defaults, not the radio's.
 Holding EXIT at power-on starts with the defaults and leaves the record alone.
 

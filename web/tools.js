@@ -1,17 +1,21 @@
 // The Tools tab of remote.html: the connected radio's settings and its power-on picture. The rows come from the radio
 // (lib/settings.js); the texts here only explain the ones we know. remote.js owns the link and calls connected(),
 // disconnected() and shown().
-import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot, NoSettings } from './lib/settings.js';
+import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot, readFonts, writeFont, useFont, NoSettings } from './lib/settings.js';
 import { PIC_BYTES, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
+import { packFont } from './lib/fontpack.js';
+import { fontToGlyphs, drawPreview, CELL_MIN, CELL_MAX, WIDTH_MIN, WIDTH_MAX, SHIFT_MAX } from './lib/fontconv.js';
 import { updating, hasApp } from './apps.js';
 
 const $ = id => document.getElementById(id);
 let link = null, conf = null, visible = false, loading = false, pic = null, job = false;
+let ftData = null, ftFont = null, ftTimer = 0;   // the font file's bytes, and what came of drawing it
 const opts = new Map();                  // a list's choices, by its name and how many there are
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function msg(t, kind = '') { $('smsg').textContent = t; $('smsg').className = 'msg ' + kind; }
 function pmsg(t, kind = '') { $('bmsg').textContent = t; $('bmsg').className = 'msg ' + kind; }
+function fontMsg(t, kind = '') { $('ftmsg').textContent = t; $('ftmsg').className = 'msg ' + kind; }
 
 // what is known about some of them; one not in here shows with the radio's own name
 const HELP = {
@@ -121,6 +125,8 @@ async function load() {
     for (const s of c.sections) renderSection(s);
     $('s-nosave').hidden = c.save;
     $('boot').hidden = !c.boot;
+    $('fonts').hidden = !(c.font > 0);
+    if (c.font > 0) readSlots();
     $('s-old').hidden = true;
     $('s-off').hidden = true;
     msg('');
@@ -171,6 +177,9 @@ function buttons() {
   $('bt-up').disabled = !ok || !pic;
   $('bt-read').disabled = $('bt-off').disabled = !ok;
   $('bt-dl').disabled = !pic;
+  const f = !!link && !!conf?.font && !job;
+  $('ft-up').disabled = $('ft-use').disabled = !f || !ftFont;
+  $('ft-builtin').disabled = $('ft-clear').disabled = !f;
 }
 async function choose() {
   const f = $('bt-file').files[0];
@@ -214,6 +223,98 @@ $('bt-dl').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
+// --- the channel name's font (src/ui/userfont.h; packed by lib/fontpack.js, drawn by lib/fontconv.js)
+const FT_MAX = 5 * 1024 * 1024;
+for (let h = CELL_MIN; h <= CELL_MAX; h++) $('ft-h').append(new Option(h === CELL_MAX ? h + ' (the big line)' : h + ' pixels', h));
+$('ft-h').value = 12;
+$('ft-w').append(new Option('Auto', 'auto'));
+for (let w = WIDTH_MIN; w <= WIDTH_MAX; w++) $('ft-w').append(new Option(w + ' columns', w));
+for (let s = -SHIFT_MAX; s <= SHIFT_MAX; s++) $('ft-s').append(new Option(s > 0 ? '+' + s : String(s), s));
+$('ft-s').value = 0;
+
+const fontOpts = () => ({ height: +$('ft-h').value, width: $('ft-w').value === 'auto' ? 'auto' : +$('ft-w').value,
+  threshold: +$('ft-t').value, bold: $('ft-b').checked, baselineShift: +$('ft-s').value });
+
+async function convert() {
+  if (!ftData) return;
+  try {
+    ftFont = await fontToGlyphs(ftData, fontOpts());
+    drawPreview($('ft-pic'), ftFont);
+    fontMsg(ftFont.preview.smear ? 'This font has no bold face: the letters are one pixel thicker.' : '');
+  } catch (e) {
+    ftFont = null;
+    $('ft-pic').getContext('2d').clearRect(0, 0, $('ft-pic').width, $('ft-pic').height);
+    fontMsg('Not drawn: ' + e.message, 'bad');
+  }
+  buttons();
+}
+const reconvert = () => { clearTimeout(ftTimer); ftTimer = setTimeout(convert, 150); };
+for (const id of ['ft-h', 'ft-w', 'ft-t', 'ft-b', 'ft-s']) {
+  $(id).addEventListener('change', reconvert);
+  $(id).addEventListener('input', reconvert);
+}
+$('ft-file').addEventListener('change', async () => {
+  const f = $('ft-file').files[0];
+  if (!f) return;
+  if (f.size > FT_MAX) {
+    ftData = ftFont = null; buttons();
+    return fontMsg(`That file is ${(f.size / 1048576).toFixed(1)} MB. A font for the radio is 5 MB at most: try a lighter one.`, 'bad');
+  }
+  ftData = await f.arrayBuffer();
+  const base = f.name.replace(/\.[^.]+$/, '').replace(/[^\x20-\x7e]/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 15);
+  if (base) $('ft-name').value = base.toUpperCase();
+  fontMsg('Drawing the font…');
+  await convert();
+});
+
+async function fontJob(what, fn) {
+  if (!link || job) return;
+  if (updating()) return fontMsg('Wait for the update.', 'bad');
+  job = true; buttons();
+  fontMsg(what + '…'); $('ft-bar').hidden = false; $('ft-bar').value = 0;
+  try { await fn(link); } catch (e) { fontMsg(e.message, 'bad'); }
+  job = false; $('ft-bar').hidden = true; buttons();
+  if (link) readSlots();
+}
+const fprogress = p => { $('ft-bar').value = p; };
+async function readSlots() {
+  if (!link || !conf?.font || job) return;
+  const l = link;
+  try {
+    const f = await readFonts(l);
+    if (link !== l) return;
+    $('ft-slots').textContent = f.slots.map((s, i) => s
+      ? `Slot ${i + 1}: ${s.name}${s.width ? ` ${s.width}x${s.height}` : ''}${f.active === i + 1 ? ' (in use)' : ''}`
+      : `Slot ${i + 1}: empty`).join(' · ');
+  } catch (e) {
+    if (link === l) $('ft-slots').textContent = 'The slots were not read: ' + e.message;
+  }
+}
+const pack = () => packFont({ width: ftFont.width, height: ftFont.height, name: $('ft-name').value, glyphs: ftFont.glyphs });
+$('ft-up').addEventListener('click', () => fontJob('Uploading', async l => {
+  await writeFont(l, +$('ft-slot').value, pack(), { progress: fprogress });
+  fontMsg(`Saved in slot ${$('ft-slot').value}. Pick it in THEME on the radio, or press Upload and use.`, 'good');
+}));
+$('ft-use').addEventListener('click', () => fontJob('Uploading', async l => {
+  const slot = +$('ft-slot').value;
+  await writeFont(l, slot, pack(), { progress: p => fprogress(p * 0.8) });
+  await useFont(l, slot);
+  fprogress(1);
+  fontMsg('Saved and in use: the main screen draws the channel name in it.', 'good');
+}));
+$('ft-builtin').addEventListener('click', () => fontJob('Choosing the built-in font', async l => {
+  await useFont(l, 0);
+  fontMsg('The built-in font is back.', 'good');
+}));
+$('ft-clear').addEventListener('click', () => {
+  const slot = +$('ft-slot').value;
+  if (!confirm(`Remove the font in slot ${slot}?`)) return;
+  fontJob('Removing the font', async l => {
+    await l.cmd('font x ' + slot, 10000);
+    fontMsg(`Slot ${slot} is empty.`, 'good');
+  });
+});
+
 // --- FIND HUB's key (src/app/findhub.c takes it while it is open)
 function fmsg(t, kind = '') { $('fmsg').textContent = t; $('fmsg').className = 'msg ' + kind; }
 $('fh-form').addEventListener('submit', async e => {
@@ -238,7 +339,11 @@ export function disconnected() {
   link = conf = null;
   opts.clear();
   $('s-rows').textContent = '';
-  $('boot').hidden = $('fh').hidden = $('s-old').hidden = $('s-nosave').hidden = true;
+  $('boot').hidden = $('fonts').hidden = $('fh').hidden = $('s-old').hidden = $('s-nosave').hidden = true;
+  ftData = ftFont = null;
+  $('ft-file').value = '';
+  $('ftmsg').textContent = '';
+  $('ft-slots').textContent = '';
   $('s-off').hidden = false;
   $('s-again').disabled = true;
   msg('');

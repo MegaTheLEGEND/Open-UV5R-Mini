@@ -385,6 +385,47 @@
           </div>
         </div>
       </div>
+      <div id="fonts" hidden>
+        <h3 class="sub-h">Channel name font</h3>
+        <p class="small">The channel's name on the main screen in a font of your own, in place of the radio's. A font
+          file is drawn into the radio's 64 characters: A to Z, 0 to 9 and the signs. Lowercase is drawn as uppercase.
+          Use only a font you have the right to put on your radio.</p>
+        <div class="pic-row">
+          <canvas id="ft-pic" width="512" height="120" class="pic" aria-label="Font preview"></canvas>
+          <div>
+            <div class="file-row">
+              <label for="ft-file">Font<span class="fname">.otf, .ttf, .woff or .woff2, 5 MB at most</span></label>
+              <input type="file" id="ft-file" accept=".otf,.ttf,.woff,.woff2">
+            </div>
+            <div class="set"><label class="set-name" for="ft-h">Cell height</label>
+              <div class="set-ctl"><select id="ft-h"></select></div></div>
+            <div class="set"><label class="set-name" for="ft-w">Width</label>
+              <div class="set-ctl"><select id="ft-w"></select></div></div>
+            <div class="set"><label class="set-name" for="ft-t">Threshold</label>
+              <div class="set-ctl"><input id="ft-t" type="range" min="1" max="254" value="128"></div></div>
+            <div class="set"><label class="set-name" for="ft-b">Bold</label>
+              <div class="set-ctl"><input id="ft-b" type="checkbox" class="toggle"></div></div>
+            <div class="set"><label class="set-name" for="ft-s">Baseline</label>
+              <div class="set-ctl"><select id="ft-s"></select></div></div>
+            <div class="set"><label class="set-name" for="ft-name">Name</label>
+              <div class="set-ctl"><input id="ft-name" type="text" maxlength="15" autocomplete="off" spellcheck="false"
+                autocapitalize="characters" placeholder="FONT"></div></div>
+            <div class="set"><label class="set-name" for="ft-slot">Slot</label>
+              <div class="set-ctl"><select id="ft-slot"><option value="1">1</option><option value="2">2</option></select></div></div>
+            <div class="actions">
+              <button id="ft-up" type="button" class="primary" disabled>Upload</button>
+              <button id="ft-use" type="button" disabled>Upload and use</button>
+              <button id="ft-builtin" type="button" disabled>Use built-in</button>
+              <button id="ft-clear" type="button" disabled>Remove from slot</button>
+            </div>
+            <progress id="ft-bar" max="1" value="0" hidden></progress>
+            <p id="ftmsg" class="msg" aria-live="polite"></p>
+            <p id="ft-slots" class="small"></p>
+            <p class="small">A font whose letters would not fit the radio's line at 14 pixels is a limit of that font,
+              not of the radio: try another, or a smaller cell.</p>
+          </div>
+        </div>
+      </div>
       <div id="fh" hidden>
         <h3 class="sub-h">Find Hub key</h3>
         <p class="small">Open FIND HUB on the radio, paste the key and send it.

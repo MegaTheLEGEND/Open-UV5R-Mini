@@ -67,6 +67,7 @@
 #include "driver/bk4819.h"
 #include "driver/extflash.h"
 #include "store/name.h"
+#include "ui/userfont.h"
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/irq.h"
@@ -4281,6 +4282,7 @@ void APP_Init(void)
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
 	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);
+	UFONT_Init();                        /* the channel name's font (ui/userfont.c), after the record */
 	SHELF_Init();
 	MODULES_Reshelve();
 	gAppsFlashOk = s_xf_ok;

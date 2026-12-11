@@ -605,6 +605,25 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 - [ ] While transmitting or during a cable update an apply is refused
 - [ ] The built-in apps (FM RADIO, WEATHER, HEARD) and apps from the Apps page keep their default colors
 - [ ] Power the radio off while an apply runs (a few tries): it starts with the old colors or the defaults, never a broken screen
+- [ ] THEME, a font slot applied: the channel's name on the main screen is drawn in that font, in the active side's
+      color, centered on the big line; both sides and the single-VFO screen
+- [ ] A name that is too wide for the installed font: the big built-in font, as before
+- [ ] A longer name instead of a shorter one: no pieces of the older name stay on the line
+- [ ] After switching the radio off and on the font is still the one applied; a slot blanked through the monitor
+      link goes back to the built-in font
+- [ ] Tools page, Radio tab, Channel name font: a font file (.otf, .ttf, .woff or .woff2) drawn by itself in the
+      preview, the sample line and the 64 characters at the radio's size; Upload puts it in the chosen slot and the
+      slots line says its name and size
+- [ ] Upload and use: the channel name on the main screen is in it at once, and THEME's FONT screen shows it in use
+- [ ] The font is still there after switching the radio off and on
+- [ ] Use built-in: the radio's own font is back, and the slot keeps its font
+- [ ] Remove from slot: the slot says empty, and the font in use falls back to the built-in one
+- [ ] A file over 5 MB: refused, with the size in the message
+- [ ] A font whose letters are too thin at the chosen threshold: raising the threshold or ticking Bold makes them
+      readable; one whose letters do not fit 14 pixels is that font's limit, and the message says so
+- [ ] A name too long for the font (a long channel name): the main screen uses the built-in font, as before
+- [ ] THEME on a system of revision 1 (one from before the fonts): the colors still work, and 4 shows NEEDS A NEWER
+      SYSTEM
 
 ## Apps opening apps
 

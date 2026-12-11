@@ -31,7 +31,7 @@ enum {
 	THEME_COUNT
 };
 
-#define THEME_FEATURE_REV 1u
+#define THEME_FEATURE_REV 2u
 
 #ifdef THEME_DYNAMIC
 extern uint16_t gTheme[THEME_COUNT];
@@ -68,6 +68,12 @@ bool     THEME_Reset(void);
 /* Once at power-on: the defaults, then the record when read_flash and it is valid. */
 void     THEME_Init(bool read_flash);
 
+/* The channel name's font slot in the record: 0 is the built-in font, 1 and 2 are ui/userfont.h's slots. */
+unsigned THEME_FontGet(void);
+/* The slot into the record, with the current colors. The same rules as THEME_Set (a slot with a font, not within a
+ * second of the last write, not while transmitting, updating or programming), and the new font is used at once. */
+bool     THEME_FontSet(unsigned slot);
+
 /* app/app.c: the colors changed, so every screen is drawn again. */
 void     APP_ThemeChanged(void);
 
@@ -77,6 +83,10 @@ typedef struct {
 	uint16_t (*get)(unsigned role);
 	bool     (*set)(const uint16_t *c, unsigned n);
 	bool     (*reset)(void);
+	/* revision 2: the channel name's font (ui/userfont.h) */
+	unsigned (*font_get)(void);
+	bool     (*font_set)(unsigned slot);
+	bool     (*font_info)(unsigned slot, char name[17], uint8_t *w, uint8_t *h);
 } ThemeFeature_t;
 
 #endif

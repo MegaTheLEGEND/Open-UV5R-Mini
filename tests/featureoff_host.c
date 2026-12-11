@@ -67,6 +67,10 @@ bool APP_ZoneSet(unsigned zone) { (void)zone; return false; }
 uint16_t THEME_Get(unsigned role) { (void)role; return 0; }
 bool THEME_Set(const uint16_t *c, unsigned n) { (void)c; (void)n; return false; }
 bool THEME_Reset(void) { return false; }
+unsigned THEME_FontGet(void) { return 0; }
+bool THEME_FontSet(unsigned slot) { (void)slot; return false; }
+bool UFONT_SlotInfo(unsigned slot, char name[17], uint8_t *w, uint8_t *h)
+{ (void)slot; (void)name; (void)w; (void)h; return false; }
 
 /* app/light.c's: the lights are in every build (the core resets them); this test only asks that the table is there */
 void LIGHT_Flashlight(bool on) { (void)on; }

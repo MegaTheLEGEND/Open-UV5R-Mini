@@ -78,8 +78,9 @@ ABI = [
     ('LaunchFeature_t', 'app/launch.h', 12, [('size', 0), ('rev', 2), ('open', 4), ('read', 8)]),
     ('MemoryFeature_t', 'app/memory.h', 12, [('size', 0), ('rev', 2), ('save', 4), ('remove', 8)]),
     ('ZoneFeature_t', 'app/zone.h', 12, [('size', 0), ('rev', 2), ('get', 4), ('set', 8)]),
-    ('ThemeFeature_t', 'ui/theme.h', 16,
-     [('size', 0), ('rev', 2), ('get', 4), ('set', 8), ('reset', 12)]),
+    ('ThemeFeature_t', 'ui/theme.h', 28,
+     [('size', 0), ('rev', 2), ('get', 4), ('set', 8), ('reset', 12), ('font_get', 16), ('font_set', 20),
+      ('font_info', 24)]),
     ('ModRow_t', 'module/loader.h', 16,
      [('def', 0), ('name', 4), ('ver', 8), ('size', 10), ('id', 12), ('flags', 13), ('shelf', 14)]),
     ('TextEntry_t', 'ui/textentry.h', 16,
@@ -101,6 +102,8 @@ TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t'), ('SYS_FEATURE_SERIAL', 2, 
           ('SYS_FEATURE_ZONE', 10, 'ZoneFeature_t'),
           ('SYS_FEATURE_THEME', 11, 'ThemeFeature_t')]
 ABI_PTR = {'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
+# A table whose revision macro is not its own name: SYS_FEATURE_STORE is APPDATA_FEATURE_REV (app/appdata.h)
+TABLE_REV = {'SYS_FEATURE_STORE': 'APPDATA_FEATURE_REV'}
 
 
 def opt(name, default=None):
@@ -299,15 +302,20 @@ BASE_NOTE = ("# tools/api.baseline: what the last release promised the apps (too
 
 def table_rows():
     """(name, id, rev, members, size, fields) for every feature table: what api.baseline records."""
-    inp = open(os.path.join(ROOT, 'src', 'app', 'input.h'), encoding='utf-8').read()
-    m = re.search(r'#define\s+INPUT_FEATURE_REV\s+(\d+)u?', inp)
-    if not m:
-        raise SystemExit('tools/mkapi.py: INPUT_FEATURE_REV is not in src/app/input.h as "#define INPUT_FEATURE_REV n"')
-    rev = int(m.group(1))
     keep = opt('--tables')
     rows = TABLES if keep is None else [t for t in TABLES if t[0] in keep.split(',')]
-    by = {n: (z, f) for n, _, z, f in ABI}
-    return [(name, tid, rev, len(by[t][1]) - 2, by[t][0], [f for f, _ in by[t][1]]) for name, tid, t in rows]
+    by = {n: (z, f, h) for n, h, z, f in ABI}
+    out = []
+    for name, tid, t in rows:
+        size, fields, header = by[t]
+        # each table's own revision: THEME_FEATURE_REV in ui/theme.h, and so on
+        text = open(os.path.join(ROOT, 'src', header), encoding='utf-8').read()
+        macro = TABLE_REV.get(name, name[len('SYS_FEATURE_'):] + '_FEATURE_REV')
+        m = re.search(r'#define\s+%s\s+(\d+)u?' % macro, text)
+        if not m:
+            raise SystemExit('tools/mkapi.py: %s is not in src/%s as "#define %s n"' % (macro, header, macro))
+        out.append((name, tid, int(m.group(1)), len(fields) - 2, size, [f for f, _ in fields]))
+    return out
 
 
 def baseline_text(d, base=BASELINE):

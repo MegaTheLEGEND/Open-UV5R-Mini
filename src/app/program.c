@@ -46,6 +46,7 @@
 #include "driver/extflash.h"
 #include "radio/txlock.h"
 #include "store/settings.h"
+#include "ui/userfont.h"
 #if PROGRAM_BT
 #include "bt/bt.h"
 #if BT_LE_ENABLE && !defined PROGRAM_HOST_TEST
@@ -382,13 +383,18 @@ static bool write_picture(uint32_t off, const uint8_t *d, uint32_t n)
 #endif
 }
 
-bool PROGRAM_PictureEnd(void)
+static bool sector_end(void)
 {
 	int r = flush();
 
-	s_sec_addr = -1;                     /* nothing kept: CHIRP's session or the next picture reads it fresh */
+	s_sec_addr = -1;                     /* nothing kept: CHIRP's session, the next picture or font reads it fresh */
 	s_failed = false;
 	return r == 0;
+}
+
+bool PROGRAM_PictureEnd(void)
+{
+	return sector_end();
 }
 
 bool PROGRAM_PictureWrite(uint32_t off, const uint8_t *d, uint32_t n)
@@ -400,6 +406,83 @@ void PROGRAM_PictureRead(uint32_t off, uint8_t *d, uint32_t n)
 {
 	flush();                             /* what was just written, from the flash itself */
 	EXTFLASH_Read(PIC_ADDR + off, d, n);
+}
+
+/* The two font slots (ui/userfont.h) at 0xC8000-0xC8FFF, 2048 bytes each: written in place through the same sector
+ * buffer, so only a sector that changed is erased. */
+static uint32_t font_at(unsigned slot)
+{
+	return EXTFLASH_FONT_LO + (slot - 1u) * UFONT_SLOT_SIZE;
+}
+
+static bool write_font(unsigned slot, uint32_t off, const uint8_t *d, uint32_t n)
+{
+#if !SETTINGS_ENABLE_SAVE
+	(void)slot; (void)off; (void)d; (void)n;
+	return false;
+#else
+	uint32_t base;
+
+	if (slot < 1u || slot > UFONT_SLOTS || off + n > UFONT_SLOT_SIZE)
+		return false;
+	base = font_at(slot) + off;
+	for (uint32_t i = 0; i < n; i++) {
+		if (load_sector(base + i))
+			return false;
+		uint8_t *p = &s_sec[(base + i) & (SECTOR - 1u)];
+		if (*p != d[i]) {
+			*p = d[i];
+			s_sec_dirty = true;
+		}
+	}
+	s_written = true;
+	return true;
+#endif
+}
+
+bool PROGRAM_FontWrite(unsigned slot, uint32_t off, const uint8_t *d, uint32_t n)
+{
+	return write_font(slot, off, d, n);
+}
+
+/* A slot blank again. Erasing the sector would take the other slot with it, and programming FF over programmed bits
+ * changes nothing, so the sector is erased and written back with the other slot's bytes as they were. */
+bool PROGRAM_FontBlank(unsigned slot)
+{
+#if !SETTINGS_ENABLE_SAVE
+	(void)slot;
+	return false;
+#else
+	uint32_t base;
+	uint8_t *p;
+
+	if (slot < 1u || slot > UFONT_SLOTS)
+		return false;
+	base = font_at(slot) - EXTFLASH_FONT_LO;
+	if (load_sector(font_at(slot)))
+		return false;
+	p = &s_sec[base];
+	for (uint32_t i = 0; i < UFONT_SLOT_SIZE; i++)
+		if (p[i] != 0xFFu) {
+			p[i] = 0xFFu;
+			s_sec_dirty = true;
+		}
+	s_written = true;
+	return true;
+#endif
+}
+
+void PROGRAM_FontRead(unsigned slot, uint32_t off, uint8_t *d, uint32_t n)
+{
+	if (slot < 1u || slot > UFONT_SLOTS || off + n > UFONT_SLOT_SIZE)
+		return;
+	flush();                             /* what was just written, from the flash itself */
+	EXTFLASH_Read(font_at(slot) + off, d, n);
+}
+
+bool PROGRAM_FontEnd(void)
+{
+	return sector_end();
 }
 
 /* ------------------------------------------------------------------------------------------- the two links */
