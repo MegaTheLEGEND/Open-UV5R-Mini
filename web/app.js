@@ -33,11 +33,15 @@ for (const e of document.querySelectorAll('input[name=variant], input[name=hw], 
 const hwOk = () => !!document.querySelector('input[name=hw]:checked');
 document.querySelectorAll('input[name=hw]').forEach(r => r.addEventListener('change', async () => {
   // a version from before the switch cannot swap the buttons: take the newest one, as for NRFB below
-  if (r.value === 'other' && version && !feats.some(f => f.name === SWAP) && index.head !== version.sha) await pickVersion(index.head);
+  if (r.value === 'other' && version && !feats.some(f => f.name === SWAP) && index.head !== version.sha) {
+    movedFrom = index.releases.find(x => x.sha === version.sha)?.tag || version.sha.slice(0, 7);
+    await pickVersion(index.head);
+  }
   applyHw();
   refresh();
 }));
 const SWAP = 'ENABLE_SWAP_PTT';
+let movedFrom = '';   // the version left for one that has the switch
 // V1.0 turns the PTT swap on and V1.7 turns it off. A radio already on ours keeps the person's own setting.
 function applyHw() {
   const hw = document.querySelector('input[name=hw]:checked')?.value, box = $('ft-' + SWAP);
@@ -48,7 +52,8 @@ function applyHw() {
   msg($('hw-msg'), hw !== 'other' ? '' : 'You can still flash this radio, at your own risk, as long as you pick its own kind above, NRF or NRFB. '
     + 'You won\'t have a way to get back: we have no file of the firmware it came with. On a V1.0 radio PTT-A and PTT-B came out swapped. '
     + (box ? 'Swap PTT-A and PTT-B is now on, under Features. Update mode is not swapped: it is PTT-B + =.'
-      : 'This version cannot swap them back; pick a newer one. Update mode is PTT-B + =.'), 'warn');
+      : 'This version cannot swap them back; pick a newer one. Update mode is PTT-B + =.')
+    + (movedFrom ? ' The newest version is picked, because ' + movedFrom + ' cannot swap them.' : ''), 'warn');
 }
 document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener('change', () => {
   // nothing of one kind may be left over for the other: files, build and ticks all start again
