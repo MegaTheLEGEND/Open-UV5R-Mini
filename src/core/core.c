@@ -100,6 +100,9 @@ void CORE_Main(void *boot)
 	const SysHead_t *sys = (const SysHead_t *)(uintptr_t)MAP_SYSTEM;
 
 	BOARD_Init();
+	/* Real milliseconds for the update mode. Without the timer SYSTEM_DelayMs is a loop that runs short, and its 1 s
+	 * wait for the host was about 0.4 s, less than a 512-byte answer takes at 9600 (issue 27). */
+	SYSTEM_TimeInit();
 	ST7735S_SetBacklight(false);             /* the panel shows white until it is set up */
 	KEYBOARD_Init();
 	SYSTEM_DelayUs(300);

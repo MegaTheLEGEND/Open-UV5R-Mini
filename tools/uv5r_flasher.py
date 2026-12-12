@@ -151,10 +151,12 @@ def needs_rescue_warning(checks):
 
 CMD_BAUD, CMD_DATA, CMD_RESULT, CMD_LENGTH, CMD_PING = 1, 2, 3, 4, 6
 APP_BAUD, LOADER_BAUD = 9600, 19200
-# The rate for the radio's own app stage (it reads the image there; --app-baud). 9600 is what it starts on, and 19200
-# halves the time it spends fetching (about 24 s -> 12 s). It takes two frames: a different rate is only set and echoed,
-# the current one starts the read (update.h).
-APP_RATE = APP_BAUD
+# The rate for the radio's own app stage (it reads the image there; --app-baud). None: FAST_BAUD for our update mode,
+# 9600 for stock's. Our cores up to 1.0.23 wait only about 0.4 s for an answer, and a 527-byte answer takes 0.55 s at
+# 9600 (issue 27: ERR 87); at 19200 it takes 0.27 s. Our update mode is known by its 0x7F status frames.
+# It takes two frames: a different rate is only set and echoed, the current one starts the read (update.h).
+APP_RATE = None
+FAST_BAUD = 19200
 # The loader's rate: 19200 worked on a radio every time (2026-11-22 and later); at 38400 the loader asked for the
 # first 512-byte block four times and gave up (Prolific K1 cable), and 115200 once reached 99 %. This tool and
 # --loader-baud start at 19200; the page's flasher (web/lib/flasher.js) still starts at 38400. 9600 is the safest
@@ -389,6 +391,7 @@ class SerialLink:
     def __init__(self, port):
         import serial
         self.s = serial.serial_for_url(port, baudrate=APP_BAUD, timeout=0.05)
+        self.quick = False          # return as soon as bytes are in, not after the whole time-out
         for attr in ('dtr', 'rts'):
             try:
                 setattr(self.s, attr, False)
@@ -397,7 +400,10 @@ class SerialLink:
 
     def read(self, timeout):
         self.s.timeout = timeout
-        return self.s.read(4096)
+        if not self.quick:
+            return self.s.read(4096)
+        b = self.s.read(1)
+        return b + self.s.read(self.s.in_waiting) if b else b
 
     def write(self, b):
         if CHUNK_GAP and self.s.baudrate > APP_BAUD:
@@ -498,6 +504,8 @@ class EmuRadio:
         self.thread = None
         self.baud = APP_BAUD
         self.keys_update = True     # power on holding PTT-A and = (update mode)
+        self.ours = False           # our update mode: 0x7F status frames while it waits
+        self.loader_base = APP_BAUD  # the rate the loader says hello at
         self.late_every = 7         # loader: every 7th answer is seen late (see _loader_read); 0 = never
 
     # -- the radio's view of the cable
@@ -593,17 +601,29 @@ class EmuRadio:
             self.log('radio: emulator error %r' % e)
 
     def _app_stage(self):
+        end = time.monotonic() + 60
         while self.alive:                                   # wait for the ping
-            r = self._recv(60)
+            if self.ours:
+                self._send(0x7F, bytes(36))
+            r = self._recv(0.4)
             if r is None:
-                return
+                if time.monotonic() > end:
+                    return
+                continue
             if r[0] == CMD_PING:
                 self._send(CMD_BAUD)                        # pong
                 break
-        r = self._recv(5)                                   # the host asks for a rate
-        if not r or r[0] != CMD_BAUD or len(r[1]) < 4:
-            return
-        self.baud = struct.unpack('<I', r[1][:4])[0]
+        while True:                                         # the host asks for a rate
+            r = self._recv(5)
+            if not r:
+                return
+            if r[0] != CMD_BAUD or len(r[1]) < 4:
+                continue
+            baud = struct.unpack('<I', r[1][:4])[0]
+            if baud == self.baud:                           # the current rate starts the stage
+                break
+            self.baud = baud                                # a new one is set and echoed
+            self._send(CMD_BAUD, r[1][:4])
         # Read the container like the stock app does: header, records, then the loader.
         hdr = jl_crypt(self._read(0, 0x40))
         if crc16(hdr[2:0x40]) != struct.unpack_from('<H', hdr, 0)[0] or hdr[0x10:0x16] != b'AC695N':
@@ -633,9 +653,9 @@ class EmuRadio:
 
     def _loader(self, resumed):
         self.in_loader = True
-        self.baud = APP_BAUD
-        while self.alive:                                   # hello at 9600 until told the rate
-            self._send(CMD_BAUD, struct.pack('<I', APP_BAUD))
+        self.baud = self.loader_base
+        while self.alive:                                   # hello until told the rate
+            self._send(CMD_BAUD, struct.pack('<I', self.baud))
             r = self._recv(0.5)
             if r and r[0] == CMD_BAUD and len(r[1]) >= 4:
                 break
@@ -793,17 +813,27 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
 
     log('Listening %.0f s for a loader that is part-way through an update...' % T_LISTEN)
     pending = []
-    end = time.monotonic() + T_LISTEN
-    while time.monotonic() < end and not pending:
-        pending = [x for x in frames(0.1) if x[0] == CMD_BAUD]
+    ours = False                                        # our update mode (0x7F status frames), not stock's
+    for r in (APP_BAUD, FAST_BAUD):
+        if r != rate:
+            link.set_baud(r)
+            rate = r
+        end = time.monotonic() + T_LISTEN
+        while time.monotonic() < end and not pending:
+            got = frames(0.1)
+            ours = ours or any(c == 0x7F for c, d in got)
+            pending = [x for x in got if x[0] == CMD_BAUD]
+        if pending or ours:
+            break
+    if not pending and not ours and rate != APP_BAUD:
+        link.set_baud(APP_BAUD)
+        rate = APP_BAUD
     if pending:
         log('The radio was part-way through an update: continuing it at %d (a resumed loader would not switch to'
-            ' 115200 on a radio, 2026-11-22).' % APP_BAUD)
-        globals()['LOADER_BAUD'] = APP_BAUD
+            ' 115200 on a radio, 2026-11-22).' % rate)
+        globals()['LOADER_BAUD'] = rate
         phase, touched = 'loader', True
-        send(CMD_BAUD, struct.pack('<I', LOADER_BAUD))
-        link.set_baud(LOADER_BAUD)
-        rate = LOADER_BAUD
+        send(CMD_BAUD, struct.pack('<I', rate))
         pending = []
     else:
         log('Pinging the radio (hold PTT-A and = while switching on, release at UPDATE...)')
@@ -820,25 +850,36 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                 send(CMD_PING)
                 t = time.monotonic() + T_PING
                 while time.monotonic() < t:
-                    if any(c == CMD_BAUD and not d for c, d in frames(0.1)):
+                    got = frames(0.1)
+                    ours = ours or any(c == 0x7F for c, d in got)
+                    if any(c == CMD_BAUD and not d for c, d in got):
                         phase = 'app'
                         break
                 if phase != 'ping':
                     break
         settle = time.monotonic() + T_SETTLE                # soak up pongs to earlier pings
         while time.monotonic() < settle:
-            frames(0.05)
+            ours = any(c == 0x7F for c, d in frames(0.05)) or ours
         log('Radio in update mode answered at %d.' % rate)
-        if APP_RATE == rate:
-            send(CMD_BAUD, struct.pack('<I', rate))              # the current rate: this starts the radio's stage
-        else:
-            log('Asking the radio for %d for its own stage (9600 is where its reads time out).' % APP_RATE)
-            send(CMD_BAUD, struct.pack('<I', APP_RATE))          # a different rate is only set and echoed (update.h)...
-            link.set_baud(APP_RATE)
-            rate = APP_RATE
-            send(CMD_BAUD, struct.pack('<I', APP_RATE))          # ...and the current rate starts it
+        want = APP_RATE or (FAST_BAUD if ours else rate)
+        if want != rate:
+            log('Asking the radio for %d for its own stage.' % want)
+            send(CMD_BAUD, struct.pack('<I', want))              # a different rate is only set and echoed (update.h)...
+            old, rate = rate, want
+            link.set_baud(want)
+            echo, end = False, time.monotonic() + 1.0
+            while not echo and time.monotonic() < end:
+                echo = any(c == CMD_BAUD and len(d) >= 4 for c, d in frames(0.05))
+            if not echo:
+                log('No echo at %d: staying at %d.' % (want, old))
+                link.set_baud(old)
+                rate = old
+        send(CMD_BAUD, struct.pack('<I', rate))                  # ...and the current rate starts it
 
-    last = time.monotonic()
+    app_rate = rate
+    hello_rate = APP_BAUD                               # where the loader says hello
+    last = hunted = time.monotonic()
+    link.quick = phase == 'app'
     switched_at, fallbacks = None, 0
     blocks, asked, quiet_logged = {}, None, False       # loader reads of the app area: offset -> length
     last_req = None                                     # ((offset, length), time received): duplicate filter
@@ -856,9 +897,14 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
             # so listen there and offer the rate once more (as Codeplug Studio's updater does).
             if switched_at and time.monotonic() - switched_at > 1.5 and fallbacks < 5:
                 fallbacks += 1
-                log('No hello at %d: back to %d for the next loader hello.' % (LOADER_BAUD, APP_BAUD))
-                link.set_baud(APP_BAUD)
-                rate, switched_at = APP_BAUD, None
+                log('No hello at %d: back to %d for the next loader hello.' % (LOADER_BAUD, hello_rate))
+                link.set_baud(hello_rate)
+                rate, switched_at = hello_rate, None
+            # After a faster app stage the loader may say hello at that rate or at 9600: listen at each in turn.
+            if phase == 'app' and reads and app_rate != APP_BAUD and time.monotonic() - max(last, hunted) > 1.5:
+                hunted = time.monotonic()
+                rate = APP_BAUD if rate != APP_BAUD else app_rate
+                link.set_baud(rate)
             if time.monotonic() - last > T_IDLE or getattr(link, 'radio_off', lambda: False)():
                 # the radio's own update mode went quiet: it never handed over to the loader
                 if phase == 'app':
@@ -877,6 +923,7 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                 if phase == 'app' and reads:
                     log('Hand-over: the radio reset into the loader. Switching to %d.' % LOADER_BAUD)
                     phase, touched = 'loader', True
+                    hello_rate, link.quick = rate, False
                     send(CMD_BAUD, struct.pack('<I', LOADER_BAUD))
                     if rate != LOADER_BAUD:          # set_baud drops what is already buffered: skip it when it is a no-op
                         link.set_baud(LOADER_BAUD)
@@ -1271,9 +1318,9 @@ def main():
     ap.add_argument('--loader-baud', type=int, default=LOADER_BAUD,
                     help='rate asked of the loader (default 19200: the rate that worked each time on a radio; 38400 is in '
                          'the page\'s list and the loader gave up on it once; 9600 is slowest and safest)')
-    ap.add_argument('--app-baud', type=int, default=APP_BAUD,
-                    help='rate for the radio\'s own first stage, before the loader (default 9600, what it starts on); 19200 '
-                         'halves the time it spends fetching the image (it takes two frames: UPDATE-MODE.md)')
+    ap.add_argument('--app-baud', type=int, default=None,
+                    help='rate for the radio\'s own first stage, before the loader (default: 19200 for our update '
+                         'mode, 9600 for stock\'s: UPDATE-MODE.md)')
     ap.add_argument('--reply-delay', type=float, default=REPLY_DELAY * 1000,
                     help='ms to wait before answering a loader read (default 10)')
     ap.add_argument('--chunk-gap', type=float, default=0,

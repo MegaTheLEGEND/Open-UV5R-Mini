@@ -585,6 +585,16 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] MENU, TRANSMIT, MIC METER OFF: no bar while transmitting, and the quiet pulse in the transmitted audio is gone or not (say which); ON brings the bar back; the setting is still there after a restart; BAT SAVE keeps its value
 - [ ] MENU, SYSTEM, MIC GAIN (under VOLUME): -15 to +15 (one chip step, 0.5 dB, each) moves the transmit audio the other station hears (try it on a second radio); 0 is the calibrated gain; the setting is still there after a restart
 
+## Cable update timing (issue 27)
+
+Have the rescue wires and a full backup ready: this changes the core.
+
+- [ ] A radio on 1.0.23 updates with `tools/uv5r_flasher.py`: the app stage runs at 19200 and the update finishes
+- [ ] The same from the web page
+- [ ] Power cut while the loader writes, then the same command again: it continues
+- [ ] With the new core: update mode starts as before, and a full update from it finishes, also with `--app-baud 9600`
+- [ ] A radio on stock still updates (the flasher stays at 9600 there)
+
 ## Layout 4 (bigger firmware)
 
 - [ ] Full cable update from 1.0.22: the radio starts, settings and channels are as before.
