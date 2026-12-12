@@ -618,6 +618,11 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 - [ ] The font is still there after switching the radio off and on
 - [ ] Use built-in: the radio's own font is back, and the slot keeps its font
 - [ ] Remove from slot: the slot says empty, and the font in use falls back to the built-in one
+- [ ] Read from slot: the preview and the pixel grid show the font that was uploaded, with its name; an empty slot
+      gives a message
+- [ ] Download .fnt after a read: a file is saved; opening it with the Font box shows the same font; Upload puts it in
+      the other slot and it draws the same on the radio
+- [ ] Edit a character (click or drag sets pixels, Shift clears them), then Upload: the radio draws the edited shape
 - [ ] A file over 5 MB: refused, with the size in the message
 - [ ] A font whose letters are too thin at the chosen threshold: raising the threshold or ticking Bold makes them
       readable; one whose letters do not fit 14 pixels is that font's limit, and the message says so
