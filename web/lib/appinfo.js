@@ -103,6 +103,14 @@ export function modulesOfVersion(files) {
   return out;
 }
 
+// " · by @name" for a card's line of facts, the name a link to the GitHub profile; nothing without an author
+export function appAuthor(author) {
+  if (!author) return [];
+  const a = document.createElement('a');
+  a.href = 'https://github.com/' + author.slice(1); a.textContent = author; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  return [' · by ', a];
+}
+
 // an app's picture, or a tile with its first letters (the radio's own screen colours)
 export function appPicture(a) {
   if (a.img || a.pic) {

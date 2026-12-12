@@ -2,7 +2,7 @@
 // lib/repos.js reads the repositories, lib/ownbuild.js builds, apps.js sends. docs/MAKE-APPS.md.
 import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf } from './lib/repos.js';
 import { buildAll, versionHas } from './lib/ownbuild.js';
-import { APPS, appPicture } from './lib/appinfo.js';
+import { APPS, appPicture, appAuthor } from './lib/appinfo.js';
 import { OURS, RF_WARN } from './lib/ours.js';
 import { rfOf, warnOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
@@ -107,7 +107,9 @@ function card(x) {
   const bits = [x.state === 'update' ? `${verText(x.mod.ver)} → ${verText(x.a.ver)}` : 'version ' + verText(x.a.ver), ...(x.a.path ? [x.a.path] : [])];
   if (x.state === 'taken') bits.push('has the name of one of the site\'s apps, so it can\'t be installed');
   if (x.twice) bits.push('another repository has an app of this name');
-  b.append(el('p', 'app-meta', bits.join(' · ')));
+  const meta = el('p', 'app-meta', bits.join(' · '));
+  meta.append(...appAuthor(x.a.author));
+  b.append(meta);
   const acts = el('div', 'app-acts');
   const put = (t, cls, fn) => { const e = button(t, cls, fn); if (!radioApps()) { e.disabled = true; e.title = 'Connect a radio first'; } e.setAttribute('aria-label', `${t} ${x.a.name}`); acts.append(e); };
   if (!x.twice && x.state === 'available') put('Install', 'primary', () => install([x]));

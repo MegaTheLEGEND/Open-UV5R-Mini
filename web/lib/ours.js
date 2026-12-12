@@ -1,7 +1,7 @@
 // Our apps that aren't part of a build: github.com/MegaTheLEGEND/UV-5R-Mini-Apps. The site has a copy of them (apps/index.json, by
 // mksite.py) and each one built for the external flash (market/, by mkmarket.mjs). What changed in the repository since then is read
 // from GitHub and built on the page. Used by apps.js and, in Node, mkmarket.mjs and tests/userapp_host.mjs.
-import { nameOf, versionOf, warnOf, rfOf, word, forShelf } from './userapp.js';
+import { nameOf, versionOf, authorOf, warnOf, rfOf, word, forShelf } from './userapp.js';
 import { aboutOf, applyManifest, fetchRepo } from './repos.js';
 import { joinFiles } from './appfiles.js';
 import { crc32 } from './patch.js';
@@ -21,7 +21,7 @@ export function entry(code, path, pictures = []) {
   const name = nameOf(code), pic = path.replace(/^.*\//, '').replace(/\.(c|cpp)$/, '.png'), cat = word(code, 'CATEGORY'), news = word(code, 'NEWS'), hw = word(code, 'MOD', 400), tried = word(code, 'MOD_TRIED', 120), rf = rfOf(code);
   if (!name) throw new Error(path + ': no USER_APP line');
   const ver = versionOf(code);
-  return { name, ver, path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: hw ? HW : CATS.includes(cat) && cat !== HW ? cat : 'Other', text: aboutOf(code, name).replace(/^./, c => c.toUpperCase()), rf: !!rf,
+  return { name, ver, author: authorOf(code), path, code, sum: sumOf(code), title: word(code, 'TITLE') || name, cat: hw ? HW : CATS.includes(cat) && cat !== HW ? cat : 'Other', text: aboutOf(code, name).replace(/^./, c => c.toUpperCase()), rf: !!rf,
     warn: [hw && 'Hardware mod: it needs ' + hw.replace(/[.]$/, '') + '.' + (tried ? '' : ' Not yet tried with the change on a radio.'), rf && RF_WARN, warnOf(code)].filter(Boolean).join(' '), hidden: false, news: news ? { [`${ver >> 8}.${ver & 255}`]: news } : {}, pic: pictures.includes(pic) ? 'apps/pictures/' + pic : null };
 }
 

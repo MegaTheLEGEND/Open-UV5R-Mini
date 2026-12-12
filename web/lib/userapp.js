@@ -76,6 +76,9 @@ export const rfOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_RF[ \t]+"/m.test(code
 const MOD_MODES = 44;                                   // ModHead_t modes: 20 bytes
 const putRf = bin => { bin[MOD_MODES] = 0x52; bin[MOD_MODES + 1] = 0x46; bin[MOD_MODES + 2] = 0; return bin; };
 const putModes = (bin, names) => { let o = MOD_MODES; for (const x of names) { for (const c of x) bin[o++] = c.charCodeAt(0); bin[o++] = 0; } return bin; };
+// #define APP_AUTHOR "@name" (manifest.json "author"): who made it, a GitHub username with an @, as in a CODEOWNERS file; or ''
+export const AUTHOR = /^@[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+export const authorOf = code => { const a = word(code, 'AUTHOR'); return AUTHOR.test(a) ? a : ''; };
 // #define APP_TITLE "..." and the like, or ''
 export const word = (code, what, most = 60) => new RegExp(`^[ \\t]*#[ \\t]*define[ \\t]+APP_${what}[ \\t]+"([^"\\n]{1,${most}})"`, 'm').exec(code)?.[1] || '';
 
