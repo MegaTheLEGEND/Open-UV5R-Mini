@@ -15,8 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, '.github'))
 import guard  # noqa: E402
 
-# what may be written: channels and settings, the zone table, the power-on picture, a waiting update, the apps
-ALLOWED = [(0x000000, 0x00B000), (0x00C000, 0x00D000), (0x0C0000, 0x0C8000), (0x0C9000, 0x100000), (0x100000, 0x200000)]
+# what may be written: channels and settings, the theme, the zone table, the power-on picture, a waiting update, the apps
+ALLOWED = [(0x000000, 0x00B000), (0x00B000, 0x00C000), (0x00C000, 0x00D000), (0x0C0000, 0x0C8000), (0x0C9000, 0x100000), (0x100000, 0x200000)]
 
 GPIO_H = '''#include <stdbool.h>
 #include <stdint.h>

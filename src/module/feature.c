@@ -11,6 +11,7 @@
 #include "app/rf.h"
 #include "app/serial.h"
 #include "app/zone.h"
+#include "ui/theme.h"
 
 /* The rev of a table: the two bytes after its size (module/feature.h). Read as bytes, so no table is reached through
  * a type it is not. */
@@ -119,6 +120,15 @@ static const ZoneFeature_t ZONE_FEATURE = {
 	.set = APP_ZoneSet,
 };
 
+/* The screen's ten colors (ui/theme.c), which the system's screens draw with. */
+static const ThemeFeature_t THEME_FEATURE = {
+	.size = sizeof(ThemeFeature_t),
+	.rev = THEME_FEATURE_REV,
+	.get = THEME_Get,
+	.set = THEME_Set,
+	.reset = THEME_Reset,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -135,6 +145,7 @@ static const struct {
 	{ SYS_FEATURE_LAUNCH, &LAUNCH_FEATURE },
 	{ SYS_FEATURE_MEMORY, &MEMORY_FEATURE },
 	{ SYS_FEATURE_ZONE, &ZONE_FEATURE },
+	{ SYS_FEATURE_THEME, &THEME_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

@@ -4277,6 +4277,10 @@ void APP_Init(void)
 #endif
 	EXTFLASH_Init();
 	s_xf_ok = EXTFLASH_ReadId() == EXTFLASH_ID;
+	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
+	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
+	 * main loop. */
+	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);
 	SHELF_Init();
 	MODULES_Reshelve();
 	gAppsFlashOk = s_xf_ok;
@@ -6298,6 +6302,9 @@ const char *SETLIST_Put(int id, const char *v)
 	return why;
 }
 #endif
+
+/* ui/theme.c: the colors changed, so the screen in sight is drawn again. */
+void APP_ThemeChanged(void) { s_redraw = true; }
 
 #if MON_ENABLE
 void APP_MonRedraw(void) { s_redraw = true; }

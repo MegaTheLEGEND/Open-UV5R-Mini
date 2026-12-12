@@ -20,6 +20,7 @@
 #define SYS_FEATURE_LAUNCH 8u         /* app/launch.h: LaunchFeature_t, revision LAUNCH_FEATURE_REV */
 #define SYS_FEATURE_MEMORY 9u         /* app/memory.h: MemoryFeature_t, revision MEMORY_FEATURE_REV */
 #define SYS_FEATURE_ZONE 10u          /* app/zone.h: ZoneFeature_t, revision ZONE_FEATURE_REV */
+#define SYS_FEATURE_THEME 11u         /* ui/theme.h: ThemeFeature_t, revision THEME_FEATURE_REV */
 
 /* app/appdata.h */
 #define APPDATA_MAX        256u        /* bytes an app may keep */
@@ -151,6 +152,16 @@ typedef struct {
 	 * channel. */
 	bool     (*set)(unsigned zone);
 } ZoneFeature_t;
+
+/* ui/theme.h */
+#define THEME_FEATURE_REV 1u
+/* The table an app reads through SYS_Feature (module/feature.h, SYS_FEATURE_THEME). */
+typedef struct {
+	uint16_t size, rev;
+	uint16_t (*get)(unsigned role);
+	bool     (*set)(const uint16_t *c, unsigned n);
+	bool     (*reset)(void);
+} ThemeFeature_t;
 
 /* ---- 2. Functions and variables ---- */
 
