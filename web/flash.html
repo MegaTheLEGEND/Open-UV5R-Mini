@@ -73,7 +73,7 @@
     <h2 id="h-radio" class="label"><span class="n">1</span> Radio</h2>
     <div class="body">
       <p>Switch the radio off, hold <kbd>8</kbd> and switch it on. For a second the screen shows its kind:</p>
-      <p class="small">Check <b>MENU › Radio Info</b> too: it shows the hardware version, which must be V1.7 for all three, and the firmware version. On an NRFB radio that is V0.04 or V0.05.
+      <p class="small">Check <b>MENU › Radio Info</b> too: it shows the firmware version. On an NRFB radio that is V0.04 or V0.05.
         A V0.05 radio that is sent the V0.04 file does not start. Our firmware shows V0.04 on both, so write yours
         down before the first flash.</p>
       <div class="choice" role="radiogroup" aria-label="Radio kind">
@@ -85,6 +85,16 @@
           <span class="lcd">5RMINI NRFB</span><span class="sub">stock V0.05 · hardware V1.7 · never tried</span></label>
       </div>
       <p id="variant-msg" class="msg"></p>
+      <p><b>What does the Hardware line in MENU › Radio Info say?</b> The firmware is made for V1.7.</p>
+      <div class="choice" role="radiogroup" aria-label="Hardware version">
+        <label class="opt"><input type="radio" name="hw" value="17" autocomplete="off">
+          <span class="lcd">V1.7</span><span class="sub">supported</span></label>
+        <label class="opt"><input type="radio" name="hw" value="other" autocomplete="off">
+          <span class="lcd">V1.0 or other</span><span class="sub">at your own risk</span></label>
+        <label class="opt"><input type="radio" name="hw" value="ours" autocomplete="off">
+          <span class="lcd">NO LINE</span><span class="sub">it already runs Open-UV5R-Mini</span></label>
+      </div>
+      <p id="hw-msg" class="msg"></p>
       <div id="files" hidden>
         <p>The firmware goes into the radio's own stock update file, so the page needs two outside files. This site
           does not hold Baofeng's file: your browser downloads it from where the

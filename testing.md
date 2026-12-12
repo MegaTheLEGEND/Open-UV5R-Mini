@@ -519,6 +519,11 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
+- [ ] Flash page, step 1: Flash stays off until the hardware question is answered; V1.0 or other shows the no way back
+      warning and can still be flashed
+- [ ] Flash page: V1.0 or other ticks Swap PTT-A and PTT-B under Features, V1.7 unticks it
+- [ ] A hardware V1.0 radio with Swap PTT-A and PTT-B built in: the large PTT keys side A and the small one side B, KEY
+      TEST and apps agree, and update mode is still entered with the small PTT + =
 
 ## Zones
 

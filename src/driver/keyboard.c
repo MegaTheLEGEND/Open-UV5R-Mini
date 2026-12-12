@@ -87,5 +87,14 @@ uint8_t KEYBOARD_RawColumns(unsigned step)
 	return c;
 }
 
-bool KEYBOARD_IsPttPressed(void)  { return !GPIO_CheckBit(PIN_PTT); }
-bool KEYBOARD_IsPtt2Pressed(void) { return !GPIO_CheckBit(PIN_PTT2); }
+/* ENABLE_SWAP_PTT (features.mk). The core is built without the switches, so its copy never swaps. */
+#if SWAP_PTT
+#define PTT_A_PIN PIN_PTT2
+#define PTT_B_PIN PIN_PTT
+#else
+#define PTT_A_PIN PIN_PTT
+#define PTT_B_PIN PIN_PTT2
+#endif
+
+bool KEYBOARD_IsPttPressed(void)  { return !GPIO_CheckBit(PTT_A_PIN); }
+bool KEYBOARD_IsPtt2Pressed(void) { return !GPIO_CheckBit(PTT_B_PIN); }

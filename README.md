@@ -24,6 +24,10 @@ reference for how the hardware works; none of it is in this repo or in our build
 
 ## Which radio
 
+**The firmware is made for radios whose MENU › Radio Info says `Hardware:V1.7`.** You can still flash a `V1.0` radio, at your own risk, as long as the file matches its kind, NRF or NRFB.
+But you won't have a way to get back: we have no file of the firmware it came with. On one, the two PTT buttons came out
+swapped ([issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)).
+
 There are two kinds of UV-5R Mini with `Hardware:V1.7`: the same radio with two builds of the stock firmware. To see
 which one you have:
 - **MENU › Radio Info** shows the Firmware line.
