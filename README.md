@@ -12,7 +12,7 @@ Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.22 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.25 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
 Much else is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
@@ -37,7 +37,7 @@ which one you have:
 | --- | --- | --- | --- |
 | `5RMINI NRF` | `V0.27` | [stock-nrf-v0.27.ufw](https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ) | the kind our firmware is tried on |
 | `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04.ufw](https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0) | builds (`make ufw-nrfb`, and on the web page), runs on one radio: someone flashed it from the web page, it starts and its calibration reads OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03) |
-| `5RMINI NRFB` | `V0.05` | [stock-nrfb-v0.05.ufw](https://mega.nz/file/RlNzWSRL#QL3ljcDdDuRnRi1a9hWwPLThwAUftjXgWS6pbFAkMgg) | builds (`make ufw-nrfb05`, and on the web page), **never tried on a radio** |
+| `5RMINI NRFB` | `V0.05` | [stock-nrfb-v0.05.ufw](https://mega.nz/file/RlNzWSRL#QL3ljcDdDuRnRi1a9hWwPLThwAUftjXgWS6pbFAkMgg) | builds (`make ufw-nrfb05`, and on the web page). Users report it works; one radio got stuck after flashing 1.0.24 ([issue 51](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/51)) |
 
 **On an NRFB radio, check whether it shipped with V0.04 or V0.05.** A V0.05 radio that is sent the V0.04 file erases
 its firmware and does not start ([MM9PDY's recovery notes](https://github.com/pskillen/mm9pdy-firmware/blob/main/docs/baofeng-uv5rmini/recovery.md)).
@@ -49,7 +49,7 @@ The web flasher (both kinds) and `tools/setup.py` accept only the stock file who
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.22 has
+## What 1.0.25 has
 
 | Part | State |
 | --- | --- |
@@ -61,6 +61,8 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Broadcast FM in the VFO: tune to 87.5–108 MHz and it plays on the chip's FM receiver (WFM), back on the BK4819 when tuned away | **works on a radio** |
 | Channels, A/B, scanning, CTCSS/DCS, DTMF, battery save and sleep, saving settings the stock way | written the stock way; PC-tested, not all tried on a radio |
 | Dual watch | **works on a radio** |
+| WATCH MODE (one or both VFOs shown), key lock (hold `*`), scan (hold `#`) | since 1.0.25; **works on a radio** |
+| Screen colors and uploaded fonts (THEME) | since 1.0.25; tried through the cable monitor only |
 | Crash handling: watchdog restart, a note on what crashed, a safe start after early restarts in a row | PC-checked only |
 | Cable update mode (PTT-A + `=` at power-on), so the radio can be flashed again | **works on one radio at 9600** (2026-11-22), ours in and stock back, both ways |
 | Web builder and flasher (build in the browser, flash over Web Serial) | **flashed one radio from stock to ours** (2026-11-27) |

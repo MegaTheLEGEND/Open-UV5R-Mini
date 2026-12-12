@@ -41,7 +41,7 @@ carries over to this radio.
 
 ## What it is not yet
 
-The project is young. Release 1.0.22 runs on one radio every day: receive, transmit, the menu, the
+The project is young. It runs on one radio every day: receive, transmit, the menu, the
 channels, dual watch, the apps, FM broadcast and the Bluetooth scanner were each checked on it. Other
 parts are tested on a PC or in the emulator only, and the [features](features.md) page says which. The
 [roadmap](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/ROADMAP.md) has the detail and
