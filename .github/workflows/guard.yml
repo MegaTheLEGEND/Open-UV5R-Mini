@@ -1,6 +1,10 @@
 # Fails a pull request that changes the core, the updater or what limits flash writes, until the owner adds the label
 # core-change-approved. A new push takes the label off again. pull_request_target: the workflow and the list are the
 # base branch's, and nothing of the pull request is checked out or run.
+#
+# GitHub blocks pull_request_target on a public repository unless an Actions policy allows it: without one every run
+# ends in startup_failure and nothing is checked. The policy is in Settings > Actions > Policies: active, workflow
+# path .github/workflows/guard.yml, allowed event pull_request_target.
 name: Guard
 
 on:
