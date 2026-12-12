@@ -31,12 +31,25 @@ for (const e of document.querySelectorAll('input[name=variant], input[name=hw], 
 // The flasher can't read a radio's hardware version, so the person says it before Flash turns on. A radio that is not
 // V1.7 may be flashed, after being told there is no way back and that the PTT buttons may be swapped (issue 62).
 const hwOk = () => !!document.querySelector('input[name=hw]:checked');
-document.querySelectorAll('input[name=hw]').forEach(r => r.addEventListener('change', () => {
-  msg($('hw-msg'), r.value !== 'other' ? '' : 'You can still flash this radio, at your own risk, as long as you pick its own kind above, NRF or NRFB. '
-    + 'You won\'t have a way to get back: we have no file of the '
-    + 'firmware it came with. On a V1.0 radio PTT-A and PTT-B came out swapped, so update mode is then PTT-B + =.', 'warn');
+document.querySelectorAll('input[name=hw]').forEach(r => r.addEventListener('change', async () => {
+  // a version from before the switch cannot swap the buttons: take the newest one, as for NRFB below
+  if (r.value === 'other' && version && !feats.some(f => f.name === SWAP) && index.head !== version.sha) await pickVersion(index.head);
+  applyHw();
   refresh();
 }));
+const SWAP = 'ENABLE_SWAP_PTT';
+// V1.0 turns the PTT swap on and V1.7 turns it off. A radio already on ours keeps the person's own setting.
+function applyHw() {
+  const hw = document.querySelector('input[name=hw]:checked')?.value, box = $('ft-' + SWAP);
+  if (box && (hw === '17' || hw === 'other') && box.checked !== (hw === 'other')) {
+    box.checked = hw === 'other';
+    saveFeatures(); state.bin = null; state.img = null; state.checks = null; showChecks(); featureHints();
+  }
+  msg($('hw-msg'), hw !== 'other' ? '' : 'You can still flash this radio, at your own risk, as long as you pick its own kind above, NRF or NRFB. '
+    + 'You won\'t have a way to get back: we have no file of the firmware it came with. On a V1.0 radio PTT-A and PTT-B came out swapped. '
+    + (box ? 'Swap PTT-A and PTT-B is now on, under Features. Update mode is not swapped: it is PTT-B + =.'
+      : 'This version cannot swap them back; pick a newer one. Update mode is PTT-B + =.'), 'warn');
+}
 document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener('change', () => {
   // nothing of one kind may be left over for the other: files, build and ticks all start again
   if (state.variant !== r.value) {
@@ -161,7 +174,7 @@ async function pickVersion(ref) {
     if (version) renderVersions(version.sha);
   }
   state.bin = null; state.img = null; state.checks = null;
-  renderFeatures(); showChecks(); refresh();
+  renderFeatures(); applyHw(); showChecks(); refresh();
 }
 $('ver').addEventListener('change', e => pickVersion(e.target.value));
 $('ver-form').addEventListener('submit', e => { e.preventDefault(); const r = $('ver-ref').value.trim(); if (r) pickVersion(r); });
@@ -192,14 +205,14 @@ const NAMES = {
   ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
   ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_FINDHUB: 'Find Hub tracker', ENABLE_APP_TEXT: 'Text messages', ENABLE_APP_BTSERIAL: 'BT serial terminal',
   ENABLE_APP_BTCHIRP: 'CHIRP over Bluetooth',
-  ENABLE_LCD_SPI: 'Fast screen and flash (SPI1 hardware)', ENABLE_KEYTEST: 'Key test', ENABLE_DEBUGGING: 'Debug output',
+  ENABLE_SWAP_PTT: 'Swap PTT-A and PTT-B', ENABLE_LCD_SPI: 'Fast screen and flash (SPI1 hardware)', ENABLE_KEYTEST: 'Key test', ENABLE_DEBUGGING: 'Debug output',
 };
 const GROUPS = [
   ['Transmit', ['ENABLE_TX', 'ENABLE_REGIONS', 'REGION', 'ENABLE_TX_UNLOCK']],
   ['Programming and memory', ['ENABLE_CHIRP', 'ENABLE_SAVE', 'ENABLE_SCREEN_TEST']],
   ['Receive', ['ENABLE_RX_PRIORITY', 'ENABLE_FAST_SCAN', 'ENABLE_CW_DECODE']],
   ['Remote and Bluetooth', ['ENABLE_REMOTE', 'ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY']],
-  ['Hardware and debugging', ['ENABLE_LCD_SPI', 'ENABLE_KEYTEST', 'ENABLE_DEBUGGING']],
+  ['Hardware and debugging', ['ENABLE_SWAP_PTT', 'ENABLE_LCD_SPI', 'ENABLE_KEYTEST', 'ENABLE_DEBUGGING']],
 ];
 // one line of help: drop a leading "Name: " and the source file references, keep the first sentence
 function firstSentence(t) {
@@ -323,7 +336,7 @@ $('b-defaults').addEventListener('click', () => {
   const saved = savedFeatures();
   for (const f of feats) delete saved[f.name];
   try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* */ }
-  renderFeatures(); state.bin = null; state.img = null; state.checks = null; showChecks(); refresh();
+  renderFeatures(); applyHw(); state.bin = null; state.img = null; state.checks = null; showChecks(); refresh();
 });
 
 // --- 3. build and combine
@@ -522,7 +535,7 @@ function refresh() {
   if (!meta) return;
   featureHints();
   $('b-build').disabled = state.building || !version || !state.variant;
-  for (const e of document.querySelectorAll('input[name=variant]')) e.disabled = state.building || state.flashing;
+  for (const e of document.querySelectorAll('input[name=variant], input[name=hw]')) e.disabled = state.building || state.flashing;
   $('ver').disabled = state.building;
   $('b-dl-bin').disabled = !state.bin;
   $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
