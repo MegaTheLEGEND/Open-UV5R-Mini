@@ -2,6 +2,9 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-12T08:08:00Z', text: 'Theme: set the screen colors with the THEME app' },
+  { at: '2026-12-12T08:08:00Z', text: 'Hardware V1.0: a build can swap PTT-A and PTT-B' },
+  { at: '2026-12-12T08:08:00Z', text: 'Receive wire sampled at the right rate' },
   { at: '2026-12-11T13:00:00Z', text: 'Channel names and menus can use an installed font (THEME)' },
   { at: '2026-12-11T12:00:00Z', text: 'App API: an app can set the screen colors' },
   { at: '2026-12-11T00:00:00Z', text: 'Hold * to lock the keys, hold # to scan' },
