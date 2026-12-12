@@ -10,8 +10,8 @@ codes are in `src/driver/keyboard.h` and the actions in `src/app/keys.h`.
 | `MENU` | open the menu; in the menu, edit and confirm; in frequency entry, accept | the action set in BUTTON MAP |
 | `UP` and `DOWN` | step up and down; move in the menu | the action set in BUTTON MAP |
 | `EXIT` | cancel an entry; leave the menu | |
-| `*` | wide and narrow | scan |
-| `#` | the F key: a tap turns it on and off | key lock |
+| `*` | wide and narrow | key lock |
+| `#` | the F key: a tap turns it on and off | scan |
 | `A/B` | side A or B | the action set in BUTTON MAP |
 | `V/M` | VFO or channel mode | the action set in BUTTON MAP |
 | Flashlight | lamp off, on, strobe | the key help page for where you are |
@@ -47,11 +47,11 @@ These work on the main screen. A key with a held job acts when it is let go.
 | `5` | spectrum |
 | `6` | transmit power |
 | `7` | VOX on and off (F then `7` only) |
-| `8` | dual watch |
+| `8` | watch mode: single VFO, single watch, dual watch |
 | `9` | monitor |
 | `0` | FM radio |
-| `*` | scan |
-| `#` | key lock |
+| `*` | key lock |
+| `#` | scan |
 
 F then `UP` or `DOWN` changes the squelch of the selected side. F then `A/B` swaps the receive and
 transmit frequencies and tones, and again puts them back. F then `V/M` puts the channel into the VFO to
@@ -65,8 +65,8 @@ on what it found. `UP` and `DOWN` turn the scan round.
 
 ## The key help page
 
-Hold the flashlight key for about half a second and the screen shows `KEYS` with what the keys do where
-you are. `EXIT` goes back and other keys do nothing there. It works on the main screen, in the menu and
+Hold the flashlight key for about half a second and the screen shows a table of the keys and what they do where
+you are. `UP` and `DOWN` scroll it and `EXIT` goes back. It works on the main screen, in the menu and
 ABOUT, in any app, and while the keys are locked.
 
 | Where you were | What the page lists |
@@ -88,7 +88,7 @@ tone burst.
 
 ## Key lock
 
-Hold `#` for a second. MENU then SYSTEM then LOCK PTT makes the lock hold PTT as well. AUTO LOCK does
+Hold `*` for a second, and again to unlock. MENU then SYSTEM then LOCK PTT makes the lock hold PTT as well. AUTO LOCK does
 it by itself after a while.
 
 ## Typing text
@@ -124,6 +124,6 @@ takes a space and `. / + # * ( )`. While typing, `#` is the field's own F key, n
 
 MENU then SYSTEM then BUTTON MAP sets what six key gestures do on the main screen: `=` pressed, `=`
 pressed twice, `=` held, the flashlight key pressed, and `A/B`, `V/M` and `MENU` held. The choices are
-the actions (MONITOR, SCAN, A/B, VFO/MR, W/N, POWER, LAMP, DUAL WATCH, KEY LOCK, SQUELCH +, SQUELCH -,
+the actions (MONITOR, SCAN, A/B, VFO/MR, W/N, POWER, LAMP, WATCH MODE, KEY LOCK, SQUELCH +, SQUELCH -,
 REVERSE, CH TO VFO) and every app in the radio. A key held with nothing set works as a press. An app that
 was deleted shows as NO SUCH APP.
