@@ -28,12 +28,13 @@ function download(bytes, name, type = 'application/octet-stream') {
 // Browsers put back ticks from the last visit without telling the page. The radio kind and the risk ticks must be
 // chosen on each visit (never NRF by accident, AGENTS rule 4), so clear them all.
 for (const e of document.querySelectorAll('input[name=variant], input[name=hw], #ack, #ack-nrfb, #confirm')) e.checked = false;
-// The flasher can't read a radio's hardware version, so the person says it. Only V1.7 (or a radio that already runs
-// ours, which has no Hardware line) may be flashed: on a V1.0 radio the two PTT buttons came out swapped (issue 62).
-const hwOk = () => ['17', 'ours'].includes(document.querySelector('input[name=hw]:checked')?.value);
+// The flasher can't read a radio's hardware version, so the person says it before Flash turns on. A radio that is not
+// V1.7 may be flashed, after being told there is no way back and that the PTT buttons may be swapped (issue 62).
+const hwOk = () => !!document.querySelector('input[name=hw]:checked');
 document.querySelectorAll('input[name=hw]').forEach(r => r.addEventListener('change', () => {
-  msg($('hw-msg'), r.value !== 'other' ? '' : 'Don\'t flash this radio. It isn\'t supported yet: on a V1.0 radio the PTT buttons came out '
-    + 'swapped, and we have no file that restores its original firmware. You can tell us what you have in issue 62 on GitHub.', 'bad');
+  msg($('hw-msg'), r.value !== 'other' ? '' : 'You can still flash this radio, at your own risk, as long as you pick its own kind above, NRF or NRFB. '
+    + 'You won\'t have a way to get back: we have no file of the '
+    + 'firmware it came with. On a V1.0 radio PTT-A and PTT-B came out swapped, so update mode is then PTT-B + =.', 'warn');
   refresh();
 }));
 document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener('change', () => {
