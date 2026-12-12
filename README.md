@@ -24,6 +24,10 @@ reference for how the hardware works; none of it is in this repo or in our build
 
 ## Which radio
 
+**Only radios whose MENU › Radio Info says `Hardware:V1.7` are supported.** On a `V1.0` radio the two PTT buttons came
+out swapped ([issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)), and we have no stock file that
+restores its original firmware. Don't flash one.
+
 There are two kinds of UV-5R Mini with `Hardware:V1.7`: the same radio with two builds of the stock firmware. To see
 which one you have:
 - **MENU › Radio Info** shows the Firmware line.

@@ -27,7 +27,15 @@ function download(bytes, name, type = 'application/octet-stream') {
 // --- 1. radio and files
 // Browsers put back ticks from the last visit without telling the page. The radio kind and the risk ticks must be
 // chosen on each visit (never NRF by accident, AGENTS rule 4), so clear them all.
-for (const e of document.querySelectorAll('input[name=variant], #ack, #ack-nrfb, #confirm')) e.checked = false;
+for (const e of document.querySelectorAll('input[name=variant], input[name=hw], #ack, #ack-nrfb, #confirm')) e.checked = false;
+// The flasher can't read a radio's hardware version, so the person says it. Only V1.7 (or a radio that already runs
+// ours, which has no Hardware line) may be flashed: on a V1.0 radio the two PTT buttons came out swapped (issue 62).
+const hwOk = () => ['17', 'ours'].includes(document.querySelector('input[name=hw]:checked')?.value);
+document.querySelectorAll('input[name=hw]').forEach(r => r.addEventListener('change', () => {
+  msg($('hw-msg'), r.value !== 'other' ? '' : 'Don\'t flash this radio. It isn\'t supported yet: on a V1.0 radio the PTT buttons came out '
+    + 'swapped, and we have no file that restores its original firmware. You can tell us what you have in issue 62 on GitHub.', 'bad');
+  refresh();
+}));
 document.querySelectorAll('input[name=variant]').forEach(r => r.addEventListener('change', () => {
   // nothing of one kind may be left over for the other: files, build and ticks all start again
   if (state.variant !== r.value) {
@@ -432,7 +440,7 @@ $('b-dl-ufw').addEventListener('click', () => download(state.img, `open-uv5r-min
 
 // --- 4. flash
 function flashAllowed() {
-  if (!state.img || !state.variant || state.flashing || !('serial' in navigator)) return false;
+  if (!state.img || !state.variant || !hwOk() || state.flashing || !('serial' in navigator)) return false;
   if (!state.checks.every(c => c[1]) || !state.crcs.ok || !ufwcheck(state.img, state.appCheck).ok) return false;
   if (needsRescueWarning(state.checks) && !$('confirm').checked) return false;
   if (state.variant !== 'nrf' && !$('ack-nrfb').checked) return false;

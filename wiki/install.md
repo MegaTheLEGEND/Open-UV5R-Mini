@@ -6,6 +6,10 @@ part you cannot skip.
 
 ## Which of the two radios you have
 
+**Look at MENU, Radio Info first: the Hardware line must say `V1.7`.** A `V1.0` radio isn't supported yet. On one, the
+two PTT buttons came out swapped, and there is no stock file that restores its original firmware
+([issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)). Don't flash it.
+
 There are two kinds of UV-5R Mini, both marked `Hardware:V1.7`, with the same board and two different
 builds of the stock firmware. They lay out their flash differently, so a file made for one is refused
 for the other.

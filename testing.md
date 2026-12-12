@@ -519,6 +519,8 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
+- [ ] Flash page, step 1: V1.0 or other shows the warning and Flash stays off; V1.7, or NO LINE on a radio already on
+      ours, lets a built image be flashed as before
 
 ## Zones
 
