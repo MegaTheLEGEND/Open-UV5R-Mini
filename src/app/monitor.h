@@ -24,7 +24,7 @@
  *   !key K [MS]               hold key K for MS ms (default 120) as if pressed: 0-9 * # MENU UP DOWN EXIT VM AB LAMP EQ;
  *                             MS 800 gives the held (long) action
  *   !app ...                  to the open app (the APRS app: !app help)
- *   !set ..., !boot ...       settings and the power-on picture (app/remset.h)
+ *   !set ..., !boot ..., !font ...   settings, the power-on picture, the channel-name fonts (app/remset.h)
  *   !up ...                   updates while the radio runs (app/updater.h)
  *   !events 0|1               '#' messages on or off (on at start)
  */

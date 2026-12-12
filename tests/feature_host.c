@@ -71,12 +71,19 @@ static unsigned s_zone_side, s_zone_set;
 unsigned APP_Zone(unsigned side) { s_zone_side = side; return 0; }
 bool APP_ZoneSet(unsigned zone) { s_zone_set = zone; return false; }
 
-/* ui/theme.c's: this test asks what SYS_Feature hands out, not what the flash does (tests/theme_host.py tests it) */
+/* ui/theme.c's and ui/userfont.c's: this test asks what SYS_Feature hands out, not what the flash does
+ * (tests/theme_host.py and tests/userfont_host.py test that) */
 static unsigned s_theme_role, s_theme_set;
 static int      s_theme_resets;
 uint16_t THEME_Get(unsigned role) { s_theme_role = role; return 0; }
 bool THEME_Set(const uint16_t *c, unsigned n) { (void)c; s_theme_set = n; return false; }
 bool THEME_Reset(void) { s_theme_resets++; return false; }
+unsigned THEME_FontGet(void) { return 0; }
+bool THEME_FontSet(unsigned slot) { (void)slot; return false; }
+unsigned THEME_SysFontGet(void) { return 0; }
+bool THEME_SysFontSet(unsigned slot) { (void)slot; return false; }
+bool UFONT_SlotInfo(unsigned slot, char name[17], uint8_t *w, uint8_t *h)
+{ (void)slot; (void)name; (void)w; (void)h; return false; }
 
 /* app/light.c's: this test asks what SYS_Feature hands out, not what the lamps do (tests/feature_host.py builds
  * the table; the drivers are the firmware's) */
@@ -145,6 +152,11 @@ int main(void)
 	ok(th && th->set(colors, THEME_COUNT) == false && s_theme_set == THEME_COUNT,
 	   "and its set is the system's THEME_Set");
 	ok(th && th->reset() == false && s_theme_resets == 1, "and its reset is the system's THEME_Reset");
+	ok(th && th->size == sizeof(ThemeFeature_t) && th->font_get() == 0 && th->font_set(1) == false
+	   && th->font_info(1, 0, 0, 0) == false,
+	   "revision 2: the channel name's font, through the table");
+	ok(th && th->sysfont_get() == 0 && th->sysfont_set(1) == false,
+	   "revision 3: the menus' font, through the table, at the end");
 
 	/* the table is the open app's, like the core's own functions */
 	INPUT_Tick(10, KEY_INVALID, 0, 0);

@@ -10,6 +10,13 @@
  *   !boot r OFF [LINES]       96 bytes of the power-on picture a line: @d OFF base64
  *   !boot w OFF base64        up to 96 bytes of it
  *   !boot end                 writes what is still in memory
+ *   !font r SLOT OFF [LINES]  96 bytes of a channel-name font (ui/userfont.h), slot 1 or 2: @d OFF base64
+ *   !font w SLOT OFF base64   up to 96 bytes of it
+ *   !font x SLOT              the slot blank again, 0xFF
+ *   !font use N               the channel name's font: 0 the built-in one, 1 or 2 a slot
+ *   !font use N [sys]         the menus' and settings' font, a slot of 6 x 8 at most
+ *   !font get                 @font ACTIVE NAME1|NAME2 SYS, '-' for an empty slot, a space as '_'
+ *   !font end                 writes what is still in memory, then checks both fonts' slots
  *
  *   KIND  list (A choices, B the one set, -1 = none of them; VALUE in put: its number), text (A the longest),
  *         num (whole, A to B; a unit may follow in VALUE), dec (with a point, A to B), step (put + or -)
@@ -23,6 +30,7 @@
 /* 0 = done, else why not (after "@err ") */
 const char *REMSET_Command(const char *args);
 const char *REMSET_Boot(const char *args);
+const char *REMSET_Font(const char *args);
 bool        REMSET_Busy(void);           /* a picture is coming in: read the link faster */
 
 /* ---- what the radio has (app.c) */

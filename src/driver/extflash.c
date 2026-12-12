@@ -99,6 +99,8 @@ static int fenced(uint32_t addr, uint32_t len)
 		return 1;
 	if (len && addr >= EXTFLASH_ZONES_LO && addr < EXTFLASH_ZONES_HI && len <= EXTFLASH_ZONES_HI - addr)
 		return 1;
+	if (len && addr >= EXTFLASH_FONT_LO && addr < EXTFLASH_FONT_HI && len <= EXTFLASH_FONT_HI - addr)
+		return 1;
 	if (len && addr >= EXTFLASH_APPS_LO && addr < EXTFLASH_APPS_HI && len <= EXTFLASH_APPS_HI - addr)
 		return 1;
 	if (len && addr >= EXTFLASH_STAGE_LO && addr < EXTFLASH_STAGE_HI && len <= EXTFLASH_STAGE_HI - addr)

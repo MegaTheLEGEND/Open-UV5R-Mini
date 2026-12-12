@@ -63,7 +63,7 @@ _Static_assert(sizeof(void *) != 4 || (sizeof(MemoryFeature_t) == 12 && offsetof
                "MemoryFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ZoneFeature_t) == 12 && offsetof(ZoneFeature_t, size) == 0 && offsetof(ZoneFeature_t, rev) == 2 && offsetof(ZoneFeature_t, get) == 4 && offsetof(ZoneFeature_t, set) == 8),
                "ZoneFeature_t changed: an app built against the old one reads it wrong");
-_Static_assert(sizeof(void *) != 4 || (sizeof(ThemeFeature_t) == 16 && offsetof(ThemeFeature_t, size) == 0 && offsetof(ThemeFeature_t, rev) == 2 && offsetof(ThemeFeature_t, get) == 4 && offsetof(ThemeFeature_t, set) == 8 && offsetof(ThemeFeature_t, reset) == 12),
+_Static_assert(sizeof(void *) != 4 || (sizeof(ThemeFeature_t) == 36 && offsetof(ThemeFeature_t, size) == 0 && offsetof(ThemeFeature_t, rev) == 2 && offsetof(ThemeFeature_t, get) == 4 && offsetof(ThemeFeature_t, set) == 8 && offsetof(ThemeFeature_t, reset) == 12 && offsetof(ThemeFeature_t, font_get) == 16 && offsetof(ThemeFeature_t, font_set) == 20 && offsetof(ThemeFeature_t, font_info) == 24 && offsetof(ThemeFeature_t, sysfont_get) == 28 && offsetof(ThemeFeature_t, sysfont_set) == 32),
                "ThemeFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ModRow_t) == 16 && offsetof(ModRow_t, def) == 0 && offsetof(ModRow_t, name) == 4 && offsetof(ModRow_t, ver) == 8 && offsetof(ModRow_t, size) == 10 && offsetof(ModRow_t, id) == 12 && offsetof(ModRow_t, flags) == 13 && offsetof(ModRow_t, shelf) == 14),
                "ModRow_t changed: an app built against the old one reads it wrong");

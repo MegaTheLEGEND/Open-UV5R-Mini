@@ -847,16 +847,61 @@ Two reads identical. The contents are **not encrypted**.
 | `0x000000`–`0x009000` | channel memory: 32-byte records, the frequency first in BCD (`50622546` = 462.5625 MHz), names such as `FRS 1` and `GMRS 1` |
 | `0x009000`–`0x010000` | settings |
 | `0x00B000`–`0x00C000` | ours: the screen's colors (`src/ui/theme.c`), one sector; blank in the radios read |
+| `0x00C8000`–`0x00C9000` | ours: two channel-name fonts of 2048 bytes (`src/ui/userfont.h`), one sector; blank |
 | `0x00F000`–`0x00F280` | per-radio calibration (inside the settings range; see "Calibration" in the peripheral sweep) |
 | `0x010000`–`0x08C000` | font and icon bitmaps |
 | `0x0C4000`–`0x0D0000` | RGB565 picture data |
 | `0x100000`–`0x200000` | blank |
 
 The theme record at `0xB000` (`SYS_FEATURE_THEME`, `ui/theme.c`) was outside the write fence until 2026-12-11. It is
-`'T' 'H' 'M' '1'`, then version 1, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
-`ui/theme.h`) and a CRC16/XMODEM of the 26 bytes before it. A blank sector or a record with a wrong magic, version,
-count or CRC leaves the defaults. Nothing else is written there; `0xC000` (zones) and `0xF000` (calibration) stay
-refused.
+`'T' 'H' 'M' '1'`, then version 3, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
+`ui/theme.h`), the channel name's font slot at `+26` (0 built in, 1 or 2 a font of `ui/userfont.h`), the SYSTEM font's
+slot at `+27` (the font every string drawn through `UI_PrintString` uses, 0 built in, 1 or 2 a font of at most 6 x 8)
+and a CRC16/XMODEM of the 28 bytes before it. Version 2 (the name's slot, the CRC at 27) and version 1 (no fonts, the
+CRC at 26) are read too; both mean system slot 0. A blank sector or a record with a wrong magic, version, count, slot
+or CRC leaves the defaults. Nothing else is written there; `0xC000` (zones) and `0xF000` (calibration) stay refused.
+
+A slot is the system font only if its width is at most 6 and its height at most 8: the built-in cell is 6 x 8 (5
+columns plus one of spacing, 8 rows) and every screen's layout assumes it. The glyph is drawn in the top left of the
+cell, the rest of the cell is background, and each font pixel is `scale` x `scale` as the built-in font's are. A slot of
+any size up to 15 x 14 is still fine as the channel name's font. The system font's 64 glyphs are read from the flash
+once at power-on (`UFONT_SysInit`, 384 bytes of `.bss`), so drawing a character costs no flash read.
+
+### Channel-name fonts
+
+The sector at `0x0C8000` holds two fonts of 2048 bytes, slot 1 at `0x0C8000` and slot 2 at `0x0C8800`, written only by
+the monitor link (`REMSET_Font`, `app/remset.c`) through `program.c`'s sector buffer. A slot is a 32-byte header and
+its glyphs:
+
+| Where | What |
+| --- | --- |
+| `+0` | `'F' 'N' 'T' '1'` |
+| `+4` | width, 1 to 15 columns |
+| `+5` | height, 1 to 14 rows (the main screen's big line is 14) |
+| `+6` | first character, uint16 little endian: `0x20` |
+| `+8` | count, uint16 little endian: 64, so `0x20` to `0x5F` |
+| `+10` | bytes per column, `ceil(height / 8)`: 1 or 2 |
+| `+11` | three zero bytes |
+| `+14` | name, 16 ASCII bytes `0x20` to `0x7E`, zero padded |
+| `+30` | CRC16/XMODEM of the 30 bytes before it and the glyphs, uint16 little endian |
+
+The glyphs follow, 64 one after the other, each width columns of one or two bytes. Bit 0 of a column's first byte is
+the top row (as `gFont5x7` is one byte a column with bit 0 at the top), bit 7 is row 8, bit 0 of the second byte is
+row 9. Width x bytes per column x 64 plus 32 is at most 1952 bytes. A slot with a wrong magic, size, CRC or a name
+that is not printable is empty, and the name is drawn in the built-in font. Lowercase is drawn as uppercase and any
+other character as `?`. Blanks are the chip's `0xFF`, which programming cannot make again: blanking a slot erases the
+sector and writes the other slot back (`PROGRAM_FontBlank`).
+
+The monitor link's commands (debug builds, `app/monitor.h`): `!font w SLOT OFF BASE64` up to 96 bytes, `!font r SLOT
+OFF [LINES]` answers `@d OFF base64`, `!font x SLOT` blanks the slot, `!font use N` chooses the channel name's font (0
+the built-in one, 1 or 2 a slot; `that slot has no font` for an empty slot and `not saved, try again in a moment` for
+the one-second write gap or a busy radio), `!font use N sys` chooses the system font (`that slot has no font`, or `that
+font is too big for menus (6 x 8 at most)` for a slot larger than the cell), `!font get` answers `@font ACTIVE
+NAME1|NAME2 SYS` with a slot's name or `-`, a space in a name as `_` and the system font's slot last (an older page
+reads the first two fields and stops), `!font end` writes what is in memory and then checks both slots: a slot that is
+empty now, or too big for the menus, sets its setting back to 0 in one record write, and every screen is drawn again;
+`!set` answers `font=2` in its `@conf` line. A font arrives in a byte-order-independent form: the header is built by the Tools page
+(`web/lib/fontpack.js` packs it, `web/lib/fontconv.js` renders a font file into the 64 glyphs), not by the radio.
 
 The top megabyte is blank, so the 1 MB dump in briand's issue #2 likely has everything after all.
 

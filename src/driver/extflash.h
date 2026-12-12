@@ -6,8 +6,9 @@
  * (EXTFLASH_WRITE_LO/HI: channels, the two stock settings logs, the DTMF block at 0xA000, all that CHIRP writes), the
  * screen's colors at 0xB000-0xBFFF (EXTFLASH_THEME_LO/HI, ui/theme.c), the zone table at 0xC000-0xCFFF
  * (EXTFLASH_ZONES_LO/HI), the power-on picture 0x0C0000-0x0C7FFF (EXTFLASH_PIC_LO/HI, 128x128 RGB565, uploaded from
- * the web page) and the apps at 0x100000-0x1FFFFF (EXTFLASH_APPS_LO/HI, module/shelf.h; blank on the radios looked
- * at), so the calibration at 0xF000 and the fonts can never be erased. Every program is read back. Bit-banged on CS PA3, SCK PB0, MOSI PB1, MISO PB2 (SPI1 port A, shared with the LCD, whose CS PB5 stays high),
+ * the web page), the two channel-name fonts at 0x0C8000-0x0C8FFF (EXTFLASH_FONT_LO/HI, ui/userfont.c) and the apps at
+ * 0x100000-0x1FFFFF (EXTFLASH_APPS_LO/HI, module/shelf.h; blank on the radios looked at), so the calibration at
+ * 0xF000 and the stock's fonts can never be erased. Every program is read back. Bit-banged on CS PA3, SCK PB0, MOSI PB1, MISO PB2 (SPI1 port A, shared with the LCD, whose CS PB5 stays high),
  * the same way as tools/jl_extflash, which read a whole radio's flash in rescue mode.
  */
 #ifndef DRIVER_EXTFLASH_H
@@ -29,6 +30,8 @@ void     EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len);
 #define EXTFLASH_ZONES_HI 0xD000u
 #define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture */
 #define EXTFLASH_PIC_HI   0x0C8000u
+#define EXTFLASH_FONT_LO  0x0C8000u    /* two font slots of 2048 bytes (ui/userfont.h), one sector */
+#define EXTFLASH_FONT_HI  0x0C9000u
 #define EXTFLASH_STAGE_LO 0x0C9000u    /* a system patch on its way (module/map.h MAP_XSTAGE_MARK) */
 #define EXTFLASH_STAGE_HI 0x100000u
 #define EXTFLASH_APPS_LO  0x100000u    /* apps: what is blank between the picture and here is kept for new features */

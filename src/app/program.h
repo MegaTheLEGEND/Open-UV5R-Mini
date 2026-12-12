@@ -57,6 +57,11 @@ void PROGRAM_PauseCable(bool pause);
 void PROGRAM_PictureRead(uint32_t off, uint8_t *d, uint32_t n);
 bool PROGRAM_PictureWrite(uint32_t off, const uint8_t *d, uint32_t n);
 bool PROGRAM_PictureEnd(void);
+/* A channel name's font (ui/userfont.h) a piece at a time, from the remote link: slot 1 or 2, byte off of its 2048. */
+void PROGRAM_FontRead(unsigned slot, uint32_t off, uint8_t *d, uint32_t n);
+bool PROGRAM_FontWrite(unsigned slot, uint32_t off, const uint8_t *d, uint32_t n);
+bool PROGRAM_FontBlank(unsigned slot);   /* the slot all FF again, the other slot kept */
+bool PROGRAM_FontEnd(void);
 int  PROGRAM_PollBytes(const uint8_t *b, int got);
 
 #endif

@@ -154,13 +154,20 @@ typedef struct {
 } ZoneFeature_t;
 
 /* ui/theme.h */
-#define THEME_FEATURE_REV 1u
+#define THEME_FEATURE_REV 3u
 /* The table an app reads through SYS_Feature (module/feature.h, SYS_FEATURE_THEME). */
 typedef struct {
 	uint16_t size, rev;
 	uint16_t (*get)(unsigned role);
 	bool     (*set)(const uint16_t *c, unsigned n);
 	bool     (*reset)(void);
+	/* revision 2: the channel name's font (ui/userfont.h) */
+	unsigned (*font_get)(void);
+	bool     (*font_set)(unsigned slot);
+	bool     (*font_info)(unsigned slot, char name[17], uint8_t *w, uint8_t *h);
+	/* revision 3: the system font, the one every screen is drawn in */
+	unsigned (*sysfont_get)(void);
+	bool     (*sysfont_set)(unsigned slot);
 } ThemeFeature_t;
 
 /* ---- 2. Functions and variables ---- */

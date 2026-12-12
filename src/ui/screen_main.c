@@ -5,6 +5,7 @@
 #include "ui/icons.h"
 #include "ui/status.h"
 #include "ui/theme.h"
+#include "ui/userfont.h"
 
 #define BAR_H     11u
 #define PANEL_Y0  13u
@@ -287,7 +288,15 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		if (s->rx_only)
 			draw_no_tx((uint8_t)(y + big + 1));   /* the middle of the 14-pixel line */
 		unsigned len = length(t);
-		if (len <= 9) {                         /* large, 9 characters */
+		if (!full && s->big[0] && UFONT_Ready() && len * UFONT_Width() > LCD_WIDTH - bx - 2u)
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);   /* a wide font name before */
+		if (s->big[0] && UFONT_Ready() && len * UFONT_Width() <= LCD_WIDTH - bx - 2u) {
+			/* a channel's name in its installed font: the whole 14-pixel line from bx, so a longer name from
+			 * before leaves nothing of itself */
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
+			UFONT_Print(t, bx, (uint8_t)(y + big + (14u - UFONT_Height()) / 2u), freq_color(s, active), COLOR_BG,
+			            (uint8_t)len);
+		} else if (len <= 9) {                  /* large, 9 characters */
 			char p[10];
 			unsigned i = 0;
 			for (; i < 9 && t[i]; i++)

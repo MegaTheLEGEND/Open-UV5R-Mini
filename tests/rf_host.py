@@ -45,7 +45,7 @@ def main():
     ok(len(fns) == 212 and fns[208] == 'SYS_Feature', 'modules.def: 212 functions, SYS_Feature at its place (%d)' % len(fns))
     ok('{ SYS_FEATURE_RF, &RF_FEATURE }' in read('src', 'module', 'feature.c'),
        'feature.c: the RF table is handed out')
-    ok('table SYS_FEATURE_RF 5 1 9 40 size rev request prepare key release session overlay sidetone cancel why'
+    ok('table SYS_FEATURE_RF 5 3 9 40 size rev request prepare key release session overlay sidetone cancel why'
        in read('tools', 'api.baseline'), 'api.baseline: the RF table is recorded')
     ok('sizeof(RfFeature_t) == 40' in read('src', 'module', 'abi.h'), 'abi.h: the RF layout is pinned')
 
