@@ -59,6 +59,7 @@ USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
 | `APP_VERSION` | What the menu and the Apps page show. 1.0 if you leave it out. |
 | `USER_APP_RX` | Instead of `USER_APP`: the app has the receiver to itself, so a call doesn't come over it and dual watch waits. |
 | `APP_WARN` | Optional, a sentence in quotes: shown on the app's card. |
+| `APP_AUTHOR` | Optional, `"@octocat"`: who made the app, one GitHub username with an `@`, as in a CODEOWNERS file. The card links it to that profile. In `manifest.json`: `"author"`. |
 | `APP_MOD` | Optional, a sentence (up to 400 characters): the change to the radio the app needs (a wire, a part). Such an app is in the section **Hardware mod**, and its card says so first, in red. |
 | `APP_MOD_TRIED` | With `APP_MOD`: who tried it with the change on a radio, and when. Without it the card adds "Not yet tried with the change on a radio". In `manifest.json`: `mod`, `modTried`. |
 | `APP_MODE` | Optional, `1`: the app offers a mode for MODULATION on the main screen (system 1.0.11; `#define APP_NEEDS "gAppMode"`). See below. |
@@ -663,7 +664,7 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
 
 - Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
 - An app of several files is a folder with a `manifest.json` that lists them, the one with `USER_APP` first: `"sources": ["big.cpp", "part.cpp", "part.hpp"]`.
-- A folder of its own with a `manifest.json` next to the source works too: name, title, version, category, description and the like
+- A folder of its own with a `manifest.json` next to the source works too: name, title, version, author, category, description and the like
   are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`

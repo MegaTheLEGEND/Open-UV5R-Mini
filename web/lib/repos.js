@@ -1,6 +1,6 @@
 // Apps from other people's GitHub repositories: what a pasted link means, and the apps found there. An app is one .c or .cpp file with a
 // USER_APP line, or a folder whose manifest.json lists several files (docs/MAKE-APPS.md); there is no list to keep. Used by sources.js and tests/repos_host.mjs.
-import { nameOf, versionOf } from './userapp.js';
+import { nameOf, versionOf, authorOf, AUTHOR } from './userapp.js';
 import { splitFiles, joinFiles, mainOf, checkNames, isCode } from './appfiles.js';
 
 export const MAX_FILES = 60, MAX_CODE = 200000;
@@ -30,8 +30,9 @@ export function applyManifest(code, man) {
   const m = typeof man === 'string' ? JSON.parse(man) : man, s = v => `"${String(v).replace(/["\\\n\r]/g, "'")}"`;
   if (!m || typeof m !== 'object' || !m.name || !m.version) throw new Error('manifest.json: name and version are missing');
   if (m.name !== nameOf(code)) throw new Error(`manifest.json says ${m.name}, the source ${nameOf(code)}`);
+  if (m.author !== undefined && !AUTHOR.test(String(m.author))) throw new Error('manifest.json: author is one GitHub username with an @, like "@octocat"');
   const out = [['VERSION', s(m.version)]];
-  for (const [k, w] of [['title', 'TITLE'], ['category', 'CATEGORY'], ['description', 'ABOUT'], ['news', 'NEWS'], ['needs', 'NEEDS'], ['system', 'SYSTEM'], ['warning', 'WARN'], ['mod', 'MOD'], ['modTried', 'MOD_TRIED']]) if (m[k]) out.push([w, s(m[k])]);
+  for (const [k, w] of [['title', 'TITLE'], ['category', 'CATEGORY'], ['description', 'ABOUT'], ['news', 'NEWS'], ['needs', 'NEEDS'], ['system', 'SYSTEM'], ['warning', 'WARN'], ['mod', 'MOD'], ['modTried', 'MOD_TRIED'], ['author', 'AUTHOR']]) if (m[k]) out.push([w, s(m[k])]);
   if (m.id) out.push(['ID', String(+m.id)]);
   if (m.quiet) out.push(['QUIET', '1']);
   const add = '\n/* from manifest.json */\n' + out.map(([w, v]) => `#define APP_${w} ${v}\n`).join(''), files = splitFiles(code), main = mainOf(files);
@@ -72,7 +73,7 @@ async function api(get, path) {
 }
 
 // Two requests to GitHub's counted API, one to its file server for each file.
-// -> {sha, time, date, apps: [{name, ver, about, path, code}], skipped: [{path, why}]}
+// -> {sha, time, date, apps: [{name, ver, author, about, path, code}], skipped: [{path, why}]}
 // known: commits whose files are here already: for one of those only {sha, same: true}
 export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
   const head = `${repo.owner}/${repo.name}`;
@@ -119,7 +120,7 @@ export async function fetchRepo(repo, get = (u, o) => fetch(u, o), known = []) {
     const name = nameOf(codes[i]);
     if (!name) return;                              // some other C file
     if (apps.some(a => a.name === name)) { skipped.push({ path: t.path, why: `there is a ${name} already` }); return; }
-    try { apps.push({ name, ver: versionOf(codes[i]), about: aboutOf(codes[i], name), path: t.path, code: codes[i] }); }
+    try { apps.push({ name, ver: versionOf(codes[i]), author: authorOf(codes[i]), about: aboutOf(codes[i], name), path: t.path, code: codes[i] }); }
     catch (e) { skipped.push({ path: t.path, why: e.message }); }
   });
   apps.sort((a, b) => a.name < b.name ? -1 : 1);

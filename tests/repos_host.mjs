@@ -1,6 +1,6 @@
 // Apps from other repositories (web/lib/repos.js), with a made-up GitHub; nothing is fetched.
 //   node tests/repos_host.mjs
-import { newerOurs } from '../web/lib/ours.js';
+import { newerOurs, entry as cardOf } from '../web/lib/ours.js';
 import { parseRepo, repoName, repoUrl, sameRepo, fetchRepo, stateOf, aboutOf } from '../web/lib/repos.js';
 import { splitFiles } from '../web/lib/appfiles.js';
 
@@ -45,13 +45,16 @@ for (const s of [404, 403, 500]) check(await fetchRepo(parseRepo('a/b'), github(
 const plain = n => `#include "app/userapp.h"\nUSER_APP("${n}", enter, key, tick, leave, "");\n`;
 for (const k of Object.keys(FILES)) delete FILES[k];
 Object.assign(FILES, {
-  'four/four.c': plain('FOUR'), 'four/manifest.json': JSON.stringify({ name: 'FOUR', title: 'Four', version: '2.3', category: 'Games', description: 'Says "four"\\\n.', quiet: true }),
+  'four/four.c': plain('FOUR'), 'four/manifest.json': JSON.stringify({ name: 'FOUR', title: 'Four', version: '2.3', category: 'Games', description: 'Says "four"\\\n.', quiet: true, author: '@octo-cat' }),
   'five/five.c': plain('FIVE'), 'five/manifest.json': JSON.stringify({ name: 'OTHER', version: '1.0' }), 'six/six.c': plain('SIX'), 'six/manifest.json': '{', 'seven/seven.c': app('SEVEN', '1.0'), 'lib/x.c': 'int x;', 'lib/manifest.json': '{',
+  'eight/eight.c': plain('EIGHT'), 'eight/manifest.json': JSON.stringify({ name: 'EIGHT', version: '1.0', author: 'octocat' }),
+  'nine/nine.c': plain('NINE'), 'nine/manifest.json': JSON.stringify({ name: 'NINE', version: '1.0', author: '@octocat/../x' }),
 });
 r = await fetchRepo(parseRepo('me/apps'), github());
 check(r.apps.map(a => a.name).join() === 'FOUR,SEVEN' && r.apps[0].ver === 0x203 && r.apps[0].about.startsWith("Says 'four'"), 'with a manifest: ' + JSON.stringify(r.apps.map(a => [a.name, a.ver, a.about])));
 check(r.apps[0].code.startsWith(plain('FOUR')) && /APP_TITLE "Four"\n/.test(r.apps[0].code) && /APP_CATEGORY "Games"\n/.test(r.apps[0].code) && /APP_QUIET 1\n/.test(r.apps[0].code), 'its lines are after the source');
-check(r.skipped.map(s => s.path).sort().join() === 'five/five.c,huge.c,six/six.c', 'a wrong name, damaged JSON: left out: ' + JSON.stringify(r.skipped));
+check(r.apps[0].author === '@octo-cat' && cardOf(r.apps[0].code, 'four/four.c').author === '@octo-cat' && r.apps[1].author === '' && cardOf(r.apps[1].code, 'seven/seven.c').author === '', 'the author, for the card; none without one');
+check(r.skipped.map(s => s.path).sort().join() === 'eight/eight.c,five/five.c,huge.c,nine/nine.c,six/six.c', 'a wrong name or author, damaged JSON: left out: ' + JSON.stringify(r.skipped));
 
 // folders of several files, C++
 for (const k of Object.keys(FILES)) delete FILES[k];

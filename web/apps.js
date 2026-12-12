@@ -10,7 +10,7 @@ import { roomOf, verText, systemOf, sectorSum, headOf } from './lib/patch.js';
 import { loadOurs, newerOurs, ourRows, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
 import { buildOwn, withApp } from './lib/ownbuild.js';
 import { systemNews, appNews } from './lib/news.js';
-import { APP_ROOM, RUN_KB, appPicture } from './lib/appinfo.js';
+import { APP_ROOM, RUN_KB, appPicture, appAuthor } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, install, commitOf } from './lib/updater.js';
 
@@ -137,7 +137,9 @@ function card(x) {
   if (x.moves) bits.push('the apps of the external flash run in its place');
   if (x.other) bits.push('built a little differently from the site\'s');
   if (x.bt) bits.push('needs a system built with Bluetooth');
-  b.append(el('p', 'app-meta', bits.join(' · ')));
+  const meta = el('p', 'app-meta', bits.join(' · '));
+  meta.append(...appAuthor(x.author));
+  b.append(meta);
   const acts = el('div', 'app-acts');
   const btn = (text, what, primary) => {
     const on = picked.get(x.id) === what, e = el('button', primary && !on ? 'primary' : '', on ? 'Undo' : text);
