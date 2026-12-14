@@ -2,7 +2,7 @@
 // The radio drives it: the host pings until the stock or our update mode answers, then only answers the radio's
 // reads with bytes of the checked image (an outgoing guard refuses anything else) and echoes its frames.
 // link: {read(ms) -> Uint8Array, write(bytes), setBaud(baud), close(), radioOff?()}. WebSerialLink is the browser's.
-import { crc16, ufwFiles, AREA_START, FLASH_SOC } from './ufw.js';
+import { crc16, ufwFiles, AREA_START, AREA_END, FLASH_SOC } from './ufw.js';
 
 export const CMD_BAUD = 1, CMD_DATA = 2, CMD_RESULT = 3, CMD_LENGTH = 4, CMD_PING = 6;
 export const APP_BAUD = 9600;
@@ -15,7 +15,7 @@ export const RESULT_TEXT = {
   0x83: 'The radio refused the file (not for this firmware).',
   0x86: "This firmware is already on the radio, or it can't be replaced by this image. Nothing was erased.",
   0x87: 'Nothing was written; the radio boots the installed app.',
-  0x88: 'The loader gave up part-way through writing (0x88).',
+  0x88: 'The loader failed to verify the update data (0x88).',
   0x8A: 'Nothing was written: the image is for another stock version.',
   0x8F: "The radio refused it: its flash layout isn't the one this file is for. Nothing was installed. Switch it off and on; " +
     "it should start as before (if the screen stays dark, its loader waits for the right file). Most likely it is the other kind: hold 8 while you switch it on and check whether it says " +
@@ -194,7 +194,11 @@ export async function flashRadio(link, image, opts = {}) {
         const result = d[0];
         if (phase === 'loader') await send(CMD_RESULT, d);
         let txt = RESULT_TEXT[result] || `Result 0x${result.toString(16)}.`;
-        if (result !== 0 && phase === 'loader' && areaLen) txt += ' ' + RECOVER;
+        if (result === 0x88 && phase === 'loader' && areaLen === AREA_END - AREA_START &&
+            Array.from({ length: areaLen / 512 }, (_, i) => blocks.get(areaLo + 512 * i)).every(n => n === 512)) {
+          txt += ' All 960 blocks were served. Save the log before retrying. On NRFB V0.05, ' +
+            'retained resources can cause this even with a correct transfer. See docs/NRFB05-RECOVERY.md.';
+        } else if (result !== 0 && phase === 'loader' && areaLen) txt += ' ' + RECOVER;
         progress(result === 0 ? 1 : 0);
         return [result === 0, txt];
       } else if (cmd === 0x7F && d.length >= 36) {
