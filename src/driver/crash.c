@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: crash record, exception handlers and the safe start (driver/crash.h). */
 #include "driver/crash.h"
 #include "driver/irq.h"
+#include "section.h"
 
 #define CRASH_MAGIC 0x43524153u      /* "CRAS" */
 
@@ -13,7 +14,7 @@ typedef struct {
 	uint32_t up_ms;                  /* how long the run went, roughly (to CRASH_STABLE_MS) */
 } CrashRec_t;
 
-static volatile CrashRec_t R __attribute__((section(".ram2.crash")));
+static volatile CrashRec_t R SECTION(".ram2.crash");
 static bool s_restarted, s_safe, s_stable;
 static uint32_t s_vec, s_pc;
 

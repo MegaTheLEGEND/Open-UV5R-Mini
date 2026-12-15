@@ -8,6 +8,7 @@
 #include "module/loader.h"
 #include "patch/patch.h"
 #include "store/settings.h"
+#include "section.h"
 
 #if defined SPLIT_IMAGE && SETTINGS_ENABLE_SAVE
 #define PAGE 256u
@@ -16,11 +17,11 @@ _Static_assert(sizeof(void *) != 4 || (sizeof(AppDef_t) == MOD_DEF_LEN && __buil
 /* The list, in two parts: the first 32 where there was room for them in RAM2, the rest in the main RAM (1.0.18: 64 apps;
  * neither has room for all of them) */
 #define SHELF_LO 32
-static ShelfApp_t s_lo[SHELF_LO] __attribute__((section(".ram2.shelf")));
+static ShelfApp_t s_lo[SHELF_LO] SECTION(".ram2.shelf");
 static ShelfApp_t s_hi[SHELF_MAX - SHELF_LO];
 static ShelfApp_t *app(uint32_t i) { return i < SHELF_LO ? &s_lo[i] : &s_hi[i - SHELF_LO]; }
 static uint8_t    s_n;
-static uint8_t    s_page[PAGE] __attribute__((aligned(4), section(".ram2.shelf")));
+static uint8_t    s_page[PAGE] __attribute__((aligned(4))) SECTION(".ram2.shelf");
 static const char MARK[16] = "UV5R-MINI APPS1";
 
 static uint32_t at(uint32_t sector) { return EXTFLASH_APPS_LO + sector * MAP_SECTOR; }

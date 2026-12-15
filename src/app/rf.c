@@ -8,6 +8,7 @@
 #include "module/loader.h"
 #include "radio/radio.h"
 #include "store/calib.h"
+#include "section.h"
 
 #define REASON_NONE   0u
 #define REASON_NO_APP 1u
@@ -62,8 +63,8 @@ static struct {
 	uint16_t    max_ms;
 	uint8_t     flags, why, mode;      /* mode: RF_MODE_AS_IS or RF_MODE_CW (the request's) */
 	uint8_t     old_power;             /* the user's, put back with the frequency */
-} s_rf __attribute__((section(".ram2.rf")));
-static uint32_t s_service_last[3] __attribute__((section(".ram2.rfservice")));   /* display/BT/serial, in a session */
+} s_rf SECTION(".ram2.rf");
+static uint32_t s_service_last[3] SECTION(".ram2.rfservice");   /* display/BT/serial, in a session */
 _Static_assert(sizeof(void *) != 4 || sizeof(s_rf) == 32, "the RF state's .ram2 budget changed");
 
 static void why_set(uint8_t r) { s_rf.why = r; }
