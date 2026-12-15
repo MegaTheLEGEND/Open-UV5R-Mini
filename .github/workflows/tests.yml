@@ -1,0 +1,56 @@
+# The PC tests (make test) on every push to main and every pull request. make test leaves out the tests that build
+# with the page's compiler (build/site's llvm.wasm, about two hours to build).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LLVM_TAG: pi32v2-23.1.6-2
+  LLVM_SHA256: b9aa6878a3e9863d54f7dea96ec5dd2e4f438b02a1503f7b042fa601bb5e4c22
+  JIELI_SDK_COMMIT: fdc018de81629e21e594d677cf05f87d288be0f0
+
+jobs:
+  check:
+    name: make test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: pi32v2-llvm release (for the image)
+        run: |
+          curl -sSL -o llvm.tar.xz https://github.com/jvitkauskas/pi32v2-llvm/releases/download/$LLVM_TAG/pi32v2-llvm-${LLVM_TAG#pi32v2-}-linux-x64.tar.xz
+          echo "$LLVM_SHA256  llvm.tar.xz" | sha256sum -c -
+          mkdir -p ~/llvm-release && tar xJf llvm.tar.xz -C ~/llvm-release --strip-components=1
+
+      - name: JieLi's libraries (Apache-2.0)
+        run: |
+          git init -q ~/jieli && cd ~/jieli
+          git remote add origin https://github.com/Jieli-Tech/fw-AC63_BT_SDK.git
+          git sparse-checkout set cpu/br23/liba
+          git fetch -q --depth 1 origin $JIELI_SDK_COMMIT && git checkout -q FETCH_HEAD
+          cd $GITHUB_WORKSPACE && sh tools/sdk/fm_libs.sh ~/jieli
+
+      - name: Our apps
+        run: |
+          git clone -q --depth 1 https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps ~/apps
+          echo "UV5R_APPS=$HOME/apps" >> $GITHUB_ENV
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - run: python -m pip install -r tests/requirements.txt
+
+      # tests/updater_host.py reads the built image
+      - name: Build the image
+        run: make -j4 TOOLCHAIN=$HOME/llvm-release/bin BUILD=build/fw
+
+      - run: make test
