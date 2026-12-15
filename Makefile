@@ -259,7 +259,13 @@ flashimg: ufw
 	$(PYTHON) tools/mkflashimg.py --backup $(BACKUP) --ufw $(UFW) -o build/open-uv5r-mini-flash.bin
 
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
-check:
+check: check-nosite
+	node tests/rf_example_host.mjs
+	node tests/pin_example_host.mjs
+
+# make check without its two tests that build with the page's compiler, which needs build/site
+# (web/tools/mksite.py): everything else in it needs no build/site.
+check-nosite:
 	$(PYTHON) tests/battery_full_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/scanskip_host.py
@@ -286,8 +292,6 @@ check:
 	$(PYTHON) tests/serialguard_host.py
 	$(PYTHON) tests/cw_keyer_host.py
 	$(PYTHON) tests/cw_app_host.py
-	node tests/rf_example_host.mjs
-	node tests/pin_example_host.mjs
 	node tests/cps_host.mjs
 	node tests/fontpack_host.mjs
 	$(PYTHON) tests/fontpack_c_host.py
@@ -318,4 +322,4 @@ ISA ?= ../pi32v2-isa
 matching:
 	$(PYTHON) tools/build_matching.py --toolchain $(TOOLCHAIN) --isa $(ISA)
 
-.PHONY: all nrfb assets check clean ufw ufw-nrfb flashimg matching FORCE
+.PHONY: all nrfb assets check check-nosite clean ufw ufw-nrfb flashimg matching FORCE
