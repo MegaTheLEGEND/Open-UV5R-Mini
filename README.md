@@ -108,9 +108,9 @@ Drawn on a PC by the firmware's own screen code (`python tests/ui_preview.py --s
 | --- | --- | --- | --- |
 | ![Main screen](docs/screenshots/main_idle.png) | ![Receiving](docs/screenshots/main_rx.png) | ![Typing a frequency](docs/screenshots/main_entry.png) | ![Broadcast FM on A](docs/screenshots/main_wfm.png) |
 
-| Channels by name | A long name on two lines |
-| --- | --- |
-| ![Channels by name](docs/screenshots/main_names.png) | ![Receiving on a named channel](docs/screenshots/main_names_rx.png) |
+| Channels by name | A long name on two lines | NAME ONLY with one VFO shown |
+| --- | --- | --- |
+| ![Channels by name](docs/screenshots/main_names.png) | ![Receiving on a named channel](docs/screenshots/main_names_rx.png) | ![Name only](docs/screenshots/main_simple.png) |
 
 | Menu: sections | A section, numbered on from the last | Typing a channel name (ABC: letters) | Hidden items (switched on with `=` held) |
 | --- | --- | --- | --- |
