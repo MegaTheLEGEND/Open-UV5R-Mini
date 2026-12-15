@@ -20,7 +20,7 @@ void C4FM_Voice(const uint8_t *m) { PUT(gV, nV, m); }
 void C4FM_Lc(const uint8_t *m) { PUT(gLc, nL, m); }
 void C4FM_Es(const uint8_t *m) { PUT(gEs, nE, m); }
 ''')
-subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-stringop-overflow', '-Wno-array-parameter', '-shared', '-fPIC',
+subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unknown-warning-option', '-Wno-stringop-overflow', '-Wno-array-parameter', '-shared', '-fPIC',
                 '-I', os.path.join(APPS, 'p25fm'), '-o', dll, stub, os.path.join(APPS, 'p25fm', 'c4fm.c')], check=True)
 L = ctypes.CDLL(dll)
 FS, SPS = 600000, 125
