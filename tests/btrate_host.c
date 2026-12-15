@@ -61,18 +61,19 @@ static int packet(uint32_t c)
 	return out[0] == 10 && out[9] == 19 ? 1 : out[0] == 0xFF && out[9] == 0xFF ? 0 : -1;
 }
 
-/* the rest of the controller: nothing */
-__asm__(".text\n"
-	".globl bt_max_pwr_set, bt_pll_para, btctrler_task_init, BTGLUE_QueueReset, BTGLUE_TimersReset, BTGLUE_TimersRun, dev_hci_set_event_mask\n"
-	".globl FMGLUE_BtHeap, hci_controller_destory, hci_controller_init, hci_transport_h4_controller_instance, IRQ_Free, IRQ_GlobalOn, IRQ_Init\n"
-	".globl le_controller_set_mac, le_controller_set_random_mac, ll_event_handler, ll_hci_adv_enable, ll_hci_adv_scan_response_set_data\n"
-	".globl ll_hci_adv_set_data, ll_hci_adv_set_params, ll_hci_cmd_handler, ll_hci_disconnect, ll_hci_long_term_key_request_nagative_reply\n"
-	".globl ll_hci_long_term_key_request_reply, ll_hci_scan_enable, ll_hci_scan_set_params, ll_hci_set_event_mask\n"
-	"bt_max_pwr_set: bt_pll_para: btctrler_task_init: BTGLUE_QueueReset: BTGLUE_TimersReset: BTGLUE_TimersRun: dev_hci_set_event_mask:\n"
-	"FMGLUE_BtHeap: hci_controller_destory: hci_controller_init: hci_transport_h4_controller_instance: IRQ_Free: IRQ_GlobalOn: IRQ_Init:\n"
-	"le_controller_set_mac: le_controller_set_random_mac: ll_event_handler: ll_hci_adv_enable: ll_hci_adv_scan_response_set_data:\n"
-	"ll_hci_adv_set_data: ll_hci_adv_set_params: ll_hci_cmd_handler: ll_hci_disconnect: ll_hci_long_term_key_request_nagative_reply:\n"
-	"ll_hci_long_term_key_request_reply: ll_hci_scan_enable: ll_hci_scan_set_params: ll_hci_set_event_mask: ret\n");
+/* the rest of the controller: nothing. Each name is given the C compiler's prefix for its symbols (_ on macOS). */
+#define STUBS(X) \
+	X(bt_max_pwr_set) X(bt_pll_para) X(btctrler_task_init) X(BTGLUE_QueueReset) X(BTGLUE_TimersReset) \
+	X(BTGLUE_TimersRun) X(dev_hci_set_event_mask) X(FMGLUE_BtHeap) X(hci_controller_destory) X(hci_controller_init) \
+	X(hci_transport_h4_controller_instance) X(IRQ_Free) X(IRQ_GlobalOn) X(IRQ_Init) X(le_controller_set_mac) \
+	X(le_controller_set_random_mac) X(ll_event_handler) X(ll_hci_adv_enable) X(ll_hci_adv_scan_response_set_data) \
+	X(ll_hci_adv_set_data) X(ll_hci_adv_set_params) X(ll_hci_cmd_handler) X(ll_hci_disconnect) \
+	X(ll_hci_long_term_key_request_nagative_reply) X(ll_hci_long_term_key_request_reply) X(ll_hci_scan_enable) \
+	X(ll_hci_scan_set_params) X(ll_hci_set_event_mask)
+#define STR_(x) #x
+#define STR(x) STR_(x)
+#define STUB(n) ".globl " STR(__USER_LABEL_PREFIX__) #n "\n" STR(__USER_LABEL_PREFIX__) #n ":\n"
+__asm__(".text\n" STUBS(STUB) "ret\n");
 
 static void check(bool ok, const char *what) { printf("%-5s %s\n", ok ? "ok" : "FAIL", what); bad += !ok; }
 
