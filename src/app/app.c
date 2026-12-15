@@ -150,6 +150,11 @@ static uint8_t  s_lock_ptt;              /* the key lock also locks PTT (MENU ->
 static bool     s_boot_eq;               /* switched on with = held */
 static bool     s_duty_on;               /* the receiver's duty cycle is running (battery save or sleep) */
 static uint8_t  s_batt_show;             /* 0 icon, 1 percent, 2 volts; saved in gStock.ext[EXT_BATT] */
+/* SHOW A AS / SHOW B AS: stock's display mode (0 name, 1 frequency, 2 number, SET_DISP_A/B), or 3 NAME ONLY, ours:
+ * the name large, only the channel number small, and no tags row, for a radio that should look like a plain
+ * commercial one. Stock's byte then says NAME, and bit 4 (A) or 5 (B) of gStock.ext[EXT_VOLUME] says only. */
+#define DISP_NAME_ONLY 3u
+static uint8_t  s_disp[2];
 static const char *s_note;              /* a message on the bottom line for a few seconds (saving, loading) */
 static uint16_t s_note_color;
 static uint32_t s_note_ms;
@@ -595,18 +600,26 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 {
 	char b[8], t[8];
 	ToneKind_t rk = TONE_Kind(vf->rx_tone), tk = TONE_Kind(vf->tx_tone);
-	uint8_t dm = gStock.raw[n ? SET_DISP_B : SET_DISP_A];   /* stock display mode: 0 name, 1 frequency, 2 number */
+	uint8_t dm = s_disp[n];              /* 0 name, 1 frequency, 2 number, DISP_NAME_ONLY */
 
 	u->freq = vf->freq;
 	u->label[0] = u->big[0] = 0;
+	u->plain = false;
 	if (mr && ch >= 0) {
 		char *p = u->label;
 		const char *d = UI_FormatDec(b, (uint32_t)ch + 1, 3);
 		*p++ = 'C'; *p++ = 'H'; *p++ = '-';
 		while (*d)
 			*p++ = *d++;
-		*p++ = ' ';
-		copy_text(p, name, (unsigned)(sizeof u->label - (unsigned)(p - u->label)));
+		if (dm == DISP_NAME_ONLY) {
+			/* the name large (the number when it has none), "CH-005" small, and nothing else about the channel */
+			*p = 0;
+			copy_text(u->big, name[0] ? name : u->label, sizeof u->big);
+			u->plain = true;
+		} else {
+			*p++ = ' ';
+			copy_text(p, name, (unsigned)(sizeof u->label - (unsigned)(p - u->label)));
+		}
 		if (dm == 2)
 			copy_text(u->big, u->label, 7);
 		else if (dm == 0 && name[0]) {
@@ -987,7 +1000,7 @@ static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH
 static const char *const L_SKIP_TIME[] = { "SESSION", "5 MIN", "10 MIN", "15 MIN" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
-static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
+static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER", "NAME ONLY" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
@@ -1048,8 +1061,8 @@ static const SetItem_t SET_ITEMS[] = {
 	NUMBER("DTMF HOLD",   RAW(0x39),          8,   1,   3, "S",   SET_NUMBER),
 	CHOICES("AUTO LOCK",  RAW(SET_AUTO_LOCK), 2, L_ONOFF),
 	CHOICES("MENU EXIT",  RAW(0x21),          11, L_MENU_EXIT),
-	CHOICES("SHOW A AS",  RAW(SET_DISP_A),    3, L_DISP),             /* a channel's name, frequency, number */
-	CHOICES("SHOW B AS",  RAW(SET_DISP_B),    3, L_DISP),
+	CHOICES("SHOW A AS",  &s_disp[0],         4, L_DISP),             /* a channel's name, frequency, number, name only */
+	CHOICES("SHOW B AS",  &s_disp[1],         4, L_DISP),
 	CHOICES("BATTERY",    &s_batt_show,       3, L_BATT),
 	CHOICES("SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP),
 	CHOICES("BAT SAVE",   &s_bsave,           4, L_BSAVE),
@@ -3835,7 +3848,7 @@ static void draw_help(void)
  * (a log written by stock), channel mode starts at the first filled channel. */
 enum {
 	EXT_MAGIC = 0,                   /* EXT_MAGIC_VALUE once we have saved; stock leaves it 0 */
-	EXT_VOLUME = 1,                  /* 0-15 */
+	EXT_VOLUME = 1,                  /* bits 0-3: 0-15; bit 4: SHOW A AS is NAME ONLY, bit 5: SHOW B AS is */
 	EXT_CH_A = 2,                    /* 2 bytes each, little-endian, 0-998; FFFF none (A at 2, B at 4) */
 	EXT_MOD_A = 6,                   /* Modulation_t (A at 6, B at 7) */
 	EXT_TXLOCK = 8,                  /* TxLock_t + 1 (radio/txlock.h); 0 = not set */
@@ -3979,8 +3992,14 @@ static void start_from_stock(void)
 			*SET_ITEMS[i].var = 0;
 	if (gStock.raw[SET_SQUELCH] <= 9)
 		gVfo.squelch = gStock.raw[SET_SQUELCH];
-	if (ext_ok() && gStock.ext[EXT_VOLUME] <= 15)
-		gVfo.volume = gStock.ext[EXT_VOLUME];
+	if (ext_ok())
+		gVfo.volume = gStock.ext[EXT_VOLUME] & 15u;
+	for (int i = 0; i < 2; i++) {        /* stock's display mode; ours on top of NAME, so a programmer's FREQ or NUMBER wins */
+		uint8_t dm = gStock.raw[i ? SET_DISP_B : SET_DISP_A];
+		s_disp[i] = dm <= 2u ? dm : 0u;
+		if (!s_disp[i] && ext_ok() && (gStock.ext[EXT_VOLUME] & (i ? 0x20u : 0x10u)))
+			s_disp[i] = DISP_NAME_ONLY;
+	}
 	/* stored + 1, so the 0 of a log saved before these bytes existed means "not set"; bad values fall back to HAM */
 	if (ext_ok() && gStock.ext[EXT_TXLOCK] && gStock.ext[EXT_REGION])
 		TXLOCK_Set((TxLock_t)(gStock.ext[EXT_TXLOCK] - 1u), (Region_t)(gStock.ext[EXT_REGION] - 1u));
@@ -4166,7 +4185,9 @@ static void save_now(void)
 	mode_save();                         /* BUTTON MAP's whole bytes (and the modes) in MODE_REC */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
-	gStock.ext[EXT_VOLUME] = gVfo.volume;
+	gStock.ext[EXT_VOLUME] = (uint8_t)(gVfo.volume | (s_disp[0] == DISP_NAME_ONLY ? 0x10u : 0u) | (s_disp[1] == DISP_NAME_ONLY ? 0x20u : 0u));
+	for (int i = 0; i < 2; i++)          /* stock (and CHIRP) see NAME for NAME ONLY */
+		gStock.raw[i ? SET_DISP_B : SET_DISP_A] = s_disp[i] == DISP_NAME_ONLY ? 0u : s_disp[i];
 	gStock.ext[EXT_TXLOCK] = (uint8_t)(TXLOCK_Mode() + 1u);
 	gStock.ext[EXT_REGION] = (uint8_t)(TXLOCK_Region() + 1u);
 	gStock.ext[EXT_BATT] = (uint8_t)(s_batt_show | (gUpdAuto ? (gUpdAuto + 1u) << 2 : 0) | (s_lock_ptt ? 0x10u : 0) | (s_am_fix ? 0 : 0x20u) | (s_bt_on ? 0x40u : 0) | (s_chg_sleep ? 0 : 0x80u));

@@ -325,7 +325,11 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			UI_PrintString(l2, bx, (uint8_t)(y + big + 8), freq_color(s, active), COLOR_BG, 1);
 		}
 	}
-	if (full || active != was || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->high_power != o->high_power
+	if (s->plain) {                      /* NAME ONLY: the tags row stays empty */
+		if (full || !o->plain)
+			ST7735S_FillRect(0, (uint8_t)(y + tags), LCD_WIDTH, 9, COLOR_BG);
+	} else if (full || o->plain || active != was || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm
+	    || s->high_power != o->high_power
 	    || s->squelch != o->squelch
 	    || differ(s->mode, o->mode)
 	    || s->shift != o->shift || s->tone_kind != o->tone_kind || differ(s->tone, o->tone))
