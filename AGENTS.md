@@ -62,6 +62,7 @@ python tools/lift/lift.py                                                     # 
 
 # 3. Build our firmware
 make check                                             # host tests; needs build/site for the RF marker, no pi32v2 toolchain
+make test                                              # check-nosite and the PC tests make check does not run (numpy, scipy, the apps)
 make TOOLCHAIN=<path>/pi32v2-llvm/bin                  # firmware.bin
 make ufw TOOLCHAIN=...                                 # build/open-uv5r-mini.ufw, with the stock loader
 make ufw-nrfb TOOLCHAIN=... ENABLE_DEBUGGING=1         # the debug build: it must link
