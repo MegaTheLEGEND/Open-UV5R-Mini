@@ -3,40 +3,63 @@
 #include "driver/bk4819.h"
 #include "driver/system.h"
 #include "radio/ax25.h"
+#include "app/monitor.h"
 
-#define FULL_WORDS   4u                  /* "almost full" interrupt every 4 words (8 bytes, 53 ms) */
+/* The FIFO is 8 words deep. Reading exactly the almost-full threshold can leave it at the threshold when a
+ * backlog has built up (e.g. 8 words queued, threshold 4, read 4), and then no further almost-full interrupt is
+ * generated. Set the threshold to 7 and read 7 words: the FIFO always drops to 0 or 1 word, below the threshold,
+ * and all 7 reads are real words (never an empty-FIFO stale repeat). */
+#define FULL_WORDS   7u
 #define TAIL_MS      400u                /* no bytes this long in a packet: it is over (the chip's byte count stops with the
                                           * carrier, so the packet's end often never comes): take what is left */
 #define TAIL_WORDS   8u
-#define FLIP_MS      1500u               /* no sync this long: try the other sync word */
+
+/* The single receiver profile verified on the NRF V0.27 radio (BK4819 0x4819, 2026-12-15): FFSK 1200/2400,
+ * 32-bit FEFE sync word, tone 1 at 2200 Hz, 1200 Hz bit clock, no chip CRC. The AF/IF values below bypass the AF Rx
+ * filters and use the wide IF filter with the post-FM gain; they are kept here so gain and filter changes do not
+ * touch the register sequence. */
+static const BK4819_FskRxCfg_t s_cfg = {
+	.rx_ctrl = 0x33C3u,          /* FFSK 1200/2400 RX, gain 3, bits 7-6 = 3, bandwidth 1, FSK on */
+	.rx_preamble = 0x0068u,      /* 7-byte preamble, 32-bit sync word */
+	.rx_tone_gain = 0x0000u,     /* no tone generators needed in FFSK receive */
+	.rx_tone1_word = 22714u,     /* 2200 Hz (space) */
+	.rx_bitrate_word = 0x3065u,  /* 1200 Hz (mark and bit clock) */
+	.rx_crc_word = 0xAA30u,      /* no CRC of the chip's own */
+	.rx_if = 0x7E2Cu,            /* 9 kHz IF filter, 6 dB post-FM demod gain */
+	.rx_af_gain = 0xB3FFu,       /* AF Rx gain fully open */
+	.rx_af_bypass = 0x0700u,     /* disable AF Rx HPF300, LPF3K and de-emphasis */
+	.rx_af_hpf_1 = 0x9009u,      /* 300 Hz AF Rx response coefficient, word 1 */
+	.rx_af_hpf_2 = 0x31A9u,      /* 300 Hz AF Rx response coefficient, word 2 */
+	.rx_af_lpf_3000 = 0xF50Bu,   /* 3000 Hz AF Rx response coefficient */
+};
 
 static Ax25Rx_t    s_rx[4];              /* byte order x bit order */
 static uint8_t     s_out[AX25_MAX_FRAME];
 static FskRxStat_t s_st;
-static bool        s_on, s_inv, s_in_packet;
+static bool        s_on, s_in_packet;
 static uint16_t    s_got;                /* words of this packet */
 static uint32_t    s_t;                  /* SYSTEM_Ms of the last arming or sync */
 static uint16_t    s_raw[FSKRX_RAW];
 static uint8_t     s_raw_i, s_raw_n;
-static uint16_t    s_fix_hi, s_fix_lo;   /* a fixed sync word (debug), 0 = the AX.25 flags, taking turns */
+static uint16_t    s_fix_hi, s_fix_lo;   /* a fixed sync word (debug), 0 = the AX.25 flags */
 
 static void arm(void)
 {
-	uint16_t w = s_inv && s_st.mode ? 0x0101u : 0xFEFEu;
 	if (s_fix_hi || s_fix_lo)
-		BK4819_FskRxOn(s_st.mode, s_fix_hi, s_fix_lo, (uint8_t)FSKRX_LEN, FULL_WORDS);
+		BK4819_FskRxOn(&s_cfg, s_fix_hi, s_fix_lo, (uint8_t)FSKRX_LEN, FULL_WORDS);
 	else
-		BK4819_FskRxOn(s_st.mode, w, w, (uint8_t)FSKRX_LEN, FULL_WORDS);
+		BK4819_FskRxOn(&s_cfg, 0xFEFEu, 0xFEFEu, (uint8_t)FSKRX_LEN, FULL_WORDS);
 	s_in_packet = false;
 	s_got = 0;
 	s_t = SYSTEM_Ms();
+	for (int k = 0; k < 4; k++)
+		AX25_RxInit(&s_rx[k]);
 }
 
 void FSKRX_Start(uint8_t mode)
 {
-	for (int k = 0; k < 4; k++)
-		AX25_RxInit(&s_rx[k]);
-	s_st.mode = mode & 1u;
+	(void)mode;                          /* kept in the exported signature; all values select FSKRX_MODE_APRS */
+	s_st.mode = FSKRX_MODE_APRS;
 	s_st.order = 0xFF;
 	s_on = true;
 	arm();
@@ -47,6 +70,8 @@ void FSKRX_Stop(void)
 	if (s_on)
 		BK4819_FskRxOff();
 	s_on = false;
+	s_in_packet = false;
+	s_got = 0;
 }
 
 const FskRxStat_t *FSKRX_Stat(void)
@@ -72,8 +97,48 @@ void FSKRX_SetSync(uint16_t hi, uint16_t lo)
 
 bool FSKRX_Inverted(void)
 {
-	return s_inv;
+	return false;
 }
+
+#if MON_ENABLE
+static const char TRACE_HEX[] = "0123456789ABCDEF";
+
+static char *trace_hex(char *o, uint16_t v)
+{
+	for (int sh = 12; sh >= 0; sh -= 4)
+		*o++ = TRACE_HEX[v >> sh & 15u];
+	return o;
+}
+
+static char *trace_dec(char *o, unsigned v)
+{
+	char t[8];
+	unsigned n = 0;
+
+	do {
+		t[n++] = (char)('0' + v % 10u);
+		v /= 10u;
+	} while (v && n < sizeof t);
+	while (n)
+		*o++ = t[--n];
+	return o;
+}
+
+static void trace_words(const uint16_t *w, unsigned n)
+{
+	char b[80], *o = b;
+
+	for (unsigned i = 0; i < n; i++) {
+		if (i)
+			*o++ = ' ';
+		o = trace_hex(o, w[i]);
+	}
+	*o = 0;
+	MON_Event("fskr", b);
+}
+#else
+#define trace_words(w, n) ((void)0)
+#endif
 
 /* one byte to receiver k, its bits high first (k bit 0 clear) or low first */
 static unsigned feed(int k, uint8_t b)
@@ -95,16 +160,35 @@ static unsigned word(uint16_t w)
 {
 	unsigned n = 0, got;
 	uint8_t hi = (uint8_t)(w >> 8), lo = (uint8_t)w;
+	bool first;
 
+	if (w == 0xFFFFu || w == 0x0000u)   /* FIFO empty, or no carrier: a valid HDLC tone word is never 16 equal levels */
+		return 0;
+	first = s_got == 0;
 	if (s_got < 4u)
 		s_st.last[s_got] = w;
 	s_raw[s_raw_i] = w;
 	s_raw_i = (uint8_t)((s_raw_i + 1u) % FSKRX_RAW);
 	if (s_raw_n < FSKRX_RAW)
 		s_raw_n++;
+	/*
+	 * The modem consumes the sync flags. If FIFO word 0 is already the AX.25 address (no opening flag is left
+	 * between the sync word and the frame), start the frame here. Every AX.25 address byte has bit 0 clear, so
+	 * NRZI-decoding the first tone bit as 0 seeds the bit clock. If the stream does start with flags they simply
+	 * close this empty partial frame and start the real one.
+	 */
+	if (first && !s_fix_hi && !s_fix_lo) {
+		for (int k = 0; k < 4; k++) {
+			uint8_t b = (k & 2) ? lo : hi;
+			bool b0 = ((k & 1) ? (b & 1u) : (b >> 7)) != 0;
+
+			s_rx[k].in = true;
+			s_rx[k].last = !b0;
+		}
+	}
 	s_got++;
 	s_st.words++;
-	for (int k = 0; k < 4; k++) {        /* k bit 1: low byte first */
+	for (int k = 0; k < 4; k++) {        /* k bit 1: low byte first; k bit 0: low bit first within a byte */
 		uint16_t bad = s_rx[k].bad_fcs;
 		got = feed(k, (k & 2) ? lo : hi);
 		{
@@ -118,7 +202,34 @@ static unsigned word(uint16_t w)
 			n = got;
 			s_st.order = (uint8_t)k;
 			s_st.frames++;
+#if MON_ENABLE
+			{
+				char b[16], *o = b;
+
+				o = trace_dec(o, (unsigned)k);
+				*o++ = ' ';
+				o = trace_dec(o, got);
+				*o = 0;
+				MON_Event("fsk frame", b);
+			}
+#endif
 		}
+	}
+	return n;
+}
+
+/* Read the words left below the almost-full threshold at the end of a packet; the FIFO returns 0xFFFF once it is
+ * empty after the modem stops. */
+static unsigned drain(void)
+{
+	unsigned n = 0, got;
+
+	for (unsigned i = 0; i < TAIL_WORDS; i++) {
+		uint16_t w = BK4819_FskRead();
+		if (w == 0xFFFFu)
+			break;
+		if ((got = word(w)) != 0)
+			n = got;
 	}
 	return n;
 }
@@ -142,27 +253,31 @@ unsigned FSKRX_Poll(const uint8_t **frame)
 		s_t = SYSTEM_Ms();
 		for (int k = 0; k < 4; k++)
 			AX25_RxInit(&s_rx[k]);
+		MON_Event("fsk", "sync");
 	}
 	if (f & BK4819_INT_FSK_FULL) {
+		uint16_t w[FULL_WORDS];
+
 		s_t = SYSTEM_Ms();
-		for (unsigned i = 0; i < FULL_WORDS; i++)
-			if ((got = word(BK4819_FskRead())) != 0)
+		for (unsigned i = 0; i < FULL_WORDS; i++) {
+			w[i] = BK4819_FskRead();
+			if ((got = word(w[i])) != 0)
 				n = got;
+		}
+		if (s_in_packet)
+			trace_words(w, FULL_WORDS);
 	}
-	if (f & BK4819_INT_FSK_RX_DONE) {
-		/* the rest of the packet still in the FIFO */
-		while (s_got < (FSKRX_LEN + 1u) / 2u)
-			if ((got = word(BK4819_FskRead())) != 0)
-				n = got;
+	if ((f & BK4819_INT_FSK_RX_DONE) && s_in_packet) {
+		/* the rest of the packet still in the FIFO; RX_DONE is sticky, so ignore it when no packet is being read */
+		if ((got = drain()) != 0)
+			n = got;
 		s_st.done++;
+		MON_Event("fsk", "done");
 		arm();
-	} else if (s_in_packet && SYSTEM_Ms() - s_t > TAIL_MS) {
-		for (unsigned i = 0; i < TAIL_WORDS; i++)
-			if ((got = word(BK4819_FskRead())) != 0)
-				n = got;
-		arm();
-	} else if (!s_in_packet && s_st.mode && SYSTEM_Ms() - s_t > FLIP_MS) {
-		s_inv = !s_inv;
+	} else if (s_in_packet && (uint32_t)(SYSTEM_Ms() - s_t) > TAIL_MS) {
+		if ((got = drain()) != 0)
+			n = got;
+		MON_Event("fsk", "tail");
 		arm();
 	}
 	if (n)

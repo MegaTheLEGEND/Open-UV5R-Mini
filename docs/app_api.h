@@ -477,15 +477,15 @@ unsigned AX25_BuildUi(uint8_t *out, unsigned max, const char *dst, const char *s
 unsigned AX25_ToText(const uint8_t *frame, unsigned len, char *out, unsigned max);   /* frozen */
 
 /* ==== radio/fskrx.h ==== */
-void FSKRX_Start(uint8_t mode);   /* frozen */
+void FSKRX_Start(uint8_t mode);          /* retained for app ABI; every value selects FSKRX_MODE_APRS */   /* frozen */
 void FSKRX_Stop(void);   /* frozen */
 /* Every main-loop tick. Returns the length of an AX.25 frame just received (FCS left off) and sets *frame. */
 unsigned FSKRX_Poll(const uint8_t **frame);   /* frozen */
 const FskRxStat_t *FSKRX_Stat(void);   /* frozen */
 unsigned FSKRX_Raw(uint16_t *out);   /* frozen */
-/* a fixed sync word instead of the two taking turns (0, 0 = take turns again); takes effect at once */
+/* a fixed sync word instead of the AX.25 flags (0, 0 = the flags again); takes effect at once */
 void FSKRX_SetSync(uint16_t hi, uint16_t lo);   /* frozen */
-bool FSKRX_Inverted(void);               /* the 0x0101 sync word is in use now */   /* frozen */
+bool FSKRX_Inverted(void);               /* retained for app ABI; the inverted sync word is not used */   /* frozen */
 
 /* ==== radio/morse.h ==== */
 void         MORSE_SendStart(MorseSend_t *s, const char *text, uint8_t wpm, uint16_t lead_ms);   /* frozen */

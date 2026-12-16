@@ -252,7 +252,9 @@ void BK4819_SetInterrupts(uint16_t mask)
  * each takes only its own bits (BK4819_TakeFlags) and leaves the others here. */
 static uint16_t s_flags;
 
-/* Returns the flags of a pending interrupt (REG_0C bit 0), and clears it; 0 if none. */
+/* Returns the flags of a pending interrupt (REG_0C bit 0), and clears it; 0 if none. The interrupt-request gate
+ * must be honoured: if REG_02 is written and read while no interrupt is pending, the chip can keep returning a
+ * stale "FIFO almost full" snapshot, which made the receiver over-read the FIFO and consume stale words. */
 uint16_t BK4819_TakeInterrupts(void)
 {
 	uint16_t f;
@@ -275,44 +277,69 @@ uint16_t BK4819_TakeFlags(uint16_t mask)
 	return f;
 }
 
-/* FSK receiver (APRS, experimental, Sean 2026-11-27). The stock app never uses the chip's FSK modem, so nothing
- * here is from stock: the register meanings are the ones the UV-K5 community found for the same chip (the open
- * UV-K5 firmwares' FSK and MDC1200 code) and are not checked on this radio yet:
- *   REG_70 0x00E0   tone 2 on, gain 96 (the FSK path uses tone 2's settings)
- *   REG_72          the bit rate, as a tone word: 1200 bits/s = 0x3065
- *   REG_58          bits 15-13 TX mode, 12-10 RX mode (4 = FFSK 1200/2400, 7 = FFSK 1200/1800), 9-8 RX gain,
- *                   4 preamble type, 3-1 RX bandwidth (1 = FFSK 1200/1800, 3 = FFSK 1200/2400), 0 FSK on
+/* FSK receiver (APRS, Sean 2026-11-27). The stock app never uses the chip's FSK modem, so nothing here is from
+ * stock: the register meanings are the ones the UV-K5 community found for the same chip. Verified on the NRF
+ * V0.27 radio (BK4819 0x4819, 2026-12-15): FFSK 1200/2400 receives a Bell 202 APRS beacon from KD3ABW-1.
+ *   REG_70          tone 1 enable/gain and tone 2/FSK tuning gain (profile)
+ *   REG_71          tone 1, the 2200 Hz space reference (profile)
+ *   REG_72          bit rate as a tone word: 1200 bits/s = 0x3065 (profile)
+ *   REG_58          bits 15-13 TX mode, 12-10 RX mode (4 = FFSK 1200/2400), 9-8 RX gain,
+ *                   4 preamble type, 3-1 RX bandwidth, 0 FSK on (profile)
  *   REG_59          15 clear TX FIFO, 14 clear RX FIFO, 13 scramble, 12 RX on, 11 TX on, 10 invert RX data,
- *                   7-4 preamble length, 3 sync word 32 bits (else 16)
+ *                   7-4 preamble length, 3 sync word 32 bits (else 16) (profile)
  *   REG_5A, REG_5B  the sync word (high, low)
- *   REG_5C 0x5625   no CRC (0x5665 with)
+ *   REG_5C          CRC option, 0xAA30 = no CRC of its own (profile)
  *   REG_5D          the packet length in bytes, high byte
  *   REG_5E          the RX FIFO "almost full" level (words) in the low bits
  *   REG_5F          the FIFO, 16 bits a read
- *   REG_02 / 3F     15 FSK TX done, 14 FIFO almost empty, 13 FSK RX done, 12 FIFO almost full, 1 FSK sync found */
-void BK4819_FskRxOn(uint8_t mode, uint16_t sync_hi, uint16_t sync_lo, uint8_t len, uint8_t full_words)
-{
-	uint16_t r58 = mode ? (uint16_t)(4u << 10 | 3u << 1 | 1u)       /* FFSK 1200/2400 */
-	                    : (uint16_t)(7u << 10 | 1u << 1 | 1u);      /* FFSK 1200/1800 */
-	uint16_t r59 = 1u << 3;                                         /* 32-bit sync word, shortest preamble */
+ *   REG_02 / 3F     15 FSK TX done, 14 FIFO almost empty, 13 FSK RX done, 12 FIFO almost full, 1 FSK sync found
+ *   REG_2B/43/48/54/55/75  AF and IF aids for the modem (profile, saved and restored around reception) */
+static uint16_t s_fsk_af_save[6];
+static bool s_fsk_af_saved;
 
-	if (!mode) {                         /* the values TA1JS's UV-K5 firmware receives Bell 202 APRS with, on air (RE-NOTES) */
-		r58 |= 3u << 8 | 3u << 6;        /* RX gain 3; bits 7-6 = 3, as Beken's own examples have */
-		r59 = 0;                         /* a 16-bit sync word, found in either polarity */
-		BK4819_WriteRegister(BK4819_REG_71, 22714);   /* tone 1: 2200 Hz, its gain 0 */
+static void fsk_af(bool on, const BK4819_FskRxCfg_t *cfg)
+{
+	static const uint8_t regs[6] = { BK4819_REG_2B, BK4819_REG_43, BK4819_REG_48, BK4819_REG_54, BK4819_REG_55, BK4819_REG_75 };
+
+	if (on) {
+		BK4819_SetAF(BK4819_AF_MUTE); /* keep the speaker quiet while the FSK modem owns the receiver */
+		if (!s_fsk_af_saved) {
+			for (unsigned i = 0; i < 6; i++)
+				s_fsk_af_save[i] = BK4819_ReadRegister(regs[i]);
+			s_fsk_af_saved = true;
+		}
+		BK4819_WriteRegister(BK4819_REG_2B, (uint16_t)(BK4819_ReadRegister(BK4819_REG_2B) | cfg->rx_af_bypass));
+		BK4819_WriteRegister(BK4819_REG_43, cfg->rx_if);
+		BK4819_WriteRegister(BK4819_REG_48, cfg->rx_af_gain);
+		BK4819_WriteRegister(BK4819_REG_54, cfg->rx_af_hpf_1);
+		BK4819_WriteRegister(BK4819_REG_55, cfg->rx_af_hpf_2);
+		BK4819_WriteRegister(BK4819_REG_75, cfg->rx_af_lpf_3000);
+	} else if (s_fsk_af_saved) {
+		for (unsigned i = 0; i < 6; i++)
+			BK4819_WriteRegister(regs[i], s_fsk_af_save[i]);
+		s_fsk_af_saved = false;
 	}
-	BK4819_WriteRegister(BK4819_REG_70, mode ? 0x00E0 : 0x80E0);
-	BK4819_WriteRegister(BK4819_REG_72, 0x3065);
-	BK4819_WriteRegister(BK4819_REG_58, (uint16_t)(1u << 13 | r58));
+}
+
+void BK4819_FskRxOn(const BK4819_FskRxCfg_t *cfg, uint16_t sync_hi, uint16_t sync_lo, uint8_t len,
+                    uint8_t full_words)
+{
+	BK4819_WriteRegister(BK4819_REG_70, cfg->rx_tone_gain);
+	BK4819_WriteRegister(BK4819_REG_71, cfg->rx_tone1_word);
+	BK4819_WriteRegister(BK4819_REG_72, cfg->rx_bitrate_word);
+	BK4819_WriteRegister(BK4819_REG_58, cfg->rx_ctrl);
 	BK4819_WriteRegister(BK4819_REG_5A, sync_hi);
 	BK4819_WriteRegister(BK4819_REG_5B, sync_lo);
-	BK4819_WriteRegister(BK4819_REG_5C, mode ? 0x5625 : 0xAA30);   /* no CRC of its own */
-	BK4819_WriteRegister(BK4819_REG_5D, (uint16_t)((len - (mode ? 0u : 1u)) << 8));
+	BK4819_WriteRegister(BK4819_REG_5C, cfg->rx_crc_word);
+	BK4819_WriteRegister(BK4819_REG_5D, (uint16_t)((len - 1u) << 8));
 	BK4819_WriteRegister(BK4819_REG_5E, (uint16_t)(64u << 3 | (full_words & 7u)));
-	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x4000u | r59));
-	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x1000u | r59));
-	BK4819_WriteRegister(BK4819_REG_3F, (uint16_t)(BK4819_ReadRegister(BK4819_REG_3F) | BK4819_INT_FSK_RX));
+	fsk_af(true, cfg);
+	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x4000u | cfg->rx_preamble));  /* RX off, clear FIFO */
+	BK4819_WriteRegister(BK4819_REG_02, 0);              /* clear any old interrupt and its vector */
+	(void)BK4819_ReadRegister(BK4819_REG_02);
 	s_flags &= (uint16_t)~BK4819_INT_FSK_RX;
+	BK4819_WriteRegister(BK4819_REG_3F, (uint16_t)(BK4819_ReadRegister(BK4819_REG_3F) | BK4819_INT_FSK_RX));
+	BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(0x1000u | cfg->rx_preamble));  /* FSK RX on */
 }
 
 void BK4819_FskRxOff(void)
@@ -320,7 +347,10 @@ void BK4819_FskRxOff(void)
 	BK4819_WriteRegister(BK4819_REG_59, 0x4000);
 	BK4819_WriteRegister(BK4819_REG_58, 0);
 	BK4819_WriteRegister(BK4819_REG_70, 0);
+	fsk_af(false, 0);
 	BK4819_WriteRegister(BK4819_REG_3F, (uint16_t)(BK4819_ReadRegister(BK4819_REG_3F) & ~BK4819_INT_FSK_RX));
+	BK4819_WriteRegister(BK4819_REG_02, 0);
+	(void)BK4819_ReadRegister(BK4819_REG_02);
 	s_flags &= (uint16_t)~BK4819_INT_FSK_RX;
 }
 
@@ -329,6 +359,11 @@ bool BK4819_FskRxArmed(void)
 {
 	return (BK4819_ReadRegister(BK4819_REG_3F) & BK4819_INT_FSK_RX) == BK4819_INT_FSK_RX &&
 	       (BK4819_ReadRegister(BK4819_REG_58) & 1u);
+}
+
+bool BK4819_FskRxActive(void)
+{
+	return s_fsk_af_saved;
 }
 
 uint16_t BK4819_FskRead(void)

@@ -79,11 +79,30 @@ uint16_t BK4819_TakeFlags(uint16_t mask);            /* only these flags, taken 
 #define BK4819_INT_FSK_FULL      (1u << 12)
 #define BK4819_INT_FSK_SYNC      (1u << 1)
 #define BK4819_INT_FSK_RX        (BK4819_INT_FSK_RX_DONE | BK4819_INT_FSK_FULL | BK4819_INT_FSK_SYNC)
-/* FSK receiver, experimental (see bk4819.c): mode 0 FFSK 1200/1800, 1 FFSK 1200/2400; len bytes after the sync
- * word; the "almost full" interrupt at full_words 16-bit words */
-void     BK4819_FskRxOn(uint8_t mode, uint16_t sync_hi, uint16_t sync_lo, uint8_t len, uint8_t full_words);
+/* FSK receiver audio/register profile. The values are kept together so a gain, filter or mode change does not
+ * need edits inside the register sequence; radio/fskrx.c holds the profile verified on the NRF V0.27 radio. */
+typedef struct {
+	uint16_t rx_ctrl;        /* REG_58: mode, RX gain, preamble polarity, bandwidth and FSK enable */
+	uint16_t rx_preamble;    /* REG_59: preamble length and sync word length */
+	uint16_t rx_tone_gain;   /* REG_70: tone 1 enable/gain and tone 2/FSK tuning gain */
+	uint16_t rx_tone1_word;  /* REG_71: tone 1, the 2200 Hz space reference */
+	uint16_t rx_bitrate_word;/* REG_72: bit clock, 1200 Hz */
+	uint16_t rx_crc_word;    /* REG_5C: CRC option, 0xAA30 = no CRC */
+	uint16_t rx_if;          /* REG_43: IF bandwidth and post-FM demod gain */
+	uint16_t rx_af_gain;     /* REG_48: AF Rx gain */
+	uint16_t rx_af_bypass;   /* REG_2B bits set while the FSK modem is active */
+	uint16_t rx_af_hpf_1;    /* REG_54: 300 Hz AF Rx response coefficient, word 1 */
+	uint16_t rx_af_hpf_2;    /* REG_55: 300 Hz AF Rx response coefficient, word 2 */
+	uint16_t rx_af_lpf_3000; /* REG_75: 3000 Hz AF Rx response coefficient */
+} BK4819_FskRxCfg_t;
+
+/* The profile above is applied for the whole receive; len bytes follow the sync word and the "almost full"
+ * interrupt fires at full_words 16-bit words. */
+void     BK4819_FskRxOn(const BK4819_FskRxCfg_t *cfg, uint16_t sync_hi, uint16_t sync_lo, uint8_t len,
+                        uint8_t full_words);
 void     BK4819_FskRxOff(void);
-bool     BK4819_FskRxArmed(void);
+bool     BK4819_FskRxArmed(void);                        /* the chip still has FSK RX enabled */
+bool     BK4819_FskRxActive(void);                       /* our FSK receive has not been stopped */
 uint16_t BK4819_FskRead(void);
 void     BK4819_RxOn(void);
 void     BK4819_Sleep(void);
