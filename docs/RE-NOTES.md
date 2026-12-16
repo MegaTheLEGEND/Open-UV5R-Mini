@@ -27,21 +27,33 @@ Most of egzumer's `src/driver/bk4819.c` should therefore carry over almost uncha
 
 ### FSK modem values for receiving Bell 202 APRS
 
-From TA1JS's open UV-K5 firmware (Apache-2.0; values only, no code), whose author reports on-air reception with the same
-chip. Used by APRS mode M1 (`src/driver/bk4819.c`); **not tried on this radio**.
+The values the UV-K5 community found for the same chip were verified on the NRF V0.27 radio (Green, `REG_00 = 0x4819`)
+on 2026-12-15: a 1200-baud Bell 202 beacon from KD3ABW-1 decoded as
+`KD3ABW-1>APGRWO,WIDE1-1,WIDE2-1:!/:F$@;AXa-  C/A=000033Graywolf/0.14.14` at about -65 to -71 dBm. The receiver profile is
+in `src/radio/fskrx.c` (`s_cfg`), applied by `BK4819_FskRxOn`:
 
-| Register | Value | What |
+| Register / field | Value | What |
 | --- | --- | --- |
-| `REG_70` | `0x80E0` | both tones on, tone 1 with gain 0 |
+| `REG_58` | `0x33C3` | FFSK 1200/2400 receive, RX gain 3, bits 7-6 = 3, bandwidth 1, FSK on |
+| `REG_59` | `0x0068` | 7-byte preamble, 32-bit sync word |
+| `REG_70` | `0x0000` | tone generators off in FFSK receive |
 | `REG_71`, `REG_72` | 22714, `0x3065` | 2200 Hz and 1200 Hz |
-| `REG_58` | `0x3FC3` | FSK on, 1200/2200 receive, RX gain 3, bits 7-6 = 3 |
-| `REG_5A` | `0xFEFE` | 16-bit sync word: the flags after NRZI, found in either polarity |
+| `REG_5A`, `REG_5B` | `0xFEFE`, `0xFEFE` | 32-bit sync word: the flags after NRZI |
 | `REG_5C` | `0xAA30` | no CRC of the chip's own |
 | `REG_5D` | (length − 1) << 8 | packet length |
-| `REG_59` | `0x4000`, then `0x1000` | clear the receive FIFO, then start |
+| `REG_5E` | `0x0207` | FIFO "almost full" threshold, 7 words |
+| `REG_2B` | OR `0x0700` | disable AF Rx HPF300, LPF3K and de-emphasis while FSK is active |
+| `REG_43` | `0x7E2C` | 9 kHz IF bandwidth and 6 dB post-FM demod gain |
+| `REG_48` | `0xB3FF` | AF Rx gain fully open |
+| `REG_54`, `REG_55`, `REG_75` | `0x9009`, `0x31A9`, `0xF50B` | 300 Hz / 3000 Hz AF Rx response coefficients |
+
+TA1JS's 1200/1800 mode with a 16-bit sync word produced no valid frames on this radio; the receiver now uses the
+1200/2400 profile only. The AF/IF values above were found together on the bench and are kept as fields of the profile,
+so they can be isolated or adjusted without changing the register sequence.
 
 The "packet done" interrupt often never comes when the carrier ends early, so the FIFO is drained after 400 ms without
-bytes.
+bytes. The FIFO almost-full threshold is 7 words because reading 4 from a full 8-word FIFO can leave it at the threshold
+and stop further interrupts.
 
 ### BK4819 pins (JieLi GPIO numbers, via `sub_01E0019C(pin)` → port registers)
 
