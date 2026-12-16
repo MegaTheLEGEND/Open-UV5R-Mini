@@ -1,5 +1,5 @@
 // WATCH MODE in the built image in the emulator: SINGLE VFO draws one side, A/B switches it, dual watch brings both
-// back, and the choice is kept over power-off. The screens are written to build/ui/watch_*.hex.
+// back, a signal on both sides shows the edge and the bottom line, and the choice is kept over power-off. The screens are written to build/ui/watch_*.hex.
 //   node tests/watch_emu.mjs
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -30,6 +30,7 @@ class Emu extends LineLink {
   async idle(n) { for (let i = 0; i < n; i++) await this.cmd('ping'); }
   async wait(ms) { const t = await this.up(); while (await this.up() - t < ms) await this.idle(10); }
   async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 300); }
+  async freq() { return /freq (\S+)/.exec(await this.state())[1]; }
   async row() {
     for (const s of (await readConf(this)).sections) for (const x of await readSection(this, s.id)) if (x.name === 'WATCH MODE') return x;
   }
@@ -51,17 +52,52 @@ class Emu extends LineLink {
 const r = new Emu();
 await r.cmd('ping');
 check(await r.mode(1) === 'SINGLE WATCH', 'SINGLE WATCH');
+// side B on another frequency, then A selected again
+await r.key('AB');
+for (const c of '446000') await r.key(c);
+await r.wait(1700);
+check(await r.freq() === '446.000', 'B on 446.000');
+await r.key('AB');
+check(await r.freq() === '145.520', 'A on 145.520');
 const both = await r.shot('both');
+// one side: always A, so that PTT-A sends on what is shown; A/B exchanges the two sides' channels
+const badge = hex => [...Array(9).keys()].map(y => hex.slice(((14 + y) * 128 + 2) * 4, ((14 + y) * 128 + 11) * 4)).join('');
 check(await r.mode(0) === 'SINGLE VFO', 'SINGLE VFO');
 const oneA = await r.shot('one_a');
+const badgeA = badge(r.last);
 check(oneA !== both, 'one side is drawn differently');
 await r.key('AB');
 const oneB = await r.shot('one_b');
-check(oneB !== oneA, 'A/B shows the other side');
+check(oneB !== oneA && await r.freq() === '446.000', 'A/B: the other channel shown (446.000)');
+check(badge(r.last) === badgeA, 'still side A (the A badge)');
 await r.key('AB');
-check(await r.shot('one_a2') === oneA, 'A/B back: the first side again');
+check(await r.shot('one_a2') === oneA && await r.freq() === '145.520', 'A/B back: the first channel again, on A');
+// B selected on two sides, then SINGLE VFO: B's channel moves to A and is shown there
+check(await r.mode(1) === 'SINGLE WATCH', 'SINGLE WATCH, B selected');
+await r.key('AB');
+check(await r.mode(0) === 'SINGLE VFO', 'SINGLE VFO again');
+await r.shot('one_from_b');
+check(await r.freq() === '446.000' && badge(r.last) === badgeA, "B's channel (446.000) shown as A");
+await r.key('AB');
+check(await r.shot('one_a3') === oneA, 'A/B: 145.520 on A again');
 check(await r.mode(2) === 'DUAL WATCH', 'DUAL WATCH');
 check(await r.shot('dual') === both, 'dual watch shows both sides');
+// a signal on both sides: the side heard gets its bar across the panel (rows 31-33 of the panel, x 4 on), no edge at
+// x 0, and the bottom line says how strong it is
+const px = (hex, x, y) => hex.slice((y * 128 + x) * 4, (y * 128 + x) * 4 + 4);
+r.p.stdin.write('RX 1\n');
+await r.shot('dual_rx');
+const heard = r.last;
+check([0, 1].some(s => px(heard, 4, 45 + s * 51) !== px(both, 4, 45 + s * 51)), 'a side receiving has its bar');
+check([0, 1].every(s => [26, 35, 45, 55].every(y => px(heard, 0, y + s * 51) === px(heard, 2, 25 + s * 51))), 'and no edge at the left (the panel background there)');
+// "A 0:02 S9+20 -70": past the first second the time joins the signal (alone, "RX 0:02" would end at x 42)
+await r.wait(2000);
+await r.shot('dual_rx2');
+let line = false;
+for (let y = 118; y < 126; y++) for (let x = 60; x < 96; x++) line ||= px(r.last, x, y) !== px(r.last, 127, y);
+check(line, 'the bottom line keeps the signal past the first second, with the time');
+r.p.stdin.write('RX 0\n');
+await r.wait(1500);
 check(await r.mode(0) === 'SINGLE VFO', 'SINGLE VFO again');
 await r.save(FILE);
 r.end();
