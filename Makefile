@@ -243,6 +243,7 @@ flashimg: ufw
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
 check:
 	$(PYTHON) tests/scanskip_host.py
+	$(PYTHON) tests/fskrx_host.py
 	$(PYTHON) tools/mkassets.py --check
 	$(PYTHON) tools/mkapi.py --check
 	$(PYTHON) tests/help_host.py

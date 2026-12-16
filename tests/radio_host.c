@@ -92,6 +92,7 @@ void BK4819_TxMute(bool on) { BK4819_WriteRegister(BK4819_REG_50, on ? 0xBB20 : 
 static uint8_t mic_gain = 0xFF;
 void BK4819_SetMicGain(uint8_t g) { mic_gain = g; }
 void BK4819_SetAF(BK4819_AF_t a) { af = a; }
+bool BK4819_FskRxActive(void) { return false; }
 /* tones sent while transmitting: the pairs written, in order */
 static int tx_tones_on, tx_mon, tx_log_n;
 static uint16_t tx_w1, tx_w2, tx_log[8][2];
