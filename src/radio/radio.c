@@ -154,7 +154,9 @@ static void audio(bool open)
 {
 	if (s_mute_ms || s_parked)
 		open = false;
-	BK4819_SetAF(open && !s_cut ?
+	/* The APRS FSK modem takes its input independently of the AF output; keep the speaker muted while it owns the
+	 * receiver so the AFSK data burst is not played while decoding. */
+	BK4819_SetAF((open && !s_cut && !BK4819_FskRxActive()) ?
 		(s_overlay || gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) :
 		BK4819_AF_MUTE);
 	IO_Amp(AUDIO_RX, open);

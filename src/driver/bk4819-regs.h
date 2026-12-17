@@ -22,6 +22,7 @@ enum BK4819_REGISTER_t {
 	BK4819_REG_26 = 0x26,
 	BK4819_REG_28 = 0x28,
 	BK4819_REG_2A = 0x2A,
+	BK4819_REG_2B = 0x2B, /* AF Rx/Tx filter bypasses and DC cancellation */
 	BK4819_REG_31 = 0x31, /* VOX / scramble enables */
 	BK4819_REG_30 = 0x30, /* RX/TX/VCO/PA enables */
 	BK4819_REG_32 = 0x32,
