@@ -26,6 +26,9 @@ def wsl_path(p):
 def main():
     if os.name == 'nt':
         return subprocess.run(['wsl', 'python3', wsl_path(__file__)]).returncode
+    if sys.platform == 'darwin':
+        print('skip: macOS has no GNU objcopy and builds Mach-O, not ELF (Linux does, and Windows through WSL)')
+        return 0
     out =os.path.join(ROOT, 'build', 'host', 'sdk_libc')
     os.makedirs(out, exist_ok=True)
     objs = []
