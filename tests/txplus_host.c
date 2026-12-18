@@ -8,16 +8,16 @@ Vfo_t gVfo;
 uint16_t gTheme[THEME_COUNT];
 static bool patched, writable;
 static unsigned bias;
-static Record data[COUNT];
+static TxProfiles_t data;
 static uint32_t read_data(uint32_t tag, void *b, uint32_t n)
 {
-	assert(tag == TAG && n == sizeof data);
+	assert(tag == TXPROFILES_V1_TAG && n == sizeof data);
 	memcpy(b,data,n);
 	return n;
 }
 static uint32_t write_data(uint32_t tag, const void *b, uint32_t n)
 {
-	assert(tag == TAG && n == sizeof data);
+	assert(tag == TXPROFILES_V1_TAG && n == sizeof data);
 	if (!writable)
 		return 0;
 	memcpy(data,b,n);
@@ -32,11 +32,12 @@ static bool mock_apply(uint32_t f, unsigned v)
 }
 const void *SYS_Feature(uint16_t id, uint16_t rev)
 {
-	static const TxPowerApi power = { sizeof power,1,info,mock_apply };
+	static const TxPowerFeature_t power = { sizeof power,1,info,mock_apply };
 	static const StorageFeature_t storage = { sizeof storage,APPDATA_FEATURE_REV,read_data,write_data,NULL };
-	assert(rev == (id == SYS_FEATURE_STORE ? APPDATA_FEATURE_REV : 1));
-	if (id == TXGAIN_ID)
+	assert(rev == 1);
+	if (id == SYS_FEATURE_TXPOWER)
 		return patched ? &power : NULL;
+	assert(id == SYS_FEATURE_STORE);
 	return &storage;
 }
 void ST7735S_FillRect(uint8_t x,uint8_t y,uint8_t w,uint8_t h,uint16_t c) {}
@@ -90,5 +91,18 @@ int main(void)
 	key(KEY_MENU); key(KEY_0); assert(saved(0) == 0x0701);
 	key(KEY_4); gVfo.power = 1; enter(); key(KEY_1);
 	assert(bias == 0x0E0B); tick(true);
+	/* The original app used 25 ten-byte rows. An existing radio must not
+	 * need a calibration or a storage migration after the refactor. */
+	assert(sizeof data == 250 && TXPROFILES_V1_TAG == 0x47503131u);
+	const uint8_t old_row[10] = {0xE0, 0xC1, 0x97, 0x02, 88, 120, 205, 1, 5, 63};
+	memcpy(&data[24], old_row, sizeof old_row);
+	gVfo.power = 0;
+	gVfo.freq = 43500000;
+	enter();
+	assert(slot == 24);
+	key(KEY_1); assert(bias == 0x0158);
+	key(KEY_2); assert(bias == 0x0578);
+	key(KEY_3); assert(bias == 0x3FCD);
+	key(KEY_4); assert(!bias);
 	puts("PASS");
 }

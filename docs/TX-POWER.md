@@ -2,7 +2,9 @@
 
 ## Quick setup
 
-Build the firmware from this branch. Use the external app builder with [tools/txplus.c](../tools/txplus.c) and install TX POWER+ on the shelf. This branch targets 1.0.26. The measurements below used a 1.0.25 prototype (TXP4, TX POWER+ 1.1). The app source here is 1.2 and retains the same record format. The companion firmware provides the power API. The app alone cannot add this feature to an ordinary release.
+Build the firmware and the external [TX POWER+ editor](../tools/txplus.c) from this branch. The editor uses the branch's headers and needs its system feature. The editor alone cannot add the shortcut to a release. This port targets 1.0.26 and includes editor 1.3. The measurements used the 1.0.25 TXP4 prototype with editor 1.1.
+
+Keep an installed TX POWER+ 1.1 on the shelf to reuse its saved values. The feature ID, function table and record layout are compatible. Removing the app erases its records.
 
 These are starting values from one 5RMINI NRFB (original V0.05, hardware V1.7). The firmware does not install them automatically. Each slot belongs to an exact **transmit frequency** and channel power setting. Check the TX frequency shown in the app, especially on repeater channels.
 
@@ -79,9 +81,10 @@ Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP
 
 ## Code path and rationale
 
-- [tools/txplus.c](../tools/txplus.c) implements the external app. current() uses the actual TX frequency including any offset, in 10 Hz units, with bit 31 for LOW. save() stores three editable settings per point, 25 records of 10 bytes each in app storage. The earlier tools/txpower.c app only changes bias.
-- [src/module/feature.c](../src/module/feature.c) exposes the [private API](../src/radio/txpower.h) through SYS_Feature. ID 0xD518 keeps the gain interface separate from bias-only ID 0xD517. The app packs bias in bits 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
-- [src/radio/radio.c](../src/radio/radio.c) gain_apply() checks the point and each field against channel limits and rejects changes during TX. tx_refusal() blocks a mismatched point until the operator clears the override, returns to the point or applies a valid replacement. The separate s_tx_gain holds the selected gain across receive activity. RADIO_StartTx() and RADIO_CwPrepare() use the same override. Only voice PTT was measured.
+- [tools/txplus.c](../tools/txplus.c) edits three slots at each of 25 points. A point combines the TX frequency including any offset in 10 Hz units with bit 31 for LOW.
+- [src/app/txprofiles.h](../src/app/txprofiles.h) defines storage format v1 for the editor and firmware. Tag 0x47503131 identifies 25 ten-byte rows. Each row holds the little-endian point, three low bytes and three high bytes.
+- [src/module/feature.c](../src/module/feature.c) exposes [TxPowerFeature_t](../src/radio/txpower.h) through SYS_FEATURE_TXPOWER (0xD518, revision 1). The setting packs bias in bits 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
+- [src/radio/radio.c](../src/radio/radio.c) supplies the channel limits through power_info(). Invalid calibration prevents an override. power_apply() checks each field and rejects changes during TX. tx_refusal() blocks a mismatched point until the operator clears the override, returns to the point or applies a valid replacement. RADIO_StartTx() and RADIO_CwPrepare() use the same override. Only voice PTT was measured.
 - [src/store/calib.c](../src/store/calib.c) CALIB_PaBias() reads frequency and power dependent calibration. CALIB_PaGain() supplies 0xFF for HIGH and 0xD7 for LOW. tx_gain() preserves bits 7..6 and inserts Gain 1 in 5..3 and Gain 2 in 2..0. [BK4819_SetPa()](../src/driver/bk4819.c) writes bias in the high byte of register 0x36 and this gain byte in the low byte. For example, app value 0x0501 becomes 0x01C5. Bias zero in the driver switches the PA off. Clearing an app override restores channel control. Neither operation edits factory calibration.
 
 ## Firmware shortcut
@@ -90,26 +93,30 @@ Hold 6 or press F then 6 on the main screen. The POWER action in BUTTON MAP foll
 
 After a restart the channel starts at its normal setting. The first shortcut reads stored values without opening TX POWER+. Keep the app installed. Removing it also removes its records. With no complete set and no override, the shortcut retains the normal HIGH/LOW toggle. A custom app override shows C. If it matches a saved slot, the next press advances from that slot. Otherwise clear it with 4 in TX POWER+. A different TX frequency or HIGH/LOW setting shows ! while the override locks TX. Return to the original point or clear the override explicitly.
 
-- [power_shortcut()](../src/app/app.c) looks up TX POWER+ on the shelf. [APPDATA_TxLevels()](../src/app/appdata.c) checks both records and reads the newest valid one with the expected tag and length. It leaves the foreground storage session alone. The format is 25 rows of 10 bytes each. A row contains a little-endian point, three low bytes and three high bytes.
-- [RADIO_NextPower()](../src/radio/radio.c) validates all three codes, rejects duplicates, checks TX restrictions and applies the next level. [screen_main.c](../src/ui/screen_main.c) redraws the letter when it changes. No app storage reads occur in the TX path.
+- [power_shortcut()](../src/app/app.c) checks the shelf only on a POWER action. [APPDATA_TxLevels()](../src/app/appdata.c) checks the tag, record length and CRC and uses the newest valid record. Renaming the editor leaves the shortcut usable. If two apps supply the same point, MULTIPLE PROFILES leaves the selection unchanged.
+- [RADIO_NextPower()](../src/radio/radio.c) checks all three codes, rejects duplicates, checks TX restrictions and applies the next level. The UI maps the result to a message and a letter. [screen_main.c](../src/ui/screen_main.c) redraws the letter when it changes. PTT never reads app storage.
 - User slots beyond the three editable presets require a storage format change. Additional slots and persistent selection across reboot are outside this prototype.
 
 ## Verification
 
 The operator tested the four TXP4 levels at 145 and 435 MHz on one radio. The revised 435 MHz L and M settings were measured separately, saved and recalled after reopening the app. A cold restart with the final values, further radios, battery levels, modulation and harmonics at each level remain to be checked.
 
-PC checks from the repository root with GCC and Python:
+Run the host checks with GCC and Python from the repository root.
 
 ~~~sh
 python tests/radio_host.py
 python tests/appdata_host.py
-node tests/txpower_emu.mjs
+python tests/txpower_apps.py
 python tests/feature_host.py
 python tests/featureoff_host.py
-gcc -std=c11 -Isrc tests/txplus_host.c -o build/txplus_host
-./build/txplus_host
-gcc -std=c11 -Isrc tests/txpower_host.c -o build/txpower_host
-./build/txpower_host
 ~~~
 
-The radio test replays the three codes on a simulated HIGH channel at 145.520 MHz. It checks the PA word and restoration of the fixture's own ceiling. It cannot measure RF power.
+The radio test checks the PA word and the fixture's own channel limit. The editor test reads an original 435 MHz row. Neither test measures RF output.
+
+With a built firmware image, the emulator, Node.js and the web toolchain in build/site, run the shortcut test.
+
+~~~sh
+node tests/txpower_emu.mjs
+~~~
+
+The emulator loads synthetic records at 145.520 MHz. Check that holding 6, pressing F then 6 and using mapped POWER keys cycle L, M, H, P, L with a renamed editor. The shortcut should refuse to choose between two editors for the same point.

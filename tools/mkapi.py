@@ -83,6 +83,7 @@ ABI = [
     ('MenuFeature_t', 'app/menu.h', 48,
      [('size', 0), ('rev', 2), ('sections', 4), ('row', 8), ('get', 12), ('option', 16), ('put', 20), ('scan', 24),
       ('scanning', 28), ('is_home', 32), ('keylock', 36), ('monitor', 40), ('open', 44)]),
+    ('TxPowerFeature_t', 'radio/txpower.h', 12, [('size', 0), ('rev', 2), ('info', 4), ('apply', 8)]),
     ('ThemeFeature_t', 'ui/theme.h', 36,
      [('size', 0), ('rev', 2), ('get', 4), ('set', 8), ('reset', 12), ('font_get', 16), ('font_set', 20),
       ('font_info', 24), ('sysfont_get', 28), ('sysfont_set', 32)]),
@@ -106,7 +107,8 @@ TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t'), ('SYS_FEATURE_SERIAL', 2, 
           ('SYS_FEATURE_MEMORY', 9, 'MemoryFeature_t'),
           ('SYS_FEATURE_ZONE', 10, 'ZoneFeature_t'),
           ('SYS_FEATURE_THEME', 11, 'ThemeFeature_t'),
-          ('SYS_FEATURE_MENU', 12, 'MenuFeature_t')]
+          ('SYS_FEATURE_MENU', 12, 'MenuFeature_t'),
+          ('SYS_FEATURE_TXPOWER', 0xD518, 'TxPowerFeature_t')]
 ABI_PTR = {'SetRow_t', 'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
 # A table whose revision macro is not its own name: SYS_FEATURE_STORE is APPDATA_FEATURE_REV (app/appdata.h)
 TABLE_REV = {'SYS_FEATURE_STORE': 'APPDATA_FEATURE_REV'}

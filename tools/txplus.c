@@ -1,23 +1,14 @@
-/* TX POWER+ for Open-UV5R-Mini. External app, separate storage from TX POWER. */
+/* TX POWER+ external app for Open-UV5R-Mini. */
 #include "app/userapp.h"
-#define APP_VERSION "1.2"
+#include "app/txprofiles.h"
+#include "radio/txpower.h"
+#define APP_VERSION "1.3"
 #define APP_SYSTEM "1.0.26"
 #define APP_NEEDS "SYS_Feature"
 #define APP_WARN "Requires TX POWER+ firmware support. Target labels require measurement. Restart restores channel power."
 
-#define TXGAIN_ID 0xD518u
-#define TAG 0x47503131u
-#define COUNT 25
-typedef struct {
-	uint16_t size, rev;
-	uint32_t (*info)(uint32_t *active);
-	bool (*apply)(uint32_t point, unsigned setting);
-} TxPowerApi;
-
-/* Store as bytes to fit 25 points without target-specific padding. */
-typedef struct { uint8_t id[4], lo[3], hi[3]; } Record;
-static Record records[COUNT];
-static const TxPowerApi *api;
+static TxProfiles_t records;
+static const TxPowerFeature_t *api;
 static const StorageFeature_t *store;
 static const char *msg;
 static uint32_t point, active;
@@ -28,15 +19,7 @@ static const unsigned shifts[] = {0, 11, 8};
 
 static uint32_t current(void)
 {
-	return (gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq) | (gVfo.power ? 0x80000000u : 0);
-}
-
-static uint32_t identity(const Record *r)
-{
-	uint32_t id = 0;
-	for (unsigned i = 0; i < 4; i++)
-		id |= (uint32_t)r->id[i] << (8*i);
-	return id;
+	return TXPOWER_Point(gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq, gVfo.power != 0);
 }
 
 static unsigned part(unsigned x, unsigned i)
@@ -46,15 +29,14 @@ static unsigned part(unsigned x, unsigned i)
 
 static bool valid(unsigned x)
 {
-	return x < 0x4000u && part(x,0) && part(x,0) <= part(limit,0) &&
-	       part(x,1) <= part(limit,1) && part(x,2) <= part(limit,2);
+	return TXPOWER_Valid(x, limit);
 }
 
 static unsigned saved(unsigned i)
 {
-	if (slot == COUNT || i >= 3 || identity(records + slot) != point)
+	if (slot == TXPROFILES_COUNT || i >= 3 || TXPROFILES_Point(records + slot) != point)
 		return 0;
-	unsigned x = records[slot].lo[i] | (unsigned)records[slot].hi[i] << 8;
+	unsigned x = TXPROFILES_Get(&records[slot], i);
 	return valid(x) ? x : 0;
 }
 
@@ -63,26 +45,26 @@ static void enter(void)
 	redraw = true;
 	edit = false;
 	choice = field = 0;
-	api = SYS_Feature(TXGAIN_ID, 1);
-	if (!api || api->size != sizeof *api || api->rev != 1 || !api->info || !api->apply) {
+	api = SYS_Feature(SYS_FEATURE_TXPOWER, TXPOWER_FEATURE_REV);
+	if (!api || api->size < sizeof *api || api->rev < TXPOWER_FEATURE_REV || !api->info || !api->apply) {
 		api = NULL;
 		return;
 	}
-	store = SYS_Feature(SYS_FEATURE_STORE, APPDATA_FEATURE_REV);
-	if (!store || store->size < sizeof *store || !store->load || !store->save)
+	store = SYS_Feature(SYS_FEATURE_STORE, 1);
+	if (!store || store->size < offsetof(StorageFeature_t, capacity) || !store->load || !store->save)
 		store = NULL;
-	if (!store || store->load(TAG, records, sizeof records) != sizeof records)
+	if (!store || store->load(TXPROFILES_V1_TAG, records, sizeof records) != sizeof records)
 		memset(records, 0, sizeof records);
 	point = current();
 	limit = api->info(&active);
-	slot = COUNT;
-	for (unsigned i = 0; i < COUNT; i++) {
-		uint32_t id = identity(records + i);
+	slot = TXPROFILES_COUNT;
+	for (unsigned i = 0; i < TXPROFILES_COUNT; i++) {
+		uint32_t id = TXPROFILES_Point(records + i);
 		if (id == point) {
 			slot = i;
 			break;
 		}
-		if (!id && slot == COUNT)
+		if (!id && slot == TXPROFILES_COUNT)
 			slot = i;
 	}
 	for (unsigned i = 0; i < 3; i++)
@@ -108,17 +90,14 @@ static void save(void)
 		msg = "MENU APPLY FIRST";
 		return;
 	}
-	if (!store || slot == COUNT) {
+	if (!store || slot == TXPROFILES_COUNT) {
 		msg = store ? "MEMORY FULL" : "NO APP STORAGE";
 		return;
 	}
-	Record *r = records + slot;
-	Record old = *r;
-	for (unsigned i = 0; i < 4; i++)
-		r->id[i] = (uint8_t)(point >> (8*i));
-	r->lo[choice] = (uint8_t)value;
-	r->hi[choice] = (uint8_t)(value >> 8);
-	if (store->save(TAG, records, sizeof records) != sizeof records) {
+	TxProfileRow_t *r = records + slot;
+	TxProfileRow_t old = *r;
+	TXPROFILES_Set(r, point, choice, (uint16_t)value);
+	if (store->save(TXPROFILES_V1_TAG, records, sizeof records) != sizeof records) {
 		*r = old;
 		msg = "RETRY AFTER 5 S";
 	} else {
@@ -211,7 +190,7 @@ static AppsResult_t tick(bool full)
 		return APPS_STAY;
 	}
 	char b[30];
-	unsigned f = point & 0x7fffffffu;
+	unsigned f = point & ~TXPOWER_LOW_BIT;
 	char *p = PutInt(Put(b,"TX "), f / 100000u);
 	*p++ = '.';
 	for (unsigned div = 10000; div; div /= 10)
@@ -219,7 +198,7 @@ static AppsResult_t tick(bool full)
 	Put(p, point >> 31 ? " LOW" : " HIGH");
 	Print(0, b, COLOR_DIM);
 	summary(b,active);
-	Print(1, active == 0xFFFF ? "OTHER POINT: TX OFF" : active ? b : "ACTIVE: CHANNEL", COLOR_ACCENT);
+	Print(1, active == TXPOWER_LOCKED ? "OTHER POINT: TX OFF" : active ? b : "ACTIVE: CHANNEL", COLOR_ACCENT);
 	if (!edit) {
 		for (unsigned i = 0; i < 3; i++) {
 			unsigned x = saved(i);

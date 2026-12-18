@@ -4,8 +4,7 @@
  * an app that asks for it gets nothing and falls back to key() — the plan's phase 2 exit (section 14). */
 #include <stdio.h>
 #include "radio/txpower.h"
-const TxPowerApi RADIO_GAIN_API = { sizeof(TxPowerApi), 1, 0, 0 };
-const TxPowerApi RADIO_POWER_API = { sizeof(TxPowerApi), 1, 0, 0 };
+const TxPowerFeature_t RADIO_TXPOWER = { sizeof(TxPowerFeature_t), TXPOWER_FEATURE_REV, 0, 0 };
 #include "module/feature.h"
 #include "app/appdata.h"
 #include "app/input.h"

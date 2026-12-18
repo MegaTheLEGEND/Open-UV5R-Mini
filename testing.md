@@ -822,16 +822,10 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 
 ## TX POWER
 
-- [ ] Repeat the prototype measurements on the 1.0.26 port with TX POWER+ 1.2. Check saved slots after a cold start.
-
 - [x] TXP4 on one NRFB. Check L/M/H/P at 145 and 435 MHz HIGH. Adjust 435 MHz L and M, save each and recall after reopening TX POWER+. See [measurements](docs/TX-POWER.md).
-
-- [ ] TXP4 on NRFB after reboot. With three saved TX POWER+ slots, hold 6, use F then 6 and try mapped POWER. Check L/M/H/P/L and the measured output at each step. Check short digit entry and the HIGH/LOW toggle on an unconfigured point.
-- [ ] Change TX frequency or channel power with an override active. Check the ! indicator and TX refusal. Clear with app key 4. Check receive-only channels stay receive-only.
-
 - [x] TXP3 and TX POWER+ 1.1 on one NRFB V1.7 at 145.000 MHz HIGH. Measure the [profile settings](docs/TX-POWER.md) with manual PTT. Save slots 1–3, reopen the app and check each recalled code on screen.
-- [ ] Power cycle, verify channel power at startup, recall each saved slot and repeat RF measurements. Check key 4 against the unmodified channel.
-
-- [ ] TX POWER on NRFB. Check TX lock, offsets, power cycling, saved points and reset. Measure output and harmonics into a rated load for each point and battery state.
-
-- [ ] TX POWER+ on NRFB. Check 1 through 4, calibration, save and reopen, reset on reboot, mismatched TX frequency lockout and legacy app coexistence. Verify bias and both gain fields on a rated load. Measure fundamental and harmonics on VHF and UHF before assigning target levels.
+- [ ] On the 1.0.26 port, keep the 1.1 editor installed. Check the three saved slots after a cold start. The initial setting should be channel power.
+- [ ] Hold 6, use F then 6 and try a mapped POWER key. Check L/M/H/P/L, the message and the measured output at each step. Try short digit entry and the HIGH/LOW toggle at an unconfigured point.
+- [ ] Change TX frequency or channel power with an override active. Check the ! indicator and TX refusal. Clear with app key 4. Check repeater offsets and receive-only channels.
+- [ ] With TX POWER+ 1.3, edit, apply, save, reopen and recall the three slots. Check operation after renaming the editor and the MULTIPLE PROFILES warning with two editors for one point.
+- [ ] Repeat the 145 and 435 MHz measurements on a rated load. Check fundamental, harmonics and current at each level and battery state.

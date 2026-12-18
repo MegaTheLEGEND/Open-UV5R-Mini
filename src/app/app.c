@@ -681,10 +681,16 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
-	uint32_t point = (vf->tx_freq ? vf->tx_freq : vf->freq) | (vf->power == POWER_LOW ? 0x80000000u : 0);
-	u->power_letter = RADIO_PowerLetter(point);
-	if (!u->power_letter)
-		u->power_letter = vf->power == POWER_HIGH ? 'H' : 'L';
+	uint32_t point = TXPOWER_Point(vf->tx_freq ? vf->tx_freq : vf->freq, vf->power == POWER_LOW);
+	switch (RADIO_PowerState(point)) {
+	case TXPOWER_SLOT1:    u->power_letter = 'L'; break;
+	case TXPOWER_SLOT2:    u->power_letter = 'M'; break;
+	case TXPOWER_SLOT3:    u->power_letter = 'H'; break;
+	case TXPOWER_RESTORED: u->power_letter = 'P'; break;
+	case TXPOWER_MISMATCH: u->power_letter = '!'; break;
+	case TXPOWER_CUSTOM:   u->power_letter = 'C'; break;
+	default:               u->power_letter = vf->power == POWER_HIGH ? 'H' : 'L'; break;
+	}
 	u->rx_only = vf->rx_only;
 	u->squelch = vf->squelch;
 	u->shift = (int8_t)(!vf->tx_freq || vf->tx_freq == vf->freq ? 0 : vf->tx_freq > vf->freq ? 1 : -1);
@@ -4391,11 +4397,14 @@ static void dw_tick(bool busy)
  * way, no PTT or scan), the state goes back into the stock layout and both logs are written; an unchanged log is not
  * written, so held keys and repeats don't wear the flash (Sean, 2026-11-22: save at once, not 3 s later). A side in channel mode keeps its stock VFO
  * record: only the work-mode bit says it is in channel mode (the channel number is not known to us yet). */
-static bool     s_save_due;
+/* SAVE_KEY is the automatic save for the key being dispatched. A temporary
+ * action can drop that request without losing an earlier settings change. */
+enum { SAVE_NONE, SAVE_KEY, SAVE_DUE };
+static uint8_t s_save_due;
 
 static void save_now(void)
 {
-	s_save_due = false;
+	s_save_due = SAVE_NONE;
 	mode_save();                         /* BUTTON MAP's whole bytes (and the modes) in MODE_REC */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
@@ -4476,7 +4485,7 @@ static void save_tick(bool busy)
 
 static void save_soon(void)
 {
-	s_save_due = true;
+	s_save_due = SAVE_DUE;
 }
 #endif
 
@@ -4640,22 +4649,38 @@ static bool tx_busy_locked(void)
 /* Consult the saved slots only on a POWER shortcut, never on a display tick. */
 static const char *power_shortcut(void)
 {
-	static const char name[] = "TX POWER+";
 	const ShelfApp_t *app;
-	uint16_t levels[3];
+	uint32_t point = RADIO_TxPoint();
+	uint16_t levels[3], candidate[3];
+	bool found = false;
+
 	for (int i = 0; (app = SHELF_App(i)) != 0; i++) {
-		unsigned j = 0;
-		while (name[j] && app->name[j] == name[j])
-			j++;
-		if (!name[j] && !app->name[j] &&
-		    APPDATA_TxLevels(MODULES_Find(app->id), RADIO_TxPoint(), levels))
-			return RADIO_NextPower(levels);
+		if (!APPDATA_TxLevels(MODULES_Find(app->id), point, candidate))
+			continue;
+		if (found)
+			return "MULTIPLE PROFILES";
+		for (unsigned n = 0; n < 3; n++)
+			levels[n] = candidate[n];
+		found = true;
 	}
-	return RADIO_NextPower(0);
+	switch (RADIO_NextPower(found ? levels : 0)) {
+	case TXPOWER_CHANNEL:   return 0;
+	case TXPOWER_SLOT1:     return "POWER L";
+	case TXPOWER_SLOT2:     return "POWER M";
+	case TXPOWER_SLOT3:     return "POWER H";
+	case TXPOWER_RESTORED:  return "POWER P";
+	case TXPOWER_CUSTOM:    return "CHECK TX POWER+";
+	case TXPOWER_MISMATCH:  return "PROFILE LOCKED";
+	case TXPOWER_INVALID:   return "INVALID PROFILE";
+	case TXPOWER_DUPLICATE: return "DUPLICATE PROFILE";
+	default:                return "POWER REFUSED";
+	}
 }
 
 static void key_action(uint8_t a)
 {
+	const char *profile = 0;
+
 	switch (a) {
 	case KA_MONITOR: RADIO_Monitor(!RADIO_MonitorOn()); break;
 	case KA_TEMP_SKIP: temp_skip(); break;
@@ -4669,16 +4694,14 @@ static void key_action(uint8_t a)
 	case KA_VM:    key_main(KEY_ACT_VM); break;
 	case KA_BW:    key_main(KEY_ACT_BW); break;
 	case KA_LAMP:  lamp_step(); break;
-	case KA_POWER: {
-		const char *msg = power_shortcut();
-		if (!msg) {
+	case KA_POWER:
+		profile = power_shortcut();
+		if (!profile) {
 			menu_change(M_POWER, 0);
 			RADIO_Apply();
-			msg = gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH";
 		}
-		note(msg, COLOR_INFO);
+		note(profile ? profile : gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH", COLOR_INFO);
 		break;
-	}
 	case KA_DW:    menu_change(M_DW, 0); break;
 	case KA_LOCK:
 		gStock.raw[SET_KEY_LOCK] = 1;
@@ -4734,7 +4757,10 @@ static void key_action(uint8_t a)
 	light_wake();
 	changed();
 #if SETTINGS_ENABLE_SAVE
-	save_soon();
+	if (!profile)
+		save_soon();
+	else if (s_save_due == SAVE_KEY)
+		s_save_due = SAVE_NONE;          /* keep the profile message on key release */
 #endif
 }
 
@@ -6044,8 +6070,8 @@ void APP_Tick(void)
 		light_wake();
 	}
 #if SETTINGS_ENABLE_SAVE
-	if (k != KEY_INVALID)
-		save_soon();
+	if (k != KEY_INVALID && !s_save_due)
+		s_save_due = SAVE_KEY;
 	if (s_fm_wait && (s_fm_wait = s_fm_wait > APP_TICK_MS ? (uint16_t)(s_fm_wait - APP_TICK_MS) : 0) == 0)
 		save_soon();                     /* the FM station has settled */
 	save_tick(ptt || s_tx_swapped || s_peek || s_tscan || SCAN_Active() || s_entry_len);
@@ -6136,6 +6162,8 @@ void APP_Tick(void)
 	{
 		bool saving = false;
 #if SETTINGS_ENABLE_SAVE
+		if (s_save_due == SAVE_KEY)
+			save_soon();                 /* keep this key's request over the next tick */
 		saving = s_save_due;             /* a change still to be written: stay awake until it is */
 #endif
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */

@@ -9,8 +9,7 @@
  *    app/input.h would stop the build if they did not. */
 #include <stdio.h>
 #include "radio/txpower.h"
-const TxPowerApi RADIO_GAIN_API = { sizeof(TxPowerApi), 1, 0, 0 };
-const TxPowerApi RADIO_POWER_API = { sizeof(TxPowerApi), 1, 0, 0 };
+const TxPowerFeature_t RADIO_TXPOWER = { sizeof(TxPowerFeature_t), TXPOWER_FEATURE_REV, 0, 0 };
 #include <stddef.h>
 #include "app/appdata.h"
 #include "app/input.h"
@@ -116,6 +115,10 @@ int main(void)
 	const LightFeature_t *li = SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV);
 	const ZoneFeature_t *zn = SYS_Feature(SYS_FEATURE_ZONE, ZONE_FEATURE_REV);
 
+	ok(SYS_FEATURE_TXPOWER == 0xD518u && SYS_Feature(SYS_FEATURE_TXPOWER, 1) == &RADIO_TXPOWER,
+	   "TX POWER+ retains the prototype feature id and v1 table");
+	ok(!SYS_Feature(SYS_FEATURE_TXPOWER, TXPOWER_FEATURE_REV + 1), "unknown TX power revision refused");
+	ok(!SYS_Feature(0xD517u, 1), "no legacy bias-only table");
 	ok(SYS_Feature(99, 0) == 0, "an id the system has not got: NULL");
 	ok(SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV + 1) == 0, "a revision newer than this system's: NULL");
 	ok(f != 0, "the input feature, at its revision");

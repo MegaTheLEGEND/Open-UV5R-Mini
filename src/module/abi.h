@@ -23,6 +23,7 @@
 #include "module/map.h"
 #include "platform/jl_sdk/bt_le.h"
 #include "radio/radio.h"
+#include "radio/txpower.h"
 #include "store/channels.h"
 #include "ui/textentry.h"
 #include "ui/theme.h"
@@ -68,6 +69,8 @@ _Static_assert(sizeof(void *) != 4 || (sizeof(SetRow_t) == 52 && offsetof(SetRow
                "SetRow_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(MenuFeature_t) == 48 && offsetof(MenuFeature_t, size) == 0 && offsetof(MenuFeature_t, rev) == 2 && offsetof(MenuFeature_t, sections) == 4 && offsetof(MenuFeature_t, row) == 8 && offsetof(MenuFeature_t, get) == 12 && offsetof(MenuFeature_t, option) == 16 && offsetof(MenuFeature_t, put) == 20 && offsetof(MenuFeature_t, scan) == 24 && offsetof(MenuFeature_t, scanning) == 28 && offsetof(MenuFeature_t, is_home) == 32 && offsetof(MenuFeature_t, keylock) == 36 && offsetof(MenuFeature_t, monitor) == 40 && offsetof(MenuFeature_t, open) == 44),
                "MenuFeature_t changed: an app built against the old one reads it wrong");
+_Static_assert(sizeof(void *) != 4 || (sizeof(TxPowerFeature_t) == 12 && offsetof(TxPowerFeature_t, size) == 0 && offsetof(TxPowerFeature_t, rev) == 2 && offsetof(TxPowerFeature_t, info) == 4 && offsetof(TxPowerFeature_t, apply) == 8),
+               "TxPowerFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ThemeFeature_t) == 36 && offsetof(ThemeFeature_t, size) == 0 && offsetof(ThemeFeature_t, rev) == 2 && offsetof(ThemeFeature_t, get) == 4 && offsetof(ThemeFeature_t, set) == 8 && offsetof(ThemeFeature_t, reset) == 12 && offsetof(ThemeFeature_t, font_get) == 16 && offsetof(ThemeFeature_t, font_set) == 20 && offsetof(ThemeFeature_t, font_info) == 24 && offsetof(ThemeFeature_t, sysfont_get) == 28 && offsetof(ThemeFeature_t, sysfont_set) == 32),
                "ThemeFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ModRow_t) == 16 && offsetof(ModRow_t, def) == 0 && offsetof(ModRow_t, name) == 4 && offsetof(ModRow_t, ver) == 8 && offsetof(ModRow_t, size) == 10 && offsetof(ModRow_t, id) == 12 && offsetof(ModRow_t, flags) == 13 && offsetof(ModRow_t, shelf) == 14),

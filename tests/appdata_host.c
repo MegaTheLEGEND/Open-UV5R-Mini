@@ -289,6 +289,19 @@ int main(void)
 	ok(APP_Save(123, buf, 8) == 8 && APP_Load(123, out, 8) == 8, "other owner still open");
 	ok(APPDATA_TxLevels(a, 0x04030201, levels), "other save left profiles intact");
 
+	APPDATA_Open(a);
+	gAppsUptimeMs += 6000;
+	ok(APP_Save(123, buf, 8) == 8 && !APPDATA_TxLevels(a, 0x04030201, levels),
+	   "newer unrelated record supersedes the older TX format");
+	s_flash[1][DATA_HEAD] ^= 0xFF;
+	ok(APPDATA_TxLevels(a, 0x04030201, levels), "torn write retains the earlier profile");
+	s_flash[0][DATA_HEAD] ^= 0xFF;
+	ok(!APPDATA_TxLevels(a, 0x04030201, levels), "no profile when both CRCs fail");
+	fresh();
+	APPDATA_Open(a);
+	ok(APP_Save(0x47503131u, profile, 249) == 249 && !APPDATA_TxLevels(a, 0x04030201, levels),
+	   "refuse a truncated profile even with a valid CRC");
+
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;
 }

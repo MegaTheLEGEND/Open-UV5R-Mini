@@ -8,6 +8,7 @@
  * cleared when the power goes: one app's save cannot spend another's, and leaving and opening it again does not reset
  * its own. */
 #include "app/appdata.h"
+#include "app/txprofiles.h"
 #include "app/apps.h"
 #include "driver/extflash.h"
 #include "module/shelf.h"
@@ -60,15 +61,17 @@ static uint32_t crc_of(uint32_t at, uint32_t len)
 }
 
 /* a record as it is there: the magic, a length, and the CRC of its bytes */
-static bool valid_at(uint32_t at, DataHead_t *h)
+static bool valid_at(uint32_t at, const DataHead_t *h)
 {
-	EXTFLASH_Read(at, (uint8_t *)h, sizeof *h);
 	return h->magic == DATA_MAGIC && h->seq && h->len && h->len <= APPDATA_CAPACITY && h->crc == crc_of(at, h->len);
 }
 
 static bool valid(unsigned i, DataHead_t *h)
 {
-	return (s_data.flags & F_HAVE) && valid_at(at_of(i), h);
+	if (!(s_data.flags & F_HAVE))
+		return false;
+	EXTFLASH_Read(at_of(i), (uint8_t *)h, sizeof *h);
+	return valid_at(at_of(i), h);
 }
 
 /* 0 or 1: the newest valid record; -1: neither */
@@ -79,26 +82,31 @@ static int newest(const DataHead_t *a, bool va, const DataHead_t *b, bool vb)
 	return va ? 0 : vb ? 1 : -1;
 }
 
-/* System only. Read one TX POWER+ 1.1 record without changing the open
- * app, its sequence number or its write deadline. No flash reads on PTT. */
+/* System only. The v1 tag identifies an editor regardless of its display
+ * name. Skip unrelated payloads. If one header matches, validate both so
+ * that a newer record under a different key supersedes the old one. */
 bool APPDATA_TxLevels(const void *owner, uint32_t point, uint16_t levels[3])
 {
 	uint32_t lo, hi;
-	uint8_t id, r[10];
+	uint8_t id;
 	DataHead_t a, b;
-	if (!SHELF_DataOf(owner, &lo, &hi, &id))
+	TxProfileRow_t row;
+
+	if (!point || !SHELF_DataOf(owner, &lo, &hi, &id))
 		return false;
-	bool va = valid_at(lo, &a), vb = valid_at(hi, &b);
-	int n = newest(&a, va, &b, vb);
+	EXTFLASH_Read(lo, (uint8_t *)&a, sizeof a);
+	EXTFLASH_Read(hi, (uint8_t *)&b, sizeof b);
+	if (a.key != TXPROFILES_V1_TAG && b.key != TXPROFILES_V1_TAG)
+		return false;
+	int n = newest(&a, valid_at(lo, &a), &b, valid_at(hi, &b));
 	const DataHead_t *h = n ? &b : &a;
-	if (n < 0 || h->key != 0x47503131u || h->len != 250)
+	if (n < 0 || h->key != TXPROFILES_V1_TAG || h->len != sizeof(TxProfiles_t))
 		return false;
-	for (unsigned off = 0; off < 250; off += sizeof r) {
-		EXTFLASH_Read((n ? hi : lo) + DATA_HEAD + off, r, sizeof r);
-		uint32_t f = r[0] | (uint32_t)r[1] << 8 | (uint32_t)r[2] << 16 | (uint32_t)r[3] << 24;
-		if (f == point) {
-			for (unsigned i = 0; i < 3; i++)
-				levels[i] = r[4+i] | (uint16_t)r[7+i] << 8;
+	for (unsigned i = 0; i < TXPROFILES_COUNT; i++) {
+		EXTFLASH_Read((n ? hi : lo) + DATA_HEAD + i * sizeof row, (uint8_t *)&row, sizeof row);
+		if (TXPROFILES_Point(&row) == point) {
+			for (unsigned j = 0; j < 3; j++)
+				levels[j] = TXPROFILES_Get(&row, j);
 			return true;
 		}
 	}

@@ -160,6 +160,4 @@ Session/5/10/15-minute temporary skip and a TEMP SKIP button-map action are impl
 
 ## TX POWER
 
-TX POWER prototype. Meter-based bias settings for normal PTT. PC tests only.
-
-TXP4 cycles [saved TX POWER+ presets at 145 and 435 MHz](TX-POWER.md). One NRFB tested. Other units and frequencies still need measurements.
+The POWER shortcut cycles [three TX POWER+ presets and channel power](TX-POWER.md). One NRFB tested at 145 and 435 MHz with the 1.0.25 TXP4 prototype. The 1.0.26 port has PC and emulator coverage. Hardware tests are pending.
