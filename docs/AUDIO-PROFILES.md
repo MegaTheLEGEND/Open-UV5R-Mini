@@ -87,7 +87,8 @@ Fixed gain can overload the receiver or hide weak stations.
 
 The live line shows **R** for approximate RSSI in dBm, **N** for the noise indicator and **G**
 for the glitch indicator. Compare signals at the same gain. SQL TRIM moves both calibrated
-RSSI thresholds together. It leaves squelch 0 open and the noise and glitch thresholds unchanged.
+RSSI thresholds together on AUTO. A [manual level](TX-LIGHT-SQUELCH.md) takes precedence
+once the editor closes. Squelch 0 stays open. Noise and glitch thresholds are unchanged.
 FADE applies after saving and leaving. It changes how long a drop of 8 dB is tolerated while
 the chip still reports a signal. It does not extend the squelch after a transmission ends.
 

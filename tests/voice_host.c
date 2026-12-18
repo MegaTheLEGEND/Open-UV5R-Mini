@@ -4,8 +4,10 @@
 #include <string.h>
 #include "radio/radio.h"
 #include "radio/voice.h"
+#include "radio/squelch.h"
 
 Vfo_t gVfo;
+SqlLevels_t gSqlLevels;
 static uint16_t rf[128], base[128];
 static unsigned writes, stuck;
 
@@ -71,6 +73,13 @@ int main(void)
 		assert(rf[0x28] == 0x0B40 && rf[0x29] == 0x6A00 && rf[0x31] == 0x010A);
 		restored();
 	}
+	gSqlLevels.open[0] = 17;
+	VOICE_Receive();
+	uint8_t open = 76, close = 70;
+	VOICE_Squelch(&open, &close);
+	assert(open == 76 && close == 70 && rf[0x78] == 0x4C46 && VOICE_FadeTicks() == 20);
+	restored();
+	gSqlLevels.open[0] = 0;
 	gVfo.volume = gVfo.squelch = 0;
 	VOICE_Receive();
 	assert(rf[0x48] == base[0x48] && rf[0x78] == base[0x78]);

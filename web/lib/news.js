@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-18T20:42:00Z', text: 'TX LIGHT and custom thresholds for squelch levels 1 to 9' },
   { at: '2026-12-18T19:00:00Z', text: 'Keep MIC EQ, RX EQ and RX TUNER settings after restart' },
   { at: '2026-12-17T18:00:00Z', text: 'Switched on again while dimming: restarts at once' },
   { at: '2026-12-17T03:00:00Z', text: 'HOME APP: an app can be the home screen' },

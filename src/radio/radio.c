@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
 #include "radio/ax25.h"
 #include "radio/voice.h"
+#include "radio/squelch.h"
 #include "radio/radio.h"
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
@@ -18,6 +19,7 @@
 #include "variant.h"
 
 Vfo_t gVfo;
+SqlLevels_t gSqlLevels = { .gap = 5 };  /* 3 dB */
 
 const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000 };
 const uint8_t  RADIO_StepCount = sizeof RADIO_Steps / sizeof RADIO_Steps[0];
@@ -460,16 +462,25 @@ uint16_t RADIO_ProbeLevel(void)
 bool RADIO_Probing(void) { return s_probe; }
 bool RADIO_ProbeListening(void) { return s_listen; }
 
-/* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
-static void sq_levels(uint8_t *o, uint8_t *c)
+/* The hardware and the scan, tail and CW comparisons use the same pair.
+ * The latter need a reference even at level 0, where audio is always open. */
+static void sq_base(uint8_t sq, uint8_t *o, uint8_t *c)
 {
-	uint8_t sq = gVfo.squelch ? gVfo.squelch : 1u;
-	if (CALIB_Present())
+	uint8_t manual = SQL_Manual(sq);
+	if (manual) {
+		*o = manual;
+		*c = (uint8_t)(manual - gSqlLevels.gap - 1u);
+	} else if (CALIB_Present())
 		CALIB_Squelch(gVfo.freq, sq, o, c);
 	else {
 		*o = (uint8_t)((-127 + 5 * sq + 160) * 2);
 		*c = (uint8_t)(*o - 6u);
 	}
+}
+
+static void sq_levels(uint8_t *o, uint8_t *c)
+{
+	sq_base(gVfo.squelch ? gVfo.squelch : 1u, o, c);
 	VOICE_Squelch(o, c);
 }
 
@@ -697,12 +708,7 @@ static void squelch_levels(void)
 {
 	uint8_t o, c;
 
-	if (CALIB_Present())
-		CALIB_Squelch(gVfo.freq, gVfo.squelch, &o, &c);
-	else {
-		o = (uint8_t)((-127 + 5 * gVfo.squelch + 160) * 2);
-		c = (uint8_t)(o - 6u);
-	}
+	sq_base(gVfo.squelch, &o, &c);
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
 }

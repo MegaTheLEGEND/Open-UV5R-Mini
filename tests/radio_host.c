@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "radio/radio.h"
+#include "radio/squelch.h"
 #include "app/battery.h"
 #include "store/calib.h"
 #include "store/channels.h"
@@ -183,6 +184,32 @@ int main(void)
 	CHECK(!test_pins[PIN_RX_FRONT] && (reg33 & BK4819_GPIO_RX_UHF), "UHF receive front end");
 	CHECK(rxband_f == 44600000u, "and again for UHF (%u)", rxband_f);
 	CHECK(!(reg33 & (BK4819_GPIO_TX_VHF | BK4819_GPIO_TX_UHF)), "no TX path on receive");
+
+	/* Manual levels, including each half dB from -122 through -112. */
+	gVfo.squelch = 3;
+	for (unsigned raw = 76; raw <= 96; raw++) {
+		gSqlLevels.open[2] = (uint8_t)(raw - SQL_MIN_RAW + 1);
+		at(14552000u);
+		CHECK(reg78 == (raw << 8 | (raw - 6)), "VHF SQL %u: %04X", raw, reg78);
+		at(43500000u);
+		CHECK(reg78 == (raw << 8 | (raw - 6)), "UHF SQL %u: %04X", raw, reg78);
+	}
+	gSqlLevels.gap = 2;
+	RADIO_Apply();
+	rssi = 95;
+	ticks(30);
+	CHECK(RADIO_State() == RADIO_RX, "one count below opening");
+	rssi = 96;
+	ticks(8);
+	CHECK(RADIO_State() == RADIO_RX_OPEN, "manual threshold opens");
+	rssi = 93;
+	ticks(30);
+	CHECK(RADIO_State() == RADIO_RX_OPEN, "manual gap holds");
+	rssi = 92;
+	ticks(30);
+	CHECK(RADIO_State() == RADIO_RX, "below manual gap closes");
+	gSqlLevels.gap = 5;
+	gSqlLevels.open[2] = 0;
 
 	/* squelch: closed on noise, opens on a strong signal, closes again */
 	gVfo.squelch = 3;

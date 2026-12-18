@@ -160,6 +160,17 @@ try {
   assert.match(await r.state(), /screen MAIN/);
   assert.deepEqual(await r.audio(), receive);
   console.log('Booted with saved settings before opening any app');
+  // The saved DX trim moves AUTO thresholds. A manual level must stay absolute.
+  const sections = (await readConf(r)).sections;
+  const rows = async name => readSection(r, sections.find(s => s.name === name).id);
+  const level = (await rows('CHANNEL')).find(s => s.name === 'SQUELCH').value;
+  const sql = (await rows('SQL LEVELS')).find(s => s.name === 'SQL ' + level);
+  assert.equal(sql.value, 'AUTO');
+  assert.equal((await putSetting(r, sql.id, 27)).value, '-117.0 DBM');
+  assert.equal(await r.reg('78'), 0x5650); // -117 / -120 dBm, no extra -2 dB
+  await putSetting(r, sql.id, 0);
+  assert.deepEqual(await r.audio(), receive);
+  console.log('Manual squelch overrides RX TUNER trim until AUTO is restored');
   await r.idle(1100); // let both contacts remain up past the boot interlock
   const checkTx = tx => {
     for (const reg of ['13','43','7e']) assert.equal(tx[reg], initial[reg], reg);

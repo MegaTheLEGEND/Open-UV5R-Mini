@@ -119,6 +119,9 @@ and typing: **[docs/RADIO.md](docs/RADIO.md)**.
 
 ## Screenshots
 
+See the emulator screens for [audio and receiver profiles](docs/AUDIO-PROFILES.md) and
+[TX backlight and squelch](docs/TX-LIGHT-SQUELCH.md) in this development build.
+
 Drawn on a PC by the firmware's own screen code (`python tests/ui_preview.py --screenshots`), 4x size.
 
 | Main screen | Receiving, long channel name on B | Typing a frequency | Broadcast FM in the VFO |

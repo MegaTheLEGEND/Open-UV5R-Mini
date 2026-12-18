@@ -1,6 +1,7 @@
 /* Normal FM audio. Keep TX and RX mutually exclusive, including the
  * compander enable which is shared by the two directions. No flash I/O. */
 #include "radio/voice.h"
+#include "radio/squelch.h"
 #include "radio/radio.h"
 #include "driver/bk4819.h"
 
@@ -145,7 +146,8 @@ void VOICE_Receive(void)
 	if (!known(chip))
 		return;
 	equalize(false, chip);
-	tuned = profiles.tuner.preset && TUNE_Apply(&tuning, &profiles.tuner, gVfo.squelch != 0);
+	bool trim = gVfo.squelch && !SQL_Manual(gVfo.squelch);
+	tuned = profiles.tuner.preset && TUNE_Apply(&tuning, &profiles.tuner, trim);
 }
 
 void VOICE_Transmit(void)
@@ -159,7 +161,7 @@ void VOICE_Transmit(void)
 
 void VOICE_Squelch(uint8_t *open, uint8_t *close)
 {
-	if (tuned && gVfo.squelch) {
+	if (tuned && gVfo.squelch && !SQL_Manual(gVfo.squelch)) {
 		int d = TUNE_Values(&profiles.tuner)[T_SQ];
 		*open = TUNE_Shift(*open, d);
 		*close = TUNE_Shift(*close, d);

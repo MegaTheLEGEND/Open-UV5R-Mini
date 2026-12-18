@@ -801,6 +801,13 @@ path selects entry 3 in `7E` and uses `13` for the LNA, mixer and PGA. AFC is by
 bit 4. The trim in half-dB counts moves both RSSI levels in `78`. Noise, glitches and RSSI are
 read from `65`, `63` and `67`. Register tests cannot establish RF sensitivity or selectivity.
 
+[Manual squelch](TX-LIGHT-SQUELCH.md) uses the high byte of `78` for opening and the low byte
+for closing. A count is nominally 0.5 dB from -160 dBm. At -118.5 dBm and a 3 dB gap the pair
+is `534D`. The radio applies RX TUNER's SQL TRIM only to automatic levels during normal FM
+reception. The table lives at external `0xA960` in Open's settings area. Bytes 29 and 30 of
+`0xA900` store the TX light limit and its marker. The backlight uses PB7 for full or off
+and Timer 0 for dimming. The LCD continues drawing while blanked.
+
 **Receive and transmit set-up** (emulated on three radios' calibration and made-up calibration; the stock V0.04 app
 against V0.27 after the init). NRFB writes V0.04's, NRF keeps V0.27's:
 
