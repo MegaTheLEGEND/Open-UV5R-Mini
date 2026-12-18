@@ -13,6 +13,7 @@
 #include "app/flat.h"
 #include "app/apps.h"
 #include "app/appdata.h"
+#include "radio/voice.h"
 #include "app/input.h"
 #include "app/io.h"
 #include "app/light.h"
@@ -3064,10 +3065,62 @@ uint8_t *SCRATCH_Get(uint32_t *len)
 	return gScratch;
 }
 
+/* The existing v1 editors preview changes on the chip themselves. Give
+ * the open editor just its own path, then reload on exit. Never scan
+ * external flash in the receiver loop or on each press of PTT. */
+static unsigned voice_editor(const char *name)
+{
+	static const char names[][10] = {"MIC EQ", "RX EQ", "RX TUNER"};
+	for (unsigned i = 0; name && i < 3; i++) {
+		unsigned j = 0;
+		while (names[i][j] && names[i][j] == name[j])
+			j++;
+		if (!names[i][j] && !name[j])
+			return i + 1;
+	}
+	return VOICE_NONE;
+}
+
+static void voice_load(unsigned editing)
+{
+	VoiceProfiles p = {0};
+	unsigned seen = 0;
+	const ShelfApp_t *a;
+	for (int i = 0; gAppsFlashOk && (a = SHELF_App(i)) != 0; i++) {
+		unsigned id = voice_editor(a->name);
+		if (!id || id == editing)
+			continue;
+		bool duplicate = (seen & (1u << id)) != 0;
+		seen |= 1u << id;
+		const AppDef_t *owner = MODULES_Find(a->id);
+		if (id == VOICE_MIC) {
+			if (duplicate || !APPDATA_Record(owner, VOICE_MIC_TAG, &p.mic, sizeof p.mic))
+				p.mic.preset = 0;
+		} else if (id == VOICE_RX) {
+			if (duplicate || !APPDATA_Record(owner, VOICE_RX_TAG, &p.rx, sizeof p.rx))
+				p.rx.preset = 0;
+		} else if (duplicate || !APPDATA_Record(owner, TUNE_TAG, &p.tuner, sizeof p.tuner))
+			p.tuner.preset = 0;
+	}
+	VOICE_Load(&p);
+}
+
+static void voice_edit(const AppDef_t *a, bool opening)
+{
+	unsigned id = a ? voice_editor(a->name) : VOICE_NONE;
+	if (id || (!opening && a == &APP_UPDATE)) {
+		voice_load(opening ? id : VOICE_NONE);
+		RADIO_Apply();
+	}
+}
+
 bool APP_Background(void (*tick)(bool run))
 {
 	const ModHead_t *h = MODULES_HeadOf(s_leaving);
 
+	/* RX EQ 1.0 hands the receiver back when its background request fails. */
+	if (s_leaving && voice_editor(s_leaving->name) == VOICE_RX)
+		return false;
 	if (s_bg || !h || (!s_bg_mode && h->bss_end - (h->data_start & ~3u) > BG_RAM))
 		return false;
 	s_bg = s_leaving;
@@ -3100,6 +3153,7 @@ static void app_leave(const AppDef_t *a)
 	LIGHT_Reset(s_light_on);          /* the flashlight and LEDs off, the backlight as it was (app/light.c) */
 	RF_Reset(a);
 	APPDATA_Reset(a);                    /* its bytes stay in the flash, but not open to it any more (app/appdata.c) */
+	voice_edit(a, false);
 	if (a && s_bg != a)
 		APPTX_End();
 	FMGLUE_AppBlocks(2, a && s_bg == a ? 3 : 0);   /* its memory: the background's now, or given back */
@@ -3295,6 +3349,7 @@ static void app_open(const AppDef_t *a)
 	IO_Open(a);                          /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(a);                          /* and the radio, if it declares APP_RF (app/rf.c) */
 	APPDATA_Open(a);                     /* and its own bytes in the flash, if it is on the shelf (app/appdata.c) */
+	voice_edit(a, true);
 	LAUNCH_Opening(a);                   /* a message another app left for it (app/launch.c) */
 	a->enter();
 	{
@@ -3626,10 +3681,15 @@ static void menu_delete(void)
 		s_menu_say = "PRESS IT ON THE RADIO";
 		return;
 	}
+	unsigned editor = a ? voice_editor(a->name) : VOICE_NONE;
 	s_menu_say = UPD_Delete(a);
 	if (s_menu_say) {
 		RADIO_Beep(400, 120);
 		return;
+	}
+	if (editor) {
+		voice_load(VOICE_NONE);
+		RADIO_Apply();
 	}
 	s_menu_say = "DELETED";
 	if (!sec_len(s_menu_sec))
@@ -4538,6 +4598,8 @@ void APP_Init(void)
 		NAME_Load();
 	}
 	BK4819_Filters();                    /* once: NRFB's per-radio filter sets, from the calibration just read */
+	if (!s_home_skip)
+		voice_load(VOICE_NONE);
 	ADC_Init();
 	BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
 	RADIO_Init();
@@ -4926,6 +4988,7 @@ static void sleep_enter(void)
 	LIGHT_Reset(s_light_on);          /* the lights, and the backlight as it was (app/light.c) */
 		RF_Reset(s_app);
 		APPDATA_Reset(s_app);
+		voice_edit(s_app, false);
 		s_paused = s_sleep_paused = true;
 	}
 	s_blink_ms = 0;
@@ -5467,6 +5530,7 @@ static void call_tick(bool ptt)
 	IO_Open(s_app);                      /* and the pins, the wire and the clock (app/io.c) */
 	RF_Open(s_app);                      /* and the radio, if it declares APP_RF (app/rf.c) */
 	APPDATA_Open(s_app);                 /* and its own bytes again (app/appdata.c) */
+	voice_edit(s_app, true);
 	s_app->enter();
 	s_redraw = true;
 }
@@ -5738,7 +5802,7 @@ void APP_Tick(void)
 		light_wake();
 		gTotTx.tot_hit = false;
 		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
-		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartTx();
+		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartVoice();
 		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
 		else {
@@ -5831,7 +5895,7 @@ void APP_Tick(void)
 		                         RADIO_State() == RADIO_TX, APP_TICK_MS);
 		if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
 			dw_end();
-			RADIO_StartTx();
+			RADIO_StartVoice();
 			if (DEBUG_ON)
 				note("TX BY VOX", COLOR_WARN);
 		} else if (v == VOX_STOP)
@@ -6132,6 +6196,7 @@ void APP_Tick(void)
 	LIGHT_Reset(s_light_on);          /* the lights, and the backlight as it was (app/light.c) */
 		RF_Reset(s_app);
 		APPDATA_Reset(s_app);
+		voice_edit(s_app, false);
 		s_paused = true;
 		s_pause_ms = 0;
 		if (s_asleep)

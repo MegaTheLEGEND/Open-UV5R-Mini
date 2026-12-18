@@ -788,6 +788,19 @@ there. With no calibration (blank, or the external flash not read) ours gives se
 this is inferred: its code reads the four bytes from a RAM block with `& 7` and no check, so a blank flash gives 7 if
 that block is a copy of the flash. The blank-flash case was not emulated.
 
+**[FM audio profiles](AUDIO-PROFILES.md)** use the tables above for 300 Hz and 3 kHz.
+The [BK4819 register list](https://alfaexploit.com/files/BK4819V3Registers_List_20201218.pdf)
+describes the filter bypass bits in `2B`, the shared compander switch in `31` bit 3 and the ratios in
+`28` and `29`. Restore the RX fields before applying TX gain or compression. Apply RX gain to
+the fresh `48` after a retune. The FM settings are global. A missing or invalid record leaves the
+radio's own settings in place.
+
+RX TUNER uses `43` bits 14:12 and 11:9 for the normal and weak-signal filters. Bit 5 doubles
+the nominal widths on a wide channel. The lower nine bits stay with the channel. The fixed gain
+path selects entry 3 in `7E` and uses `13` for the LNA, mixer and PGA. AFC is bypassed with `73`
+bit 4. The trim in half-dB counts moves both RSSI levels in `78`. Noise, glitches and RSSI are
+read from `65`, `63` and `67`. Register tests cannot establish RF sensitivity or selectivity.
+
 **Receive and transmit set-up** (emulated on three radios' calibration and made-up calibration; the stock V0.04 app
 against V0.27 after the init). NRFB writes V0.04's, NRF keeps V0.27's:
 
