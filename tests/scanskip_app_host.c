@@ -5,6 +5,7 @@
 #include "radio/scan.h"
 #include "radio/radio.h"
 #include "store/settings.h"
+#include "store/calib.h"
 #include "app/keys.h"
 #include "ui/theme.h"
 #define APP_TICK_MS 10u
@@ -53,6 +54,7 @@ static void scan_start(int dir) { SCAN_Start(dir, SCAN_RESUME_CARRIER, APP_TICK_
 static void scan_hop(void) { hops++; }
 static void key_main(KEY_Code_t k) { (void)k; }
 static void lamp_step(void) { }
+static const char *power_shortcut(void) { return NULL; }
 static void menu_change(int menu, int dir) { (void)menu; (void)dir; }
 static void channel_keep(void) { }
 static void light_wake(void) { }

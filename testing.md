@@ -819,3 +819,19 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 - [-] A BT_Raw app (APRS KISS 1.91) with `addr` = 2 is found by a Garmin MARQ Aviator Gen 2 (Connect IQ 6.0.4), which connects and runs KISS over BLE (NRF, SA0RUN, per the pull request; not tried by the maintainer)
 - [ ] `addr` = 1 (static random): the same app is found by a phone (nRF Connect) and by the watch, and its address differs from the serial link's
 - [ ] `addr` = 0 (default): as before, BITCHAT beside the remote still connects, and the advert is still not found by the Garmin watch
+
+## TX POWER
+
+- [ ] Repeat the prototype measurements on the 1.0.26 port with TX POWER+ 1.2. Check saved slots after a cold start.
+
+- [x] TXP4 on one NRFB. Check L/M/H/P at 145 and 435 MHz HIGH. Adjust 435 MHz L and M, save each and recall after reopening TX POWER+. See [measurements](docs/TX-POWER.md).
+
+- [ ] TXP4 on NRFB after reboot. With three saved TX POWER+ slots, hold 6, use F then 6 and try mapped POWER. Check L/M/H/P/L and the measured output at each step. Check short digit entry and the HIGH/LOW toggle on an unconfigured point.
+- [ ] Change TX frequency or channel power with an override active. Check the ! indicator and TX refusal. Clear with app key 4. Check receive-only channels stay receive-only.
+
+- [x] TXP3 and TX POWER+ 1.1 on one NRFB V1.7 at 145.000 MHz HIGH. Measure the [profile settings](docs/TX-POWER.md) with manual PTT. Save slots 1–3, reopen the app and check each recalled code on screen.
+- [ ] Power cycle, verify channel power at startup, recall each saved slot and repeat RF measurements. Check key 4 against the unmodified channel.
+
+- [ ] TX POWER on NRFB. Check TX lock, offsets, power cycling, saved points and reset. Measure output and harmonics into a rated load for each point and battery state.
+
+- [ ] TX POWER+ on NRFB. Check 1 through 4, calibration, save and reopen, reset on reboot, mismatched TX frequency lockout and legacy app coexistence. Verify bias and both gain fields on a rated load. Measure fundamental and harmonics on VHF and UHF before assigning target levels.

@@ -213,7 +213,9 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 	x = (uint8_t)(pill(x, y, mode, c) - 3 + gap);
 	if (!s->wfm) {                       /* WFM is receive only: no power letter, and no squelch */
 		x = (uint8_t)(pill(x, y, s->narrow ? "N" : "W", c) - 3 + gap);
-		x = (uint8_t)(pill(x, y, s->high_power ? "H" : "L", active && s->high_power ? COLOR_WARN : c) - 3 + gap);   /* power as a letter */
+		char power[2] = { s->power_letter ? s->power_letter : 'L', 0 };
+		bool warn = power[0] != 'L' && power[0] != 'M';
+		x = (uint8_t)(pill(x, y, power, active && warn ? COLOR_WARN : c) - 3 + gap);
 	}
 	if (s->shift)
 		x = (uint8_t)(pill(x, y, s->shift > 0 ? "+" : "-", c) - 3 + gap);
@@ -386,7 +388,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			UI_PrintString(l2, bx, (uint8_t)(y + big + 8), freq_color(s, active), COLOR_BG, 1);
 		}
 	}
-	if (full || active != was || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->high_power != o->high_power
+	if (full || active != was || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->power_letter != o->power_letter
 	    || s->squelch != o->squelch
 	    || differ(s->mode, o->mode)
 	    || s->shift != o->shift || s->tone_kind != o->tone_kind || differ(s->tone, o->tone))

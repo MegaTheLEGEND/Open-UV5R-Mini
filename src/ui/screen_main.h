@@ -32,7 +32,8 @@ typedef struct {
 	uint8_t  tone_kind;     /* UI_TONE_* */
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
-	bool     narrow, high_power;
+	bool     narrow;
+	char     power_letter;  /* channel H/L, profile L/M/H/P, custom C or locked ! */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
 	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */

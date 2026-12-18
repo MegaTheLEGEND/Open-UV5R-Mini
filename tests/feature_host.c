@@ -8,6 +8,9 @@
  *  - the layout an app reads is pinned: the table's size and the member count go together, and the static asserts in
  *    app/input.h would stop the build if they did not. */
 #include <stdio.h>
+#include "radio/txpower.h"
+const TxPowerApi RADIO_GAIN_API = { sizeof(TxPowerApi), 1, 0, 0 };
+const TxPowerApi RADIO_POWER_API = { sizeof(TxPowerApi), 1, 0, 0 };
 #include <stddef.h>
 #include "app/appdata.h"
 #include "app/input.h"

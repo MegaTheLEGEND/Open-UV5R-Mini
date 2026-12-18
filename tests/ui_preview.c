@@ -136,7 +136,7 @@ int main(int argc, char **argv)
 	memset(&v, 0, sizeof v);
 	side(&v.side[0], 14652000u, "", UI_TONE_NONE, "");
 	side(&v.side[1], 44600625u, "CH-003 PMR3", UI_TONE_CTCSS, "88.5");
-	v.side[0].high_power = true;
+	v.side[0].power_letter = 'H';
 	v.side[1].narrow = true;
 	v.side[0].meter = 1;
 	v.side[0].squelch = 3; v.side[1].squelch = 5; v.battery = 3;
@@ -145,6 +145,14 @@ int main(int argc, char **argv)
 	UI_MainDraw(&v, true);
 	snprintf(path, sizeof path, "%s/main_idle.ppm", dir);
 	dump(path);
+	for (const char *level = "LMHP"; *level; ++level) {
+		v.side[0].power_letter = *level;
+		UI_MainDraw(&v, false);
+		snprintf(path, sizeof path, "%s/power_%c.ppm", dir, *level);
+		dump(path);
+	}
+	v.side[0].power_letter = 'H';
+	UI_MainDraw(&v, false);
 	{
 		/* channel mode with names (DISPLAY: NAME), as app.c side_view fills it: the name large, number and frequency small */
 		UiMain_t n;
@@ -152,12 +160,12 @@ int main(int argc, char **argv)
 		memset(&n, 0, sizeof n);
 		side(&n.side[0], 14655000u, "005 146.550", UI_TONE_NONE, "");
 		strcpy(n.side[0].big, "SIMPLEX");
-		n.side[0].high_power = true;
+		n.side[0].power_letter = 'H';
 		n.side[0].meter = 1;
 		side(&n.side[1], 44200000u, "012 442.000", UI_TONE_CTCSS, "100.0");
 		strcpy(n.side[1].big, "RPT 70CM");
 		n.side[1].shift = 1;
-		n.side[1].high_power = true;
+		n.side[1].power_letter = 'H';
 		n.side[0].squelch = 3; n.side[1].squelch = 9; n.battery = 4;
 		n.bottom_color = COLOR_DIM;
 		UI_MainDraw(&n, true);
@@ -263,7 +271,7 @@ int main(int argc, char **argv)
 		w = v;
 		side(&w.side[0], 14652000u, "", UI_TONE_NONE, "");
 		side(&w.side[1], 46256250u, "CH-003 OPEN", UI_TONE_CTCSS, "100.0");
-		w.side[0].high_power = w.side[1].high_power = true;
+		w.side[0].power_letter = w.side[1].power_letter = 'H';
 		w.side[0].meter = 0;
 		w.side[1].shift = 1;
 		w.active = 0;

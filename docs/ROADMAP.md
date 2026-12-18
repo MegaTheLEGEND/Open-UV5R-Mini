@@ -157,3 +157,9 @@ firmware: they are never in the repo.
 
 Session/5/10/15-minute temporary skip and a TEMP SKIP button-map action are implemented locally.
 [Behavior, capacity and validation](TEMPORARY-SKIP.md). Physical-radio testing is pending.
+
+## TX POWER
+
+TX POWER prototype. Meter-based bias settings for normal PTT. PC tests only.
+
+TXP4 cycles [saved TX POWER+ presets at 145 and 435 MHz](TX-POWER.md). One NRFB tested. Other units and frequencies still need measurements.

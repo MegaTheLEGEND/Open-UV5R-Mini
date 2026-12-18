@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
 #include "radio/ax25.h"
 #include "radio/radio.h"
+#include "radio/txpower.h"
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
 #endif
@@ -866,7 +867,39 @@ static uint32_t tx_freq(void)
 	return gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq;
 }
 
-static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw)
+/* A measured setting belongs to one TX frequency and gain. Never fall back
+ * to full output when changing VFO, using a repeater or starting another app. */
+static uint32_t s_point;
+static uint8_t s_bias, s_tx_gain;
+static char s_level;
+
+static bool gain_valid(unsigned gain, unsigned factory)
+{
+	return gain <= 63u && (gain >> 3) <= ((factory >> 3) & 7u) && (gain & 7u) <= (factory & 7u);
+}
+
+static uint8_t tx_gain(void)
+{
+	uint8_t factory = CALIB_PaGain(gVfo.power);
+	return s_bias ? (uint8_t)((factory & 0xC0u) | s_tx_gain) : factory;
+}
+
+static uint32_t power_point(uint32_t f)
+{
+	return f | (gVfo.power == POWER_LOW ? 0x80000000u : 0u);
+}
+
+static uint32_t power_info(uint32_t *active)
+{
+	uint32_t f = tx_freq();
+	uint8_t max = CALIB_Present() ? CALIB_PaBias(f, gVfo.power) : 0;
+
+	if (active)
+		*active = !s_bias || s_point == power_point(f) ? s_bias : 256u;
+	return max == 255 ? 0 : max;
+}
+
+static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw, bool check_profile)
 {
 	Band_t b = band_of(f);
 	const char *why;
@@ -894,24 +927,108 @@ static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw)
 		return "NO TX: CALIB 0";
 	/* An erased endpoint is not a measured CW power setting (the p3 build's check). Voice admits 0xFF as before: this is
 	 * not a calibration-integrity check. */
+	if (check_profile && s_bias && (s_point != power_point(f) || bias == 255 || s_bias > bias ||
+	                                !gain_valid(s_tx_gain, CALIB_PaGain(gVfo.power))))
+		return "TX POWER PROFILE";
 	if (cw && bias == 0xFFu)
 		return "NO CW: CALIB FF";
 	return 0;
 }
 
+static uint32_t gain_info(uint32_t *active)
+{
+	uint32_t bias = power_info(active);
+	if (active && *active)
+		*active = *active == 256u ? 0xFFFFu : *active | ((unsigned)s_tx_gain << 8);
+	return bias ? bias | ((unsigned)(CALIB_PaGain(gVfo.power) & 63u) << 8) : 0;
+}
+
+static bool gain_apply(uint32_t point, unsigned setting)
+{
+	unsigned bias = setting & 255u;
+	if (!gain_valid(setting >> 8, CALIB_PaGain(gVfo.power)) || (!bias && setting))
+		return false;
+	if (s_state == RADIO_TX || s_cw_tx.active)
+		return false;
+	if (point || bias) {
+		if (!bias || point != power_point(tx_freq()) || bias > power_info(0) ||
+		    tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false, false))
+			return false;
+	}
+	s_level = 0;
+	s_point = point;
+	s_bias = (uint8_t)bias;
+	s_tx_gain = (uint8_t)(setting >> 8);
+	return true;
+}
+
+uint32_t RADIO_TxPoint(void)
+{
+	return power_point(tx_freq());
+}
+
+char RADIO_PowerLetter(uint32_t point)
+{
+	if (point != s_point)
+		return s_bias ? '!' : 0;
+	return s_level ? s_level : s_bias ? 'C' : 0;
+}
+
+/* The channel stays HIGH or LOW. Only the temporary PA override changes.
+ * Never clear a mismatched or unrecognised setting on a shortcut press. */
+const char *RADIO_NextPower(const uint16_t levels[3])
+{
+	static const char *const names[] = { "POWER L", "POWER M", "POWER H", "POWER P" };
+	uint32_t point = RADIO_TxPoint(), active;
+	unsigned limit = gain_info(&active);
+	if (active == 0xFFFFu)
+		return "PROFILE LOCKED";
+	if (!levels || !levels[0] || !levels[1] || !levels[2])
+		return active ? "CHECK TX POWER+" : 0;
+	unsigned next = 0;
+	for (unsigned i = 0; i < 3; i++) {
+		unsigned v = levels[i];
+		if (!(v & 255u) || (v & 255u) > (limit & 255u) || !gain_valid(v >> 8, limit >> 8))
+			return "INVALID PROFILE";
+		for (unsigned j = 0; j < i; j++)
+			if (v == levels[j])
+				return "DUPLICATE PROFILE";
+		if (v == active)
+			next = i + 1;
+	}
+	if (active && !next)
+		return "CHECK TX POWER+";
+	if (tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false, false) ||
+	    !gain_apply(next == 3 ? 0 : point, next == 3 ? 0 : levels[next]))
+		return "POWER REFUSED";
+	s_point = point;
+	s_level = "LMHP"[next];
+	return names[next];
+}
+
+static bool power_apply(uint32_t point, unsigned bias)
+{
+	if (bias > 255u)
+		return false;
+	return gain_apply(point, bias ? bias | ((unsigned)(CALIB_PaGain(gVfo.power) & 63u) << 8) : 0);
+}
+
+const TxPowerApi RADIO_GAIN_API = { sizeof(TxPowerApi), 1, gain_info, gain_apply };
+const TxPowerApi RADIO_POWER_API = { sizeof(TxPowerApi), 1, power_info, power_apply };
+
 const char *RADIO_TxRefusal(void)
 {
-	return tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false);
+	return tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false, true);
 }
 
 const char *RADIO_TxRefusalAt(uint32_t freq)
 {
-	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, false);
+	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, false, true);
 }
 
 const char *RADIO_CwTxRefusalAt(uint32_t freq)
 {
-	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, true);
+	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, true, true);
 }
 
 bool RADIO_TxAllowed(void) { return RADIO_TxRefusal() == 0; }
@@ -943,7 +1060,7 @@ bool RADIO_StartTx(void)
 	}
 	BK4819_TxMute(false);
 	BK4819_TxOn();
-	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));
+	BK4819_SetPa(s_bias ? s_bias : CALIB_PaBias(tx_freq(), gVfo.power), tx_gain());
 	IO_LedTx(true);
 	return true;
 }
@@ -1080,8 +1197,8 @@ bool RADIO_CwPrepare(void)
 		s_cw_tx.r40 = BK4819_ReadRegister(BK4819_REG_40);
 		s_cw_tx.r50 = BK4819_ReadRegister(BK4819_REG_50);
 		s_cw_tx.r58 = BK4819_ReadRegister(BK4819_REG_58);
-		s_cw_tx.bias = CALIB_PaBias(tx_freq(), gVfo.power);
-		s_cw_tx.gain = CALIB_PaGain(gVfo.power);
+		s_cw_tx.bias = s_bias ? s_bias : CALIB_PaBias(tx_freq(), gVfo.power);
+		s_cw_tx.gain = tx_gain();
 		s_cw_tx.active = true;
 		s_rx_asleep = s_probe = s_listen = false;
 		s_probe_band = (Band_t)0xFF;

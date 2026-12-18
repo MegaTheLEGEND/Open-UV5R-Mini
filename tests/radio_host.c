@@ -2,6 +2,7 @@
  * Checks the transmit guard (amateur bands only, never airband or AM, never with RADIO_ENABLE_TX 0), the band switch
  * outputs, and the squelch opening and closing on the RSSI. */
 #include <stdio.h>
+#include "radio/txpower.h"
 #include <string.h>
 #include "radio/radio.h"
 #include "app/battery.h"
@@ -686,6 +687,81 @@ int main(void)
 		CHECK(!tx_tones_on && !tx_mon && !RADIO_TxToneOn(), "transmit end stops a tone");
 	} else
 		CHECK(!RADIO_ENABLE_TX, "TX at 145.52 MHz");
+
+	if (RADIO_ENABLE_TX) {
+		uint32_t point = 14552000u | 0x80000000u;
+		gVfo.power = POWER_LOW;
+		at(14552000u);
+		CHECK(RADIO_POWER_API.info(NULL) == 149, "LOW ceiling");
+		CHECK(!RADIO_POWER_API.apply(point, 150) && !RADIO_POWER_API.apply(point, 0), "invalid bias");
+		CHECK(RADIO_POWER_API.apply(point, 31) && RADIO_StartTx() && reg36 == 0x1FD7, "profile TX");
+		CHECK(!RADIO_POWER_API.apply(0, 0), "no live changes");
+		RADIO_EndTx();
+		gVfo.tx_freq = 14553000u;
+		CHECK(!RADIO_StartTx(), "offset blocks unmatched profile");
+		gVfo.tx_freq = 0;
+		gVfo.power = POWER_HIGH;
+		CHECK(!RADIO_StartTx(), "gain mismatch");
+		CHECK(RADIO_POWER_API.apply(14552000u, 57) && RADIO_StartTx() && reg36 == 0x39FF, "high profile");
+		RADIO_EndTx();
+		CHECK(RADIO_POWER_API.apply(0, 0), "reset profile");
+		uint32_t active;
+		CHECK(RADIO_GAIN_API.info(&active) == 0x3FD7 && !active, "high range");
+		/* Replay the three measured codes against the mock HIGH channel.
+		 * Check the register word, not RF output. This fixture has a bias ceiling of 215. */
+		static const uint16_t profiles[][2] = {
+			{0x0101, 0x01C1}, {0x0501, 0x01C5}, {0x3FCD, 0xCDFF}
+		};
+		for (unsigned i = 0; i < sizeof profiles / sizeof profiles[0]; i++) {
+			CHECK(RADIO_GAIN_API.apply(14552000u, profiles[i][0]) && RADIO_StartTx() &&
+			      reg36 == profiles[i][1], "TX POWER+ profile register");
+			RADIO_EndTx();
+		}
+		CHECK(RADIO_GAIN_API.apply(0, 0) && RADIO_StartTx() && reg36 == 0xD7FF, "restore local HIGH");
+		RADIO_EndTx();
+		const uint16_t levels[] = {0x101,0x501,0x3FCD};
+		CHECK(!RADIO_NextPower(NULL), "no profiles: channel toggle");
+		for (unsigned i = 0; i < 4; i++) {
+			CHECK(RADIO_NextPower(levels) && RADIO_PowerLetter(RADIO_TxPoint()) == "LMHP"[i] &&
+			      RADIO_StartTx() && reg36 == (i == 3 ? 0xD7FF : profiles[i][1]), "key 6 cycle");
+			RADIO_EndTx();
+		}
+		CHECK(RADIO_NextPower(levels) && RADIO_PowerLetter(RADIO_TxPoint()) == 'L', "wrap");
+		CHECK(RADIO_NextPower(NULL) && RADIO_PowerLetter(RADIO_TxPoint()) == 'L', "no silent fallback");
+		gVfo.power = POWER_LOW;
+		CHECK(RADIO_NextPower(levels) && RADIO_PowerLetter(RADIO_TxPoint()) == '!' && !RADIO_StartTx(), "locked");
+		gVfo.power = POWER_HIGH;
+		CHECK(RADIO_GAIN_API.apply(0, 0), "clear shortcut");
+		CHECK(!RADIO_GAIN_API.apply(14552000u, 0x4010) && !RADIO_GAIN_API.apply(14552000u, 0x100),
+		      "control bits and zero bias refused");
+		CHECK(RADIO_GAIN_API.apply(14552000u, 0x0B11) && RADIO_StartTx() && reg36 == 0x11CB, "high gains 1,3");
+		CHECK(!RADIO_GAIN_API.apply(0, 0), "locked while transmitting");
+		RADIO_EndTx();
+		gVfo.power = POWER_LOW;
+		CHECK(RADIO_GAIN_API.info(&active) == 0x1795 && active == 0xFFFF && !RADIO_StartTx(), "mismatch");
+		CHECK(!RADIO_GAIN_API.apply(point, 0x1801) && !RADIO_GAIN_API.apply(point, 0x96), "LOW limits");
+		for (unsigned g = 0; g < 64; g++) {
+			bool allowed = (g >> 3) <= 2;
+			CHECK(RADIO_GAIN_API.apply(point, (g << 8) | 9) == allowed, "gain range");
+			if (allowed) {
+				CHECK(RADIO_StartTx() && reg36 == (0x09C0 | g), "preserve control bits");
+				RADIO_EndTx();
+			}
+		}
+		/* An AM receive session between two transmissions must leave both TX gains intact. */
+		uint8_t old_mod = gVfo.mod;
+		bool old_fix = gRadioAmFix;
+		gRadioAmFix = true;
+		gVfo.mod = MOD_AM;
+		RADIO_Apply();
+		gVfo.mod = old_mod;
+		RADIO_Apply();
+		gRadioAmFix = old_fix;
+		CHECK(RADIO_GAIN_API.info(&active) == 0x1795 && active == 0x1709 &&
+		      RADIO_StartTx() && reg36 == 0x09D7, "TX gains survive AM fix");
+		RADIO_EndTx();
+		CHECK(RADIO_GAIN_API.apply(0, 0), "clear gains");
+	}
 
 	/* transmit guard */
 	gVfo.power = POWER_LOW;

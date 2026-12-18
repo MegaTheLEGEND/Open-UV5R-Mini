@@ -47,6 +47,7 @@
 #include "app/program.h"
 #include "app/version.h"
 #include "radio/radio.h"
+#include "radio/txpower.h"
 #include "radio/dualwatch.h"
 #include "radio/dtmfseq.h"
 #include "radio/morse.h"
@@ -680,7 +681,10 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
-	u->high_power = vf->power == POWER_HIGH;
+	uint32_t point = (vf->tx_freq ? vf->tx_freq : vf->freq) | (vf->power == POWER_LOW ? 0x80000000u : 0);
+	u->power_letter = RADIO_PowerLetter(point);
+	if (!u->power_letter)
+		u->power_letter = vf->power == POWER_HIGH ? 'H' : 'L';
 	u->rx_only = vf->rx_only;
 	u->squelch = vf->squelch;
 	u->shift = (int8_t)(!vf->tx_freq || vf->tx_freq == vf->freq ? 0 : vf->tx_freq > vf->freq ? 1 : -1);
@@ -2584,7 +2588,6 @@ static bool key_fn(KEY_Code_t k, bool held)
 	case KEY_5: app_open(MODULES_Find(MOD_SPECTRUM)); return true;
 	case KEY_6:
 		key_action(KA_POWER);
-		note(gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH", COLOR_INFO);
 		return true;
 	case KEY_7:                          /* VOX on / off (stock setting 0x3A): F then 7 only, never 7 held, which a
 	                                      * slow 7 typed first did by accident (Sean, 2026-11-27) */
@@ -4634,6 +4637,23 @@ static bool tx_busy_locked(void)
 #define EQ_HOLD_MS   500u
 #define EQ_DOUBLE_MS 300u
 
+/* Consult the saved slots only on a POWER shortcut, never on a display tick. */
+static const char *power_shortcut(void)
+{
+	static const char name[] = "TX POWER+";
+	const ShelfApp_t *app;
+	uint16_t levels[3];
+	for (int i = 0; (app = SHELF_App(i)) != 0; i++) {
+		unsigned j = 0;
+		while (name[j] && app->name[j] == name[j])
+			j++;
+		if (!name[j] && !app->name[j] &&
+		    APPDATA_TxLevels(MODULES_Find(app->id), RADIO_TxPoint(), levels))
+			return RADIO_NextPower(levels);
+	}
+	return RADIO_NextPower(0);
+}
+
 static void key_action(uint8_t a)
 {
 	switch (a) {
@@ -4649,7 +4669,16 @@ static void key_action(uint8_t a)
 	case KA_VM:    key_main(KEY_ACT_VM); break;
 	case KA_BW:    key_main(KEY_ACT_BW); break;
 	case KA_LAMP:  lamp_step(); break;
-	case KA_POWER: menu_change(M_POWER, 0); RADIO_Apply(); break;
+	case KA_POWER: {
+		const char *msg = power_shortcut();
+		if (!msg) {
+			menu_change(M_POWER, 0);
+			RADIO_Apply();
+			msg = gVfo.power == POWER_LOW ? "POWER LOW" : "POWER HIGH";
+		}
+		note(msg, COLOR_INFO);
+		break;
+	}
 	case KA_DW:    menu_change(M_DW, 0); break;
 	case KA_LOCK:
 		gStock.raw[SET_KEY_LOCK] = 1;
