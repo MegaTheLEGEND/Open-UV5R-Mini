@@ -783,6 +783,20 @@ acquisition still need hardware validation, as does NRFB reception.
 Full `make check` passed on Linux. The earlier native macOS run stopped at Clang's ELF section
 error in `appdata.c`. No update/core, storage layout, channel ABI or font asset changes.
 
+## Battery life (branch battery-life, 2026-12-18)
+
+People said the battery dies fast. Three changes, none tried on a radio. Emulator: `node tests/dark_emu.mjs`, `node tests/sleep_emu.mjs`. No current was measured: the best check is the voltage of a full pack left on the main screen (backlight timeout 5 S, SLEEP OFF, BAT SAVE OFF, BLUETOOTH OFF) for some hours, against the same on the build before.
+
+- [ ] The CPU rests between ticks while awake: keys (including held and double presses), PTT, the volume and every menu feel as before; no key is lost or doubled
+- [ ] TASK MANAGER (SYSTEM) shows a lower CPU load awake on the main screen than before
+- [ ] Transmit, receive, scan, dual watch and tone scan behave as before (audio has no gaps or clicks)
+- [ ] Backlight off after its timeout: the screen is dark and stays dark when something changes (a signal on the other side, the clock, the battery)
+- [ ] A key lights it again with the whole screen drawn at once, no half-drawn or old picture; after a long dark (more than 5 s, the panel sleeps) it comes back within a fraction of a second
+- [ ] The last 10 s before SLEEP: the backlight still blinks and shows the screen
+- [ ] The remote control (RADIOMON or the web page) shows the screen and its picture while the backlight is off, and keeps updating
+- [ ] An app that dims or switches the backlight off (LAMP, a clock app) still shows its screen when it lights it
+- [ ] The percent: full pack 100, a pack left on the radio for hours falls roughly evenly; near 3.4 V a cell it reads under 10 %; BATTERY LOW and the empty-battery sleep still come at the same voltages as before
+
 ## Larger app storage records
 
 - [ ] Save and reload a 4076-byte record after power-off on NRF and NRFB.
