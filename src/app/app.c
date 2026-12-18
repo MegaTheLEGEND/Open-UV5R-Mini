@@ -1540,34 +1540,52 @@ static int power_index(void)
 	return s_mr && gVfo.tx_slot && gVfo.tx_slot <= 4 ? gVfo.tx_slot + 2 : gVfo.power == POWER_LOW;
 }
 
-/* Look up the two original HIGH records by the band of the TX frequency.
- * Never read app storage from a display tick or a TX check. */
+static uint32_t power_band(void)
+{
+	return TXPOWER_Band(gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq);
+}
+
+/* A zero slot in a valid editor row is unused. Fill those slots from
+ * the firmware and return the bit mask of overrides, or an error. */
+enum { LEVELS_INVALID = -2, LEVELS_MULTIPLE = -1 };
+
 static int power_levels(uint16_t levels[3])
 {
+	uint32_t band = power_band();
+	const uint16_t *defaults = TXPOWER_Defaults(band);
 	const ShelfApp_t *app;
-	uint32_t band = TXPOWER_Band(gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq);
-	uint16_t candidate[3];
-	int found = 0;
+	bool found = false;
+	int edited = 0;
 
-	if (!band)
+	if (!defaults)
 		return 0;
 	for (int i = 0; (app = SHELF_App(i)) != 0; i++) {
-		if (!APPDATA_TxLevels(MODULES_Find(app->id), band, candidate))
+		int row = APPDATA_TxLevels(MODULES_Find(app->id), band, levels);
+		if (row < 0)
+			return LEVELS_INVALID;
+		if (!row)
 			continue;
 		if (found)
-			return -1;
-		for (unsigned n = 0; n < 3; n++)
-			levels[n] = candidate[n];
-		found = 1;
+			return LEVELS_MULTIPLE;
+		found = true;
 	}
-	return found;
+	for (unsigned i = 0; i < 3; i++) {
+		if (found && levels[i])
+			edited |= 1 << i;
+		else
+			levels[i] = defaults[i];
+	}
+	return edited;
+}
+
+static bool editor_slot(int edited, unsigned slot)
+{
+	return edited > 0 && slot >= 1 && slot <= 3 && (edited & (1 << (slot - 1)));
 }
 
 static int power_count(void)
 {
-	uint16_t levels[3];
-	return s_mr && (gVfo.tx_slot || (!gVfo.rx_only && power_levels(levels) == 1 &&
-	       levels[0] && levels[1] && levels[2])) ? 7 : 3;
+	return s_mr && (gVfo.tx_slot || (!gVfo.rx_only && power_band())) ? 7 : 3;
 }
 
 static uint8_t tsave_index(void) { return gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0; }
@@ -1698,6 +1716,12 @@ static const char *menu_value(int i, char *b)
 
 static void channel_show(int n);
 
+static uint8_t power_record(int edited)
+{
+	unsigned slot = gVfo.tx_slot;
+	return (uint8_t)(slot && slot < 4 && !editor_slot(edited, slot) ? slot + CHANNEL_BUILTIN_OFFSET : slot);
+}
+
 #if SETTINGS_ENABLE_SAVE
 /* the working VFO as a channel record (the name kept when the slot had one) */
 static int channel_write(int n)
@@ -1723,13 +1747,17 @@ static int channel_write(int n)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	return CHANNEL_SaveProfile((uint16_t)n, &c, c.tx ? gVfo.tx_slot : 0);
+	uint16_t levels[3];
+	int edited = c.tx && gVfo.tx_slot && gVfo.tx_slot < 4 ? power_levels(levels) : 0;
+	if (c.tx && gVfo.tx_slot && (edited < 0 || RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH))
+		return -1;
+	return CHANNEL_SaveProfile((uint16_t)n, &c, c.tx ? power_record(edited) : 0);
 }
 
 /* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
  * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
  * following the vfo and not the channel". */
-static bool channel_keep_as(bool power)
+static bool channel_keep_as(int level)
 {
 #if SETTINGS_ENABLE_SAVE
 	Channel_t c;
@@ -1738,7 +1766,7 @@ static bool channel_keep_as(bool power)
 		return true;
 	if (!CHANNEL_Load((uint16_t)s_ch, &c))
 		return false;
-	if (power) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
+	if (level >= 0) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
 		c.low_power = gVfo.power == POWER_LOW;
 		if (gVfo.rx_only)
 			c.tx = 0;
@@ -1751,31 +1779,32 @@ static bool channel_keep_as(bool power)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	if (power)
-		return CHANNEL_SaveProfile((uint16_t)s_ch, &c, gVfo.tx_slot) == 0;
+	if (level >= 0)
+		return CHANNEL_SaveProfile((uint16_t)s_ch, &c, (uint8_t)level) == 0;
 	return CHANNEL_Save((uint16_t)s_ch, &c) == 0;
 #else
-	(void)power;
+	(void)level;
 	return true;
 #endif
 }
 
-static void channel_keep(void) { channel_keep_as(false); }
+static void channel_keep(void) { channel_keep_as(-1); }
 
 /* The menu and mapped POWER key store the same slot on memory channels.
  * A VFO selection only lives in that VFO. */
 static const char *power_choose(unsigned slot, bool next)
 {
-	uint16_t levels[3];
-	int found = power_levels(levels);
-	if (found < 0)
+	uint16_t levels[3] = {0};
+	int edited = power_levels(levels);
+	if (edited == LEVELS_MULTIPLE)
 		return "MULTIPLE PROFILES";
-	TxPowerResult_t result = next ? RADIO_NextPower(found ? levels : 0)
-	                              : RADIO_SelectPower(slot, found ? levels : 0);
+	if (edited == LEVELS_INVALID)
+		return "INVALID PROFILE";
+	TxPowerResult_t result = next ? RADIO_NextPower(levels) : RADIO_SelectPower(slot, levels);
 	switch (result) {
 	case TXPOWER_CHANNEL:   return 0;
 	case TXPOWER_SLOT1: case TXPOWER_SLOT2: case TXPOWER_SLOT3: case TXPOWER_MAXIMUM:
-		return channel_keep_as(true) ? 0 : "POWER SAVE FAILED";
+		return channel_keep_as(power_record(edited)) ? 0 : "POWER SAVE FAILED";
 	case TXPOWER_CUSTOM:    return "CHECK TX POWER+";
 	case TXPOWER_MISMATCH:  return "PROFILE LOCKED";
 	case TXPOWER_INVALID:   return "INVALID PROFILE";
@@ -1793,7 +1822,7 @@ static const char *power_set(int k)
 	gVfo.rx_only = k == 2;
 	if (k < 2)
 		gVfo.power = k ? POWER_LOW : POWER_HIGH;
-	return channel_keep_as(true) ? 0 : "POWER SAVE FAILED";
+	return channel_keep_as(0) ? 0 : "POWER SAVE FAILED";
 }
 
 /* a name typed: the channel's or the radio's. 0: kept */
@@ -2196,7 +2225,12 @@ static bool channel_set(int n)
 	gVfo.rx_tone = ch.rx_tone;
 	gVfo.tx_tone = ch.tx_tone;
 	gVfo.power = ch.low_power ? POWER_LOW : POWER_HIGH;
-	RADIO_LoadPower(&gVfo, slot, slot && slot < 4 && power_levels(levels) == 1 ? levels : 0);
+	if (slot > CHANNEL_BUILTIN_OFFSET)
+		RADIO_LoadPower(&gVfo, slot - CHANNEL_BUILTIN_OFFSET, TXPOWER_Defaults(power_band()));
+	else {
+		int edited = slot && slot < 4 ? power_levels(levels) : 0;
+		RADIO_LoadPower(&gVfo, slot, editor_slot(edited, slot) ? levels : 0);
+	}
 	gVfo.ptt_id = ch.ptt_id;
 	gVfo.narrow = ch.narrow;
 	gVfo.wfm = false;

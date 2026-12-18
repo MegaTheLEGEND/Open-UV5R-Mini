@@ -62,11 +62,11 @@ bool CHANNEL_Decode(const uint8_t rec[CHANNEL_SIZE], Channel_t *ch)
 }
 
 /* Only use the upper nibble of our checksummed extension. Stock power
- * remains the fallback for firmware that does not know these four codes. */
+ * remains the fallback for firmware that does not know these codes. */
 static uint8_t profile_of(const uint8_t *rec)
 {
 	unsigned tag = rec[18] >> 4;
-	return tag >= 9 && tag <= 12 ? (uint8_t)(tag - 8) : 0;
+	return tag >= 9 ? (uint8_t)(tag - 8) : 0;
 }
 
 bool CHANNEL_LoadProfile(uint16_t n, Channel_t *ch, uint8_t *level)
@@ -196,7 +196,7 @@ static int save_channel(uint16_t n, const Channel_t *ch, int level)
 {
 	uint8_t old[CHANNEL_SIZE], rec[CHANNEL_SIZE];
 
-	if (n >= CHANNEL_COUNT || !ch->rx || level > 4)
+	if (n >= CHANNEL_COUNT || !ch->rx || level > 7)
 		return -1;
 	EXTFLASH_Read((uint32_t)n * CHANNEL_SIZE, old, sizeof old);
 	CHANNEL_Encode(rec, ch, old);

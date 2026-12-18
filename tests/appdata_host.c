@@ -296,10 +296,10 @@ int main(void)
 	s_flash[1][DATA_HEAD] ^= 0xFF;
 	ok(APPDATA_TxLevels(a, 0x04030201, levels), "torn write retains the earlier profile");
 	s_flash[0][DATA_HEAD] ^= 0xFF;
-	ok(!APPDATA_TxLevels(a, 0x04030201, levels), "no profile when both CRCs fail");
+	ok(APPDATA_TxLevels(a, 0x04030201, levels) < 0, "detect damaged profiles when both CRCs fail");
 	fresh();
 	APPDATA_Open(a);
-	ok(APP_Save(0x47503131u, profile, 249) == 249 && !APPDATA_TxLevels(a, 0x04030201, levels),
+	ok(APP_Save(0x47503131u, profile, 249) == 249 && APPDATA_TxLevels(a, 0x04030201, levels) < 0,
 	   "refuse a truncated profile even with a valid CRC");
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);

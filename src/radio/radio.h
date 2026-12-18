@@ -40,7 +40,7 @@ typedef struct {
 	uint16_t     tx_tone;
 	uint8_t      power;       /* POWER_HIGH / POWER_LOW (store/calib.h) */
 	uint8_t      tx_slot;     /* 0 channel, 1..4 L/M/H/P. These three new fields occupy former padding. */
-	uint16_t     tx_drive;    /* volatile BK4819 setting resolved from app storage on selection */
+	uint16_t     tx_drive;    /* BK4819 setting resolved from built-in or user levels on selection */
 	uint32_t     tx_freq;     /* 10 Hz; 0 = same as freq */
 	bool         rx_only;     /* a channel with no TX frequency */
 	uint8_t      ptt_id;      /* channel byte 13: bit 0 send the up code at TX start, bit 1 the down code at the end */

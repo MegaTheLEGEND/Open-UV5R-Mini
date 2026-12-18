@@ -212,11 +212,11 @@ export function encodeChannel(ch, old) {
   // Also clear stale slots when a replacement channel has no extension.
   const prev = decodeChannel(old);
   const tag = prev?.hasExt ? old[18] >> 4 : 0;
-  if (tag >= 9 && tag <= 12) {
+  if (tag >= 9) {
     const keep = prev.rx === ch.rx && prev.tx === ch.tx && ch.tx && prev.lowPower === ch.lowPower;
     rec[18] = (rec[18] & 15) | (keep ? tag << 4 : 0);
   }
-  if (ch.hasExt || (tag >= 9 && tag <= 12)) {
+  if (ch.hasExt || tag >= 9) {
     rec[19] = (0x5A ^ sum8(rec, 16)) & 0xFF;
   }
   for (let i = 0; i < 12; i++) {

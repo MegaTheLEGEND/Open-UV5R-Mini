@@ -1,4 +1,4 @@
-// Test the POWER shortcut with a synthetic TX POWER+ shelf record.
+// Test the POWER shortcut on an empty shelf and with optional TX POWER+ records.
 // Run node tests/txpower_emu.mjs with a built image and build/site.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -17,7 +17,7 @@ const FILE = 'build/tmp/tx_ext.bin';
 class Emu extends LineLink {
   constructor() {
     super();
-    this.p = spawn(PYTHON, ['emu/boot_chain.py', '--isa', ISA, '--serve', '--lcd', '--calib', '--ext', FILE], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn(PYTHON, ['emu/boot_chain.py', '--isa', ISA, '--serve', '--lcd', '--ext', FILE], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('EXT WRITE OUTSIDE')) check(false, l);
       else if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
@@ -32,20 +32,21 @@ class Emu extends LineLink {
   async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 150); }
 }
 
-// Only the two original HIGH rows exist. Use synthetic values within
-// the emulator's calibration. The default receive frequency is 145.520.
+// The optional editor overrides just M on 70 cm. L and H come from
+// firmware even though the row exists.
 const source = readFileSync('tools/txplus.c', 'utf8');
 const app = await buildCode(source);
 const renamed = await buildCode(source.replace('USER_APP("TX POWER+"', 'USER_APP("ALT POWER"'));
 const record = Buffer.alloc(250);
-for (let i = 0; i < 2; i++) {
-  record.writeUInt32LE(i ? 43500000 : 14500000, i * 10);
-  record.set(i ? [11, 21, 31] : [10, 20, 30], i * 10 + 4);
-}
+record.writeUInt32LE(43500000, 0);
+record[5] = 21;
 
 async function test(mods, expected) {
   extImage(mods, FILE, null, true);
   const flash = readFileSync(FILE);
+  // Synthetic PA limits for the emulated radio. Exercise its real lookup.
+  flash.fill(250, 0xF000, 0xF020);
+  flash.fill(100, 0xF080, 0xF0A0);
   // Two LOW memory channels on the same band. Only 023 has an offset.
   for (const [index, rx, tx] of [[22, 0x43902500, 0x43142500], [23, 0x43350000, 0x43350000]]) {
     const channel = flash.subarray(index * 32, index * 32 + 32);
@@ -66,7 +67,7 @@ async function test(mods, expected) {
   let r = new Emu();
   try {
     await r.cmd('ping');
-    if (mods.length === 1) {
+    if (mods.length <= 1) {
       const section = (await readConf(r)).sections.find(s => s.name === 'BUTTON MAP');
       const buttons = await readSection(r, section.id);
       for (const name of ['LAMP PRESS', 'A/B HOLD']) {
@@ -76,11 +77,18 @@ async function test(mods, expected) {
         check(mapped.value === 'POWER', name + ' mapped to POWER');
       }
     }
-    if (mods.length === 1) {
+    { // The duplicate editors also need the 70 cm TX frequency they both override.
       const section = (await readConf(r)).sections.find(s => s.name === 'CHANNEL');
       const rows = await readSection(r, section.id);
       const put = async (name, value) => (await putSetting(r, rows.find(s => s.name === name).id, value)).value;
       check(await put('TX POWER', 1) === 'LOW', 'channel starts on LOW');
+      if (!mods.length) {
+        for (const level of 'LMHP') {
+          await r.key('6', 1000);
+          const screen = (await r.cmd('screen')).join('|');
+          check(screen.includes('POWER ' + level), 'no app on 2 m: ' + level);
+        }
+      }
       check(await put('FREQUENCY', '439.025') === '439.025 MHZ', 'repeater RX');
       check(await put('OFFSET', '7.6') === '7.6 MHZ' && await put('SHIFT', 2) === '-', 'TX is 431.425');
     }
@@ -92,10 +100,10 @@ async function test(mods, expected) {
       const screen = (await r.cmd('screen')).join('|');
       const ok = level === '!' ? screen.includes('MULTIPLE PROFILES')
                                : screen.includes('W ' + level + ' ') && screen.includes('POWER ' + level);
-      check(ok, mods.map(m => m.name).join(' + ') + ' ' + action + ': ' + level);
+      check(ok, (mods.map(m => m.name).join(' + ') || 'no app on 70 cm') + ' ' + action + ': ' + level);
       if (!ok) console.log(screen);
     }
-    if (mods.length === 1) {
+    if (mods.length <= 1) {
       const rows = await readSection(r, 0);
       check(rows.find(s => s.name === 'TX POWER').value === 'LOW', 'saved channel power stays LOW');
       check((await r.state()).includes('freq 439.025'), 'display stays on the RX frequency');
@@ -117,6 +125,9 @@ async function test(mods, expected) {
       const saved = readFileSync(FILE);
       check(saved.readUInt32LE(22 * 32 + 4) === 0x43142500 && saved[22 * 32 + 14] === 1,
             'repeater TX and stock LOW kept');
+      check(saved[22 * 32 + 18] >> 4 === (mods.length ? 10 : 14), 'remember source of M');
+      check(saved[23 * 32 + 18] >> 4 === 13, 'remember source of L');
+      if (!mods.length) check(saved.subarray(0x100000).equals(flash.subarray(0x100000)), 'no app storage written');
       r.p.kill();
       r = new Emu();
       await r.cmd('ping');
@@ -125,13 +136,25 @@ async function test(mods, expected) {
       await r.key('UP');
       check((await power()).value === 'L', '024 after restart');
       check((await r.cmd('screen')).join('|').includes('W L '), '024 shows L after restart');
-      check((await putSetting(r, row.id, 1)).value === 'LOW', 'clear profile with normal channel power');
+      if (!mods.length) check((await putSetting(r, row.id, 1)).value === 'LOW', 'clear profile with normal channel power');
+      if (mods.length) {
+        r.p.kill();
+        saved.fill(0xFF, 0x100000);
+        writeFileSync(FILE, saved);
+        r = new Emu();
+        await r.cmd('ping');
+        check((await r.cmd('screen')).join('|').includes('W ! '), 'missing editor locks the saved M');
+        await r.key('UP');
+        check((await r.cmd('screen')).join('|').includes('W L '), 'built-in L survives editor removal');
+      }
     }
   } finally {
     r.p.kill();
   }
 }
 
-await test([renamed], [['hold 6', 'L'], ['F+6', 'M'], ['LAMP', 'H'], ['hold A/B', 'P'], ['hold 6', 'L']]);
+const cycle = [['hold 6', 'L'], ['F+6', 'M'], ['LAMP', 'H'], ['hold A/B', 'P'], ['hold 6', 'L']];
+await test([], cycle);
+await test([renamed], cycle);
 await test([app, renamed], [['hold 6', '!']]);
 process.exit(bad ? 1 : 0);

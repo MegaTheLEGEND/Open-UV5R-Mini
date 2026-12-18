@@ -85,7 +85,7 @@ static int newest(const DataHead_t *a, bool va, const DataHead_t *b, bool vb)
 /* System only. The v1 tag identifies an editor regardless of its display
  * name. Skip unrelated payloads. If one header matches, validate both so
  * that a newer record under a different key supersedes the old one. */
-bool APPDATA_TxLevels(const void *owner, uint32_t point, uint16_t levels[3])
+int APPDATA_TxLevels(const void *owner, uint32_t point, uint16_t levels[3])
 {
 	uint32_t lo, hi;
 	uint8_t id;
@@ -93,24 +93,28 @@ bool APPDATA_TxLevels(const void *owner, uint32_t point, uint16_t levels[3])
 	TxProfileRow_t row;
 
 	if (!point || !SHELF_DataOf(owner, &lo, &hi, &id))
-		return false;
+		return 0;
 	EXTFLASH_Read(lo, (uint8_t *)&a, sizeof a);
 	EXTFLASH_Read(hi, (uint8_t *)&b, sizeof b);
 	if (a.key != TXPROFILES_V1_TAG && b.key != TXPROFILES_V1_TAG)
-		return false;
+		return 0;
 	int n = newest(&a, valid_at(lo, &a), &b, valid_at(hi, &b));
 	const DataHead_t *h = n ? &b : &a;
-	if (n < 0 || h->key != TXPROFILES_V1_TAG || h->len != sizeof(TxProfiles_t))
-		return false;
+	if (n < 0)
+		return -1;
+	if (h->key != TXPROFILES_V1_TAG)
+		return 0;
+	if (h->len != sizeof(TxProfiles_t))
+		return -1;
 	for (unsigned i = 0; i < TXPROFILES_COUNT; i++) {
 		EXTFLASH_Read((n ? hi : lo) + DATA_HEAD + i * sizeof row, (uint8_t *)&row, sizeof row);
 		if (TXPROFILES_Point(&row) == point) {
 			for (unsigned j = 0; j < 3; j++)
 				levels[j] = TXPROFILES_Get(&row, j);
-			return true;
+			return 1;
 		}
 	}
-	return false;
+	return 0;
 }
 
 void APPDATA_Init(void)

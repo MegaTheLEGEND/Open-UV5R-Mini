@@ -37,6 +37,16 @@ static inline uint32_t TXPOWER_Band(uint32_t f)
 	return 0;
 }
 
+/* L, M and H from the measurements in docs/TX-POWER.md. The key is
+ * TXPOWER_Band(f). P always uses this radio's calibrated HIGH output. */
+static inline const uint16_t *TXPOWER_Defaults(uint32_t band)
+{
+	static const uint16_t vhf[] = { 0x0101, 0x0501, 0x3FCD };
+	static const uint16_t uhf[] = { 0x0158, 0x0578, 0x3FCD };
+
+	return band == 14500000u ? vhf : band == 43500000u ? uhf : 0;
+}
+
 /* Check fields separately. Control bits belong to the system. */
 static inline bool TXPOWER_Valid(unsigned setting, unsigned limit)
 {

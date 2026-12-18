@@ -236,6 +236,10 @@ test('the channel TX slot survives unrelated edits and clears on a new TX freque
   const replaced = Cps.encodeChannel({ ...ch, hasExt: false, tx: 43500000 }, rec);
   assert.equal(replaced[18], 3);
   assert.ok(Cps.decodeChannel(replaced).hasExt);
+  rec[18] = 0xF3;
+  rec[19] = 0x5A ^ ((rec[16] + rec[17] + rec[18]) & 255);
+  assert.equal(Cps.encodeChannel({ ...ch, squelch: 6 }, rec)[18], 0xF6);
+  assert.equal(Cps.encodeChannel({ ...ch, tx: 43500000 }, rec)[18], 3);
 });
 test('a name ends at 12 characters and pads with zero', () => {
   const rec = Cps.encodeChannel(Cps.newChannel({ rx: 14550000, name: 'ABCDEFGHIJKL' }), null);

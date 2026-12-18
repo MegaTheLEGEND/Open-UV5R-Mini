@@ -717,7 +717,10 @@ int main(void)
 		static const uint16_t profiles[][2] = {
 			{0x0101, 0x01C1}, {0x0501, 0x01C5}, {0x3FCD, 0xCDFF}
 		};
+		CHECK(!TXPOWER_Defaults(TXPOWER_Band(14902500u)), "no defaults outside the two bands");
+		const uint16_t *vhf = TXPOWER_Defaults(TXPOWER_Band(14552000u));
 		for (unsigned i = 0; i < sizeof profiles / sizeof profiles[0]; i++) {
+			CHECK(vhf && vhf[i] == profiles[i][0], "2 m built-in drive");
 			CHECK(RADIO_TXPOWER.apply(14552000u, profiles[i][0]) && RADIO_StartTx() &&
 			      reg36 == profiles[i][1], "TX POWER+ profile register");
 			RADIO_EndTx();
@@ -749,7 +752,7 @@ int main(void)
 		gVfo.tx_freq = 43142500u;
 		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH && !RADIO_StartTx(),
 		      "2 m values never carried into 70 cm");
-		const uint16_t uhf[] = {0x0158, 0x0578, 0x3FCD};
+		const uint16_t *uhf = TXPOWER_Defaults(TXPOWER_Band(gVfo.tx_freq));
 		const uint16_t uhf_reg[] = {0x58C1, 0x78C5, 0xCDFF, 0xD2FF};
 		CHECK(TXPOWER_Band(RADIO_TxPoint() & ~TXPOWER_LOW_BIT) == 43500000u, "split uses TX band even with RX on 2 m");
 		at(43902500u);

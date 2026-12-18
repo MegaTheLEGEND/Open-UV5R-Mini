@@ -9,8 +9,8 @@
  *   15 bit 6: 1 = narrow; bit 2: scan
  *   16-19 ours (CHIRP and stock leave them as they are): 16 the app mode's id (0 none), 17 bits 0-1 modulation
  *     (Modulation_t), 2-3 which of the app's modes (map.h ModHead_t modes), 4-7 step, 18 bits 0-3 squelch,
- *     4-7 TX profile (9-12 for L/M/H/P), 19 = 0x5A ^ (16 + 17 + 18). Without that check byte (00 or FF from stock or
- *     CHIRP) the channel has none of them: AUTO, no mode, the side's step and squelch.
+ *     4-7 TX profile (9-11 editor, 12 P, 13-15 built-in), 19 = 0x5A ^ (16 + 17 + 18).
+ *     Without that check byte (00 or FF from stock or CHIRP) the channel has none of them: AUTO, no mode, the side's step and squelch.
  *   20-31 name, ASCII, ends at 0x00 or 0xFF
  *   empty: first byte 0xFF
  */
@@ -39,7 +39,10 @@ typedef struct {
 bool CHANNEL_Decode(const uint8_t rec[CHANNEL_SIZE], Channel_t *ch);
 /* Read and decode slot n (0-based) from the external flash. */
 bool CHANNEL_Load(uint16_t n, Channel_t *ch);
-bool CHANNEL_LoadProfile(uint16_t n, Channel_t *ch, uint8_t *level);  /* 0 channel, 1..4 L/M/H/P */
+/* 0 channel, 1..3 editor, 4 calibrated HIGH, 5..7 built-in L/M/H.
+ * A stored editor selection must stay locked if the editor disappears. */
+#define CHANNEL_BUILTIN_OFFSET 4u
+bool CHANNEL_LoadProfile(uint16_t n, Channel_t *ch, uint8_t *level);
 /* Check whether slot n has a valid RX frequency by reading only its first four bytes. */
 bool CHANNEL_Filled(uint16_t n);
 /* Next / previous occupied slot from n (wrapping), or -1 if none. */

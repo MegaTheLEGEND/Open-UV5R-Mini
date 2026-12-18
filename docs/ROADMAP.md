@@ -160,4 +160,4 @@ Session/5/10/15-minute temporary skip and a TEMP SKIP button-map action are impl
 
 ## TX POWER
 
-The POWER shortcut and channel menu select [three TX POWER+ presets per band and calibrated HIGH](TX-POWER.md). Memory channels save their selection. One NRFB tested at 145 and 435 MHz with the 1.0.25 TXP4 prototype. The 1.0.26 port has PC and emulator coverage. Hardware tests are pending.
+Hold 6 for [four built-in TX power levels](TX-POWER.md) on 2 m and 70 cm. Memory channels save their selection. TX POWER+ is optional. The built-in defaults have PC and emulator coverage. Hardware checks are pending.
