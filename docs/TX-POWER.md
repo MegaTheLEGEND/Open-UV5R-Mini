@@ -1,12 +1,12 @@
-# TX POWER+ presets for 145 and 435 MHz
+# TX POWER+ presets for 2 m and 70 cm
 
 ## Quick setup
 
-Build the firmware and the external [TX POWER+ editor](../tools/txplus.c) from this branch. The editor uses the branch's headers and needs its system feature. The editor alone cannot add the shortcut to a release. This port targets 1.0.26 and includes editor 1.3. The measurements used the 1.0.25 TXP4 prototype with editor 1.1.
+Build the firmware and the external [TX POWER+ editor](../tools/txplus.c) from this branch. The editor uses the branch's headers and needs its system feature. The editor alone cannot add the shortcut to a release. This port targets 1.0.26 and includes editor 1.4. The measurements used the 1.0.25 TXP4 prototype with editor 1.1.
 
 Keep an installed TX POWER+ 1.1 on the shelf to reuse its saved values. The feature ID, function table and record layout are compatible. Removing the app erases its records.
 
-These are starting values from one 5RMINI NRFB (original V0.05, hardware V1.7). The firmware does not install them automatically. Each slot belongs to an exact **transmit frequency** and channel power setting. Check the TX frequency shown in the app, especially on repeater channels.
+These are starting values from one 5RMINI NRFB (original V0.05, hardware V1.7). The firmware does not install them automatically. Save three slots on HIGH for each band. Editor 1.1 needs exactly 145.000 and 435.000 MHz for this setup. Editor 1.4 maps HIGH to those records anywhere in the corresponding band. LOW records remain separate for manual use.
 
 | TX MHz | Channel | Slot | Bias | Gain 1 | Gain 2 | Measured dBm | Approx. output |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -23,7 +23,7 @@ These are starting values from one 5RMINI NRFB (original V0.05, hardware V1.7). 
 2. Select each field with 1 (bias), 2 (Gain 1) or 3 (Gain 2). Adjust with UP/DOWN. Keys 7/9 change bias by ten.
 3. Press MENU to apply. Verify the output on your unit. Press 0 in the editor to save and check for SAVED. If PTT closed the app, reselect the intended slot and reapply the values before saving.
 4. Save all three slots. Key 4 restores channel power and needs no saved values. On this unit HIGH used 250/7/7. Use 4 before changing frequency to clear the override.
-5. On the main screen hold 6 or press F then 6 to cycle L/M/H/P. Repeat setup separately for the other TX frequency.
+5. On the main screen hold 6 or press F then 6 to cycle L/M/H/P. Repeat setup for the other band.
 
 The table combines the TXP4 repeat measurements on VHF with UHF measurements taken during adjustment. The original 145 MHz L and M settings produced readings of -65 and -54.8 dBm at 435 MHz. The cause of those low readings was not established. The UHF checks below kept Gain 1 at 0.
 
@@ -75,27 +75,34 @@ These controls interact. There is no constant dB per step in this sweep. The sma
 
 ## Recall and edit
 
-Open TX POWER+ on the same TX frequency and HIGH/LOW setting. Keys 1 to 3 recall a saved slot immediately. An empty slot only selects it and leaves the previous power active. Check the active codes before transmitting. Key 4 restores channel power.
+Open TX POWER+ on HIGH to edit a band. Use the original reference frequency with editor 1.1. Keys 1 to 3 recall a saved slot immediately. An empty slot only selects it and leaves the previous power active. Check the active codes before transmitting. Key 4 restores channel power.
 
-Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP/DOWN changes one step. Keys 7/9 change bias by ten. MENU applies the setting for testing. After measuring, press 0 in the editor to save that active setting. If PTT closed the app, reopen it and check the slot and values before saving. Selecting an occupied slot recalls its old values. EXIT does not clear an applied profile. Reboot clears the active override. Saved records are separate from that override.
+Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP/DOWN changes one step. Keys 7/9 change bias by ten. MENU applies the setting for testing. After measuring, press 0 in the editor to save that active setting. If PTT closed the app, reopen it and check the slot and values before saving. Selecting an occupied slot recalls its old values. EXIT does not clear an applied profile. A reboot clears a manual override. A memory channel then loads its saved selection. Use the channel menu to change that selection permanently.
 
 ## Code path and rationale
 
-- [tools/txplus.c](../tools/txplus.c) edits three slots at each of 25 points. A point combines the TX frequency including any offset in 10 Hz units with bit 31 for LOW.
+- [tools/txplus.c](../tools/txplus.c) edits three slots at each of 25 points. The key is a frequency in 10 Hz units with bit 31 for LOW. HIGH uses a shared key within each of the two bands.
 - [src/app/txprofiles.h](../src/app/txprofiles.h) defines storage format v1 for the editor and firmware. Tag 0x47503131 identifies 25 ten-byte rows. Each row holds the little-endian point, three low bytes and three high bytes.
 - [src/module/feature.c](../src/module/feature.c) exposes [TxPowerFeature_t](../src/radio/txpower.h) through SYS_FEATURE_TXPOWER (0xD518, revision 1). The setting packs bias in bits 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
 - [src/radio/radio.c](../src/radio/radio.c) supplies the channel limits through power_info(). Invalid calibration prevents an override. power_apply() checks each field and rejects changes during TX. tx_refusal() blocks a mismatched point until the operator clears the override, returns to the point or applies a valid replacement. RADIO_StartTx() and RADIO_CwPrepare() use the same override. Only voice PTT was measured.
 - [src/store/calib.c](../src/store/calib.c) CALIB_PaBias() reads frequency and power dependent calibration. CALIB_PaGain() supplies 0xFF for HIGH and 0xD7 for LOW. tx_gain() preserves bits 7..6 and inserts Gain 1 in 5..3 and Gain 2 in 2..0. [BK4819_SetPa()](../src/driver/bk4819.c) writes bias in the high byte of register 0x36 and this gain byte in the low byte. For example, app value 0x0501 becomes 0x01C5. Bias zero in the driver switches the PA off. Clearing an app override restores channel control. Neither operation edits factory calibration.
 
-## Firmware shortcut
+## Selecting power
 
-Hold 6 or press F then 6 on the main screen. The POWER action in BUTTON MAP follows the same path. A short 6 still enters a digit. With all three slots saved for the current TX frequency and channel power, the first press from channel power selects L. Subsequent presses select M, H, P, then L again. P restores the channel setting. The TX POWER menu retains HIGH, LOW and OFF. The shortcut leaves the channel record unchanged when cycling profiles.
+On the main screen hold 6, press F then 6 or use a mapped POWER key to cycle L, M, H, P and back to L. A short 6 enters a digit. In memory mode the shortcut and CHANNEL > TX POWER save the choice for that channel. Select HIGH or LOW in that menu to remove the preset. OFF disables TX. In VFO mode the shortcut selection is temporary.
 
-After a restart the channel starts at its normal setting. The first shortcut reads stored values without opening TX POWER+. Keep the app installed. Removing it also removes its records. With no complete set and no override, the shortcut retains the normal HIGH/LOW toggle. A custom app override shows C. If it matches a saved slot, the next press advances from that slot. Otherwise clear it with 4 in TX POWER+. A different TX frequency or HIGH/LOW setting shows ! while the override locks TX. Return to the original point or clear the override explicitly.
+The **transmit** frequency, including any repeater shift, determines the band.
 
-- [power_shortcut()](../src/app/app.c) checks the shelf only on a POWER action. [APPDATA_TxLevels()](../src/app/appdata.c) checks the tag, record length and CRC and uses the newest valid record. Renaming the editor leaves the shortcut usable. If two apps supply the same point, MULTIPLE PROFILES leaves the selection unchanged.
-- [RADIO_NextPower()](../src/radio/radio.c) checks all three codes, rejects duplicates, checks TX restrictions and applies the next level. The UI maps the result to a message and a letter. [screen_main.c](../src/ui/screen_main.c) redraws the letter when it changes. PTT never reads app storage.
-- User slots beyond the three editable presets require a storage format change. Additional slots and persistent selection across reboot are outside this prototype.
+| TX range (upper limit excluded) | Shared HIGH record | Example |
+|---|---|---|
+| 144 to 146 MHz | 145.000 MHz | TX 145.520 MHz uses the 2 m settings |
+| 430 to 440 MHz | 435.000 MHz | RX 439.025 MHz with a -7.600 MHz shift uses the 70 cm settings at TX 431.425 MHz |
+
+L, M and H use the three saved drive settings. P uses the radio's calibrated HIGH output at the actual TX frequency. Selecting a preset can exceed the channel's original LOW output. There is no fixed wattage. The radio checks the drive against its calibration and TX restrictions at the transmit frequency. Verify output on your own radio.
+
+- [power_levels()](../src/app/app.c) reads the saved settings on selection or recall. [APPDATA_TxLevels()](../src/app/appdata.c) checks the tag, record length and CRC independently of the app name. Two matching editors give MULTIPLE PROFILES. Without a complete set or an active override, the shortcut toggles HIGH/LOW. It leaves receive-only channels alone.
+- [RADIO_LoadPower()](../src/radio/radio.c) caches the selected drive with the VFO. PTT never reads app storage. If saved L, M or H cannot be resolved on recall, the display shows ! and TX is blocked. Restore the profiles or select normal channel power. A manual editor override shows C and is tied to the exact TX point. Clear it with key 4 in the editor.
+- [channels.c](../src/store/channels.c) uses codes 9 through 12 in the upper nibble of byte 18 of the checksummed Open extension. The lower nibble holds squelch. The original channel power bit remains available to older firmware. Other editors may discard the extension. The web channel editor preserves the slot on unrelated edits and clears it when RX, TX or normal power changes.
 
 ## Verification
 
@@ -105,6 +112,8 @@ Run the host checks with GCC and Python from the repository root.
 
 ~~~sh
 python tests/radio_host.py
+python tests/settings_host.py
+node tests/cps_host.mjs
 python tests/appdata_host.py
 python tests/txpower_apps.py
 python tests/feature_host.py
@@ -119,4 +128,4 @@ With a built firmware image, the emulator, Node.js and the web toolchain in buil
 node tests/txpower_emu.mjs
 ~~~
 
-The emulator loads synthetic records at 145.520 MHz. Check that holding 6, pressing F then 6 and using mapped POWER keys cycle L, M, H, P, L with a renamed editor. The shortcut should refuse to choose between two editors for the same point.
+The emulator uses synthetic 145 and 435 MHz profiles. It checks the shortcut, mapped keys and duplicate editors, then sets M on repeater channel 023 and L on 024. Both selections survive a simulated restart. It also checks the display, the underlying LOW bit and the repeater TX frequency.

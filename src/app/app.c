@@ -681,12 +681,11 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
-	uint32_t point = TXPOWER_Point(vf->tx_freq ? vf->tx_freq : vf->freq, vf->power == POWER_LOW);
-	switch (RADIO_PowerState(point)) {
+	switch (RADIO_PowerState(vf)) {
 	case TXPOWER_SLOT1:    u->power_letter = 'L'; break;
 	case TXPOWER_SLOT2:    u->power_letter = 'M'; break;
 	case TXPOWER_SLOT3:    u->power_letter = 'H'; break;
-	case TXPOWER_RESTORED: u->power_letter = 'P'; break;
+	case TXPOWER_MAXIMUM: u->power_letter = 'P'; break;
 	case TXPOWER_MISMATCH: u->power_letter = '!'; break;
 	case TXPOWER_CUSTOM:   u->power_letter = 'C'; break;
 	default:               u->power_letter = vf->power == POWER_HIGH ? 'H' : 'L'; break;
@@ -1533,8 +1532,44 @@ static const char *const L_BW[] = { "WIDE", "NARROW", "BROADCAST" };
 static const char *const L_SHIFT[] = { "OFF", "+", "-" };
 /* OFF: no transmitting on this channel or VFO (Sean: a per-channel TX inhibit); kept as stock's receive-only channel, TX
  * frequency FF FF FF FF, which CHIRP shows as duplex "off". The same as SHIFT's RX ONLY. */
-static const char *const L_POWER[] = { "HIGH", "LOW", "OFF" };
-static int power_index(void) { return gVfo.rx_only ? 2 : gVfo.power == POWER_LOW; }
+static const char *const L_POWER[] = { "HIGH", "LOW", "OFF", "L", "M", "H", "P" };
+static int power_index(void)
+{
+	if (gVfo.rx_only)
+		return 2;
+	return s_mr && gVfo.tx_slot && gVfo.tx_slot <= 4 ? gVfo.tx_slot + 2 : gVfo.power == POWER_LOW;
+}
+
+/* Look up the two original HIGH records by the band of the TX frequency.
+ * Never read app storage from a display tick or a TX check. */
+static int power_levels(uint16_t levels[3])
+{
+	const ShelfApp_t *app;
+	uint32_t band = TXPOWER_Band(gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq);
+	uint16_t candidate[3];
+	int found = 0;
+
+	if (!band)
+		return 0;
+	for (int i = 0; (app = SHELF_App(i)) != 0; i++) {
+		if (!APPDATA_TxLevels(MODULES_Find(app->id), band, candidate))
+			continue;
+		if (found)
+			return -1;
+		for (unsigned n = 0; n < 3; n++)
+			levels[n] = candidate[n];
+		found = 1;
+	}
+	return found;
+}
+
+static int power_count(void)
+{
+	uint16_t levels[3];
+	return s_mr && (gVfo.tx_slot || (!gVfo.rx_only && power_levels(levels) == 1 &&
+	       levels[0] && levels[1] && levels[2])) ? 7 : 3;
+}
+
 static uint8_t tsave_index(void) { return gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0; }
 static uint8_t scanmode_index(void) { return gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1; }
 static uint8_t bw_index(void) { return bc_mode(&gVfo) ? 2 : gVfo.narrow ? 1 : 0; }
@@ -1688,19 +1723,21 @@ static int channel_write(int n)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	return CHANNEL_Save((uint16_t)n, &c);
+	return CHANNEL_SaveProfile((uint16_t)n, &c, c.tx ? gVfo.tx_slot : 0);
 }
 
 /* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
  * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
  * following the vfo and not the channel". */
-static void channel_keep_as(bool power)
+static bool channel_keep_as(bool power)
 {
 #if SETTINGS_ENABLE_SAVE
 	Channel_t c;
 
-	if (!s_mr || s_ch < 0 || !CHANNEL_Load((uint16_t)s_ch, &c))
-		return;
+	if (!s_mr || s_ch < 0)
+		return true;
+	if (!CHANNEL_Load((uint16_t)s_ch, &c))
+		return false;
 	if (power) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
 		c.low_power = gVfo.power == POWER_LOW;
 		if (gVfo.rx_only)
@@ -1714,13 +1751,50 @@ static void channel_keep_as(bool power)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	(void)CHANNEL_Save((uint16_t)s_ch, &c);
+	if (power)
+		return CHANNEL_SaveProfile((uint16_t)s_ch, &c, gVfo.tx_slot) == 0;
+	return CHANNEL_Save((uint16_t)s_ch, &c) == 0;
 #else
 	(void)power;
+	return true;
 #endif
 }
 
 static void channel_keep(void) { channel_keep_as(false); }
+
+/* The menu and mapped POWER key store the same slot on memory channels.
+ * A VFO selection only lives in that VFO. */
+static const char *power_choose(unsigned slot, bool next)
+{
+	uint16_t levels[3];
+	int found = power_levels(levels);
+	if (found < 0)
+		return "MULTIPLE PROFILES";
+	TxPowerResult_t result = next ? RADIO_NextPower(found ? levels : 0)
+	                              : RADIO_SelectPower(slot, found ? levels : 0);
+	switch (result) {
+	case TXPOWER_CHANNEL:   return 0;
+	case TXPOWER_SLOT1: case TXPOWER_SLOT2: case TXPOWER_SLOT3: case TXPOWER_MAXIMUM:
+		return channel_keep_as(true) ? 0 : "POWER SAVE FAILED";
+	case TXPOWER_CUSTOM:    return "CHECK TX POWER+";
+	case TXPOWER_MISMATCH:  return "PROFILE LOCKED";
+	case TXPOWER_INVALID:   return "INVALID PROFILE";
+	case TXPOWER_DUPLICATE: return "DUPLICATE PROFILE";
+	default:                return "POWER REFUSED";
+	}
+}
+
+static const char *power_set(int k)
+{
+	if (k >= 3)
+		return power_choose((unsigned)(k - 2), false);
+	if (k < 0 || !RADIO_TXPOWER.apply(0, 0))
+		return "POWER REFUSED";
+	gVfo.rx_only = k == 2;
+	if (k < 2)
+		gVfo.power = k ? POWER_LOW : POWER_HIGH;
+	return channel_keep_as(true) ? 0 : "POWER SAVE FAILED";
+}
 
 /* a name typed: the channel's or the radio's. 0: kept */
 static const char *put_name(int id, const char *v)
@@ -1920,17 +1994,24 @@ static void menu_change(int i, int dir)
 			shift_set(sh);
 		break;
 	}
-	case M_POWER:
-		if (!dir)                        /* the POWER key: HIGH / LOW only */
-			gVfo.power = gVfo.power == POWER_LOW ? POWER_HIGH : POWER_LOW;
+	case M_POWER: {
+		/* Keep the original three setting IDs. Put OFF last when stepping
+		 * through profiles so visiting one does not erase a repeater pair. */
+		static const uint8_t order[] = {0, 1, 3, 4, 5, 6, 2};
+		int n = power_count(), k = power_index();
+		if (!dir)
+			k = gVfo.power == POWER_LOW ? 0 : 1;
+		else if (n == 3)
+			k = (k + n + dir) % n;
 		else {
-			int k = (power_index() + (dir < 0 ? 2 : 1)) % 3;
-			gVfo.rx_only = k == 2;
-			if (k < 2)
-				gVfo.power = k ? POWER_LOW : POWER_HIGH;
+			int i = 0;
+			while (i < n && order[i] != k)
+				i++;
+			k = order[(i + n + dir) % n];
 		}
-		channel_keep_as(true);           /* the channel's own (Sean, 2026-12-03: OFF was gone after leaving it) */
+		s_menu_say = power_set(k);
 		break;
+	}
 #if SETTINGS_ENABLE_SAVE
 	case M_CHSAVE:
 		if (s_ch_pick < 0)
@@ -2099,8 +2180,10 @@ static void freq_step(int dir)
 static bool channel_set(int n)
 {
 	Channel_t ch;
+	uint8_t slot;
+	uint16_t levels[3];
 
-	if (n < 0 || !CHANNEL_Load((uint16_t)n, &ch)) {
+	if (n < 0 || !CHANNEL_LoadProfile((uint16_t)n, &ch, &slot)) {
 		RADIO_Beep(400, 120);
 		return false;
 	}
@@ -2113,6 +2196,7 @@ static bool channel_set(int n)
 	gVfo.rx_tone = ch.rx_tone;
 	gVfo.tx_tone = ch.tx_tone;
 	gVfo.power = ch.low_power ? POWER_LOW : POWER_HIGH;
+	RADIO_LoadPower(&gVfo, slot, slot && slot < 4 && power_levels(levels) == 1 ? levels : 0);
 	gVfo.ptt_id = ch.ptt_id;
 	gVfo.narrow = ch.narrow;
 	gVfo.wfm = false;
@@ -4646,35 +4730,13 @@ static bool tx_busy_locked(void)
 #define EQ_HOLD_MS   500u
 #define EQ_DOUBLE_MS 300u
 
-/* Consult the saved slots only on a POWER shortcut, never on a display tick. */
 static const char *power_shortcut(void)
 {
-	const ShelfApp_t *app;
-	uint32_t point = RADIO_TxPoint();
-	uint16_t levels[3], candidate[3];
-	bool found = false;
-
-	for (int i = 0; (app = SHELF_App(i)) != 0; i++) {
-		if (!APPDATA_TxLevels(MODULES_Find(app->id), point, candidate))
-			continue;
-		if (found)
-			return "MULTIPLE PROFILES";
-		for (unsigned n = 0; n < 3; n++)
-			levels[n] = candidate[n];
-		found = true;
-	}
-	switch (RADIO_NextPower(found ? levels : 0)) {
-	case TXPOWER_CHANNEL:   return 0;
-	case TXPOWER_SLOT1:     return "POWER L";
-	case TXPOWER_SLOT2:     return "POWER M";
-	case TXPOWER_SLOT3:     return "POWER H";
-	case TXPOWER_RESTORED:  return "POWER P";
-	case TXPOWER_CUSTOM:    return "CHECK TX POWER+";
-	case TXPOWER_MISMATCH:  return "PROFILE LOCKED";
-	case TXPOWER_INVALID:   return "INVALID PROFILE";
-	case TXPOWER_DUPLICATE: return "DUPLICATE PROFILE";
-	default:                return "POWER REFUSED";
-	}
+	static const char *const message[] = { 0, "POWER L", "POWER M", "POWER H", "POWER P" };
+	if (gVfo.rx_only)
+		return "RX ONLY CHANNEL";
+	const char *why = power_choose(0, true);
+	return why ? why : message[gVfo.tx_slot <= 4 ? gVfo.tx_slot : 0];
 }
 
 static void key_action(uint8_t a)
@@ -6404,7 +6466,7 @@ static int list_info(int id, int *at)
 	case M_RXTONE:   *at = TONE_Index(gVfo.rx_tone); return TONE_INDEXES;
 	case M_TXTONE:   *at = TONE_Index(gVfo.tx_tone); return TONE_INDEXES;
 	case M_SHIFT:    *at = gVfo.rx_only ? -1 : vfo_shift() > 0 ? 1 : vfo_shift() < 0 ? 2 : 0; return 3;
-	case M_POWER:    *at = power_index(); return 3;
+	case M_POWER:    *at = power_index(); return power_count();
 	case M_SCANADD: {
 		Channel_t c;
 		*at = s_ch >= 0 && CHANNEL_Load((uint16_t)s_ch, &c) && c.scan;
@@ -6523,6 +6585,7 @@ static const char *put_list(int id, int k)
 		return 0;
 	}
 	switch (id) {
+	case M_POWER:  return power_set(k);
 	case M_HOME:   HOME_Set(HOME_IdAt(k)); s_home_skip = false; return 0;
 	case M_RXTONE: gVfo.rx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;
 	case M_TXTONE: gVfo.tx_tone = TONE_Step(0, k); RADIO_Apply(); return 0;

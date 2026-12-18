@@ -8,7 +8,8 @@
  *   14 bits 0-1: 0 = High power, else Low
  *   15 bit 6: 1 = narrow; bit 2: scan
  *   16-19 ours (CHIRP and stock leave them as they are): 16 the app mode's id (0 none), 17 bits 0-1 modulation
- *     (Modulation_t), 2-3 which of the app's modes (map.h ModHead_t modes), 4-7 step, 18 squelch, 19 = 0x5A ^ (16 + 17 + 18). Without that check byte (00 or FF from stock or
+ *     (Modulation_t), 2-3 which of the app's modes (map.h ModHead_t modes), 4-7 step, 18 bits 0-3 squelch,
+ *     4-7 TX profile (9-12 for L/M/H/P), 19 = 0x5A ^ (16 + 17 + 18). Without that check byte (00 or FF from stock or
  *     CHIRP) the channel has none of them: AUTO, no mode, the side's step and squelch.
  *   20-31 name, ASCII, ends at 0x00 or 0xFF
  *   empty: first byte 0xFF
@@ -38,6 +39,7 @@ typedef struct {
 bool CHANNEL_Decode(const uint8_t rec[CHANNEL_SIZE], Channel_t *ch);
 /* Read and decode slot n (0-based) from the external flash. */
 bool CHANNEL_Load(uint16_t n, Channel_t *ch);
+bool CHANNEL_LoadProfile(uint16_t n, Channel_t *ch, uint8_t *level);  /* 0 channel, 1..4 L/M/H/P */
 /* Check whether slot n has a valid RX frequency by reading only its first four bytes. */
 bool CHANNEL_Filled(uint16_t n);
 /* Next / previous occupied slot from n (wrapping), or -1 if none. */
@@ -49,6 +51,7 @@ void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_
 #if SETTINGS_ENABLE_SAVE
 /* Write slot n (0-based) / make it empty, then read it back. 0 = done, -1 = failed. Only 0x0000-0x7CFF is touched. */
 int  CHANNEL_Save(uint16_t n, const Channel_t *ch);
+int  CHANNEL_SaveProfile(uint16_t n, const Channel_t *ch, uint8_t level);
 int  CHANNEL_Delete(uint16_t n);
 /* A 32 byte record of the external flash, as above: a channel, or at a multiple of 32 in our own part of the block at 0xA000,
  * which stock and CHIRP leave empty (both end at 0xA1BF): the radio's name (store/name.h) and what apps keep. */

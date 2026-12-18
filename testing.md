@@ -824,8 +824,8 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 
 - [x] TXP4 on one NRFB. Check L/M/H/P at 145 and 435 MHz HIGH. Adjust 435 MHz L and M, save each and recall after reopening TX POWER+. See [measurements](docs/TX-POWER.md).
 - [x] TXP3 and TX POWER+ 1.1 on one NRFB V1.7 at 145.000 MHz HIGH. Measure the [profile settings](docs/TX-POWER.md) with manual PTT. Save slots 1–3, reopen the app and check each recalled code on screen.
-- [ ] On the 1.0.26 port, keep the 1.1 editor installed. Check the three saved slots after a cold start. The initial setting should be channel power.
-- [ ] Hold 6, use F then 6 and try a mapped POWER key. Check L/M/H/P/L, the message and the measured output at each step. Try short digit entry and the HIGH/LOW toggle at an unconfigured point.
-- [ ] Change TX frequency or channel power with an override active. Check the ! indicator and TX refusal. Clear with app key 4. Check repeater offsets and receive-only channels.
-- [ ] With TX POWER+ 1.3, edit, apply, save, reopen and recall the three slots. Check operation after renaming the editor and the MULTIPLE PROFILES warning with two editors for one point.
+- [ ] Keep TX POWER+ 1.1 installed with HIGH rows at 145 and 435 MHz. Check the shortcut across both bands, including the edges. Confirm HIGH/LOW on an unconfigured band.
+- [ ] Check a LOW repeater memory (439.025 RX, 431.425 TX). Set M in CHANNEL > TX POWER. Hold 6 on a second channel to select L. Verify both after a cold start, edit squelch and check the repeater pair. Select LOW to remove a preset.
+- [ ] Try F then 6 and mapped POWER, the L/M/H/P letters, short digit entry and temporary VFO selection. Check OFF, receive-only channels, a missing profile and TX refusal.
+- [ ] With TX POWER+ 1.4, edit on HIGH away from the reference frequency and recall elsewhere in the band. Check a manual override, key 4, a renamed editor and duplicate editors.
 - [ ] Repeat the 145 and 435 MHz measurements on a rated load. Check fundamental, harmonics and current at each level and battery state.

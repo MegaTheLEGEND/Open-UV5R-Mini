@@ -688,6 +688,11 @@ int main(void)
 	} else
 		CHECK(!RADIO_ENABLE_TX, "TX at 145.52 MHz");
 
+	CHECK(!TXPOWER_Band(14399999u) && TXPOWER_Band(14400000u) == 14500000u &&
+	      TXPOWER_Band(14599999u) == 14500000u && !TXPOWER_Band(14600000u), "2 m limits");
+	CHECK(!TXPOWER_Band(42999999u) && TXPOWER_Band(43000000u) == 43500000u &&
+	      TXPOWER_Band(43999999u) == 43500000u && !TXPOWER_Band(44000000u), "70 cm limits");
+	CHECK(!TXPOWER_Band(44600625u), "no amateur profiles on PMR");
 	if (RADIO_ENABLE_TX) {
 		uint32_t point = 14552000u | 0x80000000u;
 		gVfo.power = POWER_LOW;
@@ -726,18 +731,59 @@ int main(void)
 		CHECK(RADIO_NextPower(partial) == TXPOWER_CHANNEL, "incomplete set retains channel toggle");
 		CHECK(RADIO_NextPower(duplicate) == TXPOWER_DUPLICATE, "duplicate codes refused");
 		CHECK(RADIO_NextPower(invalid) == TXPOWER_INVALID, "all codes checked before first step");
-		CHECK(RADIO_PowerState(RADIO_TxPoint()) == TXPOWER_CHANNEL, "refusal leaves channel unchanged");
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_CHANNEL, "refusal leaves channel unchanged");
 		CHECK(RADIO_NextPower(NULL) == TXPOWER_CHANNEL, "no profiles: channel toggle");
 		for (unsigned i = 0; i < 4; i++) {
-			CHECK(RADIO_NextPower(levels) == TXPOWER_SLOT1 + i && RADIO_PowerState(RADIO_TxPoint()) == TXPOWER_SLOT1 + i &&
+			CHECK(RADIO_NextPower(levels) == TXPOWER_SLOT1 + i && RADIO_PowerState(&gVfo) == TXPOWER_SLOT1 + i &&
 			      RADIO_StartTx() && reg36 == (i == 3 ? 0xD7FF : profiles[i][1]), "key 6 cycle");
 			RADIO_EndTx();
 		}
 		CHECK(RADIO_NextPower(levels) == TXPOWER_SLOT1, "wrap");
 		CHECK(RADIO_NextPower(partial) == TXPOWER_CUSTOM, "incomplete set leaves override alone");
-		CHECK(RADIO_NextPower(NULL) == TXPOWER_CUSTOM && RADIO_PowerState(RADIO_TxPoint()) == TXPOWER_SLOT1, "no silent fallback");
+		CHECK(RADIO_NextPower(NULL) == TXPOWER_CUSTOM && RADIO_PowerState(&gVfo) == TXPOWER_SLOT1, "no silent fallback");
 		gVfo.power = POWER_LOW;
-		CHECK(RADIO_NextPower(levels) == TXPOWER_MISMATCH && RADIO_PowerState(RADIO_TxPoint()) == TXPOWER_MISMATCH && !RADIO_StartTx(), "locked");
+		gVfo.tx_freq = 14461250u;
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_SLOT1 && RADIO_StartTx() &&
+		      reg36 == 0x01C1, "same 2 m setting on a different TX frequency");
+		RADIO_EndTx();
+		gVfo.tx_freq = 43142500u;
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH && !RADIO_StartTx(),
+		      "2 m values never carried into 70 cm");
+		const uint16_t uhf[] = {0x0158, 0x0578, 0x3FCD};
+		const uint16_t uhf_reg[] = {0x58C1, 0x78C5, 0xCDFF, 0xD2FF};
+		CHECK(TXPOWER_Band(RADIO_TxPoint() & ~TXPOWER_LOW_BIT) == 43500000u, "split uses TX band even with RX on 2 m");
+		at(43902500u);
+		CHECK(TXPOWER_Band(RADIO_TxPoint() & ~TXPOWER_LOW_BIT) == 43500000u, "439.025 minus 7.6 uses the 435 MHz row");
+		for (unsigned i = 0; i < 4; i++) {
+			CHECK(RADIO_NextPower(uhf) == TXPOWER_SLOT1 + i && RADIO_StartTx() && reg36 == uhf_reg[i],
+			      "70 cm L/M/H/P at 431.425");
+			CHECK(RADIO_NextPower(uhf) == TXPOWER_REFUSED, "no profile changes during TX");
+			RADIO_EndTx();
+			CHECK(gVfo.power == POWER_LOW && gVfo.freq == 43902500u && gVfo.tx_freq == 43142500u,
+			      "channel power and repeater pair unchanged");
+		}
+		Vfo_t saved = gVfo;
+		RADIO_LoadPower(&gVfo, 2, uhf);
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_SLOT2 && RADIO_StartTx() && reg36 == 0x78C5,
+		      "recall UHF memory M");
+		RADIO_EndTx();
+		RADIO_LoadPower(&gVfo, 2, NULL);
+		CHECK(RADIO_PowerState(&gVfo) == TXPOWER_MISMATCH && !RADIO_StartTx(), "missing memory profile locks TX");
+		CHECK(RADIO_PowerState(&saved) == TXPOWER_MAXIMUM, "independent second side");
+		gVfo = saved;
+		CHECK(RADIO_TXPOWER.apply(0, 0) && RADIO_StartTx() && reg36 == 0x96D7, "clear restores channel LOW");
+		RADIO_EndTx();
+		gVfo.rx_only = true;
+		CHECK(RADIO_NextPower(uhf) == TXPOWER_REFUSED && !RADIO_StartTx(), "no shortcut on RX only");
+		gVfo.rx_only = false;
+		CHECK(RADIO_NextPower(uhf) == TXPOWER_SLOT1, "UHF profile on");
+		cal[3] = 50;
+		CALIB_Set(cal);
+		CHECK(!RADIO_StartTx() && RADIO_CwTxRefusalAt(43142500u), "recheck the actual UHF calibration before TX");
+		cal[3] = 0xD2;
+		CALIB_Set(cal);
+		gVfo.tx_freq = 0;
+		at(14552000u);
 		gVfo.power = POWER_HIGH;
 		CHECK(RADIO_TXPOWER.apply(0, 0), "clear shortcut");
 		CHECK(!RADIO_TXPOWER.apply(14552000u, 0x4010) && !RADIO_TXPOWER.apply(14552000u, 0x100),

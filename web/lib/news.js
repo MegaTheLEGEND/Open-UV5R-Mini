@@ -2,7 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
-  { at: '2026-12-18T00:00:00Z', text: 'Hold 6 to cycle saved TX POWER+ levels and channel power' },
+  { at: '2026-12-18T00:00:00Z', text: 'Hold 6 for TX POWER+ levels across 2 m and 70 cm' },
   { at: '2026-12-17T18:00:00Z', text: 'Switched on again while dimming: restarts at once' },
   { at: '2026-12-17T03:00:00Z', text: 'HOME APP: an app can be the home screen' },
   { at: '2026-12-16T23:30:00Z', text: 'Roger, sidetone and PTT ID tones fixed' },

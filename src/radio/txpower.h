@@ -1,10 +1,11 @@
-/* TX POWER+ settings for one TX frequency and channel power. */
+/* TX POWER+ settings and the POWER shortcut. Frequencies are in 10 Hz. */
 #ifndef RADIO_TXPOWER_H
 #define RADIO_TXPOWER_H
 
 #include <stdbool.h>
 #include <stdint.h>
 #include "module/feature.h"
+#include "radio/radio.h"
 
 #define TXPOWER_FEATURE_REV 1u
 #define TXPOWER_LOCKED 0xFFFFu
@@ -25,6 +26,17 @@ static inline uint32_t TXPOWER_Point(uint32_t freq, bool low)
 	return freq | (low ? TXPOWER_LOW_BIT : 0u);
 }
 
+/* The two common amateur ranges in txlock.c. Reuse the v1 HIGH rows
+ * measured at 145 and 435 MHz. These are storage keys, never tuning targets. */
+static inline uint32_t TXPOWER_Band(uint32_t f)
+{
+	if (f >= 14400000u && f < 14600000u)
+		return 14500000u;
+	if (f >= 43000000u && f < 44000000u)
+		return 43500000u;
+	return 0;
+}
+
 /* Check fields separately. Control bits belong to the system. */
 static inline bool TXPOWER_Valid(unsigned setting, unsigned limit)
 {
@@ -34,13 +46,15 @@ static inline bool TXPOWER_Valid(unsigned setting, unsigned limit)
 
 /* System side. Only the UI assigns letters and messages. */
 typedef enum {
-	TXPOWER_CHANNEL, TXPOWER_SLOT1, TXPOWER_SLOT2, TXPOWER_SLOT3, TXPOWER_RESTORED,
+	TXPOWER_CHANNEL, TXPOWER_SLOT1, TXPOWER_SLOT2, TXPOWER_SLOT3, TXPOWER_MAXIMUM,
 	TXPOWER_CUSTOM, TXPOWER_MISMATCH, TXPOWER_INVALID, TXPOWER_DUPLICATE, TXPOWER_REFUSED
 } TxPowerResult_t;
 
 extern const TxPowerFeature_t RADIO_TXPOWER;
 uint32_t RADIO_TxPoint(void);
-TxPowerResult_t RADIO_PowerState(uint32_t point);
+TxPowerResult_t RADIO_PowerState(const Vfo_t *vfo);
+void RADIO_LoadPower(Vfo_t *vfo, unsigned slot, const uint16_t levels[3]);
+TxPowerResult_t RADIO_SelectPower(unsigned slot, const uint16_t levels[3]);
 TxPowerResult_t RADIO_NextPower(const uint16_t levels[3]);
 
 #endif

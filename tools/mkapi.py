@@ -42,7 +42,8 @@ NOTE = 'made by tools/mkapi.py from modules.def: do not edit'
 ABI = [
     ('Vfo_t', 'radio/radio.h', 28,
      [('freq', 0), ('step', 4), ('squelch', 5), ('volume', 6), ('narrow', 7), ('mod', 8), ('rx_tone', 12),
-      ('tx_tone', 14), ('power', 16), ('tx_freq', 20), ('rx_only', 24), ('ptt_id', 25), ('wfm', 26)]),
+      ('tx_tone', 14), ('power', 16), ('tx_slot', 17), ('tx_drive', 18), ('tx_freq', 20), ('rx_only', 24),
+      ('ptt_id', 25), ('wfm', 26), ('tx_band', 27)]),
     ('Channel_t', 'store/channels.h', 36,
      [('rx', 0), ('tx', 4), ('rx_tone', 8), ('tx_tone', 10), ('low_power', 12), ('narrow', 13), ('scan', 14),
       ('ptt_id', 15), ('has_ext', 16), ('mode', 17), ('mod', 18), ('step', 19), ('squelch', 20), ('name', 21),

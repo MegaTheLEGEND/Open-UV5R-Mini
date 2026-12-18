@@ -32,20 +32,28 @@ class Emu extends LineLink {
   async key(k, ms = 70) { await this.cmd(`key ${k} ${ms}`); await this.wait(ms + 150); }
 }
 
-// The emulator supplies calibration with both gain fields at zero. Use
-// three distinct bias codes below both the HIGH and LOW ceilings.
+// Only the two original HIGH rows exist. Use synthetic values within
+// the emulator's calibration. The default receive frequency is 145.520.
 const source = readFileSync('tools/txplus.c', 'utf8');
 const app = await buildCode(source);
 const renamed = await buildCode(source.replace('USER_APP("TX POWER+"', 'USER_APP("ALT POWER"'));
 const record = Buffer.alloc(250);
 for (let i = 0; i < 2; i++) {
-  record.writeUInt32LE(14552000 + i * 0x80000000, i * 10);
-  record.set([10, 20, 30], i * 10 + 4);
+  record.writeUInt32LE(i ? 43500000 : 14500000, i * 10);
+  record.set(i ? [11, 21, 31] : [10, 20, 30], i * 10 + 4);
 }
 
 async function test(mods, expected) {
   extImage(mods, FILE, null, true);
   const flash = readFileSync(FILE);
+  // Two LOW memory channels on the same band. Only 023 has an offset.
+  for (const [index, rx, tx] of [[22, 0x43902500, 0x43142500], [23, 0x43350000, 0x43350000]]) {
+    const channel = flash.subarray(index * 32, index * 32 + 32);
+    channel.fill(0);
+    channel.writeUInt32LE(rx, 0);
+    channel.writeUInt32LE(tx, 4);
+    channel[14] = 1;
+  }
   let addr = 0x101000;
   for (const mod of mods) {
     addr += sectorsOf(mod.data.length) * 4096;
@@ -55,7 +63,7 @@ async function test(mods, expected) {
   }
   writeFileSync(FILE, flash);
 
-  const r = new Emu();
+  let r = new Emu();
   try {
     await r.cmd('ping');
     if (mods.length === 1) {
@@ -68,6 +76,14 @@ async function test(mods, expected) {
         check(mapped.value === 'POWER', name + ' mapped to POWER');
       }
     }
+    if (mods.length === 1) {
+      const section = (await readConf(r)).sections.find(s => s.name === 'CHANNEL');
+      const rows = await readSection(r, section.id);
+      const put = async (name, value) => (await putSetting(r, rows.find(s => s.name === name).id, value)).value;
+      check(await put('TX POWER', 1) === 'LOW', 'channel starts on LOW');
+      check(await put('FREQUENCY', '439.025') === '439.025 MHZ', 'repeater RX');
+      check(await put('OFFSET', '7.6') === '7.6 MHZ' && await put('SHIFT', 2) === '-', 'TX is 431.425');
+    }
     for (const [action, level] of expected) {
       if (action === 'hold 6') await r.key('6', 1000);
       if (action === 'F+6') { await r.key('#'); await r.key('6'); }
@@ -78,6 +94,38 @@ async function test(mods, expected) {
                                : screen.includes('W ' + level + ' ') && screen.includes('POWER ' + level);
       check(ok, mods.map(m => m.name).join(' + ') + ' ' + action + ': ' + level);
       if (!ok) console.log(screen);
+    }
+    if (mods.length === 1) {
+      const rows = await readSection(r, 0);
+      check(rows.find(s => s.name === 'TX POWER').value === 'LOW', 'saved channel power stays LOW');
+      check((await r.state()).includes('freq 439.025'), 'display stays on the RX frequency');
+      const power = async () => (await readSection(r, 0)).find(s => s.name === 'TX POWER');
+      await r.key('VM');
+      const row = await power();
+      check((await r.state()).includes(' MR 22 ') && row.value === 'LOW', 'channel 023, initially LOW');
+      check((await readOptions(r, row)).join(',') === 'HIGH,LOW,OFF,L,M,H,P', 'channel TX POWER menu');
+      check((await putSetting(r, row.id, 4)).value === 'M', '023 set to M from settings');
+      await r.key('UP');
+      check((await power()).value === 'LOW', '024 is independent');
+      await r.key('6', 1000);
+      check((await power()).value === 'L', '024 set to L with POWER');
+      await r.key('DOWN');
+      check((await power()).value === 'M', '023 still uses M');
+      await r.wait(1500);
+      r.p.stdin.write('EXT ' + FILE + '\n');
+      await r.idle(5);
+      const saved = readFileSync(FILE);
+      check(saved.readUInt32LE(22 * 32 + 4) === 0x43142500 && saved[22 * 32 + 14] === 1,
+            'repeater TX and stock LOW kept');
+      r.p.kill();
+      r = new Emu();
+      await r.cmd('ping');
+      check((await r.state()).includes(' MR 22 ') && (await power()).value === 'M', '023 after restart');
+      check((await r.cmd('screen')).join('|').includes('W M '), '023 shows M after restart');
+      await r.key('UP');
+      check((await power()).value === 'L', '024 after restart');
+      check((await r.cmd('screen')).join('|').includes('W L '), '024 shows L after restart');
+      check((await putSetting(r, row.id, 1)).value === 'LOW', 'clear profile with normal channel power');
     }
   } finally {
     r.p.kill();

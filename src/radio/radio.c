@@ -676,6 +676,7 @@ void RADIO_Init(void)
 	gVfo.tx_tone = 0;
 	gVfo.power = POWER_LOW;
 	gVfo.tx_freq = 0;
+	RADIO_LoadPower(&gVfo, 0, 0);
 	gVfo.rx_only = false;
 	IO_Init();
 	GPIO_ConfigOutput(PIN_RX_FRONT, true);
@@ -867,21 +868,14 @@ static uint32_t tx_freq(void)
 	return gVfo.tx_freq ? gVfo.tx_freq : gVfo.freq;
 }
 
-/* A measured setting belongs to one TX frequency and channel power. Never fall back
- * to full output when changing VFO, using a repeater or starting another app. */
+/* The editor can try an exact setting. A selected channel slot and its
+ * resolved value travel with the VFO (including A/B and dual watch). */
 static uint32_t s_point;
-static uint8_t s_bias, s_tx_gain;
-static uint8_t s_level;
+static uint16_t s_custom;
 
 static uint16_t tx_setting(unsigned bias, unsigned gain)
 {
 	return (uint16_t)(bias | ((gain & 63u) << 8));
-}
-
-static uint8_t tx_gain(void)
-{
-	uint8_t factory = CALIB_PaGain(gVfo.power);
-	return s_bias ? (uint8_t)((factory & 0xC0u) | s_tx_gain) : factory;
 }
 
 static uint32_t power_point(uint32_t f)
@@ -894,19 +888,59 @@ uint32_t RADIO_TxPoint(void)
 	return power_point(tx_freq());
 }
 
-static uint32_t power_info(uint32_t *active)
+static uint8_t power_band(uint32_t f)
 {
-	uint8_t bias = CALIB_Present() ? CALIB_PaBias(tx_freq(), gVfo.power) : 0;
-
-	if (active) {
-		*active = 0;
-		if (s_bias)
-			*active = s_point == RADIO_TxPoint() ? tx_setting(s_bias, s_tx_gain) : TXPOWER_LOCKED;
-	}
-	return !bias || bias == 255 ? 0 : tx_setting(bias, CALIB_PaGain(gVfo.power));
+	uint32_t band = TXPOWER_Band(f);
+	return band == 14500000u ? 2 : band == 43500000u ? 70 : 0;
 }
 
-static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw, bool check_profile)
+static uint16_t power_limit(uint32_t f, uint8_t power)
+{
+	uint8_t bias = CALIB_Present() ? CALIB_PaBias(f, power) : 0;
+	return !bias || bias == 255 ? 0 : tx_setting(bias, CALIB_PaGain(power));
+}
+
+static uint8_t tx_power(void)
+{
+	return !s_custom && gVfo.tx_slot ? POWER_HIGH : gVfo.power;
+}
+
+/* Return a packed setting, zero for the calibrated output or LOCKED.
+ * No flash reads. A missing slot must never fall back to full power. */
+static uint16_t drive_at(const Vfo_t *v, uint32_t f)
+{
+	if (s_custom)
+		return s_point == TXPOWER_Point(f, v->power == POWER_LOW) ? s_custom : TXPOWER_LOCKED;
+	if (!v->tx_slot)
+		return 0;
+	if (!v->tx_band || v->tx_band != power_band(f) || v->tx_slot > 4)
+		return TXPOWER_LOCKED;
+	if (v->tx_slot == 4)
+		return 0;
+	return v->tx_drive ? v->tx_drive : TXPOWER_LOCKED;
+}
+
+static uint8_t tx_gain(void)
+{
+	uint8_t factory = CALIB_PaGain(tx_power());
+	uint16_t value = drive_at(&gVfo, tx_freq());
+	return value ? (uint8_t)((factory & 0xC0u) | (value >> 8 & 63u)) : factory;
+}
+
+static uint8_t tx_bias(void)
+{
+	uint16_t value = drive_at(&gVfo, tx_freq());
+	return value ? (uint8_t)value : CALIB_PaBias(tx_freq(), tx_power());
+}
+
+static uint32_t power_info(uint32_t *active)
+{
+	if (active)
+		*active = drive_at(&gVfo, tx_freq());
+	return power_limit(tx_freq(), gVfo.power);
+}
+
+static const char *tx_refusal(uint32_t f, uint8_t power, bool narrow, bool cw, bool check_profile)
 {
 	Band_t b = band_of(f);
 	const char *why;
@@ -924,19 +958,21 @@ static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw, bool c
 		return "NO TX IN AM/USB";
 	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
 		return "NO TX PATH HERE";
-	if ((why = TXLOCK_Check(f, low, narrow)) != 0)
+	if ((why = TXLOCK_Check(f, power == POWER_LOW, narrow)) != 0)
 		return why;
 	if (b == BAND_AIR || b == BAND_220)
 		return "NO TX PATH HERE";
 	if (!CALIB_Present())
 		return "NO TX: NO CALIB";
-	if ((bias = CALIB_PaBias(f, gVfo.power)) == 0)   /* no calibration for this frequency: no TX */
+	if ((bias = CALIB_PaBias(f, power)) == 0)   /* no calibration for this frequency: no TX */
 		return "NO TX: CALIB 0";
 	/* An erased endpoint is not a measured CW power setting (the p3 build's check). Voice admits 0xFF as before: this is
 	 * not a calibration-integrity check. */
-	if (check_profile && s_bias && (s_point != power_point(f) || bias == 255 ||
-	    !TXPOWER_Valid(tx_setting(s_bias, s_tx_gain), tx_setting(bias, CALIB_PaGain(gVfo.power)))))
-		return "TX POWER PROFILE";
+	if (check_profile && (s_custom || gVfo.tx_slot)) {
+		uint16_t drive = drive_at(&gVfo, f);
+		if (bias == 255 || (drive && !TXPOWER_Valid(drive, tx_setting(bias, CALIB_PaGain(power)))))
+			return "TX POWER PROFILE";
+	}
 	if (cw && bias == 0xFFu)
 		return "NO CW: CALIB FF";
 	return 0;
@@ -948,13 +984,13 @@ static bool power_apply(uint32_t point, unsigned setting)
 		return false;
 	if (point || setting) {
 		if (point != RADIO_TxPoint() || !TXPOWER_Valid(setting, power_info(0)) ||
-		    tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false, false))
+		    tx_refusal(tx_freq(), gVfo.power, gVfo.narrow, false, false))
 			return false;
 	}
-	s_level = TXPOWER_CHANNEL;
 	s_point = point;
-	s_bias = (uint8_t)setting;
-	s_tx_gain = (uint8_t)(setting >> 8);
+	s_custom = (uint16_t)setting;
+	if (!setting)
+		RADIO_LoadPower(&gVfo, 0, 0);
 	return true;
 }
 
@@ -965,62 +1001,87 @@ const TxPowerFeature_t RADIO_TXPOWER = {
 	.apply = power_apply,
 };
 
-TxPowerResult_t RADIO_PowerState(uint32_t point)
+TxPowerResult_t RADIO_PowerState(const Vfo_t *v)
 {
-	if (point != s_point)
-		return s_bias ? TXPOWER_MISMATCH : TXPOWER_CHANNEL;
-	if (s_level == TXPOWER_CHANNEL && s_bias)
+	uint32_t f = v->tx_freq ? v->tx_freq : v->freq;
+	uint16_t drive = drive_at(v, f);
+	if (drive == TXPOWER_LOCKED)
+		return TXPOWER_MISMATCH;
+	if (s_custom)
 		return TXPOWER_CUSTOM;
-	return (TxPowerResult_t)s_level;
+	return (TxPowerResult_t)v->tx_slot;
 }
 
-/* The shortcut changes only the override. An incomplete set can use the
- * channel toggle only when no override would be lost. */
-TxPowerResult_t RADIO_NextPower(const uint16_t levels[3])
+static TxPowerResult_t check_levels(const uint16_t levels[3], unsigned limit)
 {
-	uint32_t point = RADIO_TxPoint(), active;
-	unsigned limit = power_info(&active);
-	unsigned next = 0;
-
-	if (active == TXPOWER_LOCKED)
-		return TXPOWER_MISMATCH;
 	if (!levels || !levels[0] || !levels[1] || !levels[2])
-		return active ? TXPOWER_CUSTOM : TXPOWER_CHANNEL;
+		return TXPOWER_CHANNEL;
 	for (unsigned i = 0; i < 3; i++) {
 		if (!TXPOWER_Valid(levels[i], limit))
 			return TXPOWER_INVALID;
 		for (unsigned j = 0; j < i; j++)
 			if (levels[i] == levels[j])
 				return TXPOWER_DUPLICATE;
-		if (levels[i] == active)
-			next = i + 1;
 	}
-	if (active && !next)
-		return TXPOWER_CUSTOM;
-	if (next == 3) {
-		if (tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false, false) ||
-		    !power_apply(0, 0))
-			return TXPOWER_REFUSED;
-		s_point = point;
-	} else if (!power_apply(point, levels[next]))
+	return TXPOWER_SLOT1;
+}
+
+/* Restore a saved channel before it is tuned. Only the slot is persistent.
+ * P always uses this radio's HIGH calibration at the actual TX frequency. */
+void RADIO_LoadPower(Vfo_t *v, unsigned slot, const uint16_t levels[3])
+{
+	uint32_t f = v->tx_freq ? v->tx_freq : v->freq;
+	v->tx_slot = (uint8_t)slot;
+	v->tx_band = slot ? power_band(f) : 0;
+	v->tx_drive = 0;
+	if (slot && slot <= 3 && check_levels(levels, power_limit(f, POWER_HIGH)) == TXPOWER_SLOT1)
+		v->tx_drive = levels[slot - 1];
+}
+
+TxPowerResult_t RADIO_SelectPower(unsigned slot, const uint16_t levels[3])
+{
+	TxPowerResult_t check = check_levels(levels, power_limit(tx_freq(), POWER_HIGH));
+	if (check != TXPOWER_SLOT1)
+		return check == TXPOWER_CHANNEL ? TXPOWER_INVALID : check;
+	if (!slot || slot > 4 || !power_band(tx_freq()) || s_state == RADIO_TX || s_cw_tx.active ||
+	    tx_refusal(tx_freq(), POWER_HIGH, gVfo.narrow, false, false))
 		return TXPOWER_REFUSED;
-	s_level = (uint8_t)(TXPOWER_SLOT1 + next);
-	return (TxPowerResult_t)s_level;
+	s_custom = 0;
+	RADIO_LoadPower(&gVfo, slot, levels);
+	return (TxPowerResult_t)slot;
+}
+
+TxPowerResult_t RADIO_NextPower(const uint16_t levels[3])
+{
+	uint16_t active = drive_at(&gVfo, tx_freq());
+	if (!levels || !levels[0] || !levels[1] || !levels[2]) {
+		if (active == TXPOWER_LOCKED)
+			return TXPOWER_MISMATCH;
+		return active || gVfo.tx_slot ? TXPOWER_CUSTOM : TXPOWER_CHANNEL;
+	}
+	if (s_custom && active != TXPOWER_LOCKED) {
+		for (unsigned i = 0; i < 3; i++)
+			if (levels[i] == active)
+				return RADIO_SelectPower(i + 2, levels);
+		return TXPOWER_CUSTOM;
+	}
+	unsigned next = active == TXPOWER_LOCKED ? 1 : gVfo.tx_slot % 4 + 1;
+	return RADIO_SelectPower(next, levels);
 }
 
 const char *RADIO_TxRefusal(void)
 {
-	return tx_refusal(tx_freq(), gVfo.power == POWER_LOW, gVfo.narrow, false, true);
+	return tx_refusal(tx_freq(), tx_power(), gVfo.narrow, false, true);
 }
 
 const char *RADIO_TxRefusalAt(uint32_t freq)
 {
-	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, false, true);
+	return tx_refusal(freq, tx_power(), gVfo.narrow, false, true);
 }
 
 const char *RADIO_CwTxRefusalAt(uint32_t freq)
 {
-	return tx_refusal(freq, gVfo.power == POWER_LOW, gVfo.narrow, true, true);
+	return tx_refusal(freq, tx_power(), gVfo.narrow, true, true);
 }
 
 bool RADIO_TxAllowed(void) { return RADIO_TxRefusal() == 0; }
@@ -1052,7 +1113,7 @@ bool RADIO_StartTx(void)
 	}
 	BK4819_TxMute(false);
 	BK4819_TxOn();
-	BK4819_SetPa(s_bias ? s_bias : CALIB_PaBias(tx_freq(), gVfo.power), tx_gain());
+	BK4819_SetPa(tx_bias(), tx_gain());
 	IO_LedTx(true);
 	return true;
 }
@@ -1189,7 +1250,7 @@ bool RADIO_CwPrepare(void)
 		s_cw_tx.r40 = BK4819_ReadRegister(BK4819_REG_40);
 		s_cw_tx.r50 = BK4819_ReadRegister(BK4819_REG_50);
 		s_cw_tx.r58 = BK4819_ReadRegister(BK4819_REG_58);
-		s_cw_tx.bias = s_bias ? s_bias : CALIB_PaBias(tx_freq(), gVfo.power);
+		s_cw_tx.bias = tx_bias();
 		s_cw_tx.gain = tx_gain();
 		s_cw_tx.active = true;
 		s_rx_asleep = s_probe = s_listen = false;

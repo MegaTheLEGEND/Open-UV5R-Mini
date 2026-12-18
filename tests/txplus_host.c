@@ -97,9 +97,10 @@ int main(void)
 	const uint8_t old_row[10] = {0xE0, 0xC1, 0x97, 0x02, 88, 120, 205, 1, 5, 63};
 	memcpy(&data[24], old_row, sizeof old_row);
 	gVfo.power = 0;
-	gVfo.freq = 43500000;
+	gVfo.freq = 43902500;
+	gVfo.tx_freq = 43142500;
 	enter();
-	assert(slot == 24);
+	assert(slot == 24 && point == 43142500u && storage_point() == 43500000u);
 	key(KEY_1); assert(bias == 0x0158);
 	key(KEY_2); assert(bias == 0x0578);
 	key(KEY_3); assert(bias == 0x3FCD);

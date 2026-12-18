@@ -2,10 +2,10 @@
 #include "app/userapp.h"
 #include "app/txprofiles.h"
 #include "radio/txpower.h"
-#define APP_VERSION "1.3"
+#define APP_VERSION "1.4"
 #define APP_SYSTEM "1.0.26"
 #define APP_NEEDS "SYS_Feature"
-#define APP_WARN "Requires TX POWER+ firmware support. Target labels require measurement. Restart restores channel power."
+#define APP_WARN "Requires TX POWER+ firmware support. Check output on your radio. Restart clears manual overrides."
 
 static TxProfiles_t records;
 static const TxPowerFeature_t *api;
@@ -32,9 +32,17 @@ static bool valid(unsigned x)
 	return TXPOWER_Valid(x, limit);
 }
 
+/* New HIGH saves in either band share the shortcut's original row.
+ * Keep the actual TX frequency for display, calibration and apply(). */
+static uint32_t storage_point(void)
+{
+	uint32_t band = TXPOWER_Band(point);
+	return band ? band : point;
+}
+
 static unsigned saved(unsigned i)
 {
-	if (slot == TXPROFILES_COUNT || i >= 3 || TXPROFILES_Point(records + slot) != point)
+	if (slot == TXPROFILES_COUNT || i >= 3 || TXPROFILES_Point(records + slot) != storage_point())
 		return 0;
 	unsigned x = TXPROFILES_Get(&records[slot], i);
 	return valid(x) ? x : 0;
@@ -60,7 +68,7 @@ static void enter(void)
 	slot = TXPROFILES_COUNT;
 	for (unsigned i = 0; i < TXPROFILES_COUNT; i++) {
 		uint32_t id = TXPROFILES_Point(records + i);
-		if (id == point) {
+		if (id == storage_point()) {
 			slot = i;
 			break;
 		}
@@ -72,7 +80,8 @@ static void enter(void)
 			choice = i;
 			break;
 		}
-	msg = limit ? "TARGETS NEED METER" : "NO VALID CALIB";
+	msg = !limit ? "NO VALID CALIB" : TXPOWER_Band(point) ?
+	      (point < 20000000u ? "2M BAND PRESETS" : "70CM BAND PRESETS") : "EXACT TX ONLY";
 }
 
 static void leave(void) {}
@@ -96,7 +105,7 @@ static void save(void)
 	}
 	TxProfileRow_t *r = records + slot;
 	TxProfileRow_t old = *r;
-	TXPROFILES_Set(r, point, choice, (uint16_t)value);
+	TXPROFILES_Set(r, storage_point(), choice, (uint16_t)value);
 	if (store->save(TXPROFILES_V1_TAG, records, sizeof records) != sizeof records) {
 		*r = old;
 		msg = "RETRY AFTER 5 S";
