@@ -65,7 +65,7 @@ TEMP SKIP in SYSTEM → BUTTON MAP assigns the same action to `= PRESS`, `= DOUB
 There are 10 shared slots: a timed memory-channel skip or session VFO skip uses one; a timed VFO skip uses two.
 Session memory-channel skips use no slots. A full list reports SKIP LIST FULL.
 `EXIT` stops the scan and goes back where it started. Other ordinary keypad keys stop it on what it found.
-`UP` and `DOWN` turn the scan round. Skips survive stopping and restarting a scan.
+`UP` and `DOWN` make the scan go on that way, also from a signal it has stopped on. Skips survive stopping and restarting a scan.
 
 ## The key help page
 
@@ -92,7 +92,7 @@ tone burst.
 
 ## Key lock
 
-Hold `*` for a second, and again to unlock. MENU then SYSTEM then LOCK PTT makes the lock hold PTT as well. AUTO LOCK does
+Hold `*` for a second, and again to unlock. A padlock shows in the top bar while the keys are locked. MENU then SYSTEM then LOCK PTT makes the lock hold PTT as well. AUTO LOCK does
 it by itself after a while.
 
 ## Typing text
@@ -121,7 +121,7 @@ takes a space and `. / + # * ( )`. While typing, `#` is the field's own F key, n
 | Keys held | What happens |
 | --- | --- |
 | `=` | the menu opens at the hidden items: REGION, TX LOCK and PC INSTALL ([The hidden menu](hidden.md)) |
-| PTT-A + `=` | the cable update mode, for flashing |
+| PTT-A + `=` (V1.0 radios: PTT-B + `=`) | the cable update mode, for flashing |
 | `A/B`, `V/M` or the flashlight key | KEY TEST, in builds with `ENABLE_KEYTEST=1` |
 
 ## The button map

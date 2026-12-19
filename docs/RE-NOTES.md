@@ -1,6 +1,16 @@
 # Reverse-engineering notes (stock v0.27, `app.bin` at 0x01E00100)
 
-Addresses are from `tools/disasm.py` output for stock firmware `stock-nrf-v0.27.ufw`.
+## App storage capacity (2026-12-16)
+
+Storage revision 2 exposes the usable 4076 bytes in each existing 4 KB data
+sector. The 20-byte header and two-copy recovery format are unchanged. The
+implementation keeps its small CRC read buffer and adds no permanent RAM.
+Host checks cover full records across restart, legacy records, old table callers,
+buffer limits and interrupted header/payload writes. Hardware save latency and
+reception/control behavior still require measurement.
+
+
+Addresses are from `tools/disasm.py` output for stock firmware `stock-nrf-v0.27-hw1.7.ufw`.
 
 ## RF chip: Beken BK4819 (same family as the UV-K5)
 
@@ -115,6 +125,25 @@ Pins: **CS = PB5** (GPIO 21), **RESET = PB4** (GPIO 20), **backlight = PB7** (ac
 **SCK = PB0, MOSI = PB1** (SPI1 at 0x1E1D00, port A; the stock's SPI base table at 0x01E64A90 is
 SPI0/1/2 = 0x1E1C00/0x1E1D00/0x1E1E00, and the BR23 SDK's pin table gives SPI1 port A = PB0/PB1/PB2).
 
+**Backlight dimming in hardware** (2026-12-16). The system's brightness levels (100/50/25/10 %) use Timer 0's PWM
+output in hardware instead of a Timer 0 interrupt; 100 % and off stop the timer and drive PB7 as plain GPIO. JieLi's
+public BR23 SDK (Apache-2.0, fw-AC63_BT_SDK; facts only): `br23.h` gives Timer 0 at `0x1E0400` (CON +0, CNT +4,
+PRD +8, PWM +0xC); `cpu/br23/mcpwm.c` `timer_pwm_init` and the AC692N/AC695N manual's Tx_CON give CON bits 1:0 mode
+= 1, bits 3:2 clock = 2 (24 MHz crystal), bits 7:4 prescaler = 1 (/4), bit 9 PWM_INV = 0 (high time = PWM register);
+PRD = 24 MHz / (4 × 400 Hz) = 15000, PWM = PRD × percent / 100. The SDK's output-channel path does not set CON bit 8
+(PWM_EN), which on these chips replaces the timer's own pin (PA5 here) with PWM; the signal goes through output
+channel 0 instead: IOMAP CON1 (`0x1E511C`) bits 11:8 = 2 (`TMR0_PWM_OUT`; BR23 io map and gpio.h
+`CH0_T0_PWM_OUT`). `gpio_output_channle` in the SDK's `cpu.a` (`gpio.c.o`) sets, for channel 0, both pulls on and
+DIE = 0, OUT = 0, DIR = 0, which selects the special mux for channel 0. Output channel 0 was free (UART uses channel
+1's UT1_TX in CON3 bits 20–23; `src/driver/uart.c`). Not yet tried on a radio; in particular, whether Timer 0 reaches
+`TMR0_PWM_OUT` without CON bit 8 comes from the SDK's output-channel branch and was not measured here.
+
+**Flashlight and green LED dimming** (2026-12-16). The motor PWM (MCPWM, `0x1E3000`) has fixed pins: PB6 is channel
+2's L pin and PB9 is channel 3's H pin (`pwm_hw_h_pin`, `pwm_hw_l_pin` in the SDK's `cpu/br23/mcpwm.c`; registers in
+`br23.h`, `JL_MCPWM_TypeDef`). Channel 3's L pin is PB10, the power latch, so only its H output is ever enabled
+(`src/driver/ledpwm.c`). The red LED is PR0 and has no PWM. Both dim on one NRF radio (2026-12-16). The clock, the polarity and the
+pins are from the SDK.
+
 **SPI1 registers and DMA** (2026-11-23). Stock: BAUD (+4) = SPI clock / Hz − 1 (`sub_01E3E3B8`, 20 MHz; in the
 emulator BAUD = 2); a DMA send clears CON bit 12, writes ADR (+0xC) then CNT (+0x10), `csync`, then waits for CON
 bit 15 and clears it with bit 14 (`sub_01E3E430`, `sub_01E3E3DC`); the flash read sets CON bit 12 (receive). Stock's
@@ -153,6 +182,12 @@ ST7735S_Cmd(0x3A); Data(0x05);                       // COLMOD: 16-bit RGB565
 // sub_01E3E11E(128), clear screen (sub_01E3F58A)
 ST7735S_Cmd(0x29);                                   // DISPON
 ```
+
+## Scan progress bookkeeping
+
+The scanner caches zone membership in RAM at start and on explicit edits, avoiding per-hop zone
+flash reads. Display progress is an eligible-list ordinal, not a new receiver measurement or RF timer.
+No storage layout or register change is involved. See `SCAN-DISPLAY.md`.
 
 ## Keypad: 4×4 matrix plus 4 direct keys
 
@@ -254,15 +289,28 @@ better CW sending on the NRFB test build. The physical source of the UART bytes 
 
 The key task enters TX at 0x01E5051E: REG_51 = 0, REG_7D tweak, then mode 2.
 
-CW mutes TX audio, disables deviation, and writes REG_52 = 0x028F. NRF prepares with REG_30 = 0x0000 then 0xC1F6.
-NRFB powers the PLL and VCO with 0x01F0, starts calibration with 0x81F0, then switches to 0xC1F6 with the
-calibration bit held high. The programmed waits are 1 ms before calibration, 4 ms for calibration and 3 ms after
-starting the TX circuitry. Both RF paths stay off during these waits. NRFB checks REG_0C bit 9 for lock before
-selecting TX and while keyed. REG_30 = 0xC1FE opens the PA gate for a mark. Between marks the receive overlay
-restores the RX frequency with its 700 Hz offset and selects beat audio (AF BB2), including for an FM VFO.
+CW mutes TX audio and disables deviation. NRF uses its usual TX preset and REG_30 = 0x0000 then 0xC1F6.
+On NRFB, CW sets REG_52 = 0x028F and powers the muted TX blocks with REG_30 = 0x41F6. Both RF paths
+stay off, the PA bias is zero and the PA gate stays closed. After 1 ms the driver raises CAL (0xC1F6)
+and reads REG_0C bit 9 once per ms. A high third sample must be followed by three more locked samples
+1 ms apart. Losing lock during confirmation aborts preparation. Lock checks continue while keyed.
+
+Between attempts CAL stays low for at least 250 us. Attempts two to four can end at 2 ms if both
+samples are low. The fourth keeps its full window if the fifth would no longer fit. The fifth needs
+time for the low interval, 3 ms of acquisition and 3 ms of confirmation. The driver checks the 19 ms
+limit from preparation entry again after the last PA check, before selecting TX on the fifth attempt.
+With all earlier samples low the waits total 7, 10.25, 12.5, 14.75 or 17 ms, excluding register and
+software time. At 40 WPM the gap is 30 ms and key-up through RX settling costs about 11 ms.
+
+REG_30 = 0xC1FE opens the PA gate for a mark. Between marks the receive overlay restores the RX frequency
+with its 700 Hz offset and selects beat audio (AF BB2), including for an FM VFO.
 
 On one NRFB at 144.048 MHz with the PA off, the standard calibration locked in 96 of 120 trials. With the
 synthesizer isolated during calibration, all 120 trials reported sustained lock after the TX circuitry started.
+A later PA-off comparison on this radio found that isolated calibration pulses locked in 40/40 trials at
+144.080 MHz but 0/40 at 145.650 MHz. Pulsing CAL with the muted TX blocks powered locked in 100/100 trials
+at each of those two dial settings. In those 267 attempts all 200 locks at 3 ms were visible by
+2 ms. A slower lock could be missed on a shortened attempt. These observations cover one board.
 
 A trace on that radio recorded a final PA falling step serviced at 4.517 ms. It was due at 4 ms and exceeded the
 old 0.501 ms overrun limit. The ramp uses the elapsed timer count to select the current bias step, allowing
@@ -586,6 +634,53 @@ the same, 30 changed or went, 77 are new or changed. Same bootloader and app-are
 0x1000-0x94000), app 48 bytes longer. The same as V0.04: the BK4819 init (V0.05 `0x01E47012`), the loader allocator
 (`0x01E42AB6`), its ioctl (`0x01E42228`) and the VM init (`0x01E56BD0`). So it is the `nrfb` variant. The shipped file
 has no loader. MM9PDY's V0.05 loader (15,848 bytes) is NRF's but for 10 bytes, and unlike V0.04's.
+
+ABOUT reads the installed `app.bin` length at mapped flash `0x01E00028`. NRFB V0.05 has length `0x77D4C`,
+while V0.04 has `0x77D1C`. A full update retains the stock app length. The mapped directory was observed on a V0.05
+radio (Clear, 2026-12-07, with an earlier build); ABOUT itself has not been tried on a radio. `tests/version_host.py` checks the ABOUT choice.
+
+## NRF V0.26, hardware V1.0 (from a flash dump, 2026-12-15)
+
+briand posted a full read of a radio with stock NRF V0.26 and `Hardware:V1.0` (issue 43): the internal flash (1 MB)
+and the external flash (2 MB). Both are exact sizes. The dump itself is Baofeng's code and is not in the repository.
+
+| What | V1.0 (V0.26) | NRF V0.27, V1.7 |
+| --- | --- | --- |
+| Boot area and header, internal `0x1000`-`0x3100` | the same bytes | |
+| App area directory (decrypted with key `0xB50F`) | `app_area_head`, `app.bin`, `VM` `0x94000`, `PRCT`, `BTIF`; all CRCs good; kind NRF | the same entries |
+| `app.bin` length | 490,056 bytes | 490,184 bytes |
+| Version strings | `NRF V0.26`, `V1.0` | `NRF V0.27`, `V1.7` |
+| Flash occupancy | data `0x1000`-`0x95000`, `BTIF` at `0xFE000` | the same |
+| RF calibration, external `0xF000` | present, same layout, trim byte (`0xF216`) 9 | present, trim byte 9 |
+| Per-radio record, `0x93FE0` | `a400302004010000...` | `2400302007010000...` (differs in the first byte and in byte 4) |
+
+The external flash of this radio is nearly empty (no channels, no settings written).
+
+Function by function, the lifted V0.26 app differs from V0.27 in 449 of 2,032 code functions, which is mostly
+a different build order. The pin numbers passed to the pin helper `sub_01E0019C` are the same, except for PTT: the PTT
+handler (`sub_01E4D5BC`) reads pin 12 (PA12) first and pin 4 (PA4) second, the other way round from V0.27.
+This is the swapped PTT-A and PTT-B of hardware V1.0, which `ENABLE_SWAP_PTT` handles. No other pin lookup differs.
+Not compared: values written straight to registers (display start-up, BK4819 start-up, backlight, ADC).
+
+The text "HW V1.7" that our ABOUT screen shows is fixed text and says nothing about the radio's hardware.
+
+### The V0.26 app slot and the resources after it
+
+`app.bin` is `0x77A48` long on V0.26 and `0x77AC8` on V0.27. The voice and tone resources follow it in the app area, and
+their file table continues past the `0x78000` bytes an update writes. An update made from the V0.27 file writes the
+first part of the table at V0.27's place while the rest stays at V0.26's, `0x80` bytes lower, which breaks it
+(reported on issue 43: an update stuck part-way; not reproduced here). So a V1.0 radio that came with V0.26 gets a
+V0.26 file: the V0.27 container and resources with stock V0.26's app from a flash dump, the resource block `0x80`
+bytes lower. All `0x78000` bytes an update writes from it equal the dump. It is assembled once, outside the repo, and is
+in the stock files folder. MM9PDY's V0.27 patch applies to it unchanged (`tools/ufwpatch.py`): it appends the update
+loader and names it in the table; only the CRCs over `flash.bin` differ. Checked on the PC, not on a radio; it rests
+on one radio's dump.
+
+### The per-radio record names the hardware
+
+The first 6 bytes of the record at `0x93FE0` (NRF) / `0x94FE0` (NRFB): `240030200701` on every `V1.7` radio we have a
+dump of (NRF and NRFB), `a40030200401` on three `V1.0` radios (the dump on issue 43, two radios on issue 81). Bytes 6 and 7 differ between radios. ABOUT names the
+hardware from it (`src/app/version.c`), read only; any other value is not named. What the fields mean is not known.
 
 ## NRF (V0.27) and NRFB (V0.04)
 
@@ -936,9 +1031,17 @@ LCD PB4 and PB5 (PB5 = pin 48, LCD chip select), power PB10 and PB11, PTT-B PA12
 | One tone frequency | `sub_01E40B52(f)` | `REG_71 = f x 1032444 / 10000`, f in 10 Hz; codes 17-20 = 100, 145, 175, 210 (bytes at `0x01E654A2`) |
 | Off | `0x01E5072C` | `REG_71/72 = 0`, `REG_24` bit 5 cleared, `REG_70 = 0`, back to TX mode 2, AF mute, amp source 4 off |
 | Heard locally | `sub_01E510A2`, setting `0x09` bit 0 | TX mode 4 (`REG_30 = 0xC3FA`, the mic out), `SetAF(241)` = `REG_47 = 0x6140`, `REG_48 = 0xB8A2` |
-| Roger beep | `sub_01E4DCC2`, setting `0x17` | the above with 1000 Hz then 850 Hz, 40 ms each |
+| Roger beep | `sub_01E4DCC2`, setting `0x17` | the above with 1000 Hz then 850 Hz, 40 ms each (ours: 100 ms each, see below) |
 | Tail elimination | `sub_01E4D7BA(1)` from `sub_01E4DCC2`, setting `0x14` | no tone or CTCSS: `REG_51 = (level \| 0x9000) & 0x907F`, `REG_07 = 1137` (55 Hz), `REG_52` bits 13-15 cleared; DCS: `REG_52` bit 15 set. Off: `REG_51 = 0` |
 | Transmit tail | `sub_01E4DCC2` sets a 16-bit count at `0x198C0+2797` to 40; the 10 ms tick (`0x01E55044`, inside the 2 ms timer's divide-by-5) counts it down and the main loop (`0x01E4FB9E`) keeps transmitting until 0 | 400 ms after PTT is let go, with or without the settings above |
+
+**Ours differs from stock in three ways (issue 96, 2026-12-15).** Two NRFB radios (V0.04, V0.05) gave a speaker pop
+and no tone for the roger and the sidetone. (1) The local sound is played on the MCU's DAC (`FMRX_Tone2`, the key
+beeps' path), not through the BK4819's AF output at the fixed `REG_48 = 0xB8A2`; the BK4819 monitor is only the
+fallback when the DAC is taken (FM radio) and for APRS. (2) The tone mode is `REG_30 = 0xC3FA` written straight over
+`0xC1FE` and back, as the UV-K5 open firmware's EnableTXLink does, not through `REG_30 = 0`, which stops the VCO and PA
+for a moment. (3) The roger plays on the 10 ms tick, 100 ms a note, instead of blocking 2 x 40 ms; the squelch tail
+starts after it. Emulator: `tests/tone_emu.mjs`; not yet heard on a radio.
 
 `sub_01E510A2(code)` is called only from the key handler during transmit (`0x01E5457E`): digits give their own code,
 four other keys give 12-15. `sub_01E400D6(n)` is the amp vote: odd n = a source on, even = off (9/10 = tones).
@@ -951,7 +1054,7 @@ four other keys give 12-15. `sub_01E400D6(n)` is the amp vote: odd n = a source 
 | external `0xA020`, 20 x 16 bytes | group call list: 3 codes, 2 x 0xFF, name in GBK (a radio's own: "成员1"...) |
 | external `0xA180` / `0xA190`, 16 bytes each | up code (sent at TX start) and down code (at PTT release), codes 0-15, 0xFF ends |
 | BK4819 USB and AM (not stock's; from egzumer's UV-K5 firmware, not checked on this radio) | USB: `REG_47` AF 5, `REG_3D` 0 (else its reset value, `0x2AAB` there), `REG_73` bit 4 (no AFC). Gain by hand: `REG_7E` bit 15 with its place 3 in bits 12-14, then `REG_13` (bits 8-9 LNA short, 5-7 LNA, 3-4 mixer, 0-2 PGA). AM distorts above about -89 dBm |
-| external `0xA1A0`-`0xAFFF` | empty (FF) in one NRF radio's dump. Ours from `0xA800`, 32 byte records: the radio's name (`src/store/name.c`); then AES TEXT's servers `0xA820`-`0xA8DF` and settings `0xA8E0`. Changing one erases and writes the 4 KB block at `0xA000` again, with what else is in it. `0xAF80`-`0xAFDF`: POWER TEST's bits (`tests/powertest_app.c`) |
+| external `0xA1A0`-`0xAFFF` | empty (FF) in one NRF radio's dump. Ours from `0xA800`, 32 byte records: the radio's name (`src/store/name.c`); then AES TEXT's servers `0xA820`-`0xA8DF` and settings `0xA8E0`. Changing one erases and writes the 4 KB block at `0xA000` again, with what else is in it. `0xA920` the automatically learned full-battery reading (`src/app/app.c`; [details](BATTERY-AUTO-FULL.md)); `0xAF80`-`0xAFDF`: POWER TEST's bits (`tests/powertest_app.c`) |
 | channel byte 12 / 13 | signal code (group call entry) / PTT-ID 0-3; the channel bit and the `0xA000` byte 6 bit are ANDed (`0x01E507B0`, `0x01E508C2`) |
 | setting `0x0C` | wait before the up code: (n x 50 + 50) counts |
 | setting `0x09` | DTMF sidetone: bit 0 keys, bit 1 PTT-ID (0 off, 1 DT, 2 ANI, 3 both) |
@@ -970,7 +1073,8 @@ Timing: one counter at `0x198C0+5214` (`h[2607]`), decremented on every call of 
   `0x15`. While it isn't 0 the receive audio isn't switched on (`sub_01E4E2C0`, `0x01E50864`). Codeplug Studio counts
   it in 100 ms (decrement at `0x01E55140`).
 - VFO mode takes its PTT-ID from setting `0x0B` (0 off, 1 BOT, 2 EOT, 3 both); channel mode from channel byte 13
-  (`sub_01E3F9D0`, into `0x198C0+5905`).
+  (`sub_01E3F9D0`, into `0x198C0+5905`). Ours: the menu's setting `0x0B` in both modes, ORed with the channel's byte 13 in channel
+  mode, so the menu works on channels written with PTT-ID OFF.
 
 
 ### Keypad (checked on a radio, key test ROWS readout, 2026-11-21)
@@ -1017,3 +1121,13 @@ Stock V0.27's `uboot.boot` (ENC key `0xFFFF`; 16-byte bank header, one bank of 8
 Temporary skip uses bytes 27–28 of the existing 32-byte `MODE_REC`: duration selector 0–3, then marker `T`.
 Absent/invalid fields select SESSION. This extends the existing mode/zone/button-map record; no new flash
 sector or write range is needed. Only the preference is saved. Exclusions and timers remain in RAM.
+
+### App card links
+
+Descriptions and warnings accept inline `[label](https://example.com/)` links. The card renderer creates text nodes and HTTPS anchors, without parsing HTML. Invalid links remain plain text. Clicking one asks first, showing the full address; it then opens in a new tab with `noopener noreferrer`.
+
+## FM scan candidate timing
+
+The software distinguishes RSSI hits, hardware carrier and open audio. The 120 ms FM candidate
+window is promoted to the existing 300 ms window on any carrier observation, retaining the existing
+tone allowance. No new RF register setting or hardware timing fact is inferred. See `SCAN-CANDIDATES.md`.

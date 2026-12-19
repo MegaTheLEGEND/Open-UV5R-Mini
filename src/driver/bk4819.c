@@ -470,6 +470,15 @@ void BK4819_TxTonesOff(void)
 	BK4819_WriteRegister(BK4819_REG_70, 0);
 }
 
+/* The tone mode while transmitting, without the local monitor: REG_30 = 0xC3FA (the mic out, the tone generator's
+ * audio path on), back to 0xC1FE. Written straight over the transmit value, as the UV-K5 open firmware's
+ * EnableTXLink does, not through 0 first: a 0 stops the VCO and PA for a moment, and on a 40 ms roger beep the gap and
+ * the recalibration took most of the tone (issue 96). AF stays muted: the sound heard locally is the MCU's (app.c). */
+void BK4819_TxToneMode(bool on)
+{
+	BK4819_WriteRegister(BK4819_REG_30, on ? 0xC3FA : BK4819_REG30_TX_ON);
+}
+
 void BK4819_TxMonitor(bool on)
 {
 	BK4819_WriteRegister(BK4819_REG_30, 0x0000);
@@ -545,9 +554,18 @@ static void tx_start(uint16_t state)
 
 void BK4819_TxOn(void) { tx_start(BK4819_REG30_TX_ON); }
 
-void BK4819_TxPrepare(bool pll_only)
+void BK4819_TxPrepare(bool pulse_cal)
 {
-	tx_start(pll_only ? BK4819_REG30_PLL_VCO : BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
+	if (!pulse_cal) {
+		tx_start(BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
+		return;
+	}
+	/* NRFB CW only. Start from idle with the tested CW preset and CAL low.
+	 * The radio layer supplies the calibration edges with the PA gate closed. */
+	BK4819_WriteRegister(BK4819_REG_30, 0);
+	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
+	BK4819_WriteRegister(BK4819_REG_52, 0x028F);
+	BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_PLL_ON);
 }
 
 /* A local tone through the speaker (key beep). The tone generator only runs with the transmit audio path on: with the

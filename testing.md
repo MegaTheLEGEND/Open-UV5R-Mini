@@ -158,6 +158,10 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] A call while an app is open leaves the app open, with its state (see the green bar boxes in section 3)
 - [ ] Each VFO keeps its own squelch
 - [ ] Battery save and sleep; wakes for a call
+- [ ] Automatic battery full voltage: with no saved reference, it starts near 7.7 V. Leave the radio awake at a steady load through a full charge; a higher voltage sustained for 60 s raises the reference, which survives off/on. Check that unplugging, transmit recovery, sleep and load changes do not learn a brief peak. Nothing is learned while
+      it counts as charging: after a full charge, unplug and leave it awake for a few minutes. See [BATTERY-AUTO-FULL](docs/BATTERY-AUTO-FULL.md).
+- [ ] The battery icon agrees with the percentage: four bars at 100 %, and it loses them as the percentage drops
+- [ ] BATT RESET (switch on with = held): shows the voltage that reads 100 %; MENU, MENU: RESET, FULL 7.6V or 7.7V, also after off and on
 - [ ] Sleep overnight on a full battery: what BATTERY says in the evening and the morning (before 2026-11-29 the battery was empty by morning)
 - [ ] Asleep, no restart: ABOUT does not say RESTARTED after a night (the CPU now stops between ticks, new)
 - [ ] Asleep: a key and both PTTs still wake it, the power switch still turns it off, and the cable remote still reaches it
@@ -177,7 +181,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] 840–1300 MHz: type `1296*5` MENU, 915000, 840000; UP over 660 goes to 840; something strong is heard (a 900 MHz signal near by); PTT there is refused
 - [ ] The same in SPECTRUM and WATERFALL; 18–660 MHz is as before
 - [ ] MENU: BANDWIDTH, MODULATION, SCAN MODE, TSCAN SAVE, RX TONE and TX TONE step through all values, both ways
-- [ ] Airband AM (issue #60): an ATIS or AWOS is clear, without popping, with AM FIX on and off
+- [-] Airband AM (issue #60): an ATIS or AWOS is clear, without popping, with AM FIX on and off (NRF, Sean, 2026-12-17: the AM fix tried, the result was not described; AM FIX on against off not reported)
 - [ ] AM FIX (SYSTEM): airband, near and far stations, on and off: which sounds better; the squelch still opens and closes; the S-meter doesn't jump
 - [ ] MODULATION, USB: an SSB station on 2 m or 70 cm (or another radio's carrier, which gives a tone that changes as you tune) with squelch 0; is speech understood
 - [ ] USB: UP and DOWN tune by 0.1 to 4 kHz (a 25th of STEP); PTT says NO TX IN AM/USB
@@ -264,6 +268,14 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [x] NRFB held-dah bench test at a 144.048 MHz dial setting and 15 WPM on system 02AFBC0C with MORSE 1.10.
   The SDR captured 264 consecutive marks with 320 ms median spacing and no long gaps. The radio keyed 293
   elements over the full hold, handled ten ramp delays past the old cutoff and logged zero PLL or timing faults.
+- [x] NRFB prototype bench test, 2026-12-17. With a dummy load, system AA609CDB and local MORSE 1.12,
+  the RTL-SDR recorded 59 consecutive dahs at a dial setting of 144.080 MHz and 44 at 145.650 MHz.
+  Both runs at 15 WPM had 320 ms median start spacing and zero logged PLL or timing faults.
+- [x] NRFB prototype 8B08067B with local MORSE 1.17, 2026-12-18. At 144.050 MHz, 15 WPM into a
+  dummy load, the radio confirmed one fifth attempt. The RTL-SDR counted 235 marks for 235 key-downs
+  in the same interval. The radio logged no PLL or timing faults.
+- [ ] Repeat on the current firmware with the store app. Check 144.050, 144.080 and 145.650 MHz
+  into a dummy load. Compare the transmitted marks and gaps at 15 and 40 WPM with the paddle input.
 - [ ] Repeat held dits and dahs with the port on NRF and NRFB. Check QSK receive recovery with a weak CW signal.
 - [ ] Compare short taps on both paddles in LOCAL and QSK. Hold a paddle through EXIT and check that
   voice PTT waits for the next press.
@@ -515,6 +527,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] RF chip `0x4829` (Black or Clear; the key test shows `REG_00`): after this build, APRS receive from another radio hears packets; voice receive on a weak station is no worse than before; TEXT with the messaging fix later. On Green (`0x4819`) nothing changes
 - [ ] NRFB V0.05: flash from the page with stock V0.05 picked: it starts, CALIB OK, receive and transmit
 - [ ] NRFB V0.05: update mode again (PTT-A + `=`), a second flash works, and back to stock V0.05 from the page
+- \[x\] ABOUT shows the stock base on NRF V0.27, NRFB V0.04 and NRFB V0.05, including after an Open to Open update: one radio of each (2026-12-14, this change on upstream `91d9bc2`)
 
 ## 8. Menu pages (the flicker when a page changes)
 
@@ -526,11 +539,24 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
-- [ ] Flash page, step 1: Flash stays off until the hardware question is answered; V1.0 or other shows the no way back
-      warning and can still be flashed
-- [ ] Flash page: V1.0 or other ticks Swap PTT-A and PTT-B under Features, V1.7 unticks it
+- [ ] Flash page, step 1: it asks hardware, then firmware version, then NRF or NRFB, one at a time; changing an earlier
+      answer takes back the later ones; a pair that does not go together (V0.04 and NRF) is refused; Flash stays off until
+      all three are answered
+- [ ] Flash page: V1.0 offers V0.27 and V0.26, V1.7 does not offer V0.26
+- [ ] ABOUT names the stock version and hardware: HW V1.7 on a V1.7 radio (NRF and NRFB), HW V1.0 on a V1.0 one,
+      without the PTT swap changing it
+- [ ] A hardware V1.0 radio that came with V0.27: it flashes and PTT-A and PTT-B are right with the swap on; step 4 says PTT-B + =; the
+      Stock choice puts it back (note whether A and B are then reversed)
+- [ ] Flash page: V1.0 warns that stock V0.27 leaves PTT-A and PTT-B reversed, and can still be flashed
+- [ ] Flash page: V1.0 ticks Swap PTT-A and PTT-B under Features, V1.7 unticks it
 - [ ] A hardware V1.0 radio with Swap PTT-A and PTT-B built in: the large PTT keys side A and the small one side B, KEY
       TEST and apps agree, and update mode is still entered with the small PTT + =
+- [ ] A hardware V1.0 radio that came with V0.26, with a full flash dump and the rescue wires ready: flash from the page
+      with V1.0, V0.26, NRF. It starts, ABOUT says NRF V0.26 HW V1.0, CALIB is OK, the voice and beeps sound right,
+      receive works, transmit on an allowed band works, PTT-A and PTT-B are on the right sides
+- [ ] On that radio: a second cable flash with PTT-B + =, and a wireless update from a browser that did not build the
+      first one (the PTT swap stays)
+- [ ] On that radio: the Stock choice downloads the V0.26 file and puts stock V0.26 back; it starts, the voice works
 
 ## Zones
 
@@ -544,6 +570,7 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] CHIRP upload and download afterwards: channels and the zone table are as before
 - [ ] ZONES app (Apps page, system with the zone table; open it from BUTTON MAP): it lists ALL CHANNELS and each zone, MENU puts the selected side in the zone, V/M lists the zone's channels, EXIT leaves. Switch sides on the main screen and do side B
 - [ ] ZONES with the side on a VFO: it says so and changes nothing
+- [ ] TEXT 1.9 (Mini mode), dummy loads, on a radio with calibration byte `0xF216` in 0-7 or 9-16 (8 and 17-255 give no trim): update to system 1.0.24 or newer. Both TEXT and AES TEXT 2.8 start at -550 Hz from the channel and retune up to +/-1200 Hz on retries. Immediately after opening the app, before a retry retunes it, read REG_38 and REG_39 using a debug build and remote link (`bk 38`, `bk 39` in `radiomon.py`). REG_39 is the high word and REG_38 the low word, in 10 Hz units. Compare with the same app, mode and offset on a radio with trim byte 8, or calculate the expected frequency: the trim is about (byte - 8) x 0.5 ppm, applied after the app offset. A message arrives both ways with a radio whose trim byte is 8, including on a channel at 435 MHz, where the largest trim is about 1.7 kHz. The AES TEXT 2.8 half is for someone licensed to try it, on dummy loads.
 - [ ] TEXT 1.7 and AES TEXT 2.6 on two radios: a message gets its = mark (the other radio answers) when the channel is a little noisy; the microphone stays off while it sends, also on an NRFB radio, and works again after
 
 ## CPS (Tools, channels)
@@ -582,6 +609,44 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] A radio whose firmware has none: Write says the firmware has no zones and to update the system
 - [ ] Sorting the channel list and writing: each channel keeps its zones
 - [ ] A phone at 360 px: the zone list and its channel ticks fit, and the page does not scroll sideways
+
+## Home app (SIMPLE HOME)
+
+- [ ] SIMPLE HOME asks SET AS HOME?; yes: it opens at power-on; other apps come back to it
+- [ ] Its MENU: change VOLUME and SQUELCH, SCAN and stop it, LOCK KEYS and * held to unlock
+- [ ] V/M in its menu: take a row out and add one; kept after a restart
+- [ ] V/M and UP/DOWN on its screen do not blink; the colors follow the THEME app
+- [ ] The key lock (* held, or LOCK KEYS): a padlock in the top bar of any app, gone again on unlock
+- [ ] EXIT held at power-on gives the normal screen; removing the app does too; HOME APP NORMAL switches it off
+- [ ] PTT and receive on the home app, and a signal while it is open
+- [ ] The APPS row in its menu opens the radio's APPS section; EXIT out of it comes back to SIMPLE HOME; an app opened from there closes back to it
+- [x] = on the home app is the monitor: the squelch opens at once while it is down and closes when it is let go (NRF, Sean, 2026-12-17)
+- [x] Typing a frequency in VFO mode on the home app: MHz digits, then decimals, MENU or a pause sets it (tried on a radio, 2026-12-16)
+
+## Scan keys and range
+
+- [ ] A memory scan and a frequency scan stopped on a signal: UP goes on upwards, DOWN downwards (issue 105); the signal stops it again the next time round
+- [ ] A frequency scan goes on from where it is through 660 MHz to 840, through 1300 to 18 MHz, both ways, without looping in a part; EXIT comes back
+
+## Scan display and progress
+
+Matched SDK builds against upstream `216d599` used the same compiler, options and build identifier
+for each target. System sizes in bytes exclude installed apps.
+
+| Target | Upstream | This branch | Increase | Free of 311,296 B |
+| --- | ---: | ---: | ---: | ---: |
+| nrf | 219,684 | 221,060 | +1,376 | 90,236 |
+| nrfb-debug | 220,356 | 221,540 | +1,184 | 89,756 |
+
+Ordinary BSS grows by 136 B; RAM2 and other allocated RAM sections are unchanged. Production selection/
+progress/cadence tests pass with ASan/UBSan, including zones/fallback, skips/expiry/undo, both directions,
+999 slots, VFO and clock wrap. The real renderer passes pixel bounds and full/incremental comparisons
+for the three display modes, both sides, single/dual layouts and receive/hold/TX/entry transitions.
+Preview screenshots are under `docs/scan-display/`. This upstream-font branch has not been flashed.
+A related UI+ version boots on one NRF, but perceived motion and throughput still need hardware review.
+
+Full `make check` passed on Linux. The earlier native macOS run stopped at Clang's ELF section
+error in `appdata.c`. No update/core, storage layout, channel ABI or font asset changes.
 
 ## Microphone meter (main screen)
 
@@ -693,3 +758,97 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 - [ ] Locked keys, transmitting, menu use and an actively sweeping scanner do not skip a random channel
 - [ ] A full shared pool reports SKIP LIST FULL and keeps the existing exclusions
 - [ ] Scan speed with timed skips is unchanged in an on-radio comparison
+
+- [x] Dual watch with squelch 0 on the side in use: the audio stays open and does not cut about once a second (issue 89);
+      dual watch comes back when the squelch is raised
+- [x] Dual watch with squelch 0 on the other side: the radio stays on the side in use, no jumping
+- [x] Channels: set the squelch on one channel, scroll to others, on A and on B: each shows its own, and a channel
+      never given one shows the VFO's
+
+- [ ] MENU, SYSTEM, BRIGHTNESS: 50, 25 and 10 % dim the screen without flicker, also while the CPU is busy (SPECTRUM, scanning, Bluetooth); 100 % is as before; kept after a restart
+- [-] The backlight timeout, and the power switch: the screen dims to dark over about 3/4 s from each BRIGHTNESS level, with no flash at the start or end; a key during the timeout's fade brings the light back (NRF, 2026-12-16, v1.0.25-46-ge9de230: the fade works; each level and a key during the fade not reported)
+- [ ] BRIGHTNESS 50, 25 and 10 %: PB7 shows a steady PWM (no blinking) on a scope or meter; at 100 % and off PB7 is steady high/low and the PWM is disconnected
+- [x] Switch the radio off, then on again while the screen is still dimming: it restarts at once instead of finishing the fade (and then powering off); a switch left off still dims and powers off as before (NRF, 2026-12-17: tried by Sean, works; also `tests/poweroff_emu.mjs` in the emulator)
+- [ ] BRIGHTNESS dimmed: no whine in the speaker, receive unchanged, LAMP and LEDs as before, BACKLIGHT timeout still works
+- [ ] BRIGHTNESS dimmed: still dimmed after the FM radio or Bluetooth is started, and after sleep
+- [-] An app using `light->level`: the flashlight and the green LED dim at 10, 25 and 50 without flicker, 100 is full and 0 is off (lower number is dimmer, not brighter); the red LED is on or off (NRF, 2026-12-16: the flashlight and green LED dim; each level and flicker not reported)
+- [ ] After the app closes, the flashlight key, the green squelch LED and the screen BRIGHTNESS work as before
+- [ ] The radio stays on while an app dims the green LED (its PWM channel's other pin is the power latch, PB10)
+- [ ] On the Apps and full-flash pages, follow a companion-app link in a card description or warning. It should first warn that you are leaving the site, showing the address. Continue opens it in a new tab, Cancel
+      stays, and neither selects an app.
+
+## Shorter silent FM scan checks
+
+Matched SDK builds against upstream `216d599` used the same compiler, options and build identifier
+for each target. System sizes in bytes exclude installed apps.
+
+| Target | Upstream | This branch | Increase | Free of 311,296 B |
+| --- | ---: | ---: | ---: | ---: |
+| nrf | 219,684 | 219,716 | +32 | 91,580 |
+| nrfb-debug | 220,356 | 220,372 | +16 | 90,924 |
+
+All allocated static RAM sections are unchanged. Candidate scheduler/timer tests pass with ASan/UBSan
+for FAST_SCAN on/off. Skip tests pass; all three radio_host variants pass with ASan/UBSan using a local
+macOS adapter that changes only ELF section names in generated test copies. A related NRF fork carrying
+this change was flashed and the user reported roughly seven seconds for approximately 100 memories;
+that is informal, not a controlled sensitivity/scan-time comparison. Weak/fading FM and CTCSS/DCS
+acquisition still need hardware validation, as does NRFB reception.
+
+Full `make check` passed on Linux. The earlier native macOS run stopped at Clang's ELF section
+error in `appdata.c`. No update/core, storage layout, channel ABI or font asset changes.
+
+## Broadcast FM level
+
+The FM receiver's level is negative and dBm-like on a radio (strong stations read -40 and -30 on one NRFB,
+2026-12-15). Both meters now span -100 (empty) to -20 (full); a positive reading keeps the old 0-60 scale.
+
+- [ ] Broadcast FM (WFM) on the main screen: the signal meter fills on a station, more on a strong one than a weak one, and is empty on a frequency with no station
+- \[x\] FM RADIO 2.1: the level meter fills on a station (2.0 left it empty: the FM receiver's level is negative); seen on one NRFB, 2026-12-15
+- [ ] FM RADIO 2.1: a weak station and a frequency with no station, to check the bottom of the range (-100)
+
+## Scan range
+
+- [ ] MENU, SCAN: SCAN FROM and SCAN TO read ALL. Set 144 and 148: a VFO scan stays between them, and from outside it comes in at the near end.
+- [ ] SCAN FROM down to ALL (or typing 000) is the whole receive range again. Check the same over the Bluetooth link and the web Tools tab.
+- [ ] A radio that had stock's 400 to 470 range reads ALL. A range of 400 to 470 cannot be set, as that pair counts as ALL.
+
+## Pairing code stays on screen
+
+- [ ] Pair a phone by passkey and let the phone drop the request before typing the code: the six digits stay for 30 s (issue 134). A completed pairing clears them at once.
+
+## Larger app storage records
+
+- [ ] Save and reload a 4076-byte record after power-off on NRF and NRFB.
+- [ ] Measure 256-byte versus 4076-byte save latency while idle and receiving.
+- [ ] Check audio continuity, keypad response and Bluetooth during a large save.
+- [ ] Check the previous full record survives an interrupted replacement.
+- [ ] Open an existing app using revision 1 storage and confirm its saved settings.
+
+## Tones while transmitting (issue 96)
+
+The sound heard locally now comes from the MCU's DAC, as the key beeps do, and the tone mode no longer restarts the
+transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.mjs`. Tried on one NRF radio by Sean (2026-12-17, v1.0.25-74, PR 120 on main): the roger, the DTMF sidetone and PTT ID on a channel work; what a second radio heard was not reported, so those boxes are partly ticked.
+
+- [-] ROGER ON: at PTT release the second radio hears 1000 Hz then 850 Hz (100 ms each), and this radio plays the same beep, with no pop alone
+- [ ] ROGER ON with TAIL ELIM ON: the roger is heard first, then the squelch tail; a CTCSS receiver does not hear a squelch burst
+- [-] PTT ID BOTH (menu, on a channel whose own PTT-ID is OFF): the up code after PTT and the down code at release; the second radio decodes both
+- [ ] SIDETONE ID: the PTT-ID codes are heard on this radio, with no click between codes; SIDETONE OFF: silent here, still sent
+- [-] SIDETONE KEYS: a digit held while transmitting is heard here and decoded on the second radio; = held sends 1750 Hz
+- [ ] PTT pressed again during the roger or the down code: the new transmission starts cleanly
+- [ ] With the FM radio playing (it has the DAC), the tones still go out; heard locally through the radio chip as before
+
+## Update window (web pages)
+
+- [ ] Apps page, Update all (or one app): a window in the middle of the page says what it is doing (building, press MENU, sending), shows a bar with a percentage, and says not to leave the page; it cannot be closed with Esc until the work ends, then it has a Close button
+- [ ] Build and flash page, Flash: the same window appears during the cable flash, the bar and the percentage move, and it ends with the result
+- [ ] Tools, CPS, Write to radio (after the confirmation): the window appears while the channels are written and ends with the "Written" line
+- [ ] Power-on picture, Upload picture / No picture: the window appears while it is written; Read from radio does not show it
+- [ ] Every progress bar on the pages is thicker and has its percentage beside it (also on a phone)
+
+## BT_Raw advertising address (gBtRaw.addr, PR 125)
+
+An app's connectable advert can use a static random address (`addr` = 1) or the controller's public address (`addr` = 2) instead of the rotating private one, for centrals that drop private addresses.
+
+- [-] A BT_Raw app (APRS KISS 1.91) with `addr` = 2 is found by a Garmin MARQ Aviator Gen 2 (Connect IQ 6.0.4), which connects and runs KISS over BLE (NRF, SA0RUN, per the pull request; not tried by the maintainer)
+- [ ] `addr` = 1 (static random): the same app is found by a phone (nRF Connect) and by the watch, and its address differs from the serial link's
+- [ ] `addr` = 0 (default): as before, BITCHAT beside the remote still connects, and the advert is still not found by the Garmin watch

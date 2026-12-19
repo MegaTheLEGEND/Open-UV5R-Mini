@@ -12,7 +12,7 @@ Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.25 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.26 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
 Much else is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
@@ -24,9 +24,23 @@ reference for how the hardware works; none of it is in this repo or in our build
 
 ## Which radio
 
-**The firmware is made for radios whose MENU › Radio Info says `Hardware:V1.7`.** You can still flash a `V1.0` radio, at your own risk, as long as the file matches its kind, NRF or NRFB.
-But you won't have a way to get back: we have no file of the firmware it came with. On one, the two PTT buttons came out
-swapped ([issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)).
+**The firmware is made for radios whose MENU › Radio Info says `Hardware:V1.7`.** A `V1.0` radio that shipped with
+stock NRF `V0.26` has its own build (`nrfhw10`, `make ufw-nrfhw10 ENABLE_SWAP_PTT=1`, or V1.0 and V0.26 on the web
+page). **Nobody has run it on a radio yet, so flash it at your own risk.** What differs on such a radio
+([issue 43](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/43), [issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)):
+
+- Its app slot is 128 bytes shorter than V0.27's. The build keeps the voice and tone files where V0.26 has them. A
+  build for V0.27 (`V1.7`) does not, so don't flash that one onto it.
+- The two PTT buttons are the other way round (the build swaps them), and update mode is PTT-B + `=`.
+- It uses its own stock file, `stock-nrf-v0.26-hw1.0.ufw`, from the
+  [stock files folder](https://mega.nz/folder/R25ngQJK#OpOpTyoHMnsCIPoTMHCykw), with the loader of the V0.27 patch.
+  We assembled that file from a flash dump of a V0.26 radio; Baofeng publishes none that we know of. The page downloads
+  it, and the Stock choice puts it back.
+
+A `V1.0` radio that shipped with `V0.27` takes the normal NRF build (people report on
+[issue 43](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/43) that it works). Its PTT buttons need swapping
+([issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)), and the page turns the swap on. Going back to stock
+with the page's V0.27 file, which is V1.7's, is expected to leave them reversed. If yours shows another version, say so on issue 43 first.
 
 There are two kinds of UV-5R Mini with `Hardware:V1.7`: the same radio with two builds of the stock firmware. To see
 which one you have:
@@ -35,9 +49,9 @@ which one you have:
 
 | Suffix | Firmware | Stock file | Status here |
 | --- | --- | --- | --- |
-| `5RMINI NRF` | `V0.27` | [stock-nrf-v0.27.ufw](https://mega.nz/file/U5NSDIhZ#DqRVur6RPVay1ylKZFQsz2zrXnR3ZrAMBToPHgPnPvQ) | the kind our firmware is tried on |
-| `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04.ufw](https://mega.nz/file/NgFkWZTS#l4b9-Z6dSISLWBNc8OWMHYUfmzyFV_WT9f268APxnt0) | builds (`make ufw-nrfb`, and on the web page), runs on one radio: someone flashed it from the web page, it starts and its calibration reads OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03) |
-| `5RMINI NRFB` | `V0.05` | [stock-nrfb-v0.05.ufw](https://mega.nz/file/RlNzWSRL#QL3ljcDdDuRnRi1a9hWwPLThwAUftjXgWS6pbFAkMgg) | builds (`make ufw-nrfb05`, and on the web page). Users report it works; one radio got stuck after flashing 1.0.24 ([issue 51](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/51)) |
+| `5RMINI NRF` | `V0.27` | [stock-nrf-v0.27-hw1.7.ufw](https://mega.nz/folder/R25ngQJK#OpOpTyoHMnsCIPoTMHCykw) | the kind our firmware is tried on |
+| `5RMINI NRFB` | `V0.04` | [stock-nrfb-v0.04-hw1.7.ufw](https://mega.nz/folder/R25ngQJK#OpOpTyoHMnsCIPoTMHCykw) | builds (`make ufw-nrfb`, and on the web page), runs on one radio: someone flashed it from the web page, it starts and its calibration reads OK ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1), 2026-12-03) |
+| `5RMINI NRFB` | `V0.05` | [stock-nrfb-v0.05-hw1.7.ufw](https://mega.nz/folder/R25ngQJK#OpOpTyoHMnsCIPoTMHCykw) | builds (`make ufw-nrfb05`, and on the web page). Users report it works; one radio got stuck after flashing 1.0.24 ([issue 51](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/51)) |
 
 **On an NRFB radio, check whether it shipped with V0.04 or V0.05.** A V0.05 radio that is sent the V0.04 file erases
 its firmware and does not start ([MM9PDY's recovery notes](https://github.com/pskillen/mm9pdy-firmware/blob/main/docs/baofeng-uv5rmini/recovery.md)).
@@ -49,19 +63,22 @@ The web flasher (both kinds) and `tools/setup.py` accept only the stock file who
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.25 has
+## What 1.0.26 has
 
 | Part | State |
 | --- | --- |
 | Receive: frequency entry, squelch, S-meter, audio | **works on a radio** (2026-11-21) |
 | Screen and keypad: A and B together, icons, menu in sections, typing text on the keypad | **works on a radio** |
-| Transmit, with a TX lock (ham bands by default; GMRS / PMR446 / UHF CB by region; unlocked) | **transmits on a radio** (2026-11-24); VOX, PTT-ID and roger beep written, not all tried |
-| AM with AM FIX (less distortion), and SSB as USB, receive only | AM as stock; AM FIX and USB since 1.0.5; PC-tested |
+| Transmit, with a TX lock (ham bands by default; GMRS / PMR446 / UHF CB by region; unlocked) | **transmits on a radio** (2026-11-24); the roger beep, DTMF sidetone and PTT-ID on a channel **work on a radio** since 1.0.26; VOX written, not tried |
+| AM with AM FIX (less distortion), and SSB as USB, receive only | AM as stock; AM FIX and USB since 1.0.5; the airband audio register fixed in 1.0.26 (tried on a radio, issue 60); USB PC-tested |
 | Each VFO (A, B) with its own squelch | PC-tested |
 | Broadcast FM in the VFO: tune to 87.5–108 MHz and it plays on the chip's FM receiver (WFM), back on the BK4819 when tuned away | **works on a radio** |
 | Channels, A/B, scanning, CTCSS/DCS, DTMF, battery save and sleep, saving settings the stock way | written the stock way; PC-tested, not all tried on a radio |
 | Dual watch | **works on a radio** |
 | WATCH MODE (one or both VFOs shown), key lock (hold `*`), scan (hold `#`) | since 1.0.25; **works on a radio** |
+| Screen BRIGHTNESS (100, 50, 25, 10 %) and a fade-out at the timeout and at switch-off; a restart at once if the radio is switched on again during it | since 1.0.26; **works on a radio** |
+| Scan through the whole receive range, UP/DOWN to change direction | since 1.0.26; **works on a radio** |
+| Home apps (SIMPLE HOME): an app as the home screen, settings and scan for apps | since 1.0.26; **works on a radio** (the `=` monitor key too) |
 | Screen colors and uploaded fonts (THEME) | since 1.0.25; tried through the cable monitor only |
 | Crash handling: watchdog restart, a note on what crashed, a safe start after early restarts in a row | PC-checked only |
 | Cable update mode (PTT-A + `=` at power-on), so the radio can be flashed again | **works on one radio at 9600** (2026-11-22), ours in and stock back, both ways |

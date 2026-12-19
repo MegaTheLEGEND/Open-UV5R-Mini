@@ -7,8 +7,9 @@ import { createInterface } from 'node:readline';
 import { LineLink } from '../web/lib/remote.js';
 import { radioInfo, askRadio, waitMenu, install } from '../web/lib/updater.js';
 import { modulesOf, crc32 } from '../web/lib/patch.js';
+import { PYTHON, ISA } from './python.mjs';
 
-const p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
+const p = spawn(PYTHON, ['emu/boot_chain.py', '--isa', ISA, '--serve'], { stdio: ['pipe', 'pipe', 'inherit'] });
 let bad = 0, ended = false;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 p.on('exit', () => { ended = true; });
@@ -50,7 +51,7 @@ check(menu.split('|')[0] !== '' && !/^\d+$/.test(menu.split('|')[0]), 'RX TONE s
 await key('EXIT');
 for (let i = 0; i < 3; i++) await key('DOWN');
 await key('MENU');
-check(menu === 'OPEN|V2.0', 'FM RADIO, an app module since 1.0.22: its own version: ' + menu);
+check(menu === 'OPEN|V2.1', 'FM RADIO, an app module since 1.0.22: its own version: ' + menu);
 await key('EXIT', 800);
 check(/DELETE/.test(menu), 'EXIT held on it asks first: ' + menu);
 await key('EXIT');

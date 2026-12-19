@@ -138,6 +138,7 @@ static bool     s_rx_asleep;   /* the BK4819 is asleep (RADIO_RxSleep) until RAD
 static uint16_t s_cw_wait_ms;            /* just retuned or woken: the level is still settling */
 static uint16_t s_cw_sig_ms;             /* left of the time the chip's squelch counts as open */
 static void beep_end(void);
+static void roger_tick(void);
 static bool     s_probe;       /* the spectrum has the receiver (RADIO_ProbeBegin) */
 
 static void rx_squelch_reset(void)
@@ -775,6 +776,8 @@ void RADIO_Tick(void)
 {
 	bool sq;
 
+	if (s_state == RADIO_TX)
+		roger_tick();
 	if (s_mute_ms && (s_mute_ms = s_mute_ms > 10u ? (uint16_t)(s_mute_ms - 10u) : 0) == 0 && s_state == RADIO_RX_OPEN)
 		audio(true);
 	if (s_beep_ms) {
@@ -958,8 +961,10 @@ bool RADIO_StartTx(void)
 #define CW_RAMP_LATE_STEPS 3u
 #define CW_WAIT_FAILED UINT32_MAX
 #define CW_VCO_POWER_MS 1u
-#define CW_VCO_CAL_MS   4u
-#define CW_TX_ENABLE_MS 3u
+#define CW_CAL_TRIES    5u
+#define CW_FIFTH_LIMIT_MS 19u  /* reserve the rest of a 40 WPM gap for key-up and RX */
+#define CW_CAL_MS       3u
+#define CW_CONFIRM_MS   3u
 #define CW_PLL_LOCK     (1u << 9)       /* FD6818 REG_0C */
 
 #if INPUT_ENABLE
@@ -1063,10 +1068,78 @@ fail:
 	return false;
 }
 
+static bool cw_pa_off(void)
+{
+	return BK4819_ReadRegister(BK4819_REG_36) == 0x007Fu &&
+	       !(BK4819_ReadRegister(BK4819_REG_30) & BK4819_REG30_PA_GAIN) &&
+	       !(BK4819_ReadRegister(BK4819_REG_33) & (BK4819_GPIO_TX_VHF | BK4819_GPIO_TX_UHF));
+}
+
+/* One NRFB failed to lock at 145.650 MHz with the PLL isolated. Keep the muted TX blocks powered and
+ * pulse only CAL. Make room for a fifth attempt by shortening intermediate misses only.
+ * The caller restores receive on any failure. A lock lost during confirmation is never retried. */
+static bool cw_nrfb_prepare(uint32_t tps, uint32_t begin)
+{
+	uint32_t late = cw_ticks(tps, 1u);
+	uint32_t retry_low = (tps + 3999u) / 4000u;   /* at least 250 us */
+	uint32_t limit = cw_ticks(tps, CW_FIFTH_LIMIT_MS);
+	uint32_t latest = limit - retry_low - cw_ticks(tps, CW_CAL_MS) - cw_ticks(tps, CW_CONFIRM_MS);
+	uint32_t start;
+
+	if (!cw_pa_off())
+		return false;
+	BK4819_TxPrepare(true);
+	if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_POWER_MS), late) == CW_WAIT_FAILED)
+		return false;
+	for (unsigned attempt = 1; attempt <= CW_CAL_TRIES; attempt++) {
+		uint16_t status = 0, seen = 0;
+
+		if (attempt > 1) {
+			if (!cw_pa_off())
+				return false;
+			if (attempt == CW_CAL_TRIES && SYSTEM_Raw() - begin > latest)
+				goto unlocked;
+			BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_PLL_ON);
+			if (cw_wait(SYSTEM_Raw(), retry_low, late) == CW_WAIT_FAILED)
+				return false;
+		}
+		BK4819_WriteRegister(BK4819_REG_30, CW_PA_OFF_REG30);
+		start = SYSTEM_Raw();
+		/* In 267 attempts on one NRFB, every lock at 3 ms was visible at 2 ms.
+		 * Two lows can end a miss early. Only the 3 ms sample can start confirmation.
+		 * Keep the full fourth attempt when the fifth no longer fits. */
+		for (unsigned ms = 1; ms <= CW_CAL_MS; ms++) {
+			if (cw_wait(start, cw_ticks(tps, ms), late) == CW_WAIT_FAILED)
+				return false;
+			status = BK4819_ReadRegister(BK4819_REG_0C);
+			seen |= status;
+			if (ms == 2 && !(seen & CW_PLL_LOCK) && attempt > 1 && attempt < CW_CAL_TRIES &&
+			    (attempt < CW_CAL_TRIES - 1u || SYSTEM_Raw() - begin <= latest))
+				break;
+		}
+		if (!(status & CW_PLL_LOCK))
+			continue;
+
+		start = SYSTEM_Raw();
+		for (unsigned ms = 1; ms <= CW_CONFIRM_MS; ms++) {
+			if (cw_wait(start, cw_ticks(tps, ms), late) == CW_WAIT_FAILED)
+				return false;
+			if (!(BK4819_ReadRegister(BK4819_REG_0C) & CW_PLL_LOCK))
+				goto unlocked;
+		}
+		/* Include register and software time in the final check before routing TX. */
+		return cw_pa_off() && (attempt != CW_CAL_TRIES || SYSTEM_Raw() - begin <= limit);
+	}
+unlocked:
+	s_cw_tx.pll_fault = true;
+	return false;
+}
+
 bool RADIO_CwPrepare(void)
 {
 	uint32_t tps = SYSTEM_TicksPerSec();
-	bool isolated = gVariantKind == SYS_KIND_NRFB;
+	bool pulses = gVariantKind == SYS_KIND_NRFB;
+	uint32_t begin = pulses ? SYSTEM_Raw() : 0;
 
 	s_cw_tx.pll_fault = false;
 	if (!s_cw_tx.active) {
@@ -1099,7 +1172,7 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_30, 0);
 	BK4819_SetPa(0, 0);
 	front_end_off();
-	if (!isolated && cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
+	if (!pulses && cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 		goto fail;
 	demod(D_FM);
 	BK4819_DtmfRxOff();
@@ -1110,26 +1183,14 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_40, (uint16_t)(s_cw_tx.r40 & ~BK4819_REG40_TX_DEVIATION));
 	BK4819_SetFrequency(tx_freq());
 	BK4819_SetFilterBandwidth(gVfo.narrow);
-	BK4819_TxPrepare(isolated);
-	if (isolated) {
-		uint32_t late = cw_ticks(tps, 1u);
-
-		/* On NRFB, calibrate with only the PLL/VCO running. Enabling the TX circuitry can
-		 * briefly drop lock. Keep the calibration bit high and check again before selecting TX. */
-		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_POWER_MS), late) == CW_WAIT_FAILED)
+	if (pulses) {
+		if (!cw_nrfb_prepare(tps, begin))
 			goto fail;
-		BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_VCO_CAL | BK4819_REG30_PLL_VCO);
-		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_CAL_MS), late) == CW_WAIT_FAILED)
+	} else {
+		BK4819_TxPrepare(false);
+		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 			goto fail;
-		if (!RADIO_CwCheckPll())
-			return false;
-		BK4819_WriteRegister(BK4819_REG_30, CW_PA_OFF_REG30);
-		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_TX_ENABLE_MS), late) == CW_WAIT_FAILED)
-			goto fail;
-		if (!RADIO_CwCheckPll())
-			return false;
-	} else if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
-		goto fail;
+	}
 	front_end(band_of(tx_freq()), true);
 	s_state = RADIO_TX;
 	return true;
@@ -1245,32 +1306,72 @@ static const uint16_t DTMF_HZ[16][2] = {
 };
 /* codes 17-20, stock bytes in 10 Hz at 0x01E654A2 */
 static const uint16_t SINGLE_HZ[4] = { 1000, 1450, 1750, 2100 };
-static bool s_txtone, s_txmon, s_txdual;
+/* s_txmon: heard locally; s_txbk: through the BK4819's own monitor (no DAC, or APRS), else through the MCU's DAC */
+static bool s_txtone, s_txmon, s_txdual, s_txbk;
+static uint8_t  s_roger;                 /* the roger's note now, 1 or 2; 0 = none */
+static uint16_t s_roger_ms;
+static bool     s_roger_tail;            /* the squelch tail tone when it ends */
 
-bool RADIO_TxTone(uint8_t code, bool monitor)
+/* The local sound of a sent tone. Stock monitors it through the BK4819 (TX mode 4, AF out at a fixed low gain); on
+ * these radios that gave a speaker pop and no tone (issue 96, NRFB V0.04 and V0.05), so it is played on the MCU's
+ * DAC as the key beeps and the CW sidetone are. Without the DAC (FM radio playing, or a build without it) the BK4819
+ * monitor as before. */
+bool (*gRadioToneHook)(uint16_t hz1, uint16_t hz2, uint16_t ms);
+#define TX_LOCAL_MS 60000u               /* long enough for any held key; ended by RADIO_TxToneOff */
+
+static void tx_local(uint16_t hz1, uint16_t hz2)
+{
+	if (s_txbk)
+		return;
+	if (gRadioToneHook && gRadioToneHook(hz1, hz2, TX_LOCAL_MS))
+		return;
+	IO_Amp(AUDIO_TONE, true);
+	BK4819_TxMonitor(true);
+	s_txbk = true;
+}
+
+/* The generator on with the mic out, a first pitch pair, heard locally or not (dac: may use the MCU's DAC) */
+static void tx_tone_begin(bool dual, uint16_t hz1, uint16_t hz2, uint16_t w1, uint16_t w2, bool monitor, bool dac)
+{
+	pitch_off();
+	RADIO_TxToneOff();
+	BK4819_TxTonesOn(dual);
+	BK4819_TxTonePair(w1, w2);
+	BK4819_TxToneMode(true);
+	if (monitor) {
+		if (!dac) {
+			IO_Amp(AUDIO_TONE, true);
+			BK4819_TxMonitor(true);
+			s_txbk = true;
+		} else
+			tx_local(hz1, hz2);
+	}
+	s_txtone = true;
+	s_txdual = dual;
+	s_txmon = monitor;
+}
+
+static bool tx_tone(uint8_t code, bool monitor, bool dac)
 {
 	if (s_state != RADIO_TX || s_cw_tx.active || (code > 15 && (code < 17 || code > 20)))
 		return false;
-	if (s_txtone && s_txdual && code < 16 && s_txmon == monitor) {     /* the next code of a sequence */
-		BK4819_TxTonePair(BK4819_ToneWord(DTMF_HZ[code][0]), BK4819_ToneWord(DTMF_HZ[code][1]));
-		return true;
-	}
-	pitch_off();
-	RADIO_TxToneOff();
-	BK4819_TxTonesOn(code < 16);
-	if (monitor) {
-		IO_Amp(AUDIO_TONE, true);
-		BK4819_TxMonitor(true);
-	}
-	if (code < 16)
-		BK4819_TxTonePair(BK4819_ToneWord(DTMF_HZ[code][0]), BK4819_ToneWord(DTMF_HZ[code][1]));
-	else
-		BK4819_TxTonePair((uint16_t)((uint32_t)(SINGLE_HZ[code - 17] / 10u) * 1032444u / 10000u), 0);   /* stock sub_01E40B52 */
-	s_txtone = true;
-	s_txdual = code < 16;
-	s_txmon = monitor;
+	if (code < 16) {
+		uint16_t lo = DTMF_HZ[code][0], hi = DTMF_HZ[code][1];
+		if (s_txtone && s_txdual && !s_roger && s_txmon == monitor) {   /* the next code of a sequence */
+			BK4819_TxTonePair(BK4819_ToneWord(lo), BK4819_ToneWord(hi));
+			if (monitor)
+				tx_local(lo, hi);
+			return true;
+		}
+		tx_tone_begin(true, lo, hi, BK4819_ToneWord(lo), BK4819_ToneWord(hi), monitor, dac);
+	} else
+		tx_tone_begin(false, SINGLE_HZ[code - 17], 0,
+		              (uint16_t)((uint32_t)(SINGLE_HZ[code - 17] / 10u) * 1032444u / 10000u), 0,   /* stock sub_01E40B52 */
+		              monitor, dac);
 	return true;
 }
+
+bool RADIO_TxTone(uint8_t code, bool monitor) { return tx_tone(code, monitor, true); }
 
 /* An AX.25 frame as Bell 202 AFSK (APRS), while transmitting: the one-tone generator in the stock DTMF-sidetone
  * mode (mic off, heard locally), its frequency word changed at each bit, 1200 Hz or 2200 Hz, 1200 bits a second
@@ -1283,7 +1384,7 @@ bool RADIO_SendAfsk(const uint8_t *frame, unsigned len, unsigned pre_flags)
 	uint32_t t0, tps = SYSTEM_TicksPerSec(), k = 0;
 	const uint16_t mark = BK4819_ToneWord(1200), space = BK4819_ToneWord(2200);
 
-	if (!RADIO_TxTone(17, true))
+	if (!tx_tone(17, true, false))            /* heard through the BK4819: the DAC can't follow the bits */
 		return false;
 	AX25_TxStart(&t, frame, len, pre_flags, 3);
 	t0 = SYSTEM_Raw();
@@ -1319,39 +1420,65 @@ bool RADIO_TxPitch(uint16_t hz1, uint16_t hz2)
 
 void RADIO_TxToneSilence(void)
 {
-	if (s_txtone)
-		BK4819_TxTonePair(0, 0);
+	if (!s_txtone)
+		return;
+	BK4819_TxTonePair(0, 0);
+	if (s_txmon && !s_txbk && gRadioToneHook)
+		(void)gRadioToneHook(0, 0, TX_LOCAL_MS);   /* silence, the amp kept on: no pop between codes */
 }
 
 void RADIO_TxToneOff(void)
 {
+	s_roger = 0;
 	if (!s_txtone)
 		return;
 	BK4819_TxTonesOff();
-	if (s_txmon) {
+	if (s_txbk) {
 		BK4819_TxMonitor(false);
 		BK4819_SetVolume(gVfo.volume);
 		IO_Amp(AUDIO_TONE, false);
+	} else {
+		if (s_txmon && gRadioToneHook)
+			(void)gRadioToneHook(0, 0, 0);
+		BK4819_TxToneMode(false);         /* the mic back */
 	}
-	s_txtone = s_txmon = false;
+	s_txtone = s_txmon = s_txbk = false;
 }
 
 bool RADIO_TxToneOn(void) { return s_txtone; }
 
-void RADIO_Roger(void)
+/* Roger beep: stock's two pitches, 1000 Hz then 850 Hz, each RADIO_ROGER_NOTE_MS (stock: 40 ms, which was too short
+ * to be heard on the air once the transmitter had settled). Played by RADIO_Tick, so nothing blocks. */
+static const uint16_t ROGER_HZ[2] = { 1000, 850 };
+
+bool RADIO_Roger(bool tail_after)
 {
 	if (s_state != RADIO_TX || s_cw_tx.active)
+		return false;
+	tx_tone_begin(false, ROGER_HZ[0], 0, BK4819_ToneWord(ROGER_HZ[0]), 0, true, true);
+	s_roger = 1;
+	s_roger_ms = RADIO_ROGER_NOTE_MS;
+	s_roger_tail = tail_after;
+	return true;
+}
+
+bool RADIO_RogerBusy(void) { return s_roger != 0; }
+
+static void roger_tick(void)
+{
+	if (!s_roger || (s_roger_ms = s_roger_ms > 10u ? (uint16_t)(s_roger_ms - 10u) : 0) != 0)
 		return;
-	RADIO_TxToneOff();
-	BK4819_TxTonesOn(true);
-	IO_Amp(AUDIO_TONE, true);
-	BK4819_TxMonitor(true);
-	BK4819_TxTonePair(BK4819_ToneWord(1000), 0);
-	SYSTEM_DelayMs(40);
-	BK4819_TxTonePair(BK4819_ToneWord(850), 0);
-	SYSTEM_DelayMs(40);
-	s_txtone = s_txmon = true;
-	RADIO_TxToneOff();
+	if (s_roger < 2u) {
+		s_roger++;
+		s_roger_ms = RADIO_ROGER_NOTE_MS;
+		BK4819_TxTonePair(BK4819_ToneWord(ROGER_HZ[1]), 0);
+		if (!s_txbk && gRadioToneHook)
+			(void)gRadioToneHook(ROGER_HZ[1], 0, TX_LOCAL_MS);
+		return;
+	}
+	RADIO_TxToneOff();                   /* s_roger = 0 */
+	if (s_roger_tail)
+		RADIO_TxTail();
 }
 
 void RADIO_MuteRx(uint16_t ms)

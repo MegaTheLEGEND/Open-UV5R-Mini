@@ -5,7 +5,7 @@ its items, the current value is shown on the right, and the item's number sits i
 Items are numbered on from one section to the next, so a number typed on any page goes straight to that
 item: two digits, or one digit then `MENU`.
 
-> Note: CHANNEL is items 1 to 14, SCAN is 15 to 25 and TRANSMIT is 26 to 37. Everything after them
+> Note: CHANNEL is items 1 to 14, SCAN is 15 to 27 and TRANSMIT is 28 to 39. Everything after them
 > moves as apps are installed, because the APPS and BLUETOOTH sections have one row per app.
 
 A menu left alone closes after the time set in MENU EXIT. Hold the flashlight key on any page to see what
@@ -43,10 +43,10 @@ main screen then shows the stations it hears.
 | A/B | A, B | Which side is selected, and which side the next keys act on |
 | MEMORY | VFO, MEMORY | Switches between the radio's own VFO and its memory channels |
 | WATCH MODE | SINGLE VFO, SINGLE WATCH, DUAL WATCH | SINGLE VFO shows only the selected side. DUAL WATCH also checks the other side while the selected one is quiet |
-| SCAN | | Starts scanning: the VFO over the scan range, or the channels marked for it |
+| SCAN | | Starts scanning: the VFO over everything it receives (or between SCAN FROM and SCAN TO), or the channels marked for it |
 | SCAN MODE | TIME, CARRIER, SEARCH | How the scan resumes: 5 seconds after a signal, 2 seconds after it goes, or not at all |
-| SCAN FROM | a frequency | The bottom of the VFO scan range |
-| SCAN TO | a frequency | The top of the VFO scan range |
+| SCAN FROM | ALL, or a frequency in MHz | The low end of the VFO scan. ALL scans the whole receive range. UP and DOWN change it by 1 MHz, three digits type it, 000 or going past an end of the receiver is ALL |
+| SCAN TO | ALL, or a frequency in MHz | The high end of the VFO scan, the same way |
 | TONE SCAN | | Finds the CTCSS or DCS tone a signal carries |
 | TSCAN SAVE | RX+TX, RX, TX | Where the tone found goes |
 | ZONE | ALL, or a zone's name | UP, DOWN and the channel scan stay in the zone. Each side has its own |
@@ -55,7 +55,7 @@ main screen then shows the stations it hears.
 Zones are groups of channels, set up in the web page's [CPS](computer.md). A channel typed by number still
 works from outside the zone. The line under the channel shows its number and the zone's name.
 
-The scan range is 400 to 470 MHz until you change it. The scan stays inside 18 to 660 MHz.
+A VFO scan goes through everything the radio receives, 18 to 660 MHz and 840 to 1300 MHz, and round again.
 
 ## TRANSMIT
 
@@ -96,7 +96,8 @@ start. Then the Bluetooth apps. [Bluetooth](bluetooth.md) has the detail.
 | VOLUME | 0 to 15 | The receiver's audio level |
 | MIC GAIN | -15 to +15 | How loud your voice is sent. 0 is the radio's calibrated level, and a step is about 0.5 dB |
 | BEEP | ON, OFF | The key beep |
-| BACKLIGHT | ALWAYS, 5S, 10S, 15S, 20S | The first key press only lights the screen |
+| BACKLIGHT | ALWAYS, 5S, 10S, 15S, 20S | The first key press only lights the screen. When the time is up, and at switch-off, the light dims out over 3/4 s |
+| BRIGHTNESS | 100 %, 50 %, 25 %, 10 % | How bright the screen's light is. Apps can set their own while they are open |
 | SHOW A AS | NAME, FREQ, NUMBER | What side A shows for a channel |
 | SHOW B AS | NAME, FREQ, NUMBER | The same for side B |
 | BATTERY | ICON, PERCENT, VOLTS | What the status bar shows |
@@ -112,6 +113,7 @@ start. Then the Bluetooth apps. [Bluetooth](bluetooth.md) has the detail.
 | RADIO NAME | text | The name other radios and phones see |
 | BUTTON MAP | | The page that sets what six key gestures do |
 | TASK MANAGER | | Memory, flash, what is running and the apps |
+| HOME APP | NORMAL or an app | An app that takes the main screen's place, such as SIMPLE HOME. `EXIT` held at power-on starts the normal screen |
 
 A sleeping radio flashes the red LED every 5 s.
 

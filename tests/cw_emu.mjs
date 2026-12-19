@@ -10,13 +10,14 @@ import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { LineLink } from '../web/lib/remote.js';
 import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
+import { PYTHON, ISA } from './python.mjs';
 
 const APPS = process.env.UV5R_APPS || '../UV-5R-Mini-Apps';
 if (!existsSync('build/site') || !existsSync(`${APPS}/morseapp/cw.c`)) {
   console.log('skip: needs build/site and the apps checkout (UV5R_APPS)');
   process.exit(0);
 }
-const { buildExtra, extImage } = await import('./userbuild.mjs');
+const { buildExtra, extImage, sourcesOfApp } = await import('./userbuild.mjs');
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
@@ -27,8 +28,8 @@ class Emu extends LineLink {
     this.texts = [];
     this.wired = [];
     this.sidetones = 0;
-    this.p = spawn(process.env.PYTHON || 'python',
-      ['emu/boot_chain.py', '--isa', process.env.PI32V2_ISA || '../pi32v2-isa', '--serve', '--texts', '--ble-link',
+    this.p = spawn(PYTHON,
+      ['emu/boot_chain.py', '--isa', ISA, '--serve', '--texts', '--ble-link',
         ...(process.env.PI32V2_TOOLS ? ['--tools', process.env.PI32V2_TOOLS] : []), ...(ext ? ['--ext', ext] : []), ...extra],
       { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
@@ -97,8 +98,16 @@ try {
   await r.key('EQ');
   await r.wait(400);
   check((await r.state()).includes('app MORSE'), 'MORSE opens');
-  check(r.texts.some(t => t.includes('CW RADIO')), 'straight into CW RADIO (MORSE 1.5)');
-  check(r.texts.some(t => t.includes('PTT-A DIT')), 'CW RADIO shows the paddles');
+  if (sourcesOfApp('morseapp').includes('decoder.c')) {
+    check(r.texts.some(t => /^CW [AB]$/.test(t)), 'the CW title shows the selected VFO');
+    check(r.texts.includes('WAITING FOR CW'), 'the decoder opens with no received text');
+    await r.key('5');
+    check(r.texts.some(t => t.includes('PTT-A DIT')), '5 shows the paddle assignments');
+    await r.key('5');
+  } else {
+    check(r.texts.some(t => t.includes('CW RADIO')), 'straight into CW RADIO');
+    check(r.texts.some(t => t.includes('PTT-A DIT')), 'CW RADIO shows the paddles');
+  }
   check(r.texts.some(t => /WPM/.test(t)), 'CW RADIO shows the speed');
   check(r.texts.some(t => t.includes('CW READY')), 'ready, nothing keyed');
   r.wired.length = 0;

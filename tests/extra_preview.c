@@ -113,9 +113,14 @@ bool gAppsFlashOk = true;
 int NAME_Set(const char *n) { snprintf(gRadioName, 13, "%s", n); return 0; }
 static uint8_t ext[0x10000];
 void EXTFLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { memcpy(b, ext + a, n); }
+/* no font installed: the apps draw with the built-in font (ui/helper.c asks ui/userfont.c, which asks the theme) */
+unsigned THEME_FontGet(void) { return 0; }
+unsigned THEME_SysFontGet(void) { return 0; }
 int STORE_Put(uint32_t a, const uint8_t r[32]) { memcpy(ext + a, r, 32); return 0; }
 static uint16_t bk[256];
 void BK4819_WriteRegister(uint8_t r, uint16_t v) { bk[r] = v; }
+/* The preview has zero calibration trim. */
+void BK4819_SetFrequency(uint32_t f) { bk[0x38] = (uint16_t)f; bk[0x39] = (uint16_t)(f >> 16); }
 /* EXTRA_FSK f FILE (environment): a stream of bits on f (10 Hz), as the modem gives them once it found the sync word: four words about every
  * 13 ms, when it is tuned within 250 Hz of it with the receiver 4800 baud fast */
 static const uint8_t *air;

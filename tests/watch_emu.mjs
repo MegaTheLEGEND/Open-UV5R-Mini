@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { LineLink } from '../web/lib/remote.js';
 import { readConf, readSection, putSetting } from '../web/lib/settings.js';
+import { PYTHON, ISA } from './python.mjs';
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
@@ -16,7 +17,7 @@ mkdirSync('build/ui', { recursive: true });
 class Emu extends LineLink {
   constructor(ext) {
     super();
-    this.p = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--lcd', ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
+    this.p = spawn(PYTHON, ['emu/boot_chain.py', '--isa', ISA, '--serve', '--lcd', ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (l.startsWith('EXT WRITE OUTSIDE')) check(false, l);
       else if (l.startsWith('#lcd ')) { const x = l.split(' ')[2]; if (x !== 'same') this.lcd = x; }
@@ -71,5 +72,30 @@ await t.cmd('ping');
 check((await t.row()).value === 'SINGLE VFO', 'kept over power-off');
 check(await t.shot('restart') === oneA, 'and the screen shows one side');
 t.end();
+// dual watch and squelch 0 (issue 89): the side with its squelch open is not left
+const d = new Emu();
+await d.cmd('ping');
+await d.key('AB');
+for (const k of '446000') await d.key(k);
+await d.key('MENU');
+await d.wait(3000);
+await d.key('AB');
+await d.mode(2);
+const squelch = async v => {
+  for (const x of (await readConf(d)).sections) for (const row of await readSection(d, x.id)) if (row.name === 'SQUELCH') await putSetting(d, row.id, v);
+  await d.wait(3000);
+  const seen = new Set();
+  for (let i = 0; i < 30; i++) { await d.wait(100); seen.add(/freq (\S+)/.exec(await d.state())[1]); }
+  return seen.size;
+};
+check(await squelch(3) === 2, 'dual watch looks at both sides');
+check(await squelch(0) === 1, 'at squelch 0 it stays on the side in use');
+check(await squelch(3) === 2, 'and looks again with the squelch raised');
+await d.key('AB');
+await squelch(0);                            // B's own
+await d.key('AB');
+check(await squelch(3) === 1, 'the other side at squelch 0 is not jumped to');
+d.end();
+
 console.log(bad ? `watch_emu: ${bad} failed` : 'watch_emu: all passed');
 process.exit(bad ? 1 : 0);
