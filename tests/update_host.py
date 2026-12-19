@@ -80,7 +80,7 @@ def internal_flash(stock):
     return nor
 
 
-def run_case(lib, stock, image, expect_ok):
+def run_case(lib, stock, image, expect_ok, ours=False, loader_base=None):
     radio = F.EmuRadio(stock)
     link = F.EmuLink.__new__(F.EmuLink)           # a cable without the emulated app: the C code is the app
     link.radio = radio
@@ -96,7 +96,11 @@ def run_case(lib, stock, image, expect_ok):
 
     def c_read(buf, mx, timeout):
         if not pending:
-            pending.extend(link.to_radio.recv(state['baud'], min(timeout, 2000) / 1000.0))
+            pending.extend(link.to_radio.recv(state['baud'], min(timeout, 400) / 1000.0))
+            if not pending and ours and state['record'] is None:     # update_radio.c's status frame while idle
+                link.to_host.send(F.frame(0x7F, bytes(36)), state['baud'])
+                if timeout > 400:
+                    return c_read(buf, mx, timeout - 400)
         n = min(len(pending), mx)
         ctypes.memmove(buf, bytes(pending[:n]), n)
         del pending[:n]
@@ -132,7 +136,7 @@ def run_case(lib, stock, image, expect_ok):
     def c_handover(p, n):
         state['record'] = ctypes.string_at(p, n)
         # the bootloader runs the loader: continue in the flasher's emulated loader
-        radio.baud = F.APP_BAUD
+        radio.loader_base = loader_base or F.APP_BAUD
         radio._parser = F.FrameParser()
         radio._loader(resumed=False)
         state['done'] = True
@@ -218,6 +222,11 @@ def main():
     ok2, msg2, st2, _, _ = run_case(lib, stock, no_loader if a.radio == 'nrfb' else stock, False)
     check('file without a loader refused (0x83)', not ok2 and st2['result'] == 0x83 and st2['record'] is None,
           msg2)
+    # 3. our update mode: a faster app stage, whichever rate the loader then says hello at
+    for base in (F.APP_BAUD, F.FAST_BAUD):
+        ok3, msg3, st3, _, logs3 = run_case(lib, stock, image, True, ours=True, loader_base=base)
+        asked = struct.unpack_from('<I', st3['record'] or bytes(112), 48)[0]
+        check('our update mode at %d, loader hello at %d' % (F.FAST_BAUD, base), ok3 and asked == F.FAST_BAUD, msg3)
     print('ALL OK' if not bad else '%d FAILED' % bad)
     sys.exit(1 if bad else 0)
 
