@@ -2,6 +2,17 @@
 
 These are conducted measurements on one radio. They cover short FSK packets at 145 and 435 MHz. They do not establish maximum peak envelope power (PEP), performance in voice FM or compliance with emission limits.
 
+## Measurement effort
+
+The operator estimates over four hours across several sessions, including the initial power checks, troubleshooting the RF path, repeating measurements and checking the recorded values against the plots. The six series in the [capture log](tx-power/checks.csv) span 1 hour 43 minutes from the first to the last capture on 19 December.
+
+| TX frequency | Captures with usable cycles | Usable four-window cycles | Distinct bias and gain combinations |
+|---|---:|---:|---:|
+| 145 MHz | 83 | 216 | 46 |
+| 435 MHz | 27 | 57 | 9 |
+
+The counts include temporary settings. P uses the radio's calibration and is excluded from the combination count. To check how the analyzer affected the readings, the operator varied internal attenuation from 4 to 26 dB and used resolution bandwidths of 10, 30 and 100 kHz across the series.
+
 ## Setup
 
 - **Radio.** UV-5R Mini, NRFB, hardware V1.7, tested on 19 December 2026 with build `069b59a-web-9269a36c-cbeadbe`. TX POWER+ 1.5 showed saved profiles matching all six [L, M and H drive codes](../src/radio/txpower.h). Operation on the current build with an empty app shelf remains to be measured.
@@ -39,7 +50,7 @@ The [Ultra specifications](https://tinysa.org/wiki/pmwiki.php?n=TinySA4.Specific
 
 - [Plotted values](tx-power/spectra.csv) cover 17 points per window at 5 kHz intervals and 10 kHz RBW. The PC scanned the four windows sequentially over USB and then rechecked the fundamental. Both reference peaks had to exceed 0 dBm and agree within 5 dB. Each trace uses the higher value at each frequency from two qualifying cycles. The 435 MHz L traces show one excluded cycle per packet. Gray lines show the median of three idle scans before and two after each packet.
 - The table includes a harmonic only when both peaks were within 15 kHz of center and at least 10 dB above the 95th percentile of idle samples in that window. Both the absolute peaks and their ratios to the fundamental had to agree within 3 dB across the pair. These criteria apply to these captures only.
-- The [capture log](tx-power/checks.csv) has 122 four-window captures, including attenuation checks and temporary drive settings. Each row is identified by series and capture ID. For example, the first 145 MHz L trace is `preset,145-LA`. P uses calibrated HIGH. For rows without a preset letter, use the three drive fields.
+- The log has 122 four-window captures. Each row is identified by series and capture ID. For example, the first 145 MHz L trace is `preset,145-LA`. The PC recorded capture starts with one-second resolution. `start_s` is elapsed time from the first capture, including gaps between series. For rows without a preset letter, use the three drive fields.
 
 The log includes 110 captures with at least one qualifying cycle. Each reports window maxima, frequency offsets and margins above the idle reference. It retains peaks near the noise floor. Six captures marked `reference` had no qualifying cycle. Six marked `incomplete` had incomplete or malformed data. The scans sampled different frequencies at different times and did not integrate channel power.
 
