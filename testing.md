@@ -839,6 +839,8 @@ transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.m
 
 ## FM audio profiles
 
+- [ ] Measure [peak FM deviation](docs/AUDIO-PROFILES.md#checking-microphone-deviation) on WIDE and NARROW for ORIGINAL, CLEAR, PUNCH and a documented CUSTOM setting. Record the build, mic gain, tone frequency and input level.
+
 - [ ] Save an RX EQ and a MIC EQ profile, reboot and check reception and both PTT keys from the main screen. Compare audio and deviation into a rated load, including the first syllable. Check power selection and repeater offsets.
 - [ ] Compare the [RX TUNER](docs/AUDIO-PROFILES.md) presets on a weak FM signal and near a strong adjacent signal. Check narrow and wide, SQL 0, both bands, dual watch and return from AM. Record intelligibility or SINAD at the same input level.
 - [ ] Try fixed gain and AFC in CUSTOM. Save, exit, change channel and restart. Verify the saved selection and verify that an unsaved preview is discarded.

@@ -92,11 +92,33 @@ once the editor closes. Squelch 0 stays open. Noise and glitch thresholds are un
 FADE applies after saving and leaving. It changes how long a drop of 8 dB is tolerated while
 the chip still reports a signal. It does not extend the squelch after a transmission ends.
 
+## Checking microphone deviation
+
+Use a rated load and an FM deviation meter. Keep the input tone, level and base
+mic gain the same for each comparison. Test ORIGINAL, CLEAR and PUNCH on WIDE
+and NARROW. For CUSTOM record the actual settings, including compressor state.
+Record the larger absolute peak in either direction and the audio test conditions.
+
+| Channel setting | Spacing assumed | Peak deviation target |
+| --- | ---: | ---: |
+| WIDE | 25 kHz | at most 5.0 kHz |
+| NARROW | 12.5 kHz | at most 2.5 kHz |
+
+These bench limits use [ETSI EN 300 086 V2.1.2, section 7.4.3.1, table 3](https://www.etsi.org/deliver/etsi_EN/300001_300099/300086/02.01.02_60/en_300086v020102p.pdf#page=22)
+as a reference for analogue speech. Actual deviation is unmeasured. Use the limits
+for the intended channel if they are tighter.
+
 ## Implementation and tests
 
-The app system reads the newest valid record for the named editor on startup and editor changes.
-Key, size, CRC, preset and all parameter ranges must match. A duplicate editor name disables that
-profile. The records stay with the apps on the external flash. The system uses a RAM copy.
+The system identifies editors on the app shelf by their exact names, `MIC EQ`, `RX EQ`
+and `RX TUNER`. A renamed editor is ignored. Any app with a matching name is treated
+as that editor. Two matches disable that profile. The record key, length, CRC, preset
+and parameter ranges must still pass validation.
+
+The system loads the records into RAM at startup and when an editor opens or closes.
+The radio needs these values after the editor exits, including on retune and at the
+start of voice TX. This leaves the background app slot free and avoids reading flash
+on PTT or in the receive loop.
 See [register notes](RE-NOTES.md#nrfb-radios-set-up-as-stock-v004-and-v005).
 
 Run `make check`, `python tests/radio_host.py` and `python tests/appdata_host.py`.
