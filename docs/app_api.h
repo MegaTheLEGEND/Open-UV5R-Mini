@@ -22,6 +22,7 @@
 #define SYS_FEATURE_ZONE 10u          /* app/zone.h: ZoneFeature_t, revision ZONE_FEATURE_REV */
 #define SYS_FEATURE_THEME 11u         /* ui/theme.h: ThemeFeature_t, revision THEME_FEATURE_REV */
 #define SYS_FEATURE_MENU 12u         /* app/menu.h: MenuFeature_t, revision MENU_FEATURE_REV */
+#define SYS_FEATURE_TXPOWER 54552u    /* radio/txpower.h: TxPowerFeature_t, TX POWER+ 1.1 uses 0xD518 */
 
 /* app/appdata.h */
 #define APPDATA_MAX        256u        /* revision 1 guarantee; kept for existing app sources */
@@ -189,6 +190,18 @@ typedef struct {
 	 * channel. */
 	bool     (*set)(unsigned zone);
 } ZoneFeature_t;
+
+/* radio/txpower.h */
+#define TXPOWER_FEATURE_REV 1u
+/* SYS_FEATURE_TXPOWER, revision 1. Point = TX frequency in 10 Hz with bit 31 for LOW.
+ * A setting packs bias in 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
+ * info returns the calibrated limit and reports the active override through its
+ * pointer. 0 means channel power, 0xFFFF means a different point. apply(0, 0) clears it. */
+typedef struct {
+	uint16_t size, rev;
+	uint32_t (*info)(uint32_t *active);
+	bool (*apply)(uint32_t point, unsigned setting);
+} TxPowerFeature_t;
 
 /* ui/theme.h */
 #define THEME_FEATURE_REV 3u

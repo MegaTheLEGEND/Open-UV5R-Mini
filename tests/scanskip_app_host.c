@@ -5,6 +5,7 @@
 #include "radio/scan.h"
 #include "radio/radio.h"
 #include "store/settings.h"
+#include "store/calib.h"
 #include "app/keys.h"
 #include "ui/theme.h"
 #define APP_TICK_MS 10u
@@ -53,11 +54,12 @@ static void scan_start(int dir) { SCAN_Start(dir, SCAN_RESUME_CARRIER, APP_TICK_
 static void scan_hop(void) { hops++; }
 static void key_main(KEY_Code_t k) { (void)k; }
 static void lamp_step(void) { }
+static const char *profile;
+static const char *power_shortcut(void) { return profile; }
 static void menu_change(int menu, int dir) { (void)menu; (void)dir; }
 static void channel_keep(void) { }
 static void light_wake(void) { }
 static void changed(void) { }
-static void save_soon(void) { }
 static void note(const char *s, uint16_t color) { (void)color; snprintf(message, sizeof message, "%s", s); }
 #include "app_scanskip.inc"
 
@@ -73,6 +75,15 @@ static void keys(KEY_Code_t k, unsigned ms, bool ptt) {
     for (unsigned i = 0; i < ms; i += APP_TICK_MS) { now += APP_TICK_MS; eq_tick(ptt); }
 }
 int main(void) {
+    /* A profile can cancel its own key save, never a pending settings change. */
+    profile = "POWER L";
+    s_save_due = SAVE_KEY;
+    key_action(KA_POWER); assert(s_save_due == SAVE_NONE);
+    save_soon();
+    key_action(KA_POWER); assert(s_save_due == SAVE_DUE);
+    profile = NULL;
+    s_save_due = SAVE_KEY;
+    key_action(KA_POWER); assert(s_save_due == SAVE_DUE);
     /* Unset and invalid old records default to session. */
     memset(record, 0xff, sizeof record);
     s_skip_time = 3; mode_load(); assert(s_skip_time == 0);

@@ -157,3 +157,7 @@ firmware: they are never in the repo.
 
 Session/5/10/15-minute temporary skip and a TEMP SKIP button-map action are implemented locally.
 [Behavior, capacity and validation](TEMPORARY-SKIP.md). Physical-radio testing is pending.
+
+## TX POWER
+
+Hold 6 for [four built-in TX power levels](TX-POWER.md) on 2 m and 70 cm. A star marks a preset on the main screen. Memory channels save their selection. TX POWER+ is optional. [FSK measurements](TX-POWER-RF.md) cover one UV-5R Mini with matching saved profiles. The 435 MHz L captures did not meet the reference criteria. Testing the built-in values without an editor on hardware is pending.

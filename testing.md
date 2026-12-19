@@ -846,3 +846,18 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 - [-] A BT_Raw app (APRS KISS 1.91) with `addr` = 2 is found by a Garmin MARQ Aviator Gen 2 (Connect IQ 6.0.4), which connects and runs KISS over BLE (NRF, SA0RUN, per the pull request; not tried by the maintainer)
 - [ ] `addr` = 1 (static random): the same app is found by a phone (nRF Connect) and by the watch, and its address differs from the serial link's
 - [ ] `addr` = 0 (default): as before, BITCHAT beside the remote still connects, and the advert is still not found by the Garmin watch
+
+## TX POWER
+
+- [x] TXP4 on one NRFB. Check L/M/H/P at 145 and 435 MHz HIGH. Adjust 435 MHz L and M, save each and recall after reopening TX POWER+. See [measurements](docs/TX-POWER.md).
+- [x] TXP3 and TX POWER+ 1.1 on one NRFB V1.7 at 145.000 MHz HIGH. Measure the [profile settings](docs/TX-POWER.md) with manual PTT. Save slots 1–3, reopen the app and check each recalled code on screen.
+- [x] On d61fbd6 with the editor, compare L, M and H through a repeater about 12 km away. H gave clear speech. P was not tested.
+- [ ] On a radio without TX POWER+, hold 6 on each band. Check L/M/H/P without setup and the normal HIGH/LOW shortcut outside the two bands. Check the band edges.
+- [ ] With an existing editor, change only M. Verify built-in L and H, the edited M and calibrated P. Check that removing an editor locks stored user levels and leaves built-in selections usable.
+- [ ] Check a LOW repeater memory (439.025 RX, 431.425 TX). Set M in CHANNEL > TX POWER. Hold 6 on a second channel to select L. Verify both after a cold start, edit squelch and check the repeater pair. Select LOW to remove a preset.
+- [ ] Hold LAMP on CHANNEL > TX POWER. Check the note about output variation. Compare LOW and HIGH with `L*` and `H*` on both sides, including a shift and split tones.
+- [ ] Try F then 6 and mapped POWER, the L/M/H/P letters, short digit entry and temporary VFO selection. Check OFF, receive-only channels, a missing profile and TX refusal.
+- [ ] With TX POWER+ 1.4, edit on HIGH away from the reference frequency and recall elsewhere in the band. Check a manual override, key 4, a renamed editor and duplicate editors.
+- [ ] Repeat the [145 and 435 MHz FSK captures](docs/TX-POWER-RF.md) on the current build without an editor. Use a rated load. Check the reference readings on 435 MHz L and output on M. The earlier automated run used saved profiles.
+- [ ] Compare a second unit with the same signal, drive codes and analyzer settings. Record the model, build, battery state and path loss at the fundamental and each harmonic for each run.
+- [ ] Verify the 290 and 870 MHz readings with calibrated rejection of the fundamental at the analyzer input. Measure maximum PEP separately. Check voice FM, harmonics and current on L/M/H/P across battery states.

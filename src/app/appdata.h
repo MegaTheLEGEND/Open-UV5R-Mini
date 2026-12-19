@@ -52,6 +52,8 @@ _Static_assert(sizeof(void *) != 4 || sizeof(StorageFeature_t) == 4 + 4 * APPDAT
 
 /* The core's side: app.c opens the feature with the app that opens, resets it where the input claim and the serial
  * session are reset (leave, eviction, sleep, a call, the power switch), and says when a background app's tick runs. */
+/* 1 for a matching row, 0 for none, -1 for damaged TX POWER+ data. */
+int      APPDATA_TxLevels(const void *owner, uint32_t point, uint16_t levels[3]);
 void     APPDATA_Init(void);                  /* at power-on: .ram2 is not cleared */
 void     APPDATA_Open(const void *owner);
 void     APPDATA_Reset(const void *owner);

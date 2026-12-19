@@ -1122,3 +1122,19 @@ Descriptions and warnings accept inline `[label](https://example.com/)` links. T
 The software distinguishes RSSI hits, hardware carrier and open audio. The 120 ms FM candidate
 window is promoted to the existing 300 ms window on any carrier observation, retaining the existing
 tone allowance. No new RF register setting or hardware timing fact is inferred. See `SCAN-CANDIDATES.md`.
+
+## TX POWER
+
+TXP4 reads the three TX POWER+ 1.1 slots on the POWER shortcut. The actual TX frequency and channel HIGH/LOW select the row. The UI shows L/M/H/P while the channel format stays unchanged.
+
+See [TX POWER+ measurements and implementation](TX-POWER.md) for the TXP3 and TXP4 tests. At 435 MHz HIGH, the same unit needed bias 88 and 120 for the low and middle targets with gains 0/1 and 0/5 respectively. At 145 MHz on one NRFB, lowering bias alone with both gains at 7 left 27.9 dBm at bias 1. With that bias and Gain 1 at 0, Gain 2 selected 20 dBm at 1 and 27 dBm at 5.
+
+The 1.0.26 port includes the two sets of drive codes in firmware. TX in [144, 146) MHz uses the 145 MHz settings and TX in [430, 440) MHz uses the 435 MHz settings. Calibration and TX restrictions use the actual TX frequency. P selects calibrated HIGH. The optional editor keeps SYS_FEATURE_TXPOWER (0xD518, revision 1) and the 250-byte format of TX POWER+ 1.1.
+
+The main screen adds a star for slots 1 to 4. A change from LOW to L or HIGH to H redraws the tag even when the letter stays the same.
+
+On one NRFB UV-5R Mini using build 069b59a, the 290 MHz peak was about 11.5 dB higher on L than on H during 145 MHz FSK bursts. At 435 MHz, changing Gain 1 from 0 to 1 at bias 120 and Gain 2 at 5 raised the fundamental by 12 dB. The setup used a nominal 40 dB attenuator. Path loss at each frequency and analyzer linearity remain unverified. See the [bench setup and spectra](TX-POWER-RF.md).
+
+The channel extension records the source in bits 7..4 of byte 18. Codes 9 to 11 require an editor slot, 12 selects P and 13 to 15 recall built-in L, M or H. Removing an editor therefore cannot silently change a saved user level to a built-in value. Bits 3..0 still store squelch. Byte 19 covers both fields.
+
+Register 0x36 bits 5..3 and 2..0 tune Gain 1 and Gain 2 (BK4819 V3 register list, 2020-12-18, p. 5). Keep bits 7..6 from the channel and check each field separately against 0xD7 on LOW and 0xFF on HIGH. Each of 25 TX frequency and H/L combinations has three manual presets. Key 4 restores the channel. The target names do not indicate measured power. On a V1.7 NRFB, reading register 0x36 during PTT on TXP1 at 145 MHz gave 0x14FF with bias 20 on HIGH.
