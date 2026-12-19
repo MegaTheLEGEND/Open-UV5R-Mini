@@ -16,8 +16,8 @@ The last command uses only the protocol emulator.
 ```sh
 python tests/nrfb05_recovery.py
 node tests/web_flasher_result.mjs
-python tests/nrfb05_recovery.py firmware/stock-nrfb-v0.05.ufw build/open-uv5r-mini-nrfb-v0.05.ufw
-python tools/uv5r_flasher.py --cli --radio nrfb05 --recover-nrfb05 --port emu --stock firmware/stock-nrfb-v0.05.ufw --firmware build/open-uv5r-mini-nrfb-v0.05.ufw
+python tests/nrfb05_recovery.py firmware/stock-nrfb-v0.05-hw1.7.ufw build/open-uv5r-mini-nrfb-v0.05.ufw
+python tools/uv5r_flasher.py --cli --radio nrfb05 --recover-nrfb05 --port emu --stock firmware/stock-nrfb-v0.05-hw1.7.ufw --firmware build/open-uv5r-mini-nrfb-v0.05.ufw
 ```
 
 Expect a matching emulated flash and valid app CRCs. The emulator does

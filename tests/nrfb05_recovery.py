@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import uv5r_flasher as F  # noqa: E402
 
-STOCK = ROOT / 'firmware/stock-nrfb-v0.05.ufw'
+STOCK = ROOT / 'firmware/stock-nrfb-v0.05-hw1.7.ufw'
 OPEN = ROOT / 'build/open-uv5r-mini-nrfb-v0.05.ufw'
 HELLO = F.frame(F.CMD_BAUD)
 LENGTH = F.frame(F.CMD_LENGTH, struct.pack('<I', 0x78000))
