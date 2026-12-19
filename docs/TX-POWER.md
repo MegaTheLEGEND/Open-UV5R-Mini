@@ -6,7 +6,7 @@ The transmit frequency selects the band, including any repeater shift. The range
 
 L, M and H are approximate targets of 100 mW, 500 mW and 2.5 W. Output varies by radio. P uses calibrated HIGH at the actual TX frequency. Selecting a preset can exceed the channel's original LOW output.
 
-**Before using L, M or H on air**, check output power and unwanted emissions on your own radio into a rated 50 ohm load. You are responsible for operating within the rules that apply to your station. On one UV-5R Mini, L produced a stronger signal at 290 MHz than H did. At 435 MHz, L was unstable and M fell well short of its target. See the [spectrum captures and measurement limits](TX-POWER-RF.md).
+Check output power and unwanted emissions on your own radio into a rated 50 ohm load before using L, M or H on air. The [spectrum captures, setup and measurement limits](TX-POWER-RF.md) describe one UV-5R Mini with saved profiles. At 435 MHz, none of the L captures met the reference criteria. The two plotted M packets each measured 12.6 dBm at the fundamental.
 
 The main screen marks presets with a star (`L*`, `M*`, `H*`, `P*`). Ordinary LOW and HIGH show `L` and `H`. Hold LAMP on CHANNEL > TX POWER for help.
 

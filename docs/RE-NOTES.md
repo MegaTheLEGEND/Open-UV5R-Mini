@@ -1133,7 +1133,7 @@ The 1.0.26 port includes the two sets of drive codes in firmware. TX in [144, 14
 
 The main screen adds a star for slots 1 to 4. A change from LOW to L or HIGH to H redraws the tag even when the letter stays the same.
 
-On one NRFB UV-5R Mini using build 069b59a, the 290 MHz peak was about 11.5 dB higher on L than on H during 145 MHz FSK bursts. At 435 MHz, changing Gain 1 from 0 to 1 at bias 120 and Gain 2 at 5 raised the fundamental by 12 dB. The calibrated HIGH field limits alone cannot predict power or harmonic levels. See the [bench setup and spectra](TX-POWER-RF.md).
+On one NRFB UV-5R Mini using build 069b59a, the 290 MHz peak was about 11.5 dB higher on L than on H during 145 MHz FSK bursts. At 435 MHz, changing Gain 1 from 0 to 1 at bias 120 and Gain 2 at 5 raised the fundamental by 12 dB. The setup used a nominal 40 dB attenuator. Path loss at each frequency and analyzer linearity remain unverified. See the [bench setup and spectra](TX-POWER-RF.md).
 
 The channel extension records the source in bits 7..4 of byte 18. Codes 9 to 11 require an editor slot, 12 selects P and 13 to 15 recall built-in L, M or H. Removing an editor therefore cannot silently change a saved user level to a built-in value. Bits 3..0 still store squelch. Byte 19 covers both fields.
 

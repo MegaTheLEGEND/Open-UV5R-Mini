@@ -858,5 +858,6 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 - [ ] Hold LAMP on CHANNEL > TX POWER. Check the note about output variation. Compare LOW and HIGH with `L*` and `H*` on both sides, including a shift and split tones.
 - [ ] Try F then 6 and mapped POWER, the L/M/H/P letters, short digit entry and temporary VFO selection. Check OFF, receive-only channels, a missing profile and TX refusal.
 - [ ] With TX POWER+ 1.4, edit on HIGH away from the reference frequency and recall elsewhere in the band. Check a manual override, key 4, a renamed editor and duplicate editors.
-- [ ] Repeat the [145 and 435 MHz FSK captures](docs/TX-POWER-RF.md) on the current build without an editor. Use a rated load. Check stability on 435 MHz L and output on M. The earlier automated run used saved profiles.
+- [ ] Repeat the [145 and 435 MHz FSK captures](docs/TX-POWER-RF.md) on the current build without an editor. Use a rated load. Check the reference readings on 435 MHz L and output on M. The earlier automated run used saved profiles.
+- [ ] Compare a second unit with the same signal, drive codes and analyzer settings. Record the model, build, battery state and path loss at the fundamental and each harmonic for each run.
 - [ ] Verify the 290 and 870 MHz readings with calibrated rejection of the fundamental at the analyzer input. Measure maximum PEP separately. Check voice FM, harmonics and current on L/M/H/P across battery states.
