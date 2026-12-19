@@ -1097,6 +1097,15 @@ Every build uses it since 1.0.1 (before, only DEBUGGING builds): MENU → ABOUT,
 soft reset. On Sean's radio a first try (debug build) restarted but the PC found nothing; the USB pins are given
 back since. Not yet seen to work, and not tried in a release build.
 
+## NRFB V0.05 loader verification
+
+In the 1.1.2 UART loader model, a payload CRC mismatch at RAM `0xC6F4`
+returns 20, mapped to `0x88` at `0xC74E`. A zero word at entry offset
+14 continues to the next area. The tone header at SoC `0x7BE4C` covers
+data up to `0x939FC` exclusive. A cable update ends at `0x7C000`.
+On one GT-5R Mini, the retained bytes accounted for a CRC mismatch
+measured twice after [recovery](NRFB05-RECOVERY.md).
+
 ## Bootloader: what it checks before it starts the app (2026-11-28)
 
 Stock V0.27's `uboot.boot` (ENC key `0xFFFF`; 16-byte bank header, one bank of 8152 bytes loaded at `0x4000`, data CRC
