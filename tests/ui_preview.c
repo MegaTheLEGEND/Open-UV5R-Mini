@@ -145,13 +145,26 @@ int main(int argc, char **argv)
 	UI_MainDraw(&v, true);
 	snprintf(path, sizeof path, "%s/main_idle.ppm", dir);
 	dump(path);
-	for (const char *level = "LMHP"; *level; ++level) {
-		v.side[0].power_letter = *level;
-		UI_MainDraw(&v, false);
-		snprintf(path, sizeof path, "%s/power_%c.ppm", dir, *level);
+	{
+		UiMain_t power = v;
+		power.side[0].freq = 14500000u;
+		power.side[0].power_preset = true;
+		side(&power.side[1], 43500000u, "", UI_TONE_NONE, "");
+		power.side[1].squelch = 5;
+		for (const char *level = "LMHP"; *level; ++level) {
+			power.side[0].power_letter = *level;
+			power.side[1].power_letter = *level == 'L' ? 'L' : 'H';
+			UI_MainDraw(&power, false);
+			snprintf(path, sizeof path, "%s/power_%c.ppm", dir, *level);
+			dump(path);
+		}
+		power.side[0].shift = -1;
+		power.side[0].tone_kind = UI_TONE_CTCSS;
+		strcpy(power.side[0].tone, "123.0/D023N");
+		UI_MainDraw(&power, false);
+		snprintf(path, sizeof path, "%s/power_split.ppm", dir);
 		dump(path);
 	}
-	v.side[0].power_letter = 'H';
 	UI_MainDraw(&v, false);
 	{
 		/* channel mode with names (DISPLAY: NAME), as app.c side_view fills it: the name large, number and frequency small */

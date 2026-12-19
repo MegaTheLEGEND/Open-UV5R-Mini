@@ -855,6 +855,7 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 - [ ] On a radio without TX POWER+, hold 6 on each band. Check L/M/H/P without setup and the normal HIGH/LOW shortcut outside the two bands. Check the band edges.
 - [ ] With an existing editor, change only M. Verify built-in L and H, the edited M and calibrated P. Check that removing an editor locks stored user levels and leaves built-in selections usable.
 - [ ] Check a LOW repeater memory (439.025 RX, 431.425 TX). Set M in CHANNEL > TX POWER. Hold 6 on a second channel to select L. Verify both after a cold start, edit squelch and check the repeater pair. Select LOW to remove a preset.
+- [ ] Hold LAMP on CHANNEL > TX POWER. Check the note about output variation. Compare LOW and HIGH with `L*` and `H*` on both sides, including a shift and split tones.
 - [ ] Try F then 6 and mapped POWER, the L/M/H/P letters, short digit entry and temporary VFO selection. Check OFF, receive-only channels, a missing profile and TX refusal.
 - [ ] With TX POWER+ 1.4, edit on HIGH away from the reference frequency and recall elsewhere in the band. Check a manual override, key 4, a renamed editor and duplicate editors.
 - [ ] Repeat the 145 and 435 MHz measurements on a rated load. Check fundamental, harmonics and current at each level and battery state.

@@ -1131,6 +1131,8 @@ See [TX POWER+ measurements and implementation](TX-POWER.md) for the TXP3 and TX
 
 The 1.0.26 port includes the two sets of drive codes in firmware. TX in [144, 146) MHz uses the 145 MHz settings and TX in [430, 440) MHz uses the 435 MHz settings. Calibration and TX restrictions use the actual TX frequency. P selects calibrated HIGH. The optional editor keeps SYS_FEATURE_TXPOWER (0xD518, revision 1) and the 250-byte format of TX POWER+ 1.1.
 
+The main screen adds a star for slots 1 to 4. A change from LOW to L or HIGH to H redraws the tag even when the letter stays the same.
+
 The channel extension records the source in bits 7..4 of byte 18. Codes 9 to 11 require an editor slot, 12 selects P and 13 to 15 recall built-in L, M or H. Removing an editor therefore cannot silently change a saved user level to a built-in value. Bits 3..0 still store squelch. Byte 19 covers both fields.
 
 Register 0x36 bits 5..3 and 2..0 tune Gain 1 and Gain 2 (BK4819 V3 register list, 2020-12-18, p. 5). Keep bits 7..6 from the channel and check each field separately against 0xD7 on LOW and 0xFF on HIGH. Each of 25 TX frequency and H/L combinations has three manual presets. Key 4 restores the channel. The target names do not indicate measured power. On a V1.7 NRFB, reading register 0x36 during PTT on TXP1 at 145 MHz gave 0x14FF with bias 20 on HIGH.

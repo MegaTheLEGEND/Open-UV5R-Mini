@@ -86,7 +86,7 @@ async function test(mods, expected) {
         for (const level of 'LMHP') {
           await r.key('6', 1000);
           const screen = (await r.cmd('screen')).join('|');
-          check(screen.includes('POWER ' + level), 'no app on 2 m: ' + level);
+          check(screen.includes('W ' + level + '* ') && screen.includes('POWER ' + level), 'no app on 2 m: ' + level);
         }
       }
       check(await put('FREQUENCY', '439.025') === '439.025 MHZ', 'repeater RX');
@@ -99,7 +99,7 @@ async function test(mods, expected) {
       if (action === 'hold A/B') await r.key('AB', 1000);
       const screen = (await r.cmd('screen')).join('|');
       const ok = level === '!' ? screen.includes('MULTIPLE PROFILES')
-                               : screen.includes('W ' + level + ' ') && screen.includes('POWER ' + level);
+                               : screen.includes('W ' + level + '* ') && screen.includes('POWER ' + level);
       check(ok, (mods.map(m => m.name).join(' + ') || 'no app on 70 cm') + ' ' + action + ': ' + level);
       if (!ok) console.log(screen);
     }
@@ -132,11 +132,17 @@ async function test(mods, expected) {
       r = new Emu();
       await r.cmd('ping');
       check((await r.state()).includes(' MR 22 ') && (await power()).value === 'M', '023 after restart');
-      check((await r.cmd('screen')).join('|').includes('W M '), '023 shows M after restart');
+      check((await r.cmd('screen')).join('|').includes('W M* '), '023 shows M after restart');
       await r.key('UP');
       check((await power()).value === 'L', '024 after restart');
-      check((await r.cmd('screen')).join('|').includes('W L '), '024 shows L after restart');
-      if (!mods.length) check((await putSetting(r, row.id, 1)).value === 'LOW', 'clear profile with normal channel power');
+      check((await r.cmd('screen')).join('|').includes('W L* '), '024 shows L after restart');
+      if (!mods.length) {
+        for (const [index, label] of [[1, 'LOW'], [5, 'H'], [0, 'HIGH']]) {
+          check((await putSetting(r, row.id, index)).value === label, 'set ' + label);
+          const tag = label === 'H' ? 'H*' : label[0];
+          check((await r.cmd('screen')).join('|').includes('W ' + tag + ' '), label + ' shows ' + tag);
+        }
+      }
       if (mods.length) {
         r.p.kill();
         saved.fill(0xFF, 0x100000);
@@ -145,7 +151,7 @@ async function test(mods, expected) {
         await r.cmd('ping');
         check((await r.cmd('screen')).join('|').includes('W ! '), 'missing editor locks the saved M');
         await r.key('UP');
-        check((await r.cmd('screen')).join('|').includes('W L '), 'built-in L survives editor removal');
+        check((await r.cmd('screen')).join('|').includes('W L* '), 'built-in L survives editor removal');
       }
     }
   } finally {

@@ -34,6 +34,7 @@ typedef struct {
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
 	bool     narrow;
 	char     power_letter;  /* channel H/L, profile L/M/H/P, custom C or locked ! */
+	bool     power_preset;  /* add a star to a preset, even when its letter matches the channel */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
 	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */

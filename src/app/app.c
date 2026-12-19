@@ -681,7 +681,9 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
 		copy_text(u->label, n == s_active && BCAST_Name() ? BCAST_Name() : "BROADCAST", sizeof u->label);
-	switch (RADIO_PowerState(vf)) {
+	TxPowerResult_t power = RADIO_PowerState(vf);
+	u->power_preset = power >= TXPOWER_SLOT1 && power <= TXPOWER_MAXIMUM;
+	switch (power) {
 	case TXPOWER_SLOT1:    u->power_letter = 'L'; break;
 	case TXPOWER_SLOT2:    u->power_letter = 'M'; break;
 	case TXPOWER_SLOT3:    u->power_letter = 'H'; break;
@@ -4255,6 +4257,8 @@ static void draw_help(void)
 	UI_HelpBegin(title, s_help_top);
 	if (lines == HELP_MAIN)
 		help_buttons(0);
+	if (s_help_from == SCREEN_MENU && s_menu_sec >= 0 && s_menu_sel == M_POWER)
+		UI_HelpAdd("TX POWER PRESETS\nL/M/H ARE APPROX.\nAND VARY BY RADIO\nP USES HIGH");
 	UI_HelpAdd(lines);
 	UI_HelpAdd(more);
 	if (more)

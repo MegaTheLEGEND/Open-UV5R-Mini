@@ -160,4 +160,4 @@ Session/5/10/15-minute temporary skip and a TEMP SKIP button-map action are impl
 
 ## TX POWER
 
-Hold 6 for [four built-in TX power levels](TX-POWER.md) on 2 m and 70 cm. Memory channels save their selection. TX POWER+ is optional. The built-in defaults have PC and emulator coverage. Hardware checks are pending.
+Hold 6 for [four built-in TX power levels](TX-POWER.md) on 2 m and 70 cm. A star marks a preset on the main screen. Memory channels save their selection. TX POWER+ is optional. The built-in defaults have PC and emulator coverage. Hardware checks are pending.

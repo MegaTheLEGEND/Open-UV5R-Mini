@@ -4,13 +4,15 @@
 
 The transmit frequency selects the band, including any repeater shift. The ranges are 144 to below 146 MHz and 430 to below 440 MHz. For example, 439.025 MHz RX with a -7.600 MHz shift uses the 70 cm values at 431.425 MHz TX.
 
-L, M and H target about 100 mW, 500 mW and 2.5 W. P uses calibrated HIGH at the actual TX frequency. Selecting a preset can exceed the channel's original LOW output. Verify the output on your own radio.
+L, M and H are approximate targets of 100 mW, 500 mW and 2.5 W. Output varies by radio. P uses calibrated HIGH at the actual TX frequency. Selecting a preset can exceed the channel's original LOW output. Verify the output on your own radio.
+
+The main screen marks presets with a star (`L*`, `M*`, `H*`, `P*`). Ordinary LOW and HIGH show `L` and `H`. Hold LAMP on CHANNEL > TX POWER for help.
 
 F then 6 and the mapped POWER action do the same thing. In memory mode you can also use CHANNEL > TX POWER. Select ordinary HIGH or LOW there to clear a preset. OFF disables TX. Outside the two ranges the normal HIGH/LOW shortcut remains available without an active preset.
 
 ## Where the defaults came from
 
-The following readings are from one 5RMINI NRFB (original V0.05, hardware V1.7), using the 1.0.25 TXP4 prototype with editor 1.1. The firmware uses the drive codes in this table. Output depends on the radio.
+The following readings are from one 5RMINI NRFB (original V0.05, hardware V1.7), using the 1.0.25 TXP4 prototype with editor 1.1. The firmware uses the drive codes in this table as its built-in presets.
 
 | TX MHz | Channel | Slot | Bias | Gain 1 | Gain 2 | Measured dBm | Approx. output |
 |---|---|---|---:|---:|---:|---:|---:|
@@ -45,7 +47,7 @@ The operator keyed the radio manually. A tinySA Ultra measured the carrier throu
 
 Key 4 clears the override. The last row is the measured HIGH ceiling setting on this unit. The later TXP4 shortcut readings appear at the top. On a LOW channel, 4 restores LOW. Register words are calculated from the code. Power in mW is 10^(dBm/10).
 
-TXP4 displays these letters after a shortcut selection. The app shows target labels. No other radio, frequency, battery condition, modulation quality or harmonic level is qualified by these readings. The displayed battery level was about half during the later tests. Treat these codes as examples for reproduction, not factory defaults.
+TXP4 displays these letters after a shortcut selection. The app shows target labels. No other radio, frequency, battery condition, modulation quality or harmonic level is qualified by these readings. The displayed battery level was about half during the later tests.
 
 ### What changed the carrier level at 145 MHz
 
@@ -83,7 +85,7 @@ Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP
 
 - [tools/txplus.c](../tools/txplus.c) edits three slots at each of 25 points. The key is a frequency in 10 Hz units with bit 31 for LOW. HIGH uses a shared key within each of the two bands.
 - [src/app/txprofiles.h](../src/app/txprofiles.h) defines storage format v1 for the editor and firmware. Tag 0x47503131 identifies 25 ten-byte rows. Each row holds the little-endian point, three low bytes and three high bytes.
-- [src/module/feature.c](../src/module/feature.c) exposes [TxPowerFeature_t](../src/radio/txpower.h) through SYS_FEATURE_TXPOWER (0xD518, revision 1). The setting packs bias in bits 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
+- [src/module/feature.c](../src/module/feature.c) exposes [TxPowerFeature_t](../src/radio/txpower.h) through SYS_FEATURE_TXPOWER (0xD518, revision 1). TX POWER+ 1.1 already requests this ID. Keeping it lets installed editors find the same two functions. The table is recorded in [tools/api.baseline](../tools/api.baseline). The setting packs bias in bits 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
 - [src/radio/radio.c](../src/radio/radio.c) supplies the channel limits through power_info(). Invalid calibration prevents an override. power_apply() checks each field and rejects changes during TX. tx_refusal() blocks a mismatched point until the operator clears the override, returns to the point or applies a valid replacement. RADIO_StartTx() and RADIO_CwPrepare() use the same override. Only voice PTT was measured.
 - [src/store/calib.c](../src/store/calib.c) CALIB_PaBias() reads frequency and power dependent calibration. CALIB_PaGain() supplies 0xFF for HIGH and 0xD7 for LOW. tx_gain() preserves bits 7..6 and inserts Gain 1 in 5..3 and Gain 2 in 2..0. [BK4819_SetPa()](../src/driver/bk4819.c) writes bias in the high byte of register 0x36 and this gain byte in the low byte. For example, app value 0x0501 becomes 0x01C5. Bias zero in the driver switches the PA off. Clearing an app override restores channel control. Neither operation edits factory calibration.
 
