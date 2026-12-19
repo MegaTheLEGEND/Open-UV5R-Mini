@@ -259,7 +259,13 @@ flashimg: ufw
 	$(PYTHON) tools/mkflashimg.py --backup $(BACKUP) --ufw $(UFW) -o build/open-uv5r-mini-flash.bin
 
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
-check:
+check: check-nosite
+	node tests/rf_example_host.mjs
+	node tests/pin_example_host.mjs
+
+# make check without its two tests that build with the page's compiler, which needs build/site
+# (web/tools/mksite.py): everything else in it needs no build/site.
+check-nosite:
 	$(PYTHON) tests/battery_full_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/scanskip_host.py
@@ -286,8 +292,6 @@ check:
 	$(PYTHON) tests/serialguard_host.py
 	$(PYTHON) tests/cw_keyer_host.py
 	$(PYTHON) tests/cw_app_host.py
-	node tests/rf_example_host.mjs
-	node tests/pin_example_host.mjs
 	node tests/cps_host.mjs
 	node tests/fontpack_host.mjs
 	$(PYTHON) tests/fontpack_c_host.py
@@ -310,6 +314,51 @@ check:
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(filter-out -DINPUT_ENABLE=%,$(FEATURE_FLAGS)) -DINPUT_ENABLE=0 $(SRC)
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc src/variant/nrfb.c
 
+# make check-nosite, then the PC tests make check does not run; none needs build/site. Some need more than make check
+# does: numpy and scipy (pip install -r tests/requirements.txt), UV-5R-Mini-Apps cloned next to this repository (or
+# UV5R_APPS), the JieLi libraries in build/sdk/ (tools/sdk/), or a built build/fw/firmware.bin (updater_host; make
+# TOOLCHAIN=...). A few minutes. On Windows it leaves out sdk_libc_host, which runs itself in WSL there.
+test: check-nosite
+	$(PYTHON) tests/aprs_host.py
+	$(PYTHON) tests/audiolink_host.py
+	$(PYTHON) tests/btle_host.py
+	$(PYTHON) tests/monpic_host.py
+	$(PYTHON) tests/morse_host.py
+	$(PYTHON) tests/ook_host.py
+	$(PYTHON) tests/radio_host.py
+	$(PYTHON) tests/scanskip_app_host.py
+	$(PYTHON) tests/settings_host.py
+	$(PYTHON) tests/textentry_host.py
+	$(PYTHON) tests/txt_host.py
+	$(PYTHON) tests/uart_host.py
+	$(PYTHON) tests/c4fm_host.py
+	$(PYTHON) tests/cpuook_host.py
+	$(PYTHON) tests/dmr_host.py
+	$(PYTHON) tests/dmr_follow_host.py
+	$(PYTHON) tests/nxdn_host.py
+	$(PYTHON) tests/p25_host.py
+	$(PYTHON) tests/patch_host.py
+	$(PYTHON) tests/rds_host.py
+	$(PYTHON) tests/updater_host.py
+	node tests/crypt_host.mjs
+	node tests/repos_host.mjs
+	node tests/ui_plus_fontpack_host.mjs
+	$(PYTHON) tests/web_make_host.py --commits 1
+	@mkdir -p build
+	gcc -std=c11 -Isrc -o build/charge_host tests/charge_host.c && build/charge_host
+	gcc -std=c11 -Isrc -o build/heap_host tests/heap_host.c && build/heap_host
+	gcc -std=c11 -DBT_LE_ENABLE=1 -DENABLE_BT_LE=1 -Isrc -Wno-attributes -o build/btrate_host tests/btrate_host.c \
+		src/bt/gatt.c src/bt/smp.c && build/btrate_host
+ifeq ($(OS),Windows_NT)
+	@echo 'skip: tests/sdk_libc_host.py (on Windows it runs itself in WSL: run it by hand)'
+else
+	$(PYTHON) tests/sdk_libc_host.py
+endif
+	node tests/bitchat_host.mjs
+# last: macOS's compiler cannot build the apps these two build (UV-5R-Mini-Apps names ELF sections in them)
+	$(PYTHON) tests/extra_host.py
+	$(PYTHON) tests/fcopy_host.py
+
 clean:
 	rm -rf $(BUILD)
 
@@ -318,4 +367,4 @@ ISA ?= ../pi32v2-isa
 matching:
 	$(PYTHON) tools/build_matching.py --toolchain $(TOOLCHAIN) --isa $(ISA)
 
-.PHONY: all nrfb assets check clean ufw ufw-nrfb flashimg matching FORCE
+.PHONY: all nrfb assets check check-nosite test clean ufw ufw-nrfb flashimg matching FORCE
