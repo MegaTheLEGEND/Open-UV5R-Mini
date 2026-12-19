@@ -4,7 +4,9 @@
 
 The transmit frequency selects the band, including any repeater shift. The ranges are 144 to below 146 MHz and 430 to below 440 MHz. For example, 439.025 MHz RX with a -7.600 MHz shift uses the 70 cm values at 431.425 MHz TX.
 
-L, M and H are approximate targets of 100 mW, 500 mW and 2.5 W. Output varies by radio. P uses calibrated HIGH at the actual TX frequency. Selecting a preset can exceed the channel's original LOW output. Verify the output on your own radio.
+L, M and H are approximate targets of 100 mW, 500 mW and 2.5 W. Output varies by radio. P uses calibrated HIGH at the actual TX frequency. Selecting a preset can exceed the channel's original LOW output.
+
+**Before using L, M or H on air**, check output power and unwanted emissions on your own radio into a rated 50 ohm load. You are responsible for operating within the rules that apply to your station. On one UV-5R Mini, L produced a stronger signal at 290 MHz than H did. At 435 MHz, L was unstable and M fell well short of its target. See the [spectrum captures and measurement limits](TX-POWER-RF.md).
 
 The main screen marks presets with a star (`L*`, `M*`, `H*`, `P*`). Ordinary LOW and HIGH show `L` and `H`. Hold LAMP on CHANNEL > TX POWER for help.
 
@@ -86,7 +88,7 @@ Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP
 - [tools/txplus.c](../tools/txplus.c) edits three slots at each of 25 points. The key is a frequency in 10 Hz units with bit 31 for LOW. HIGH uses a shared key within each of the two bands.
 - [src/app/txprofiles.h](../src/app/txprofiles.h) defines storage format v1 for the editor and firmware. Tag 0x47503131 identifies 25 ten-byte rows. Each row holds the little-endian point, three low bytes and three high bytes.
 - [src/module/feature.c](../src/module/feature.c) exposes [TxPowerFeature_t](../src/radio/txpower.h) through SYS_FEATURE_TXPOWER (0xD518, revision 1). TX POWER+ 1.1 already requests this ID. Keeping it lets installed editors find the same two functions. The table is recorded in [tools/api.baseline](../tools/api.baseline). The setting packs bias in bits 7..0, Gain 2 in 10..8 and Gain 1 in 13..11.
-- [src/radio/radio.c](../src/radio/radio.c) supplies the channel limits through power_info(). Invalid calibration prevents an override. power_apply() checks each field and rejects changes during TX. tx_refusal() blocks a mismatched point until the operator clears the override, returns to the point or applies a valid replacement. RADIO_StartTx() and RADIO_CwPrepare() use the same override. Only voice PTT was measured.
+- [src/radio/radio.c](../src/radio/radio.c) supplies the channel limits through power_info(). Invalid calibration prevents an override. power_apply() checks each field and rejects changes during TX. tx_refusal() blocks a mismatched point until the operator clears the override, returns to the point or applies a valid replacement. RADIO_StartTx() and RADIO_CwPrepare() use the same override. CW output has not been measured.
 - [src/store/calib.c](../src/store/calib.c) CALIB_PaBias() reads frequency and power dependent calibration. CALIB_PaGain() supplies 0xFF for HIGH and 0xD7 for LOW. tx_gain() preserves bits 7..6 and inserts Gain 1 in 5..3 and Gain 2 in 2..0. [BK4819_SetPa()](../src/driver/bk4819.c) writes bias in the high byte of register 0x36 and this gain byte in the low byte. For example, app value 0x0501 becomes 0x01C5. Bias zero in the driver switches the PA off. Clearing an app override restores channel control. Neither operation edits factory calibration.
 
 ## Selection and recall
@@ -97,7 +99,9 @@ Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP
 
 ## Verification
 
-The operator tested the four TXP4 levels at 145 and 435 MHz on one radio. The revised 435 MHz L and M settings were measured separately, saved and recalled after reopening the app. A cold restart with the final values, further radios, battery levels, modulation and harmonics at each level remain to be checked.
+The operator tested the four TXP4 levels at 145 and 435 MHz on one radio. The revised 435 MHz L and M settings were measured separately, saved and recalled after reopening the app.
+
+The [later RF checks](TX-POWER-RF.md) used short FSK bursts on a UV-5R Mini with saved profiles matching all six built-in drive codes. Recheck the presets on the current build without an editor, including after a cold start. Voice FM, different battery levels and other units still need spectrum checks.
 
 On the earlier app-based 1.0.26 build d61fbd6, the operator tried a repeater about 12 km away. L opened the repeater with unintelligible speech, M was noisy and H gave clear speech. P was not tested. Hardware checks for the built-in defaults are pending.
 
