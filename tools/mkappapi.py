@@ -137,7 +137,7 @@ def build():
                             name, pool = v, left_var
                             break
                 elif not b.startswith(('#', 'typedef', 'static')):
-                    m = re.search(r'\b([A-Za-z_]\w*)\s*\(', b)
+                    m = re.search(r'\b([A-Za-z_]\w*)\)?\s*\(', b)     # f( or (f)(, a name kept from a macro
                     if m and m.group(1) in left_fn:
                         name, pool = m.group(1), left_fn
                 if name:

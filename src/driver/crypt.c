@@ -5,8 +5,9 @@
 #include "driver/system.h"
 #include "platform/jl_sdk/bt_le.h"
 
-void *memcpy(void *to, const void *from, __SIZE_TYPE__ n);
-void *memset(void *to, int v, __SIZE_TYPE__ n);
+/* in parentheses: a C library may define memcpy and memset as macros (macOS's <string.h> does, which the PC tests include first) */
+void *(memcpy)(void *to, const void *from, __SIZE_TYPE__ n);
+void *(memset)(void *to, int v, __SIZE_TYPE__ n);
 
 typedef uint32_t u32;
 typedef uint64_t u64;

@@ -10,6 +10,7 @@
 #include "driver/bk4819.h"
 #include "driver/uart.h"
 #include "platform/jl_sdk/bt_le.h"
+#include "section.h"
 
 bool (*gMonApp)(const char *args);
 
@@ -28,7 +29,7 @@ static uint8_t  s_out_n, s_out_i;
 /* the sound by cable: up to 4 lines in one go (the UART takes one chunk a tick; one line a tick was a quarter of the sound
  * with a DMR app decoding, Sean 2026-12-03) */
 #define PACK_LINES 4u
-static char     s_pack[PACK_LINES * (AUDIO_LINE + 2u) + 1u] __attribute__((section(".ram2.monpack")));
+static char     s_pack[PACK_LINES * (AUDIO_LINE + 2u) + 1u] SECTION(".ram2.monpack");
 static uint16_t s_pack_n;
 
 /* where a streamed line goes: the sound's way (the page's, or Bluetooth when the AUDIO LINK app turned it on), else the picture's */

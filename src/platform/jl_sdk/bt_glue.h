@@ -5,11 +5,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "driver/irq.h"
+#include "section.h"
 
 /* Bluetooth's RAM: low RAM 0x3000..0xC000 (firmware.ld region "btram"), free under our firmware (stock's RAM code
  * ran there). JieLi's controller keeps its variables there too; bt_le.c clears it and copies the initial values in
  * at every Bluetooth start, so it is set up fresh each time. */
-#define BTRAM_BSS __attribute__((section(".btram.bss")))
+#define BTRAM_BSS SECTION(".btram.bss")
 
 static inline uint32_t BTGLUE_IrqSave(void) { return IRQ_Save(); }
 static inline void BTGLUE_IrqRestore(uint32_t w) { IRQ_Restore(w); }

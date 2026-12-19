@@ -15,6 +15,7 @@
 #include "module/feature.h"
 #include "module/map.h"
 #include "variant.h"
+#include "section.h"
 
 Vfo_t gVfo;
 
@@ -37,7 +38,7 @@ typedef struct {
 	bool pitch : 1;            /* RADIO_TxPitch has the tone generators (here for the free bit) */
 } CwTx_t;
 _Static_assert(sizeof(CwTx_t) == 10, "CW keeps its existing RAM budget");
-static CwTx_t s_cw_tx __attribute__((section(".ram2.cwtx")));
+static CwTx_t s_cw_tx SECTION(".ram2.cwtx");
 static uint8_t s_open_count, s_close_count;
 static uint16_t s_beep_ms;
 static uint8_t s_tone_count, s_tone_miss;     /* debounce of the receive tone */
@@ -131,8 +132,8 @@ bool RADIO_ToneHeard(void) { return s_tone_heard; }
 /* ------------------------------------------------------------------------------------------- receive */
 static uint16_t s_mute_ms;     /* receive audio held off after transmit (repeater tail) */
 static bool     s_monitor;     /* squelch held open (RADIO_Monitor) */
-static bool     s_overlay __attribute__((section(".ram2.overlay")));  /* APP_RF: USB, 700 Hz beat, monitor held */
-static bool     s_overlay_monitor __attribute__((section(".ram2.overlay")));  /* monitor before the overlay */
+static bool     s_overlay SECTION(".ram2.overlay");  /* APP_RF: USB, 700 Hz beat, monitor held */
+static bool     s_overlay_monitor SECTION(".ram2.overlay");  /* monitor before the overlay */
 static bool     s_parked;      /* RADIO_Park: the BK4819 asleep while the MCU's FM receiver has the VFO */
 static bool     s_rx_asleep;   /* the BK4819 is asleep (RADIO_RxSleep) until RADIO_Apply or transmit */
 static uint16_t s_cw_wait_ms;            /* just retuned or woken: the level is still settling */

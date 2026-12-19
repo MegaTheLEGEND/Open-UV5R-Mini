@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "bsp/ac695n.h"
 #include "driver/system.h"
+#include "section.h"
 #ifndef CORE_BUILD                       /* the core (the update mode) has none of the resting */
 #include "driver/irq.h"
 #endif
@@ -40,7 +41,7 @@ void (*gSystemIdle)(void);
 #define IRQ_TIMER3 7
 #define REST_MAGIC 0x52455354u
 bool gSystemRest;
-static volatile uint32_t s_rest_mark __attribute__((section(".ram2.rest")));   /* REST_MAGIC while the CPU is stopped */
+static volatile uint32_t s_rest_mark SECTION(".ram2.rest");   /* REST_MAGIC while the CPU is stopped */
 static bool s_rest_bad, s_rest_irq;
 
 static IRQ_HANDLER void timer3_irq(void)

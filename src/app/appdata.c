@@ -12,6 +12,7 @@
 #include "driver/extflash.h"
 #include "module/shelf.h"
 #include "patch/patch.h"
+#include "section.h"
 
 #define DATA_MAGIC 0x31414441u          /* "ADA1" */
 #define DATA_HEAD  20u                  /* the head before the bytes: magic, seq, key, crc, len, spare */
@@ -37,7 +38,7 @@ static struct {
 	uint32_t    save_at[SAVE_SLOTS];     /* id in the top byte, its 5 s deadline in seconds in the low 24; 0: free */
 	uint8_t     id;                      /* the open app's id, what save_at is keyed by */
 	uint8_t     flags;
-} s_data __attribute__((section(".ram2.appdata")));
+} s_data SECTION(".ram2.appdata");
 
 /* whole seconds, so a 5 s deadline fits in 24 bits (194 days: longer than a session) */
 static uint32_t sec24(uint32_t ms) { return (ms / 1000u) & 0xFFFFFFu; }

@@ -36,8 +36,9 @@ extern "C" {
 #include "ui/textentry.h"
 #include "ui/theme.h"
 
-void *memcpy(void *to, const void *from, size_t n);
-void *memset(void *to, int v, size_t n);
+/* in parentheses: a C library may define memcpy and memset as macros (macOS's <string.h> does, which the PC tests include first) */
+void *(memcpy)(void *to, const void *from, size_t n);
+void *(memset)(void *to, int v, size_t n);
 #ifdef __cplusplus
 extern const AppDef_t APP_USER;
 }

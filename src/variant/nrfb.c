@@ -2,8 +2,9 @@
  * V0.04 allocator, run in the emulator, puts the loader header at 0xF91BC and the record at 0xFCF00 (RE-NOTES). */
 #include "variant.h"
 #include "module/map.h"
+#include "section.h"
 
-const uint32_t gVariantKind __attribute__((section(".syshead.kind"), used)) = SYS_KIND_NRFB;
+const uint32_t gVariantKind SECTION(".syshead.kind") __attribute__((used)) = SYS_KIND_NRFB;
 
 /* The BK4819 init of the V0.04 stock app (sub_01E4701C), as writes after our V0.27-derived list in BK4819_Init (a later
  * write wins), so that the registers end at stock's values: the 13 that list sets differently, then the 16 it has no
