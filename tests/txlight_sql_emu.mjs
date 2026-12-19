@@ -148,10 +148,18 @@ try {
   await r.transmit('a', 0, 0, 6050);
   console.log('TX ceilings, OFF, PTT-A/B and timeout OK');
   await r.set('BACKLIGHT', 0);
-  for (const k of ['MENU','3','7']) await r.key(k);
-  await r.shot('tx_light');
-  for (const k of ['EXIT','EXIT']) await r.key(k);
-  await r.wait(500);
+  if (lcd) {
+    await r.key('MENU');
+    // TX LIGHT is last in TRANSMIT. Earlier sections can gain rows.
+    const menu = (await r.cmd('screen')).join('|');
+    const last = /TRANSMIT\s+\d+-(\d+)/.exec(menu);
+    assert(last, menu);
+    for (const digit of last[1]) await r.key(digit);
+    assert.match((await r.cmd('screen')).join('|'), new RegExp(last[1] + ' +TX LIGHT'));
+    await r.shot('tx_light');
+    for (const k of ['EXIT','EXIT']) await r.key(k);
+  }
+  await r.wait(1500);  // let the settings save even without the LCD keys
   r.p.stdin.write('EXT ' + file + '\n');
   await r.cmd('ping');
   r.stop();
