@@ -831,6 +831,21 @@ transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.m
 - [ ] PTT pressed again during the roger or the down code: the new transmission starts cleanly
 - [ ] With the FM radio playing (it has the DAC), the tones still go out; heard locally through the radio chip as before
 
+## TX light and squelch
+
+- [ ] Try TRANSMIT > TX LIGHT with both PTT keys and VOX. Check OFF, a dim limit, a lower normal brightness, a transmit refusal and the backlight timeout. Check that the normal screen returns on a key or signal.
+- [ ] In CHANNEL > SQL LEVELS, change one level with a number and the arrows. Check the CUSTOM note under SQUELCH, a second channel on the same level, another level, both bands and a cold start. Restore AUTO with 0.
+- [ ] Measure opening and closing with a signal generator. Check two gap values, a receive tone, monitor, scan and dual watch. Compare AUTO and manual levels with RX TUNER saved and closed.
+
+## FM audio profiles
+
+- [ ] Measure [peak FM deviation](docs/AUDIO-PROFILES.md#checking-microphone-deviation) on WIDE and NARROW for ORIGINAL, CLEAR, PUNCH and a documented CUSTOM setting. Record the build, mic gain, tone frequency and input level.
+
+- [ ] Save an RX EQ and a MIC EQ profile, reboot and check reception and both PTT keys from the main screen. Compare audio and deviation into a rated load, including the first syllable. Check power selection and repeater offsets.
+- [ ] Compare the [RX TUNER](docs/AUDIO-PROFILES.md) presets on a weak FM signal and near a strong adjacent signal. Check narrow and wide, SQL 0, both bands, dual watch and return from AM. Record intelligibility or SINAD at the same input level.
+- [ ] Try fixed gain and AFC in CUSTOM. Save, exit, change channel and restart. Verify the saved selection and verify that an unsaved preview is discarded.
+- [ ] Check that another app can run in the background. Restore each profile with 1 and MENU. Check the original sound after restart.
+
 ## Update window (web pages)
 
 - [ ] Apps page, Update all (or one app): a window in the middle of the page says what it is doing (building, press MENU, sending), shows a bar with a percentage, and says not to leave the page; it cannot be closed with Esc until the work ends, then it has a Close button
