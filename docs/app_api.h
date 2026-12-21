@@ -479,6 +479,9 @@ unsigned AX25_ToText(const uint8_t *frame, unsigned len, char *out, unsigned max
 /* ==== radio/fskrx.h ==== */
 void FSKRX_Start(uint8_t mode);          /* retained for app ABI; every value selects FSKRX_MODE_APRS */   /* frozen */
 void FSKRX_Stop(void);   /* frozen */
+/* Change and read the receiver profile. A change applies at once if the receiver is running. */
+void FSKRX_SetProfile(const FskRxProfile_t *p);
+void FSKRX_GetProfile(FskRxProfile_t *p);
 /* Every main-loop tick. Returns the length of an AX.25 frame just received (FCS left off) and sets *frame. */
 unsigned FSKRX_Poll(const uint8_t **frame);   /* frozen */
 const FskRxStat_t *FSKRX_Stat(void);   /* frozen */

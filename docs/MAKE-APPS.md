@@ -232,6 +232,8 @@ Frequencies are in 10 Hz: `14552000` is 145.520 MHz. The level in dBm is `raw / 
 | `RADIO_ProbeListen(f)` | borrowed: plays `f`; 0 is silence | `RADIO_ProbeListen(14550000);` |
 | `RADIO_ProbeLevel()` | the level where `RADIO_ProbeListen` tuned | `int raw = RADIO_ProbeLevel();` |
 | `BK4819_SetFrequency(f)` | for an app that sets the chip itself: applies the radio's crystal trim (calibration byte `0xF216`, up to 4 parts in a million) to the frequency, then writes it to REG_38 and REG_39, the same two writes the system makes (the band and the rest of the tuning are the app's own) | `BK4819_SetFrequency(14550000);` |
+| `FSKRX_SetProfile(&p)` | sets the BK4819 FSK receiver profile: `rx_bandwidth` (REG_58 bits 3-1, 0-7), `rx_gain` (REG_58 bits 9-8 and 7-6, 0-3), `fsk_gain` (REG_70 bits 6-0, 0 off, 1-127 TONE2 on), `post_gain` (REG_43 bit 2, true +6 dB / false 0 dB); applies at once if receiving | `FskRxProfile_t p = { 1, 3, 0, true }; FSKRX_SetProfile(&p);` |
+| `FSKRX_GetProfile(&p)` | reads the current FSK receiver profile into `p` | `FskRxProfile_t p; FSKRX_GetProfile(&p);` |
 
 ### Transmitting
 
@@ -817,7 +819,7 @@ The jump table is append-only. To add one:
 ## Frozen calls
 
 These can be used by any app. What they do not have is a promise: their arguments or behaviour may change in a
-later major version of the interface. The 179 names below are frozen; the other 33 exports, named above, are kept
+later major version of the interface. The 179 names below are frozen; the other 35 exports, named above, are kept
 as they are. No function is removed, and API_MAJOR is still 1.
 
 - `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`

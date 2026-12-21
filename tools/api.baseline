@@ -223,6 +223,8 @@ fn SYS_Feature
 fn APP_TimerGet
 fn BK4819_SetFrequency
 fn RADIO_TxPitch
+fn FSKRX_SetProfile
+fn FSKRX_GetProfile
 var gAppTickMs 4 125
 var gAppsUptimeMs 4 125
 var gAppsTune 4 125
