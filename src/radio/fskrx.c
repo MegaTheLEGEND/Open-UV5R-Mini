@@ -14,11 +14,11 @@
                                           * carrier, so the packet's end often never comes): take what is left */
 #define TAIL_WORDS   8u
 
-/* The single receiver profile verified on the NRF V0.27 radio (BK4819 0x4819, 2026-12-15): FFSK 1200/2400,
+/* The base receiver profile verified on the NRF V0.27 radio (BK4819 0x4819, 2026-12-15): FFSK 1200/2400,
  * 32-bit FEFE sync word, tone 1 at 2200 Hz, 1200 Hz bit clock, no chip CRC. The AF/IF values below bypass the AF Rx
  * filters and use the wide IF filter with the post-FM gain; they are kept here so gain and filter changes do not
- * touch the register sequence. */
-static const BK4819_FskRxCfg_t s_cfg = {
+ * touch the register sequence. The profile fields the app can change are applied over this base in apply_profile. */
+static const BK4819_FskRxCfg_t s_base_cfg = {
 	.rx_ctrl = 0x33C3u,          /* FFSK 1200/2400 RX, gain 3, bits 7-6 = 3, bandwidth 1, FSK on */
 	.rx_preamble = 0x0068u,      /* 7-byte preamble, 32-bit sync word */
 	.rx_tone_gain = 0x0000u,     /* no tone generators needed in FFSK receive */
@@ -33,6 +33,9 @@ static const BK4819_FskRxCfg_t s_cfg = {
 	.rx_af_lpf_3000 = 0xF50Bu,   /* 3000 Hz AF Rx response coefficient */
 };
 
+static FskRxProfile_t s_prof = { 1u, 3u, 0u, true };
+static BK4819_FskRxCfg_t s_cfg;
+
 static Ax25Rx_t    s_rx[4];              /* byte order x bit order */
 static uint8_t     s_out[AX25_MAX_FRAME];
 static FskRxStat_t s_st;
@@ -42,6 +45,38 @@ static uint32_t    s_t;                  /* SYSTEM_Ms of the last arming or sync
 static uint16_t    s_raw[FSKRX_RAW];
 static uint8_t     s_raw_i, s_raw_n;
 static uint16_t    s_fix_hi, s_fix_lo;   /* a fixed sync word (debug), 0 = the AX.25 flags */
+
+static void arm(void);
+
+static void apply_profile(void)
+{
+	s_cfg = s_base_cfg;
+	s_cfg.rx_ctrl = (uint16_t)((s_cfg.rx_ctrl & ~0x03CEu)
+		| ((uint16_t)(s_prof.rx_gain & 3u) << 8)
+		| ((uint16_t)(s_prof.rx_gain & 3u) << 6)
+		| ((uint16_t)(s_prof.rx_bandwidth & 7u) << 1));
+	s_cfg.rx_tone_gain = s_prof.fsk_gain ? (uint16_t)(0x0080u | (s_prof.fsk_gain & 0x7Fu)) : 0u;
+	s_cfg.rx_if = (uint16_t)((s_cfg.rx_if & ~0x0004u) | (s_prof.post_gain ? 0x0004u : 0u));
+}
+
+void FSKRX_SetProfile(const FskRxProfile_t *p)
+{
+	if (!p)
+		return;
+	s_prof.rx_bandwidth = p->rx_bandwidth > 7u ? 7u : p->rx_bandwidth;
+	s_prof.rx_gain = p->rx_gain > 3u ? 3u : p->rx_gain;
+	s_prof.fsk_gain = p->fsk_gain > 127u ? 127u : p->fsk_gain;
+	s_prof.post_gain = p->post_gain;
+	apply_profile();
+	if (s_on)
+		arm();
+}
+
+void FSKRX_GetProfile(FskRxProfile_t *p)
+{
+	if (p)
+		*p = s_prof;
+}
 
 static void arm(void)
 {
@@ -62,6 +97,7 @@ void FSKRX_Start(uint8_t mode)
 	s_st.mode = FSKRX_MODE_APRS;
 	s_st.order = 0xFF;
 	s_on = true;
+	apply_profile();
 	arm();
 }
 

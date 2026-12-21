@@ -424,6 +424,10 @@
 	goto BK4819_SetFrequency
 	.balign 4
 	goto RADIO_TxPitch
+	.balign 4
+	goto FSKRX_SetProfile
+	.balign 4
+	goto FSKRX_GetProfile
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -846,5 +850,9 @@ APP_TimerGet:
 BK4819_SetFrequency:
 	.weak RADIO_TxPitch
 RADIO_TxPitch:
+	.weak FSKRX_SetProfile
+FSKRX_SetProfile:
+	.weak FSKRX_GetProfile
+FSKRX_GetProfile:
 	r0 = 0
 	rts

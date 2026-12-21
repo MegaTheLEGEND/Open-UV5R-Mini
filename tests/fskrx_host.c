@@ -14,11 +14,14 @@ static int fails;
 static uint32_t now;
 static uint16_t flags, fifo[2048];
 static unsigned nfifo, rdfifo, arms;
+static BK4819_FskRxCfg_t last_cfg;
 
 uint32_t SYSTEM_Ms(void) { return now; }
 void BK4819_FskRxOn(const BK4819_FskRxCfg_t *cfg, uint16_t hi, uint16_t lo, uint8_t len, uint8_t full)
 {
-	(void)cfg; (void)hi; (void)lo; (void)len; (void)full;
+	(void)hi; (void)lo; (void)len; (void)full;
+	if (cfg)
+		last_cfg = *cfg;
 	arms++;
 }
 void BK4819_FskRxOff(void) {}
@@ -163,6 +166,27 @@ int main(void)
 	CHECK(FSKRX_Stat()->done == done0, "stale RX_DONE counted");
 
 	/* FIFO 0xFFFF/0x0000 words are skipped, not passed as bits */
+	FSKRX_Stop();
+
+	/* the profile reaches the chip, takes effect while running, and survives Stop/Start */
+	FSKRX_Start(FSKRX_MODE_APRS);
+	CHECK(last_cfg.rx_ctrl == 0x33C3u && last_cfg.rx_tone_gain == 0x0000u && last_cfg.rx_if == 0x7E2Cu,
+	      "default profile: ctrl %04X tone %04X if %04X", last_cfg.rx_ctrl, last_cfg.rx_tone_gain, last_cfg.rx_if);
+	FskRxProfile_t want = { 4u, 2u, 96u, false };
+	unsigned arms0 = arms;
+	FSKRX_SetProfile(&want);
+	CHECK(arms == arms0 + 1u, "profile change re-armed %u times", arms - arms0);
+	CHECK(last_cfg.rx_ctrl == 0x3289u, "profile ctrl %04X, wanted 3289", last_cfg.rx_ctrl);
+	CHECK(last_cfg.rx_tone_gain == 0x00E0u, "profile tone %04X, wanted 00E0", last_cfg.rx_tone_gain);
+	CHECK(last_cfg.rx_if == 0x7E28u, "profile if %04X, wanted 7E28", last_cfg.rx_if);
+	FskRxProfile_t gotp = { 0 };
+	FSKRX_GetProfile(&gotp);
+	CHECK(gotp.rx_bandwidth == 4u && gotp.rx_gain == 2u && gotp.fsk_gain == 96u && !gotp.post_gain,
+	      "profile read back %u %u %u %u", gotp.rx_bandwidth, gotp.rx_gain, gotp.fsk_gain, gotp.post_gain);
+	FSKRX_Stop();
+	FSKRX_Start(0);
+	CHECK(last_cfg.rx_ctrl == 0x3289u && last_cfg.rx_tone_gain == 0x00E0u && last_cfg.rx_if == 0x7E28u,
+	      "profile after restart: ctrl %04X tone %04X if %04X", last_cfg.rx_ctrl, last_cfg.rx_tone_gain, last_cfg.rx_if);
 	FSKRX_Stop();
 	(void)cases;
 	printf("PASS: %u mocked FIFO captures\n", cases);

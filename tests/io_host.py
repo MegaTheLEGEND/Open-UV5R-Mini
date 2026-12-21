@@ -88,11 +88,9 @@ def main():
     ua = read('src', 'app', 'userapp.h')
     ok('#include "app/io.h"' in ua, 'userapp.h: an app sees the tables')
 
-    # no new fn: the broker is behind SYS_Feature
-    fns = [ln.split()[1].partition('=')[0] for ln in read('src', 'module', 'modules.def').splitlines()
-           if ln.startswith('fn ')]
-    ok(len(fns) == 212 and fns[208] == 'SYS_Feature',
-       'modules.def: 212 functions, SYS_Feature at its place (%d)' % len(fns))
+    fns = [ln.split()[1].partition('=')[0] for ln in read('src', 'module', 'modules.def').splitlines() if ln.startswith('fn ')]
+    ok(len(fns) == 214 and fns[208] == 'SYS_Feature',
+       'modules.def: 214 functions, SYS_Feature at its place (%d)' % len(fns))
 
     # mutation: PB10 in the allow table must make the pin test fail
     copy = os.path.join(OUT, 'io_mut.c')

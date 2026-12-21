@@ -228,6 +228,10 @@ fn BK4819_SetFrequency
 # any two pitches on the channel while the app transmits (radio/radio.h)
 fn RADIO_TxPitch
 
+# the BK4819 FSK receiver profile (radio/fskrx.h)
+fn FSKRX_SetProfile
+fn FSKRX_GetProfile
+
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
 var gAppsUptimeMs 4

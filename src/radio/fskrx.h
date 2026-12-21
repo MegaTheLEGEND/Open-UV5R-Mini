@@ -19,6 +19,16 @@
 #define FSKRX_LEN 250u                   /* bytes after the sync word: about 1.7 s */
 #define FSKRX_MODE_APRS 1u               /* FFSK 1200/2400 receiver profile; pass this to FSKRX_Start */
 
+/* Receiver tuning. The defaults are the profile verified on the NRF V0.27 radio; rx_bandwidth is REG_58 bits 3-1,
+ * rx_gain is REG_58 bits 9-8 and 7-6, fsk_gain is REG_70 bits 6-0 (0: TONE2 off, 1-127: TONE2 on), and post_gain
+ * is REG_43 bit 2 (true: +6 dB after FM demodulation, false: 0 dB). The fixed parts of the profile are unchanged. */
+typedef struct {
+	uint8_t rx_bandwidth;            /* 0-7, default 1 */
+	uint8_t rx_gain;                 /* 0-3, default 3 */
+	uint8_t fsk_gain;                /* 0-127, default 0 */
+	bool    post_gain;               /* true: +6 dB, false: 0 dB; default true */
+} FskRxProfile_t;
+
 typedef struct {
 	uint16_t syncs;                      /* sync words found */
 	uint16_t done;                       /* packets read to the end */
@@ -32,6 +42,9 @@ typedef struct {
 
 void FSKRX_Start(uint8_t mode);          /* retained for app ABI; every value selects FSKRX_MODE_APRS */
 void FSKRX_Stop(void);
+/* Change and read the receiver profile. A change applies at once if the receiver is running. */
+void FSKRX_SetProfile(const FskRxProfile_t *p);
+void FSKRX_GetProfile(FskRxProfile_t *p);
 /* Every main-loop tick. Returns the length of an AX.25 frame just received (FCS left off) and sets *frame. */
 unsigned FSKRX_Poll(const uint8_t **frame);
 const FskRxStat_t *FSKRX_Stat(void);
