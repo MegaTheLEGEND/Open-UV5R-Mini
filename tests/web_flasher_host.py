@@ -90,8 +90,12 @@ def main():
     _, f = ufw_files(img)
     o, n, _ = f['flash.bin']
     ok_all = True
-    for name, cut in (('whole update', None), ('power cut at 50%, then resumed', 0.5)):
+    for name, cut, ours, base in (('whole update', None, False, 9600), ('power cut at 50%, then resumed', 0.5, False, 9600),
+                                  ('our update mode, loader at 9600', None, True, 9600),
+                                  ('our update mode, loader at 19200', None, True, 19200),
+                                  ('our update mode, loader at 19200, cut and resumed', 0.5, True, 19200)):
         radio = EmuRadio(stock)
+        radio.ours, radio.loader_base = ours, base
         radio.log = lambda s: None
         radio.cut_at = cut
         ok = run(radio, img_path, 2 if cut else 1, cut)
