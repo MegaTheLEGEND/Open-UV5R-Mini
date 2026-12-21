@@ -57,6 +57,9 @@ void     APPDATA_Open(const void *owner);
 void     APPDATA_Reset(const void *owner);
 void     APPDATA_Foreground(bool fg);
 
+/* System-only, read an exact record without opening the editor or changing its session. */
+bool     APPDATA_Record(const void *owner, uint32_t key, void *out, uint32_t len);
+
 /* The calls an app reaches through the table (appdata.c). */
 uint32_t APP_Capacity(void);
 uint32_t APP_Load(uint32_t key, void *buf, uint32_t len);

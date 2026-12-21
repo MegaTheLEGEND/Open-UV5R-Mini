@@ -69,6 +69,7 @@ bool         RADIO_TxAllowed(void);
 const char  *RADIO_TxRefusalAt(uint32_t freq);   /* the same checks for a frequency the app asked for */
 const char  *RADIO_TxRefusal(void);        /* why transmit is refused here (for the screen), or 0 if allowed */
 bool         RADIO_StartTx(void);          /* false if refused */
+bool         RADIO_StartVoice(void);       /* normal speech PTT / VOX only */
 void         RADIO_EndTx(void);
 /* CW for the guarded RF table (app/rf.c): a carrier keyed with the PA gated and its bias ramped, so a mark starts and
  * ends inside the app's 4 + 1 + 5 ms budget (RF_RAMP_DOWN_MS + RF_DEAD_MS + RF_SETTLE_MS). The times are requested,

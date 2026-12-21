@@ -1,5 +1,7 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
 #include "radio/ax25.h"
+#include "radio/voice.h"
+#include "radio/squelch.h"
 #include "radio/radio.h"
 #if APP_FM_ENABLE
 #include "platform/jl_sdk/fmrx.h"
@@ -17,6 +19,7 @@
 #include "variant.h"
 
 Vfo_t gVfo;
+SqlLevels_t gSqlLevels = { .gap = 5 };  /* 3 dB */
 
 const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000 };
 const uint8_t  RADIO_StepCount = sizeof RADIO_Steps / sizeof RADIO_Steps[0];
@@ -253,6 +256,7 @@ void RADIO_Apply(void)
 		gVfo.freq = gVfo.freq - FREQ_GAP_LO < FREQ_GAP_HI - gVfo.freq ? FREQ_GAP_LO : FREQ_GAP_HI;
 	if (s_cw_tx.active || s_state == RADIO_TX || s_parked)
 		return;                    /* CW owns its own transitions; parked: gVfo is kept until RADIO_Park(false) */
+	VOICE_Off();
 	if (s_rx_asleep)
 		s_settle = 4;
 	s_rx_asleep = false;               /* BK4819_RxOn below wakes the chip (REG_37) */
@@ -276,6 +280,8 @@ void RADIO_Apply(void)
 	BK4819_RxOn();
 	BK4819_DtmfRxOn();
 	squelch_levels();
+	if (s_demod == D_FM && !gVfo.wfm)
+		VOICE_Receive();
 	s_state = RADIO_RX;
 	audio(gVfo.squelch == 0 || s_monitor);
 	if (gVfo.squelch == 0 || s_monitor)
@@ -377,6 +383,7 @@ void RADIO_ProbeBegin(void)
 {
 	if (s_state == RADIO_TX)
 		return;
+	VOICE_Off();
 	if (s_beep_ms)
 		beep_end();
 	s_monitor = false;
@@ -455,16 +462,26 @@ uint16_t RADIO_ProbeLevel(void)
 bool RADIO_Probing(void) { return s_probe; }
 bool RADIO_ProbeListening(void) { return s_listen; }
 
-/* the squelch's open and close RSSI levels for gVfo (raw, as RADIO_Rssi); squelch 0 as 1 */
-static void sq_levels(uint8_t *o, uint8_t *c)
+/* The hardware and the scan, tail and CW comparisons use the same pair.
+ * The latter need a reference even at level 0, where audio is always open. */
+static void sq_base(uint8_t sq, uint8_t *o, uint8_t *c)
 {
-	uint8_t sq = gVfo.squelch ? gVfo.squelch : 1u;
-	if (CALIB_Present())
+	uint8_t manual = SQL_Manual(sq);
+	if (manual) {
+		*o = manual;
+		*c = (uint8_t)(manual - gSqlLevels.gap - 1u);
+	} else if (CALIB_Present())
 		CALIB_Squelch(gVfo.freq, sq, o, c);
 	else {
 		*o = (uint8_t)((-127 + 5 * sq + 160) * 2);
 		*c = (uint8_t)(*o - 6u);
 	}
+}
+
+static void sq_levels(uint8_t *o, uint8_t *c)
+{
+	sq_base(gVfo.squelch ? gVfo.squelch : 1u, o, c);
+	VOICE_Squelch(o, c);
 }
 
 /* CW as the receiver hears it (radio/morse.h), every tick: tone = the BK4819's audio level (REG_64) over level;
@@ -691,12 +708,7 @@ static void squelch_levels(void)
 {
 	uint8_t o, c;
 
-	if (CALIB_Present())
-		CALIB_Squelch(gVfo.freq, gVfo.squelch, &o, &c);
-	else {
-		o = (uint8_t)((-127 + 5 * gVfo.squelch + 160) * 2);
-		c = (uint8_t)(o - 6u);
-	}
+	sq_base(gVfo.squelch, &o, &c);
 	BK4819_WriteRegister(BK4819_REG_78, (uint16_t)(o << 8 | c));
 	BK4819_RxBand(gVfo.freq);            /* REG_4F by band (stock V0.04 writes it with REG_78; NRF none) */
 }
@@ -738,7 +750,6 @@ static void beep_end(void)
  * The level is compared with what has been heard, never with REG_78's open level: on a radio (2026-12-05) the RSSI
  * read a step or more under that level with a strong signal, and a 100 ms compare against it muted the whole signal.
  * The average is held while the audio is cut, so a station that comes back is heard at once. */
-#define TAIL_LOSS_TICKS 10u
 #define TAIL_WEAKER_TICKS 60u
 static void tail_cut(bool sq)
 {
@@ -756,7 +767,7 @@ static void tail_cut(bool sq)
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			s_gone = 0;
 		}
-		cut = s_gone >= TAIL_LOSS_TICKS;
+		cut = s_gone >= VOICE_FadeTicks();
 	} else {
 		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */
 			s_gone = 0;
@@ -916,13 +927,14 @@ const char *RADIO_CwTxRefusalAt(uint32_t freq)
 
 bool RADIO_TxAllowed(void) { return RADIO_TxRefusal() == 0; }
 
-bool RADIO_StartTx(void)
+static bool start_tx(bool speech)
 {
 	if (s_state == RADIO_TX || s_cw_tx.active || !RADIO_TxAllowed())
 		return false;
 	if (s_beep_ms)
 		beep_end();
 	audio(false);
+	VOICE_Off();
 	demod(D_FM);
 	BK4819_DtmfRxOff();
 	if (s_rx_asleep)                     /* the receive switches as they always were when transmitting */
@@ -941,12 +953,18 @@ bool RADIO_StartTx(void)
 
 		BK4819_SetMicGain((uint8_t)(g < 0 ? 0 : g > (int)gVariant.mic_mask ? (int)gVariant.mic_mask : g));
 	}
+	if (speech)
+		VOICE_Transmit();
 	BK4819_TxMute(false);
 	BK4819_TxOn();
 	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));
 	IO_LedTx(true);
 	return true;
 }
+
+/* Only normal PTT and VOX use the mic profile. App/data transmit keeps the radio settings. */
+bool RADIO_StartTx(void) { return start_tx(false); }
+bool RADIO_StartVoice(void) { return start_tx(true); }
 
 /* ------------------------------------------------------------------------------------------- CW keying
  * Ported from the owner's 1.0.15-p3 CW paddle build (build 20ed434, source.patch): a 4 ms bias ramp, 1 ms dead time and
@@ -1147,6 +1165,7 @@ bool RADIO_CwPrepare(void)
 			return false;              /* the radio is keyed by something else, or the checks say no */
 		if (s_beep_ms)
 			beep_end();
+		VOICE_Off();
 		s_cw_tx.r40 = BK4819_ReadRegister(BK4819_REG_40);
 		s_cw_tx.r50 = BK4819_ReadRegister(BK4819_REG_50);
 		s_cw_tx.r58 = BK4819_ReadRegister(BK4819_REG_58);

@@ -165,12 +165,16 @@ int main(void)
 	gAppsUptimeMs += 4000;
 	ok(APP_Save(0x4B455953u, buf + 32, 32) == 32, "after 5 s: saved, in the other sector");
 	ok(head_word(0, 1) == 1u && head_word(1, 1) == 2u, "the sectors go round: sequence 1 then 2");
+	ok(APPDATA_Record(a, 0x4B455953u, out, 32) && !memcmp(out, buf + 32, 32), "read the latest profile without changing owner");
+	ok(!APPDATA_Record(a, 0x4B455953u, out, 31) && !APPDATA_Record(a, 0x4B455954u, out, 32),
+	   "a different profile size or key is refused");
 	ok(APP_Load(0x4B455953u, out, sizeof out) == 32 && memcmp(out, buf + 32, 32) == 0,
 	   "the newest record is the one an app gets");
 
 	/* a damaged newest record leaves the older one */
 	memset(out, 0, sizeof out);
 	s_flash[1][DATA_HEAD] ^= 0xFFu;
+	ok(APPDATA_Record(a, 0x4B455953u, out, 32) && !memcmp(out, buf, 32), "the profile reader also falls back on a damaged CRC");
 	ok(APP_Load(0x4B455953u, out, sizeof out) == 32 && memcmp(out, buf, 32) == 0,
 	   "the newest damaged: the older valid one wins");
 	ok(head_word(1, 1) == 2u, "(the damaged sector still says sequence 2; its CRC refuses it)");
