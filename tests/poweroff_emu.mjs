@@ -5,13 +5,14 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { LineLink } from '../web/lib/remote.js';
+import { PYTHON, ISA } from './python.mjs';
 
 let bad = 0;
 const check = (ok, what) => { bad += !ok; console.log((ok ? 'ok    ' : 'FAIL  ') + what); };
 
 // After the chip's restart or the latch dropping the emulated CPU spins for good: stop asking at that line.
 async function run(sw, until, most = 400) {
-  const q = spawn('python', ['emu/boot_chain.py', '--isa', '../pi32v2-isa', '--serve', '--texts'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const q = spawn(PYTHON, ['emu/boot_chain.py', '--isa', ISA, '--serve', '--texts'], { stdio: ['pipe', 'pipe', 'inherit'] });
   const e = new LineLink(), seen = [];
   createInterface({ input: q.stdout }).on('line', s => { if (s.startsWith('#latch ') || s === '#restart') seen.push(s); else if (s !== '.' && s[0] !== '#') e.gotText(s + '\n'); });
   e.write = async x => { q.stdin.write(new TextDecoder().decode(x).replace(/\r\n/, '\n') + '\n\n'); };

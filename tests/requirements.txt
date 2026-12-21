@@ -1,0 +1,5 @@
+# Python packages for make test (the signal tests: c4fm, cpuook, dmr, dmr_follow, nxdn, p25, rds). The
+# lower bounds are the oldest versions tried: the last for Python 3.10.
+#   python -m pip install -r tests/requirements.txt
+numpy>=2.2
+scipy>=1.15

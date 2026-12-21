@@ -62,6 +62,7 @@ python tools/lift/lift.py                                                     # 
 
 # 3. Build our firmware
 make check                                             # host tests; needs build/site for the RF marker, no pi32v2 toolchain
+make test                                              # check-nosite and the PC tests make check does not run (numpy, scipy, the apps); CI runs it
 make TOOLCHAIN=<path>/pi32v2-llvm/bin                  # firmware.bin
 make ufw TOOLCHAIN=...                                 # build/open-uv5r-mini.ufw, with the stock loader
 make ufw-nrfb TOOLCHAIN=... ENABLE_DEBUGGING=1         # the debug build: it must link
@@ -135,7 +136,7 @@ then `tools/lift/lift.py --variant nrfb`.
 
 ## Checks before you commit
 
-- `make check` (also checks the generated icons are up to date), and `make TOOLCHAIN=…` if you touched firmware code; `make ufw-nrfb TOOLCHAIN=… ENABLE_DEBUGGING=1` too (Quickstart); the RAM region is full (`__bss_end` = 0x22000), so new static state needs something moved out first.
+- `make check` (also checks the generated icons are up to date), and `make TOOLCHAIN=…` if you touched firmware code; `make ufw-nrfb TOOLCHAIN=… ENABLE_DEBUGGING=1` too (Quickstart); the RAM region is full (`__bss_end` = 0x22000), so new static state needs something moved out first. The Tests workflow runs `make test` (`make check` without its two tests that need `build/site`, and more PC tests) on every pull request.
 - Screen or icons changed: `python tests/ui_preview.py`, then look at `build/ui/*.png`; `--screenshots` also refreshes `docs/screenshots/` (the README pictures).
 - Patch code, the updater, the loader or `web/lib/updater.js`, `patch.js` changed: `python tests/patch_host.py`, `python tests/updater_host.py` (Windows and Linux), `node tests/update_emu.mjs` (apps put into the built image in the emulator, some minutes), apps of the external flash (`src/module/shelf.c`): `node tests/shelf_emu.mjs` and `node tests/appdata_emu.mjs` (an app's own 256 bytes: saved, loaded after a restart, erased with the app; both need `build/site`), `python emu/boot_chain.py --isa ../pi32v2-isa` (also `--patch`, `--held`). An app uses a system function for the first time: add it at the end of its list in `src/module/modules.def`, run `python tools/mkapi.py`. An app's source changed: raise its version in `src/module/modules.def` (`make check` says so), run `python tools/mkapi.py`, and say what is new in `web/lib/appinfo.js` (`news: { '1.1': '...' }`). Something new for people in the system: a line in `web/lib/news.js`.
 - A pull request that changes a file in `.github/protected-paths.txt` (the core, the updater, flash write limits) fails

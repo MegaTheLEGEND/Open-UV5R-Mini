@@ -185,4 +185,5 @@ python tests/chirp_host.py       # CHIRP's own driver against our programming mo
 python tests/settings_host.py    # saving, against your flash dump if you have one
 ```
 
-AGENTS.md, "Checks before you commit", has the full list.
+AGENTS.md, "Checks before you commit", has the full list. For every pull request, the Tests workflow
+(`.github/workflows/tests.yml`) runs `make test` on Linux.
