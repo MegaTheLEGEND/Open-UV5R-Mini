@@ -337,6 +337,7 @@ void RADIO_Park(bool on)
 		RADIO_ProbeListen(0);            /* only acts while the spectrum is parked listening */
 		RADIO_RxSleep();
 		front_end(band_of(gVfo.freq), false);   /* as before: broadcast FM may come through it */
+		BK4819_SetGpio(BK4819_GPIO_RX_UHF, false);
 		s_parked = true;
 	} else {
 		s_parked = false;
