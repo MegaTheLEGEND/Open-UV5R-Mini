@@ -623,7 +623,7 @@ Holding EXIT at power-on starts with the defaults and leaves the record alone.
 phone, and gives it the settings and the scan to build a short menu of its own. SIMPLE HOME, in the apps repository,
 is the example (`simplehome/simplehome.c`). [docs/HOME-APPS.md](HOME-APPS.md) has the design.
 
-- **Becoming the home app.** `#define APP_HOME 1` in the source marks the app. When it is opened and is not the home app,
+- **Becoming the home app.** `#define APP_HOME 1` in the source marks the app. On the Apps page such an app is listed in the section **Home screens**, whatever its category says. When it is opened and is not the home app,
   the system asks `SET AS HOME?`; MENU says yes and EXIT no. The app cannot set itself. MENU, SYSTEM, `HOME APP` changes
   it later, or goes back to `NORMAL`.
 - **As the home screen.** It opens at power-on, and closing another app returns to it. If it returns `APPS_EXIT`,
@@ -733,7 +733,7 @@ the main flash.
 Put the `.c` (or `.cpp`) file in a public GitHub repository. Others paste its link on the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps)
 under *Apps from other people*, and get a card for each app, with Install, Update, Delete and the code.
 
-- Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
+- Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files (our own apps repository has no limit), GitHub only.
 - An app of several files is a folder with a `manifest.json` that lists them, the one with `USER_APP` first: `"sources": ["big.cpp", "part.cpp", "part.hpp"]`.
 - A folder of its own with a `manifest.json` next to the source works too: name, title, version, author, category, description and the like
   are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).

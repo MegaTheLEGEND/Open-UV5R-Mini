@@ -1,5 +1,20 @@
 # Reverse-engineering notes (stock v0.27, `app.bin` at 0x01E00100)
 
+## Display-mode presentation (2026-12-21)
+
+SHOW A/B AS reorder the menu indices only: NAME, CH #, FREQ, NAME + FREQ.
+Stock bytes 0x0D/0x0E still mean NAME=0, FREQ=1, NUMBER=2. The stock-format CPS
+retains those option values too; the separate Open NAME + FREQ flags are unchanged.
+[Scan and display presentation](SCAN-PRESENTATION.md).
+
+## Optional channel-name suffix allocation (2026-12-18)
+
+The stock channel remains 32 bytes and the installed-app `Channel_t` remains 36 bytes. Optional
+characters 13–16 live in two external-flash sectors at `[0xBE000, 0xC0000)`, outside stock resources,
+calibration, fonts, the picture, patch staging and app storage. `extflash_map.h` reserves the range;
+the write fence opens it only with `CHANNEL_NAMES16`. The programming window at `0xD000` is virtual,
+not a write into physical zone-extension space. [Format and limits](CHANNEL-NAMES.md).
+
 ## App storage capacity (2026-12-16)
 
 Storage revision 2 exposes the usable 4076 bytes in each existing 4 KB data
@@ -1122,3 +1137,7 @@ Descriptions and warnings accept inline `[label](https://example.com/)` links. T
 The software distinguishes RSSI hits, hardware carrier and open audio. The 120 ms FM candidate
 window is promoted to the existing 300 ms window on any carrier observation, retaining the existing
 tone allowance. No new RF register setting or hardware timing fact is inferred. See `SCAN-CANDIDATES.md`.
+
+### NAME + FREQ display
+
+The standard build includes 9x12 channel-name and 6x6 detail fonts. Twelve-character names fit on one line in NAME mode, including RX-only channels. NAME + FREQ uses the same name font above a smaller frequency row. Both optional font slots remain available. The logical fourth choice is stored in MODE_REC bytes 29–31 (0xA91D–0xA91F): A/B flag bits, their complement, and marker D. SET_DISP_A/B remain 0/1/2, with NAME as the NAME + FREQ fallback. Old PR value 3 migrates before the stock log is saved. CHIRP sees NAME and leaves the private record intact; selecting FREQ or NUMBER clears the corresponding override on reload. No new flash allocation. See [NAME-FREQUENCY](NAME-FREQUENCY.md).

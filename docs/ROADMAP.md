@@ -13,6 +13,7 @@ person tried it on one; everything else is tested on the PC or in the emulator o
 
 | Area | On a radio | PC / emulator only |
 | --- | --- | --- |
+| Optional 16-character names | Underlying UI+ implementation: NRF HW V1.7, names retained after restart and single-line scroll confirmed | Focused extraction: storage, protocol, CPS, fonts and default-off previews; NRF/NRFB builds. [Details](CHANNEL-NAMES.md). |
 | FM scan candidate timing | | Silent FM candidates can leave after 120 ms; observed carriers retain the full check. See [scan-candidate rationale](SCAN-CANDIDATES.md). |
 | Install and recovery | cable update mode at 9600, both ways (1.4, 1.6); the web flasher, stock to ours (6.8); ROM rescue through the `G M P` pads (1.8) | rescue from MENU → ABOUT `*` (1.7); flashing stock or your own file from the page (6.8) |
 | Updates in parts | layout 3, apps and system updates into the running radio (1.10) | the external flash for apps (6.14) |
@@ -157,3 +158,12 @@ firmware: they are never in the repo.
 
 Session/5/10/15-minute temporary skip and a TEMP SKIP button-map action are implemented locally.
 [Behavior, capacity and validation](TEMPORARY-SKIP.md). Physical-radio testing is pending.
+
+### Single-line channel names and NAME + FREQ
+
+Scan typography now reuses the built-in fonts. Display choices put CH # before
+FREQ while preserving saved values. [Details and validation](SCAN-PRESENTATION.md).
+
+Built-in 9x12 names and 6x6 detail text, with no optional font upload. Existing 12-character names stay on one line; NAME + FREQ shows both identifiers. Host checks and NRF/NRFB builds pass; the final NAME and NAME + FREQ layouts were visually checked on NRF after a cold restart. NRFB remains build-tested only. The separate display preference keeps stock bytes within 0–2; migration and CHIRP settings are host-tested, with the new persistence hardware check pending. [Details](NAME-FREQUENCY.md).
+
+Optional 16-character names build on [PR #156](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/156), reusing its built-in name font for one-pass scrolling. Host/CPS checks and NRF/NRFB builds cover enabled and disabled configurations; exact rebased hardware tests remain pending. [Details](CHANNEL-NAMES.md).

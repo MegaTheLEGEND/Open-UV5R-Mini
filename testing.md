@@ -4,6 +4,16 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Optional 16-character names
+
+See [CHANNEL-NAMES.md](docs/CHANNEL-NAMES.md) for storage and compatibility details.
+
+- [x] Underlying UI+ implementation on NRF HW V1.7: after restart, a long name scrolls once without wrapping; operator confirmed. All 249 channels (166 extended names) and backed-up codeplug areas matched.
+- [ ] Repeat on the exact focused contribution build, with the option enabled and disabled.
+- [ ] Edit a 16-character name on the radio, restart, and confirm the saved name.
+- [ ] Upload/edit/restore extended names through the contributed web CPS on a radio.
+- [ ] Repeat on NRFB hardware.
+
 ## 1. First: the new start-up (do this before anything else)
 
 For a radio that has not run an image in parts (core, system, apps) before. It runs on one radio. **If the core doesn't start, the cable update may not work either and the only way back is the case-open rescue.** Have the rescue wires and a full backup ready. This build needs one full flash; after that updates go in parts.
@@ -624,6 +634,17 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 
 ## Scan display and progress
 
+### Compact typography and display-mode ordering
+
+- [ ] Final spacing refinement (`sp21-space`): confirm the added gaps in NAME and NAME + FREQ on an NRF radio, including scanning and receive/hold transitions. Renderer checks cover both name-length configurations; this spacing revision has not been flashed.
+- [x] NRF, 2026-12-21: installed `sp21-test` (source `52622ad`, 16-character names enabled); user confirmed the display looks correct. Readback preserved all 249 channels, 166 extended names, settings, VFOs, zones, DTMF, fonts and installed-app inventory.
+- [ ] NRF and NRFB: inspect the 9x12 SCANNING heading and 6x6 details/progress in single and dual views; check NAME + FREQ while scanning, receiving and holding.
+- [ ] SHOW A/B AS: confirm NAME, CH #, FREQ, NAME + FREQ ordering on the radio and remote Settings; existing choices survive an update and restart. CPS shows Name, CH #, Freq.
+
+[Implementation and validation](docs/SCAN-PRESENTATION.md). NRFB remains build-tested only; the detailed scan/restart checklist above remains open.
+
+### Earlier scan/progress implementation
+
 Matched SDK builds against upstream `216d599` used the same compiler, options and build identifier
 for each target. System sizes in bytes exclude installed apps.
 
@@ -670,6 +691,7 @@ Optional [UI+ font downloads](assets/fonts/uploadable/README.md), host-checked a
 and C reader; the upload path has not been tried on a radio with these files:
 
 - [ ] Upload UI+ 9x12 for channel names: a 12-character name fits; inspect both sides and the single-VFO view
+- [ ] With 16-character names on, a NAME font of another size than 9x12 (for example 4x8 or 6x8) draws the name in its own size and scrolls by its width (looked at on one NRF radio by screenshots over the cable, 2026-12-21; not yet tried from the web editor)
 - [ ] Upload UI+ 6x6 for menus and settings: glyphs remain legible within the existing 6x8 cells
 - [ ] Both selections survive restart; Use built-in restores each role independently
 
@@ -854,3 +876,29 @@ Stock's byte 0x03 keeps 0 to 4 (ALWAYS, 5S to 20S); 5 to 8 are new. CHIRP shows 
 
 - \[x\] MENU -> BACKLIGHT offers ALWAYS, 5S to 20S as before, then 30S, 1M, 2M and 5M; each keeps the screen lit that long after the last key or signal, then it fades out (the longer times, one NRFB, 2026-12-19, in a build with the same change)
 - [ ] A longer time is kept over power-off; CHIRP shows it as Always On and leaves it as it is unless it is changed there; the web CPS shows it by name
+
+## Built-in channel-name fonts and NAME + FREQ
+
+- [x] NRF HW V1.7: compare NAME + FREQ with standard and bundled 9x12/6x6 fonts, both optional font selections disabled. User preferred the bundled-font layout (2026-12-19, candidate nf19-51f6f1db, system checksum 676350A4).
+- [x] Final core-font revision `cf20-5168de3d`, NRF HW V1.7: user power-cycled the radio and confirmed 12-character names look correct in NAME and NAME + FREQ, with optional font selections disabled (2026-12-19).
+- [ ] Separate display storage: migrate an earlier PR build with NAME + FREQ selected, power-cycle, and confirm the choice remains while stock bytes 0x0D/0x0E contain 0–2. Check CHIRP read/apply/upload, legacy FREQ/NUMBER changes, and rollback to stock.
+- [ ] NRF and NRFB: check single/dual views, unnamed channels, zones, scan/hold, RX/TX, frequency entry, uploaded NAME fonts and receive-only channels on hardware.
+
+Linux host checks and NRF/NRFB debug builds passed. Host rendering checks cover the twelfth glyph and redraw transitions, including RX-only frequency-entry return. See [NAME-FREQUENCY](docs/NAME-FREQUENCY.md) for size, compatibility and screenshots.
+
+## Optional names based on PR #156
+
+Linux host/CPS checks and NRF/NRFB builds cover both option states. All 48 disabled-mode
+previews match #156. The production renderer also checks the full 16-character scroll
+endpoint, return and fixed frequency row. Actual CHIRP-driver tests exercise unchanged,
+edited, deleted, moved, swapped and restored channel records on all three simulated links.
+See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier UI+ hardware results.
+
+- [ ] Exact rebased NRF/NRFB build: edit and save a 16-character name in the radio and web CPS; verify after a cold restart.
+- [ ] Exact rebased build: check NAME and NAME + FREQ, single/dual views, one-pass scrolling, RX-only, scan and typing.
+- [ ] Exact rebased build: rename/delete through a legacy programmer and restore the old record; the old suffix stays cleared. Confirm capability-aware web CPS retains full names.
+
+## Web flasher: DTR and RTS (issue 167)
+
+- [ ] A CP2102 K1 cable on V1.0: with no answer after half the wait, the flasher turns DTR and RTS on and the radio answers (the reporter found the radio answers only with them on). The page names PTT-B for V1.0.
+- [ ] A cable that works today (CH340, FTDI, PL2303) still answers at the first ping, with DTR and RTS off.

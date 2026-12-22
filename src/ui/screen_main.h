@@ -6,6 +6,8 @@
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
  * With `single` set only the active side is shown, in the middle of the screen, with more room between its rows.
+ * NAME + FREQ puts a memory name above its frequency. Built-in 9x12 glyphs keep channel names
+ * on one line; 6x6 supporting text leaves room for the frequency and status in NAME + FREQ.
  *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
@@ -16,6 +18,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "store/channels.h"
 
 enum { UI_STATE_IDLE = 0, UI_STATE_RX = 1, UI_STATE_TX = 2 };
 enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
@@ -25,14 +28,15 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 
 typedef struct {
 	uint32_t freq;          /* receive frequency, 10 Hz units */
-	char     big[13];       /* shown instead of the frequency when set (channel name or number): large up to 9
-	                         * characters, longer on two smaller lines */
+	char     big[CHANNEL_NAME_MAX + 1u];       /* shown instead of the frequency when set (channel name or number) */
 	char     label[13];     /* small text by the badge: channel name or "CH-012"; "" shows "VFO" */
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */
 	uint8_t  tone_kind;     /* UI_TONE_* */
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
 	bool     narrow, high_power;
+	bool     channel_name;  /* a named memory in NAME or NAME + FREQ mode */
+	bool     name_freq;     /* memory name and frequency on separate rows */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
 	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
@@ -44,6 +48,9 @@ typedef struct {
 } UiSide_t;
 
 typedef struct {
+#if CHANNEL_NAMES16
+	uint32_t now_ms;       /* selected-name scroll clock */
+#endif
 	UiSide_t side[2];       /* 0 = A, 1 = B */
 	uint8_t  active;        /* the side keys act on */
 	bool     single;        /* WATCH MODE SINGLE VFO: only the active side is drawn, with more room */
@@ -61,6 +68,9 @@ typedef struct {
 } UiMain_t;
 
 /* Draw what differs from the last call; full = everything (after another screen was shown). */
+#if CHANNEL_NAMES16
+unsigned UI_NameWindowOffset(unsigned len, unsigned cell, unsigned window, uint32_t elapsed_ms);
+#endif
 void UI_MainDraw(const UiMain_t *v, bool full);
 
 /* "145.52000" from 10 Hz units (9 characters, a leading space below 100 MHz). */
