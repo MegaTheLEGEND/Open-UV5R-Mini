@@ -1114,6 +1114,14 @@ back since. Not yet seen to work, and not tried in a release build.
 
 ## NRFB V0.05 loader verification
 
+[Two reports on #85](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85)
+describe a separate serial problem. On Windows with a PL2303, every pySerial
+timeout assignment reconfigured the port during a transfer. The Python flasher
+opens the port in nonblocking mode and waits against a monotonic deadline.
+A damaged request length of 0x0209 also stalled a CH340 session. Both hosts
+limit incoming request lengths to 256 bytes. This limit only applies to the
+radio-to-host direction.
+
 In the 1.1.2 UART loader model, a payload CRC mismatch at RAM `0xC6F4`
 returns 20, mapped to `0x88` at `0xC74E`. A zero word at entry offset
 14 continues to the next area. The tone header at SoC `0x7BE4C` covers

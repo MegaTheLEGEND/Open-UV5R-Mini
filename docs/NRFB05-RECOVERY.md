@@ -1,14 +1,37 @@
 # NRFB V0.05 cable recovery after 0x88
 
-This is an experimental option in the Python CLI for a radio that shipped
+This is an experimental option in the browser flasher and Python CLI for a radio that shipped
 with NRFB V0.05, failed verification after a full transfer and still has
 a waiting UART loader. Keep the original log. A black screen or result
 `0x88` alone cannot identify this failure. The cable cannot distinguish
 V0.04 from V0.05 or authenticate the loader already on the radio.
 
+## Browser
+
+In the web flasher,
+choose hardware V1.7 and the original **NRFB V0.05**. Supply an unmodified matching
+stock file. Build Open or load a normal, checked Open V0.05 UFW.
+
+**If this flash just failed**, keep the same radio powered and connected. After
+all 960 blocks and a final 0x88, the browser checks the recovery image and offers
+**Retry with recovery**. Click once to authorize one attempt on the same port.
+**Close** or Escape dismisses the offer. The byte log includes both attempts.
+If the cable disconnects or the selected image changes, the offer expires.
+There is no automatic write or repeat after a failed recovery.
+
+**If the failure happened earlier**, in step 4 expand
+**Experimental recovery after 0x88** only if the failed log shows all 960 blocks
+and the loader is still waiting. Review all confirmations. Use **Choose port and recover**.
+The browser prepares the change in memory and listens for the loader for up to 30 seconds.
+On an error, stop and save the log. Never power off during a write.
+
+The loader excludes the last 436 bytes sent and skips the retained resources
+in this verification pass. Recovery cannot repair those resources or guarantee a boot.
+The normal Flash button and the downloaded UFW keep the normal verification path.
+
 ## Reproduce on a PC
 
-Use Python 3.10+ and Node.js. The first two commands can run without any
+Use Python 3.10+ and Node.js. The first three commands can run without any
 firmware files. For the image tests, supply the original stock V0.05 file
 and an ordinary Open V0.05 UFW, for example from `make ufw-nrfb05`.
 The last command uses only the protocol emulator.
@@ -16,6 +39,7 @@ The last command uses only the protocol emulator.
 ```sh
 python tests/nrfb05_recovery.py
 node tests/web_flasher_result.mjs
+node tests/web_recovery.mjs
 python tests/nrfb05_recovery.py firmware/stock-nrfb-v0.05-hw1.7.ufw build/open-uv5r-mini-nrfb-v0.05.ufw
 python tools/uv5r_flasher.py --cli --radio nrfb05 --recover-nrfb05 --port emu --stock firmware/stock-nrfb-v0.05-hw1.7.ufw --firmware build/open-uv5r-mini-nrfb-v0.05.ufw
 ```
@@ -45,7 +69,7 @@ The option keeps the rescue warning and asks for confirmation before
 opening a real port. It listens at 9600 baud, sends no application ping,
 and refuses to acknowledge any write length other than `0x78000`.
 The stock-byte checks still reject a supplied recovery image. There is
-no automatic retry, recovery file export or web recovery switch.
+no automatic retry or recovery file export.
 Review [the risks](TESTING.md) before considering any hardware test.
 
 ## One hardware observation

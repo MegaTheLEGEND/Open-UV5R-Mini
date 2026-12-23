@@ -14,7 +14,7 @@ export const RESULT_TEXT = {
   0x01: "Nothing was written: the image is not for this radio's key. Switch the radio off and on.",
   0x83: 'The radio refused the file (not for this firmware).',
   0x86: "This firmware is already on the radio, or it can't be replaced by this image. Nothing was erased.",
-  0x87: 'Nothing was written; the radio boots the installed app.',
+  0x87: 'Loader returned 0x87. Save the byte log. The transfer may be incomplete.',
   0x88: 'The loader failed to verify the update data (0x88).',
   0x8A: 'Nothing was written: the image is for another stock version.',
   0x8F: "The radio refused it: its flash layout isn't the one this file is for. Nothing was installed. Switch it off and on; " +
@@ -42,7 +42,7 @@ export function frame(cmd, data = new Uint8Array(0)) {
 }
 
 export class FrameParser {
-  constructor() { this.buf = new Uint8Array(0); }
+  constructor(maxLength = 0xffff) { this.buf = new Uint8Array(0); this.maxLength = maxLength; }
   feed(b) {
     const nb = new Uint8Array(this.buf.length + b.length); nb.set(this.buf); nb.set(b, this.buf.length); this.buf = nb;
     const out = [];
@@ -53,7 +53,7 @@ export class FrameParser {
       this.buf = this.buf.slice(i);
       if (this.buf.length < 4) return out;
       const ln = this.buf[2] | (this.buf[3] << 8);
-      if (ln === 0) { this.buf = this.buf.slice(2); out.push([null, new Uint8Array(0)]); continue; }
+      if (!ln || ln > this.maxLength) { this.buf = this.buf.slice(2); out.push([null, new Uint8Array(0)]); continue; }
       const total = ln + 6;
       if (this.buf.length < total) return out;
       const f = this.buf.slice(0, total); this.buf = this.buf.slice(total);
@@ -63,6 +63,8 @@ export class FrameParser {
   }
 }
 
+// Returns [ok, message, fullVerificationFailure?]. Only a complete ordinary
+// transfer followed by 0x88 sets the optional flag. The page checks the radio and image.
 // opts: {loaderBaud (38400), replyDelay (s, 0.01), progress(p), log(s), cancelled(), trace(line)}
 export async function flashRadio(link, image, opts = {}) {
   let LOADER_BAUD = opts.loaderBaud ?? 38400;
@@ -72,7 +74,10 @@ export async function flashRadio(link, image, opts = {}) {
   const tr = (what, s) => opts.trace && opts.trace(`${(now() - t0).toFixed(3).padStart(9)} ${what.padEnd(5)} ${s}`);
   const { files } = ufwFiles(image);
   const areaLo = files['flash.bin'].off + (AREA_START - FLASH_SOC);
-  const parser = new FrameParser();
+  // Only short requests come from the radio. Keep full-size host replies legal in the emulator.
+  const parser = new FrameParser(0x100);
+  const recovery = opts.recovery === true;
+  let headerRead = false, directoryRead = false;
   let rate = APP_BAUD, phase = 'listen', reads = 0, areaLen = null, touched = false;
 
   async function send(cmd, data = new Uint8Array(0)) {
@@ -89,22 +94,38 @@ export async function flashRadio(link, image, opts = {}) {
   async function frames(timeout) {
     if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
     const raw = await link.read(timeout * 1000);
+    if (recovery && link.resets && parser.resets !== link.resets) {
+      parser.buf = new Uint8Array(0);
+      parser.resets = link.resets;
+      log('Serial input resumed after a read error. Waiting for a complete frame.');
+    }
     if (raw.length) tr('in', hexs(raw));
     const out = [];
     for (const [cmd, d] of parser.feed(raw)) { if (cmd === null) log('  (bad frame ignored)'); else out.push([cmd, d]); }
     return out;
   }
 
-  log(`Listening ${T_LISTEN} s for a loader that is part-way through an update...`);
+  const listen = recovery ? 30 : T_LISTEN;
+  log(`Listening ${listen} s for a loader that is part-way through an update...`);
   let pending = [];
-  let end = now() + T_LISTEN;
-  while (now() < end && !pending.length) pending = (await frames(0.1)).filter(x => x[0] === CMD_BAUD);
+  let end = now() + listen, countdown = 0;
+  while (now() < end && !pending.length) {
+    if (recovery && Math.ceil(end - now()) !== countdown) {
+      countdown = Math.ceil(end - now());
+      log(`Recovery · ${countdown} s left · waiting at 9600 baud`);
+    }
+    pending = (await frames(0.1)).filter(([c,d]) => c === CMD_BAUD &&
+      (!recovery || d.length === 0 || (d.length === 4 && u32(d,0) === APP_BAUD)));
+  }
+  if (recovery && (!pending.length || opts.cancelled?.()))
+    return [false, 'No confirmed loader session at 9600 baud. Nothing sent. Check the port and cable.'];
   if (pending.length) {
     log(`The radio was part-way through an update: continuing it at ${APP_BAUD}.`);
     LOADER_BAUD = APP_BAUD;
     phase = 'loader'; touched = true;
     await send(CMD_BAUD, le32(LOADER_BAUD));
-    await link.setBaud(LOADER_BAUD); rate = LOADER_BAUD;
+    if (!recovery) await link.setBaud(LOADER_BAUD);
+    rate = LOADER_BAUD;
     pending = [];
   } else {
     log(`Pinging the radio (hold ${opts.updateKey || 'PTT-A'} and = while switching on, release at UPDATE...)`);
@@ -149,6 +170,7 @@ export async function flashRadio(link, image, opts = {}) {
         await link.setBaud(APP_BAUD); rate = APP_BAUD; switchedAt = null;
       }
       if (now() - last > T_IDLE || (link.radioOff && link.radioOff())) {
+        if (recovery) return [false, 'Loader stopped responding. Keep the radio powered and save the log.'];
         return [false, touched ? 'The radio stopped talking. ' + RECOVER : 'The radio stopped talking.'];
       }
       continue;
@@ -169,24 +191,36 @@ export async function flashRadio(link, image, opts = {}) {
         }
       } else if (cmd === CMD_DATA && d.length >= 8) {
         const off = u32(d, 0), n = u32(d, 4);
+        if (!n || n > MAX_READ || off + n > image.length) throw Error('Invalid read range.');
+        if (recovery && !areaLen && (off > areaLo || off + n > areaLo + 512)) throw Error('Unexpected metadata request.');
         const t = now();
-        if (lastReq && lastReq[0] === off && lastReq[1] === n && t - lastReq[2] < DUP_WINDOW) {
+        const window = recovery ? Math.max(DUP_WINDOW, (n + 15) * 10 / APP_BAUD) : DUP_WINDOW;
+        if (lastReq && lastReq[0] === off && lastReq[1] === n && t - lastReq[2] < window) {
           tr('note', `duplicate request 0x${off.toString(16)}+${n} not answered`); continue;
         }
-        lastReq = [off, n, t];
+        if (!recovery) lastReq = [off, n, t];
         if (asks.some(([j, a]) => j > i && (a[0] !== off || a[1] !== n))) {
           tr('note', `request 0x${off.toString(16)}+${n} not answered: a newer one came with it`); continue;
         }
         if (phase === 'loader' && REPLY_DELAY) {
           await sleep(REPLY_DELAY);
           const more = await frames(0);
-          pending.push(...more);
+          if (recovery) {
+            pending.push(...more.filter(([c, x]) => !(c === CMD_DATA && x.length >= 8 &&
+              u32(x, 0) === off && u32(x, 4) === n)));
+            if (pending.some(([c]) => [CMD_BAUD,CMD_LENGTH,CMD_DATA,CMD_RESULT].includes(c))) continue;
+          } else pending.push(...more);
           if (more.some(([c, x]) => c === CMD_DATA && x.length >= 8 && (u32(x, 0) !== off || u32(x, 4) !== n))) {
             tr('note', `request 0x${off.toString(16)}+${n} not answered: a newer one came during the pause`); continue;
           }
         }
         const ans = new Uint8Array(8 + n); ans.set(d.subarray(0, 8)); ans.set(image.subarray(off, off + n), 8);
+        if (recovery) lastReq = [off, n, now()];
         await send(CMD_DATA, ans);
+        if (!areaLen && n === 512) {
+          if (off === 0) headerRead = true;
+          if (off === areaLo) directoryRead = true;
+        }
         if (phase === 'loader' && !areaLen) log(`  loader read 0x${off.toString(16)}, ${n} bytes`);
         reads++;
         if (phase === 'loader' && areaLen && off >= areaLo) {
@@ -195,21 +229,32 @@ export async function flashRadio(link, image, opts = {}) {
           let sum = 0; for (const v of blocks.values()) sum += v;
           progress(Math.min(0.99, sum / areaLen));
         }
+      } else if (cmd === CMD_LENGTH && recovery &&
+                 (d.length !== 4 || u32(d, 0) !== AREA_END - AREA_START || !headerRead || !directoryRead)) {
+        return [false, 'Unexpected recovery sequence or length. No length acknowledgement sent.'];
       } else if (cmd === CMD_LENGTH && phase === 'loader' && d.length >= 4) {
+        // A new erase starts a new transfer. Never combine coverage across attempts.
+        blocks.clear();
+        asked = lastReq = null;
         areaLen = u32(d, 0);
         log(`The radio is erasing its firmware area (0x${areaLen.toString(16)} bytes) and writing...`);
         await send(CMD_LENGTH, d);
       } else if (cmd === CMD_RESULT && d.length) {
         const result = d[0];
         if (phase === 'loader') await send(CMD_RESULT, d);
+        const complete = phase === 'loader' && areaLen === AREA_END - AREA_START &&
+          Array.from({ length: areaLen / 512 }, (_, i) => blocks.get(areaLo + 512 * i)).every(n => n === 512);
+        if (recovery && result === 0 && !complete)
+          return [false, 'Recovery result 0x00 with incomplete coverage. Save the log.'];
         let txt = RESULT_TEXT[result] || `Result 0x${result.toString(16)}.`;
-        if (result === 0x88 && phase === 'loader' && areaLen === AREA_END - AREA_START &&
-            Array.from({ length: areaLen / 512 }, (_, i) => blocks.get(areaLo + 512 * i)).every(n => n === 512)) {
+        if (recovery && result) return [false, txt + ' Stop and save the log.'];
+        const fullVerificationFailure = !recovery && result === 0x88 && d.length === 1 && complete;
+        if (fullVerificationFailure) {
           txt += ' All 960 blocks were served. Save the log before retrying. On NRFB V0.05, ' +
             'retained resources can cause this even with a correct transfer. See docs/NRFB05-RECOVERY.md.';
         } else if (result !== 0 && phase === 'loader' && areaLen) txt += ' ' + RECOVER;
         progress(result === 0 ? 1 : 0);
-        return [result === 0, txt];
+        return [result === 0, txt, fullVerificationFailure];
       } else if (cmd === 0x7F && d.length >= 36) {
         log('  radio debug frame: ' + hexs(d.subarray(0, 36)));
       } else {
@@ -232,20 +277,44 @@ export class WebSerialLink {
     try { await this.port.setSignals({ dataTerminalReady: this.signals, requestToSend: this.signals }); } catch { /* not all adapters */ }
     this.writer = this.port.writable.getWriter();
     this.reader = this.port.readable.getReader();
-    this.loop = (async () => {
+    this.fault = null;
+    this.closing = false;
+    this.resets = 0;
+    this.wrote = false;
+    this.loop = this.pump().catch(e => {
+      if (!this.closing) {
+        this.fault = e;
+        this.waiters.splice(0).forEach(w => w());
+      }
+    });
+  }
+  async pump() {
+    while (!this.closing) {
       try {
-        for (;;) {
-          const { value, done } = await this.reader.read();
-          if (done) break;
-          if (value && value.length) { this.q.push(value); this.waiters.splice(0).forEach(w => w()); }
-        }
-      } catch { /* closed */ }
-    })();
+        const { value, done } = await this.reader.read();
+        if (done) throw Error('Serial input closed.');
+        if (value && value.length) { this.q.push(value); this.waiters.splice(0).forEach(w => w()); }
+      } catch (e) {
+        if (this.closing) break;
+        this.report?.('Serial input: ' + e.name + ' ' + e.message);
+        // Only resume listening on a new Web Serial stream before the first recovery write.
+        if (!this.recovery || this.wrote || this.resets >= 8 || !this.port.readable) throw e;
+        this.reader.releaseLock();
+        this.reader = this.port.readable.getReader();
+        this.q = [];
+        this.resets++;
+      }
+    }
   }
   async read(ms) {
-    if (!this.q.length && ms > 0) {
-      await new Promise(res => { const t = setTimeout(res, ms); this.waiters.push(() => { clearTimeout(t); res(); }); });
+    if (!this.fault && !this.q.length && ms > 0) {
+      await new Promise(res => {
+        const done = () => { clearTimeout(t); this.waiters = this.waiters.filter(w => w !== done); res(); };
+        const t = setTimeout(done, ms);
+        this.waiters.push(done);
+      });
     }
+    if (this.fault && !this.q.length) throw this.fault;
     const parts = this.q.splice(0);
     const n = parts.reduce((a, p) => a + p.length, 0);
     const out = new Uint8Array(n); let o = 0;
@@ -253,11 +322,14 @@ export class WebSerialLink {
     return out;
   }
   async write(b) {
+    if (this.recovery && this.fault) throw this.fault;
+    this.wrote = true;
     await this.writer.write(b);
     // the adapter still sends after the write returns: 10 bits a byte, plus a margin
     this.idleAt = now() + b.length * 10 / this.baud + 0.04;
   }
   async closePort() {
+    this.closing = true;
     try { await this.reader.cancel(); } catch { /* */ }
     await this.loop;
     this.reader.releaseLock(); this.writer.releaseLock();
