@@ -190,8 +190,9 @@ def frame(cmd, data=b''):
 class FrameParser:
     """Bytes in, (cmd, data) out. Junk before AA 55 is dropped; a frame with a bad CRC is returned as cmd None."""
 
-    def __init__(self):
+    def __init__(self, max_length=0xffff):
         self.buf = bytearray()
+        self.max_length = max_length
 
     def feed(self, b):
         self.buf += b
@@ -205,7 +206,7 @@ class FrameParser:
             if len(self.buf) < 4:
                 return out
             ln = struct.unpack_from('<H', self.buf, 2)[0]
-            if ln == 0:
+            if ln == 0 or ln > self.max_length:
                 del self.buf[:2]
                 out.append((None, b''))
                 continue
@@ -442,7 +443,7 @@ class SerialLink:
 
     def __init__(self, port):
         import serial
-        self.s = serial.serial_for_url(port, baudrate=APP_BAUD, timeout=0.05)
+        self.s = serial.serial_for_url(port, baudrate=APP_BAUD, timeout=0)
         for attr in ('dtr', 'rts'):
             try:
                 setattr(self.s, attr, False)
@@ -450,8 +451,15 @@ class SerialLink:
                 pass
 
     def read(self, timeout):
-        self.s.timeout = timeout
-        return self.s.read(4096)
+        # On Windows changing pySerial's timeout reconfigures the port during a
+        # transfer (PL2303 report in #85). Keep it nonblocking, even for polls.
+        deadline = time.monotonic() + timeout
+        while True:
+            data = self.s.read(4096)
+            remaining = deadline - time.monotonic()
+            if data or remaining <= 0:
+                return data
+            time.sleep(min(remaining, 0.001))
 
     def write(self, b):
         if CHUNK_GAP and self.s.baudrate > APP_BAUD:
@@ -813,7 +821,8 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
     _, f = ufw_files(image)
     f_off, f_len = f['flash.bin'][:2]
     area_lo = f_off + (AREA_START - FLASH_SOC)
-    parser = FrameParser()
+    # Limit incoming requests only. The emulator parses large replies too.
+    parser = FrameParser(max_length=0x100)
     rate = APP_BAUD
     phase = 'listen'
     reads = 0
@@ -858,8 +867,7 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
         globals()['LOADER_BAUD'] = APP_BAUD
         phase, touched = 'loader', True
         send(CMD_BAUD, struct.pack('<I', LOADER_BAUD))
-        link.set_baud(LOADER_BAUD)
-        rate = LOADER_BAUD
+        # Already at 9600. Reopening the port here can discard the next hello.
         pending = []
     else:
         log('Pinging the radio (hold PTT-A and = while switching on, release at UPDATE...)')
