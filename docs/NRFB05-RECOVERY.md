@@ -29,14 +29,39 @@ The loader excludes the last 436 bytes sent and skips the retained resources
 in this verification pass. Recovery cannot repair those resources or guarantee a boot.
 The normal Flash button and the downloaded UFW keep the normal verification path.
 
+## Optional cable check in the browser
+
+**Check the cable first** is off by default. It is available on the retry prompt
+and after selecting manual recovery. It adds about 2–5 minutes. Confirming
+recovery authorizes one write if the check passes. **Cancel cable check** stops
+before firmware transfer. Keep the tab visible and the radio connected.
+
+The idea comes from [everythingsaspringpod’s Windows rescue tool](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85#issuecomment-7976517400).
+At 9600 baud the browser sends 50 padded greetings, each the size of a 512-byte
+block reply (527 bytes on the wire). The padding is a generated pattern. The
+test sends no firmware, header data, length acknowledgement or application ping.
+
+After two accepted greetings the waiting loader asks for 512 bytes at offset 0.
+The test counts two confirmations for this transition, ignores duplicate reads
+and leaves the request unanswered. A timeout (0x87) can appear here. The next
+greeting starts another round. At least 48 confirmations and a fresh greeting
+after the last round are required on the same connection. Unexpected replies,
+bad frames and timeouts can also stop the check. Save the byte log if it stops.
+
+This is an experimental check of the link. It cannot identify the hardware,
+guarantee the next transfer or diagnose a resource mismatch. The Python CLI uses
+a nonblocking reader based on the same report. The optional cable check
+runs in the browser only.
+
 ## Reproduce on a PC
 
-Use Python 3.10+ and Node.js. The first three commands can run without any
+Use Python 3.10+ and Node.js. The first four commands can run without any
 firmware files. For the image tests, supply the original stock V0.05 file
 and an ordinary Open V0.05 UFW, for example from `make ufw-nrfb05`.
 The last command uses only the protocol emulator.
 
 ```sh
+python tests/flasher_serial.py
 python tests/nrfb05_recovery.py
 node tests/web_flasher_result.mjs
 node tests/web_recovery.mjs
