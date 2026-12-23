@@ -133,7 +133,7 @@ static uint32_t s_menu_ms;                /* menu with no key, for the menu time
 static bool     s_light_on = true;
 static bool     s_mr;                    /* channel mode */
 static int      s_ch = -1;               /* channel slot shown, 0-based */
-static char     s_ch_name[13];
+static char     s_ch_name[CHANNEL_NAME_MAX + 1u];
 static bool     s_xf_ok;                 /* external flash answered */
 static bool     s_ptt_down;
 static bool     s_ptt_armed;             /* both PTTs released since power-on before either works */
@@ -246,7 +246,7 @@ typedef struct {
 	Vfo_t vfo;
 	bool  mr;
 	int   ch;
-	char  name[13];
+	char  name[CHANNEL_NAME_MAX + 1u];
 } Side_t;
 static Side_t   s_side[2];
 static uint8_t  s_active;                /* 0 = A, 1 = B */
@@ -271,6 +271,7 @@ static int ch_next(int n, int dir)       /* CHANNEL_Next, within the active side
  * Bytes 6-12 of it: BUTTON MAP's seven keys as a whole byte each (the action + 1, 0 = the default), and 'K' at 13 once they
  * are there (1.0.18): the settings' own bytes have 6 bits for each, which ended app ids at 39. */
 #define MODE_REC (STORE_LO + 8u * 32u)
+static uint8_t  s_display[2];            /* logical modes; stock display bytes remain 0..2 */
 static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; MODE_REC 27-28 */
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
@@ -280,6 +281,36 @@ static uint16_t s_mode_run;              /* the mode running now (0: none) */
 static uint32_t s_mode_freq, s_mode_try; /* the frequency it runs on; when the last start was tried */
 static bool     s_bg_mode;               /* the background app is a mode: its RAM stays in place (no bg_swap) */
 static const char *s_mode_why;           /* why the side's mode doesn't run, said last on the main screen (0: it runs) */
+
+/* NAME + FREQ belongs to Open's MODE_REC, never stock's display enum. */
+static void display_set(unsigned side, uint8_t mode)
+{
+	s_display[side] = mode < 4u ? mode : 0u;
+	gStock.raw[side ? SET_DISP_B : SET_DISP_A] = mode < 3u ? mode : 0u;
+}
+
+/* Old PR builds stored 3 in the stock log. Keep the choice while migrating it.
+ * A legacy editor's FREQ/NUMBER selection takes precedence over our saved flag. */
+static bool display_load(void)
+{
+	uint8_t r[3] = {0};
+	unsigned flags = 0, kept = 0;
+	bool dirty = false;
+
+	if (gAppsFlashOk)
+		EXTFLASH_Read(MODE_REC + 29u, r, sizeof r);
+	if (r[2] == 'D' && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
+		flags = r[0];
+	for (unsigned side = 0; side < 2; side++) {
+		uint8_t raw = gStock.raw[side ? SET_DISP_B : SET_DISP_A];
+		uint8_t mode = raw == 0u && (flags & (1u << side)) ? 3u : raw;
+		display_set(side, mode);
+		if (s_display[side] == 3u)
+			kept |= 1u << side;
+		dirty = dirty || raw > 2u;
+	}
+	return dirty || kept != flags;
+}
 
 /* a mode app's modes: how many (1 to 4), each name copied to names[i] (13 bytes each) if names */
 static int mode_names(const ModRow_t *r, char (*names)[13])
@@ -615,10 +646,12 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 {
 	char b[8], t[8];
 	ToneKind_t rk = TONE_Kind(vf->rx_tone), tk = TONE_Kind(vf->tx_tone);
-	uint8_t dm = gStock.raw[n ? SET_DISP_B : SET_DISP_A];   /* stock display mode: 0 name, 1 frequency, 2 number */
+	uint8_t dm = s_display[n];   /* saved: 0 name, 1 frequency, 2 number, 3 name + freq */
 
 	u->freq = vf->freq;
 	u->label[0] = u->big[0] = 0;
+	u->channel_name = mr && ch >= 0 && (dm == 0 || dm == 3) && name[0];
+	u->name_freq = mr && ch >= 0 && dm == 3;
 	if (mr && ch >= 0) {
 		char *p = u->label;
 		const char *d = UI_FormatDec(b, (uint32_t)ch + 1, 3);
@@ -627,7 +660,10 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 			*p++ = *d++;
 		*p++ = ' ';
 		copy_text(p, name, (unsigned)(sizeof u->label - (unsigned)(p - u->label)));
-		if (dm == 2)
+		if (u->name_freq) {
+			u->label[6] = 0;             /* number above; the full name and frequency have their own rows */
+			copy_text(u->big, name[0] ? name : u->label, sizeof u->big);
+		} else if (dm == 2)
 			copy_text(u->big, u->label, 7);
 		else if (dm == 0 && name[0]) {
 			/* the name is the big text, so the small line gives the number and frequency: "005 145.520" (MHz,
@@ -995,6 +1031,9 @@ static bool main_draw_due(void)
 static void draw_main(void)
 {
 	main_view(&s_view);
+#if CHANNEL_NAMES16
+	s_view.now_ms = gAppsUptimeMs;
+#endif
 	UI_MainDraw(&s_view, s_redraw);
 }
 
@@ -1022,17 +1061,18 @@ typedef struct {
 	uint16_t mul, add;
 	uint8_t  count, style;
 } SetItem_t;
-static void mode_save(void);
+static bool mode_save(void);
 static unsigned watch_mode(void);
 static const char *const L_ONOFF[] = { "OFF", "ON" };
 /* WATCH MODE: the stock setting says whether both sides are watched, s_one whether only one is shown. A system or a
  * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
 static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH" };
 static const char *const L_SKIP_TIME[] = { "SESSION", "5 MIN", "10 MIN", "15 MIN" };
-static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
+static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S", "30S", "1M", "2M", "5M" };
+static const uint16_t BACKLIGHT_S[] = { 0, 5, 10, 15, 20, 30, 60, 120, 300 };   /* seconds, as L_BACKLIGHT */
 static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
-static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
+static const char *const L_DISP[] = { "NAME", "CH #", "FREQ", "NAME + FREQ" };
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
@@ -1078,7 +1118,7 @@ static uint8_t s_bt_on;                  /* the remote control's link, for paire
 #define NUMBER(label, value, n, factor, base, suffix, format) \
 	{ .name = label, .var = value, .unit = suffix, .mul = factor, .add = base, .count = n, .style = format }
 static const SetItem_t SET_ITEMS[] = {
-	CHOICES("BACKLIGHT",  RAW(SET_BACKLIGHT), 5, L_BACKLIGHT),
+	CHOICES("BACKLIGHT",  RAW(SET_BACKLIGHT), 9, L_BACKLIGHT),
 	CHOICES("BEEP",       RAW(SET_BEEP),      2, L_ONOFF),
 	NUMBER("TX TIMEOUT",  RAW(SET_TOT),     13,  15,   0, "S",  SET_NUMBER_OFF),
 	CHOICES("BUSY LOCK",  RAW(SET_BCL),       2, L_ONOFF),
@@ -1093,8 +1133,8 @@ static const SetItem_t SET_ITEMS[] = {
 	NUMBER("DTMF HOLD",   RAW(0x39),          8,   1,   3, "S",   SET_NUMBER),
 	CHOICES("AUTO LOCK",  RAW(SET_AUTO_LOCK), 2, L_ONOFF),
 	CHOICES("MENU EXIT",  RAW(0x21),          11, L_MENU_EXIT),
-	CHOICES("SHOW A AS",  RAW(SET_DISP_A),    3, L_DISP),             /* a channel's name, frequency, number */
-	CHOICES("SHOW B AS",  RAW(SET_DISP_B),    3, L_DISP),
+	CHOICES("SHOW A AS",  &s_display[0],       4, L_DISP),             /* name, frequency, number, or name + frequency */
+	CHOICES("SHOW B AS",  &s_display[1],       4, L_DISP),
 	CHOICES("BATTERY",    &s_batt_show,       3, L_BATT),
 	CHOICES("SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP),
 	CHOICES("BAT SAVE",   &s_bsave,           4, L_BSAVE),
@@ -1276,11 +1316,11 @@ static const char *menu_name(int i)
 /* BUTTON MAP's choices: KA_IDS, then the apps in the radio as the menu lists them (those with numbers it has room for) */
 #define KA_APP_MAX 127u                 /* 39 until 1.0.18 (6 bits); the whole byte is in MODE_REC now */
 
-static void mode_save(void)
+static bool mode_save(void)
 {
 #if SETTINGS_ENABLE_SAVE
 	uint8_t a = (uint8_t)s_vfo_mode[0], b = (uint8_t)s_vfo_mode[1];
-	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[29];
+	uint8_t r[CHANNEL_SIZE] = { 'M', a, b, (uint8_t)('M' + a + b), (uint8_t)(s_vfo_mode[0] >> 8), (uint8_t)(s_vfo_mode[1] >> 8) }, was[CHANNEL_SIZE];
 	bool same = true;
 
 	for (unsigned i = 0; i < K_COUNT; i++)
@@ -1296,11 +1336,15 @@ static void mode_save(void)
 	r[26] = 'V';
 	r[27] = s_skip_time;
 	r[28] = 'T';
+	r[29] = (uint8_t)((s_display[0] == 3u ? 1u : 0u) | (s_display[1] == 3u ? 2u : 0u));
+	r[30] = (uint8_t)~r[29];
+	r[31] = 'D';
 	EXTFLASH_Read(MODE_REC, was, sizeof was);
 	for (unsigned i = 0; i < sizeof was; i++)
 		same = same && was[i] == r[i];
-	if (gAppsFlashOk && !same)
-		(void)STORE_Put(MODE_REC, r);
+	return gAppsFlashOk && (same || STORE_Put(MODE_REC, r) == 0);
+#else
+	return true;
 #endif
 }
 
@@ -1410,6 +1454,13 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 	return b;
 }
 
+/* Presentation puts channel number before frequency. Swapping 1/2 in either direction
+ * leaves stored display values and the private NAME + FREQ preference unchanged. */
+static uint8_t display_order(uint8_t value)
+{
+	return value == 1 ? 2 : value == 2 ? 1 : value;
+}
+
 static int set_index(const SetItem_t *it)        /* -1: an app that is not in the radio (now) */
 {
 	if (it->style == SET_KEYS) {
@@ -1425,7 +1476,8 @@ static int set_index(const SetItem_t *it)        /* -1: an app that is not in th
 			i = ka_walk(-1, *it->var, 0, 0, 0, 0);
 		return i < 0 ? -1 : KA_N + i;
 	}
-	return *it->var < it->count ? *it->var : 0;
+	uint8_t value = *it->var < it->count ? *it->var : 0;
+	return it->list == L_DISP ? display_order(value) : value;
 }
 
 static void set_to(const SetItem_t *it, int i)
@@ -1441,7 +1493,10 @@ static void set_to(const SetItem_t *it, int i)
 		s_key_sub[it->var - s_key_act] = sub;
 		return;
 	}
-	*it->var = (uint8_t)i;
+	if (it->var == &s_display[0] || it->var == &s_display[1])
+		display_set((unsigned)(it->var - s_display), display_order((uint8_t)i));
+	else
+		*it->var = (uint8_t)i;
 }
 
 static const char *set_value(const SetItem_t *it, char *b)
@@ -1505,8 +1560,8 @@ static void vfo_retune(uint32_t f)
 		shift_set(sh);
 }
 
-/* CH NAME editing: the name padded to 12, the cursor, and the characters UP/DOWN step through */
-static char    s_name_buf[13];
+/* CH NAME editing: up to 16 characters (radio name remains 12), the cursor, and the characters UP/DOWN step through */
+static char    s_name_buf[CHANNEL_NAME_MAX + 1u];
 static int8_t  s_name_cur;
 static TextEntry_t s_name_te;            /* the channel name being typed (ui/textentry.h) */
 /* FREQUENCY typed in the menu: kHz digits so far */
@@ -1727,19 +1782,25 @@ static const char *put_name(int id, const char *v)
 {
 	Channel_t c;
 	int n = 0;
+	int max = id == M_NAME ? 12 : CHANNEL_NAME_MAX;
 
 	for (; v[n]; n++)
-		if (n >= 12 || v[n] < 32 || v[n] > 126)
-			return "12 letters at most";
+		if (n >= max || v[n] < 32 || v[n] > 126)
+			return max == 12 ? "12 letters at most" : "16 letters at most";
 	while (n && v[n - 1] == ' ')
 		n--;
 	if (id == M_NAME)
 		return NAME_Set(v) ? "the flash did not take it" : 0;
 	if (!CHANNEL_Load((uint16_t)s_ch, &c))
 		return "no channel there";
-	for (int j = 0; j < 13; j++)
-		s_ch_name[j] = c.name[j] = j < n ? v[j] : 0;
+#if CHANNEL_NAMES16
+	if (CHANNEL_Rename((uint16_t)s_ch, v)) return "the flash did not take it";
+	(void)CHANNEL_LoadName((uint16_t)s_ch, s_ch_name);
+	return 0;
+#else
+	for (int j = 0; j < 13; j++) s_ch_name[j] = c.name[j] = j < n ? v[j] : 0;
 	return CHANNEL_Save((uint16_t)s_ch, &c) ? "the flash did not take it" : 0;
+#endif
 }
 
 static int first_free_channel(void)
@@ -1794,7 +1855,7 @@ static void menu_change(int i, int dir)
 	}
 	case M_NAME: case M_CHNAME:          /* the last character, through what a name may have (ui/textentry.c) */
 		TEXT_Key(&s_name_te, dir > 0 ? KEY_UP : KEY_DOWN, SYSTEM_Ms());
-		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
+		s_name_cur = (int8_t)(s_name_te.len < s_name_te.max ? s_name_te.len : s_name_te.max - 1);
 		return;
 	case M_FREQ: {                       /* one step, on the step grid */
 		uint32_t st = RADIO_Step(), f = gVfo.freq - gVfo.freq % st;
@@ -2112,8 +2173,11 @@ static bool channel_set(int n)
 		return false;
 	}
 	s_ch = n;
-	for (int i = 0; i < 13; i++)
-		s_ch_name[i] = ch.name[i];
+#if CHANNEL_NAMES16
+	(void)CHANNEL_LoadName((uint16_t)n, s_ch_name);
+#else
+	for (int i = 0; i < 13; i++) s_ch_name[i] = ch.name[i];
+#endif
 	gVfo.freq = ch.rx;
 	gVfo.tx_freq = ch.tx;
 	gVfo.rx_only = ch.tx == 0;
@@ -3554,12 +3618,12 @@ static void menu_enter(void)
 		}
 		if (!s_menu_edit) {                  /* start: typing after the name as it is (ui/textentry.h) */
 			const char *was = s_menu_sel == M_NAME ? gRadioName : s_ch_name;
-			int k = 0;
-			for (; k < 12 && was[k]; k++)
+			int k = 0, max = s_menu_sel == M_NAME ? 12 : CHANNEL_NAME_MAX;
+			for (; k < max && was[k]; k++)
 				s_name_buf[k] = was[k];
 			s_name_buf[k] = 0;
-			TEXT_Start(&s_name_te, s_name_buf, 12, TEXT_NAME);
-			s_name_cur = (int8_t)(k < 12 ? k : 11);
+			TEXT_Start(&s_name_te, s_name_buf, (uint8_t)max, TEXT_NAME);
+			s_name_cur = (int8_t)(k < max ? k : max - 1);
 			s_menu_edit = 1;
 			return;
 		}
@@ -3849,7 +3913,7 @@ static void key_menu(KEY_Code_t k)
 	} else if (naming() && (k == KEY_STAR || k == KEY_HASH || d >= 0)) {
 		/* keypad letters (ui/textentry.h): digits type, * deletes, # (F) letters <-> numbers */
 		TEXT_Key(&s_name_te, k, SYSTEM_Ms());
-		s_name_cur = (int8_t)(s_name_te.len < 12 ? s_name_te.len : 11);
+		s_name_cur = (int8_t)(s_name_te.len < s_name_te.max ? s_name_te.len : s_name_te.max - 1);
 	} else if (d >= 0 && s_menu_edit && s_menu_sel == M_FREQ) {
 		/* MHz then kHz, 6 digits as on the main screen; the 6th tunes */
 		s_freq_khz = s_freq_n ? s_freq_khz * 10u + (uint32_t)d : (uint32_t)d;
@@ -4272,12 +4336,14 @@ static bool splash(void)
 static void start_from_stock(void)
 {
 	SETTINGS_Defaults();
+	s_display[0] = s_display[1] = 0;
 	s_active = 0;
 	side_save();                            /* without stock settings both sides start as the default VFO */
 	s_side[1] = s_side[0];
 	s_zones = s_xf_ok ? (uint8_t)ZONES_Check() : 0u;
 	if (!s_xf_ok || !SETTINGS_Load())
 		return;
+	bool display_dirty = display_load();
 	/* A setting byte outside its menu range shows as the menu's first value (set_value), so it acts as that too:
 	 * Sean's VOX byte read OFF in the menu while the VOX code took any non-zero byte as on, and blowing on the mic
 	 * keyed the radio (2026-11-27). */
@@ -4341,9 +4407,16 @@ static void start_from_stock(void)
 	gVfo = s_side[s_active].vfo;
 	s_mr = s_side[s_active].mr;
 	s_ch = s_side[s_active].ch;
-	for (int i = 0; i < 13; i++)
+	for (unsigned i = 0; i <= CHANNEL_NAME_MAX; i++)
 		s_ch_name[i] = s_side[s_active].name[i];
 	RADIO_Apply();
+#if SETTINGS_ENABLE_SAVE
+	/* Save the private choice first so migration cannot discard it on a failed write. */
+	if (display_dirty && (!mode_save() || SETTINGS_SaveSettings()))
+		save_soon();
+#else
+	(void)display_dirty;
+#endif
 }
 
 /* One side from the stock VFO log and work mode, into the working copy. */
@@ -4390,7 +4463,7 @@ static void side_save(void)
 	s->vfo = gVfo;
 	s->mr = s_mr;
 	s->ch = s_ch;
-	for (int i = 0; i < 13; i++)
+	for (unsigned i = 0; i <= CHANNEL_NAME_MAX; i++)
 		s->name[i] = s_ch_name[i];
 }
 
@@ -4404,7 +4477,7 @@ static void side_load(uint8_t side)
 	gVfo.volume = volume;                   /* one volume for both sides, as stock */
 	s_mr = s->mr;
 	s_ch = s->ch;
-	for (int i = 0; i < 13; i++)
+	for (unsigned i = 0; i <= CHANNEL_NAME_MAX; i++)
 		s_ch_name[i] = s->name[i];
 	RADIO_Apply();
 	if (s_mr && SCAN_Active()) scan_map();
@@ -4472,7 +4545,7 @@ static bool     s_save_due;
 static void save_now(void)
 {
 	s_save_due = false;
-	mode_save();                         /* BUTTON MAP's whole bytes (and the modes) in MODE_REC */
+	bool mode_ok = mode_save();          /* private choices must reach flash before the stock fallback */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
 	gStock.ext[EXT_VOLUME] = gVfo.volume;
@@ -4522,7 +4595,7 @@ static void save_now(void)
 			sv->offset = 0;
 		}
 	}
-	int rs = s_xf_ok ? SETTINGS_SaveSettings() : -1;
+	int rs = s_xf_ok && mode_ok ? SETTINGS_SaveSettings() : -1;
 	int rv = s_xf_ok && gStock.have_vfo ? SETTINGS_SaveVfos() : 0;
 	if (rs || rv) {
 		/* "SAVE FAIL S1 V0 E5 ST1C": which log failed, the flash driver's reason (extflash.h), status register */
@@ -4596,7 +4669,8 @@ void APP_Init(void)
 	}
 #endif
 	EXTFLASH_Init();
-	s_xf_ok = EXTFLASH_ReadId() == EXTFLASH_ID;
+	uint32_t xf_id = EXTFLASH_ReadId();
+	s_xf_ok = xf_id == EXTFLASH_ID;
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
@@ -4627,7 +4701,10 @@ void APP_Init(void)
 		m[6] = gStock.have_settings ? '1' : '0';
 		m[9] = gStock.have_vfo ? '1' : '0';
 		m[12] = ext_ok() ? '1' : '0';
-		note(s_xf_ok ? m : "NO EXT FLASH", s_xf_ok ? COLOR_DIM : COLOR_TX);
+		static char nf[] = "NO EXT FLASH 000000";   /* with the chip id that came back, for a report (issue 158) */
+		for (unsigned i = 0; i < 6; i++)
+			nf[13 + i] = "0123456789ABCDEF"[(xf_id >> (20 - 4 * i)) & 15u];
+		note(s_xf_ok ? m : nf, s_xf_ok ? COLOR_DIM : COLOR_TX);
 		if (CRASH_Safe())                /* restarted early twice in a row: nothing starts by itself this time */
 			note("SAFE START", COLOR_TX);
 		else if (CRASH_Restarted())
@@ -4672,7 +4749,8 @@ void APP_Init(void)
 #endif
 }
 
-/* Backlight as the stock setting 0x03: 0 always on, 1-4 = 5/10/15/20 s after the last key, PTT or signal. */
+/* Backlight as the stock setting 0x03: 0 always on, 1-4 = 5/10/15/20 s after the last key, PTT or signal, as stock;
+ * 5-8 = 30 s, 1, 2 and 5 min, ours (CHIRP shows those as always on). */
 static void light_wake(void)
 {
 	s_light_ms = 0;
@@ -4686,9 +4764,9 @@ static void light_tick(void)
 {
 	uint8_t bl = gStock.raw[SET_BACKLIGHT];
 
-	if (!bl || bl > 4 || !s_light_on)
+	if (!bl || bl >= sizeof BACKLIGHT_S / sizeof BACKLIGHT_S[0] || !s_light_on)
 		return;
-	if ((s_light_ms += APP_TICK_MS) >= 5000u * bl) {
+	if ((s_light_ms += APP_TICK_MS) >= 1000u * BACKLIGHT_S[bl]) {
 		s_light_on = false;
 		BACKLIGHT_FadeOut();
 	}
@@ -6514,7 +6592,7 @@ bool SETLIST_Get(int id, SetRow_t *o)
 	}
 	case M_NAME: case M_CHNAME:
 		o->kind = SETK_TEXT;
-		o->a = 12;
+		o->a = id == M_NAME ? 12 : CHANNEL_NAME_MAX;
 		o->value = id == M_NAME ? gRadioName : s_ch_name;
 		return true;
 	case X_FM:

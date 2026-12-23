@@ -103,14 +103,14 @@ function clearVariant() {
 function setVariant(v) {
   if (state.variant !== v) dropKind(v);
   const k = kind();
-  msg($('variant-msg'), { nrf: 'NRF (V0.27): the kind our firmware runs on.',
-    nrfb: 'NRFB (V0.04): our firmware has been run on this kind by a few people. Only for a radio that shipped with V0.04: a V0.05 radio would not start.',
-    nrfb05: 'NRFB (V0.05): nobody has run our firmware on a V0.05 radio.',
-    nrfhw10: 'NRF (V0.26, hardware V1.0): nobody has tried this build on one.' }[v],
+  msg($('variant-msg'), { nrf: 'NRF (V0.27): the kind our firmware runs on. Many people have flashed it successfully, but we cannot guarantee it will work perfectly the first time.',
+    nrfb: 'NRFB (V0.04): our firmware has been run on this kind by a few people. Only for a radio that shipped with V0.04: a V0.05 radio would not start. We cannot guarantee it will work perfectly the first time.',
+    nrfb05: 'NRFB (V0.05): several people have flashed a V0.05 radio successfully, but some radios failed. We cannot guarantee it will work perfectly the first time.',
+    nrfhw10: 'NRF (V0.26, hardware V1.0): people report successful flashes of V0.26 radios, but we cannot guarantee it will work perfectly the first time.' }[v],
     v === 'nrf' ? 'good' : 'warn');
   const v10 = picked('hw') === 'other';   // a V1.0 radio gets its own words, not V1.7's
   if (v10) msg($('variant-msg'), k.v026
-    ? 'V1.0 with V0.26: nobody has flashed this build on a radio yet. It uses the V0.26 file, and PTT-A and PTT-B are swapped. '
+    ? 'V1.0 with V0.26: people report successful flashes, but we have not tried it ourselves and cannot guarantee it will work perfectly the first time. It uses the V0.26 file, and PTT-A and PTT-B are swapped. '
       + 'Going back to stock writes a V0.26 file we assembled from another radio\'s flash dump. If what you flash '
       + 'does not start, the cable may not bring the radio back: you would have to open it and use USB rescue mode.'
     : 'V1.0 with V0.27: others report that it flashes; we have not tried it. Swap PTT-A and PTT-B is ticked under Features: an owner '
@@ -257,6 +257,7 @@ const NAMES = {
   ENABLE_APP_FM: 'FM broadcast radio', ENABLE_APP_SNAKE: 'Snake', ENABLE_APP_FMTX: 'FM broadcast transmit',
   ENABLE_REMOTE: 'Remote control and updates', ENABLE_RX_PRIORITY: 'Calls come before apps', ENABLE_CW_DECODE: 'Morse on the main screen',
   ENABLE_FAST_SCAN: 'Fast scanning',
+  ENABLE_CHANNEL_NAMES16: '16-character names · 9×12 scrolling',
   ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
   ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_FINDHUB: 'Find Hub tracker', ENABLE_APP_TEXT: 'Text messages', ENABLE_APP_BTSERIAL: 'BT serial terminal',
   ENABLE_APP_BTCHIRP: 'CHIRP over Bluetooth',
@@ -264,7 +265,7 @@ const NAMES = {
 };
 const GROUPS = [
   ['Transmit', ['ENABLE_TX', 'ENABLE_REGIONS', 'REGION', 'ENABLE_TX_UNLOCK']],
-  ['Programming and memory', ['ENABLE_CHIRP', 'ENABLE_SAVE', 'ENABLE_SCREEN_TEST']],
+  ['Programming and memory', ['ENABLE_CHIRP', 'ENABLE_SAVE', 'ENABLE_CHANNEL_NAMES16', 'ENABLE_SCREEN_TEST']],
   ['Receive', ['ENABLE_RX_PRIORITY', 'ENABLE_FAST_SCAN', 'ENABLE_CW_DECODE']],
   ['Remote and Bluetooth', ['ENABLE_REMOTE', 'ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY']],
   ['Hardware and debugging', ['ENABLE_SWAP_PTT', 'ENABLE_LCD_SPI', 'ENABLE_KEYTEST', 'ENABLE_DEBUGGING']],
@@ -535,6 +536,7 @@ $('b-flash').addEventListener('click', async () => {
     const [ok, text] = await flashRadio(link, state.img, {
       log: show, progress: p => { $('progress').value = p; working.progress(p, 1); }, cancelled: () => state.cancel,
       trace: l => state.trace.push(l),
+      updateKey: document.querySelector('input[name=hw]:checked')?.value === 'other' ? 'PTT-B' : 'PTT-A',
     });
     log((ok ? 'OK: ' : 'NOT DONE: ') + text);
     last = [(ok ? 'OK: ' : 'NOT DONE: ') + text, ok ? 'good' : 'bad'];
