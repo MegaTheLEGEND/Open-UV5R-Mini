@@ -177,8 +177,11 @@ void APP_ModeSay(const char *text, uint16_t color);
 void APP_Notify(void);                   /* an app has news: the screen on, the green LED three times fast, and the envelope in the top bar
                                           * until it is opened, if it runs in the background */
 /* From an app's leave(): it goes on in the background. tick(true) each tick, tick(false) when Bluetooth or the scratch RAM is needed by
- * others: let go of it. At most 256 bytes of RAM are kept; nothing that interrupts use may be there (gBtRaw.own). Opened again: enter(),
- * with the RAM as it was. false: it can't */
+ * others: let go of it. Up to 256 bytes of RAM are kept aside; nothing that interrupts use may be there (gBtRaw.own). An app with more keeps its
+ * RAM where it is, and ends (tick(false)) when an app that uses the same RAM opens. One that is to stay running has
+ * #define APP_RESIDENT 1: its RAM is its own (module/map.h MAP_RES_RAM, a system with classic Bluetooth), up to 12 KB,
+ * and no other app opening ends it. It must not take the scratch RAM, which the others use. Opened again: enter(), with the RAM as it
+ * was. false: it can't */
 bool APP_Background(void (*tick)(bool run));
 void APP_BackgroundEnd(void);            /* the system: the scratch RAM or the app itself goes */
 const AppDef_t *APP_BackgroundDef(void); /* the system: the app going on in the background, or 0 */
