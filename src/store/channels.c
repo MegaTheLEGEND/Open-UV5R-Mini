@@ -220,7 +220,11 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 		EXTFLASH_Read(base, s_sec, sizeof s_sec);
 		for (i = 0; i < CHANNEL_SIZE; i++)
 			s_sec[a - base + i] = rec[i];
-		if (EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec))
+		/* From the erase to the end of the program the only copy of these records is s_sec in RAM: a power cut here
+		 * loses them. No sector is set aside for a spare copy (driver/extflash_map.h). A failed erase or program
+		 * (which reads back) is tried once more from s_sec. */
+		if ((EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec))
+		    && (EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec)))
 			return -1;
 	}
 	EXTFLASH_Read(a, back, sizeof back);
