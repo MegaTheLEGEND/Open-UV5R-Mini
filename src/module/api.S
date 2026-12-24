@@ -430,6 +430,8 @@
 	goto BT_ClassicLink
 	.balign 4
 	goto FMRX_Mirror
+	.balign 4
+	goto APP_AtBoot
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -858,5 +860,7 @@ BT_HciSend:
 BT_ClassicLink:
 	.weak FMRX_Mirror
 FMRX_Mirror:
+	.weak APP_AtBoot
+APP_AtBoot:
 	r0 = 0
 	rts

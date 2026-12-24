@@ -3117,6 +3117,8 @@ static const AppDef_t *s_bg, *s_leaving;
 static void          (*s_bg_tick)(bool run);
 static uint8_t         s_bg_again;       /* the app that lost its RAM: started again when that is free */
 static bool            s_bg_runs;
+static uint8_t         s_boot_id;        /* to start once after power-on (APP_AtBoot) */
+static const AppDef_t *s_boot_app;       /* ... while its enter() runs */
 static bool            s_bg_held;       /* more than BG_RAM: kept where it is, until an app needs that RAM */
 static uint32_t        s_bg_ram[BG_RAM / 4u];
 
@@ -3179,6 +3181,15 @@ void APP_BackgroundEnd(void)
 }
 
 const AppDef_t *APP_BackgroundDef(void) { return s_bg; }
+
+int APP_AtBoot(int set)
+{
+	uint8_t id = MODULES_Id(s_boot_app ? s_boot_app : s_app);
+
+	if (id && (set > 0 || (!set && HOME_Boot() == id)))
+		HOME_SetBoot(set ? id : 0);
+	return (id && HOME_Boot() == id) | (s_boot_app ? 2 : 0);
+}
 
 void APP_Evicted(const AppDef_t *a)
 {
@@ -3555,10 +3566,16 @@ static void bg_tick(void)
 		bg_run(!taken);
 	else if (s_bg_again && !s_app && !taken) {
 		const AppDef_t *a = MODULES_Find(s_bg_again);
+		bool boot = s_bg_again == s_boot_id;
+
 		s_bg_again = 0;
+		s_boot_id = 0;
 		if (a && (a = app_ready(a)) != 0) {
 			MODULES_Open(a);
+			APPDATA_Open(a);             /* its settings */
+			s_boot_app = boot ? a : 0;
 			a->enter();
+			s_boot_app = 0;
 			app_leave(a);
 		}
 	}
@@ -4696,6 +4713,8 @@ void APP_Init(void)
 		mode_load();
 		batcal_load();
 		HOME_Load();
+		s_boot_id = CRASH_Safe() ? 0 : HOME_Boot();
+		s_bg_again = s_boot_id;
 	}
 	if (s_xf_ok) {
 		uint8_t *cal = gScratch;         /* copied by CALIB_Set; nothing has the scratch RAM yet at power-on */

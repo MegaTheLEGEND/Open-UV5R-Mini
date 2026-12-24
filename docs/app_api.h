@@ -247,6 +247,10 @@ void APP_Notify(void);                   /* an app has news: the screen on, the 
  * and no other app opening ends it. It must not take the scratch RAM, which the others use. Opened again: enter(), with the RAM as it
  * was. false: it can't */
 bool APP_Background(void (*tick)(bool run));
+/* The open app and power-on: set 1 = start me in the background then (one app at a time), 0 = no longer, -1 = only ask.
+ * Returns bit 0: that is set for this app; bit 1: this enter() is that start, with no screen: connect, then leave. The
+ * system calls enter() and leave(); an app that wants to go on calls APP_Background in leave(), as always. */
+int  APP_AtBoot(int set);
 /* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);   /* frozen */
 bool        APP_TimerGet(uint8_t which, AppTimer_t *t);   /* the clocks as the system has them; an app opened again adopts them */   /* frozen */

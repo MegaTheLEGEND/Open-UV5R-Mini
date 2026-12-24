@@ -912,7 +912,8 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 - [ ] NRFB: the same, then pair headphones.
 - [ ] The web builder's "Classic Bluetooth (headphones)" switch off: the build works, and AUDIO LINK 2.0 refuses to install.
 - [x] The earlier app (BT AUDIO 0.3) found a FiiO BTR3 in pairing mode, connected, and the test tune was heard on it (Sean, 2026-12-23; how clean it sounds was not said).
-- [ ] AUDIO LINK 2.0: My devices, Pair new device (headphones in pairing mode are listed by name), `*` forgets. A paired device connects again when the app opens.
+- [ ] AUDIO LINK 2.0: My devices, Pair new device (headphones in pairing mode are listed by name), `*` forgets. Opening the app does not connect: MENU on the device does.
+- [ ] AUDIO LINK 2.0: CONNECT ON BOOT on, switch the radio off and on with the headphones ready: they connect without opening the app. Off: nothing connects.
 - [ ] AUDIO LINK 2.0: it keeps playing while other apps are open, with the headphones sign at the top left. Opening it again from the menu keeps the connection.
 - [ ] AUDIO LINK 2.0: FM radio into headphones without cut-outs, also while another app draws its screen.
 - [ ] AUDIO LINK 2.0: SOUND steps through All, FM radio and Test tune without the headphones dropping (All never starts the FM radio). Radio channels are heard only with the receive-audio wire.

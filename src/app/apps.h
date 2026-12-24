@@ -183,6 +183,10 @@ void APP_Notify(void);                   /* an app has news: the screen on, the 
  * and no other app opening ends it. It must not take the scratch RAM, which the others use. Opened again: enter(), with the RAM as it
  * was. false: it can't */
 bool APP_Background(void (*tick)(bool run));
+/* The open app and power-on: set 1 = start me in the background then (one app at a time), 0 = no longer, -1 = only ask.
+ * Returns bit 0: that is set for this app; bit 1: this enter() is that start, with no screen: connect, then leave. The
+ * system calls enter() and leave(); an app that wants to go on calls APP_Background in leave(), as always. */
+int  APP_AtBoot(int set);
 void APP_BackgroundEnd(void);            /* the system: the scratch RAM or the app itself goes */
 const AppDef_t *APP_BackgroundDef(void); /* the system: the app going on in the background, or 0 */
 void APP_Evicted(const AppDef_t *a);     /* the system: the run slot (module/shelf.h) is about to be written, and it is in there */
