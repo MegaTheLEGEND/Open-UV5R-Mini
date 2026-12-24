@@ -149,6 +149,24 @@ uint32_t APP_Load(uint32_t key, void *buf, uint32_t len)
 	return c;
 }
 
+/* record i holds these bytes already */
+static bool same(unsigned i, const DataHead_t *h, uint32_t key, const uint8_t *buf, uint32_t len)
+{
+	uint8_t was[16];
+
+	if (h->key != key || h->len != len)
+		return false;
+	for (uint32_t at = 0; at < len; at += sizeof was) {
+		uint32_t n = len - at < sizeof was ? len - at : sizeof was;
+
+		EXTFLASH_Read(at_of(i) + DATA_HEAD + at, was, n);
+		for (uint32_t j = 0; j < n; j++)
+			if (was[j] != buf[at + j])
+				return false;
+	}
+	return true;
+}
+
 uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len)
 {
 	DataHead_t a, b, h, back;
@@ -175,6 +193,9 @@ uint32_t APP_Save(uint32_t key, const void *buf, uint32_t len)
 		return 0;                    /* this app's own 5 s: another app's place or a reopen does not spend it */
 	va = valid(0, &a);
 	vb = valid(1, &b);
+	int last = newest(&a, va, &b, vb);
+	if (last >= 0 && same((unsigned)last, last ? &b : &a, key, (const uint8_t *)buf, len))
+		return len;                  /* nothing changed: no erase */
 	if (va && vb)                        /* the older of the two: the newest stays until this one is whole */
 		target = (int32_t)(a.seq - b.seq) >= 0 ? 1u : 0u;
 	else
