@@ -922,3 +922,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 
 - [ ] Channel mode, MENU SQUELCH, hold UP, let go, switch off and on: the channel has the last value.
 - [ ] The same, then another channel and back: the value is there.
+
+## Programming with an app open
+
+- [ ] Open an app, read and write the radio with CHIRP: the radio is on the main screen, settings are saved again afterwards, and the home app and app modes work.

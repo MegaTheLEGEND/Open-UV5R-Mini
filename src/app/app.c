@@ -5855,6 +5855,10 @@ void APP_Tick(void)
 #endif
 		if (p == PROGRAM_IDLE)
 			MON_PUMP();
+		/* An open app is closed before the reload: its leave() puts back what it changed (the VFO, the receiver, the
+		 * held saves) and must not write old values over the new ones. */
+		if (p != PROGRAM_IDLE && s_app)
+			app_close(APPS_EXIT);
 		if (p == PROGRAM_DONE_WRITTEN) {
 #if SETTINGS_ENABLE_SAVE
 			s_chan.due = false;          /* the PC's channels, not one still waiting */
@@ -5863,10 +5867,6 @@ void APP_Tick(void)
 			if (s_mr && SCAN_Active()) scan_map();
 		}
 		if (p != PROGRAM_IDLE) {
-			if (s_paused) {              /* left for a call already */
-				s_app = 0;
-				s_paused = false;
-			}
 			go(SCREEN_MAIN);
 			return;
 		}
