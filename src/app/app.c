@@ -6019,13 +6019,13 @@ void APP_Tick(void)
 #else
 		const bool by_vox = false;
 #endif
-		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
+		gTotTx.tx_why = by_vox ? 0 : UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
 		gTotTx.tx_refused = gTotTx.tx_why || (!by_vox && !RADIO_StartTx());
 		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
-		else if (!by_vox) {
-			ptt_id_start(1);
-			if (DEBUG_ON)                    /* what keyed it (Sean, 2026-11-27: TX on EXIT and on blowing into the mic) */
+		else {
+			ptt_id_start(1);                 /* the up code also when PTT takes over a VOX transmission */
+			if (DEBUG_ON && !by_vox)                    /* what keyed it (Sean, 2026-11-27: TX on EXIT and on blowing into the mic) */
 				note(ptt_a && ptt_b ? "TX BY PTT-A+B" : ptt_a ? "TX BY PTT-A" : "TX BY PTT-B", COLOR_WARN);
 		}
 	} else if (!ptt && s_ptt_down) {
