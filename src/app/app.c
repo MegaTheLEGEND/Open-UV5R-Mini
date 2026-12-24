@@ -2293,6 +2293,24 @@ static void entry_finish(void)
 	changed();
 }
 
+/* A frequency with 3 decimals or more is taken after ENTRY_DONE_MS without a key. Any other part of an entry is dropped
+ * after ENTRY_DROP_MS, the shortest MENU time-out: while it stays, the radio does not sleep, save, lock or watch the
+ * other side. */
+#define ENTRY_DONE_MS 1500u
+#define ENTRY_DROP_MS 5000u
+
+static void entry_tick(void)
+{
+	if (!s_entry_len)
+		return;
+	if (!s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= ENTRY_DONE_MS)
+		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
+	else if (gAppsUptimeMs - s_entry_t >= ENTRY_DROP_MS) {
+		s_entry_len = 0;
+		changed();
+	}
+}
+
 /* ------------------------------------------------------------------------------------------- tone scan
  * As the stock tone scan: the chip's sub-audio scan, read every 100 ms; a result read twice in a row is kept, in
  * the receive tone, the transmit tone or both by stock setting 0x2B (0 both, 1 receive, 2 transmit). */
@@ -2847,6 +2865,7 @@ static void key_main(KEY_Code_t k)
 			changed();
 		} else if (k == KEY_STAR && !s_mr && !s_entry_dot && s_entry_len <= 4) {
 			s_entry_dot = s_entry_len;       /* the point: "1296*5", "70*1" */
+			s_entry_t = gAppsUptimeMs;
 			changed();
 		} else if (k == KEY_ACT_MENU)
 			entry_finish();
@@ -6018,8 +6037,7 @@ void APP_Tick(void)
 	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */
 	RF_Tick();                           /* the app RF deadline, and the core taking the radio (app/rf.c) */
 	tscan_tick();
-	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
-		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
+	entry_tick();
 	heard_tick();
 	dtmf_tick();
 	cw_tick();

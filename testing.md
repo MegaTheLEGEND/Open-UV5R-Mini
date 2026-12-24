@@ -909,3 +909,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 - [ ] VOX keys the radio, then MENU or a held LAMP while talking: the transmission ends.
 - [ ] VOX keys the radio, then PTT while talking: PTT carries on and ends on release.
 
+## A partly typed channel or frequency is dropped
+
+- [ ] One digit of a channel, or two of a frequency, then no key: after 5 s the entry is gone, and battery save, dual watch and auto lock go on.
+- [ ] A frequency typed with three decimals and a pause is still taken.
