@@ -64,7 +64,10 @@ flash's data sheet; it stays there, so the same app again costs nothing. Every s
 the RAM the apps share, so all of them fit, one at a time. An app that goes on in the background (BITCHAT) is ended when another one
 needs the slot, and started again when no app is open.
 
-- The old copy of an app goes only after the new one is whole: with the power gone at any step one of them is there.
+- An update keeps the app's data sectors (the same number and name).
+- The old copy of an app goes only after the new one is whole: with the power gone at any step one of them is there. The
+  exception is an update that only fits over the old copy: the old one goes first. When there is no room even then, the
+  update is refused and the old app stays.
 - The image's CRC is checked before it is copied, and again as the CPU sees it.
 - After the copy the CPU's cache is told to forget the slot (`FLASH_DropCache`, [RE-NOTES](RE-NOTES.md)).
 - In the menu, BUTTON MAP (ids up to 39) and TASK MANAGER (with a `+`) they are like the others.

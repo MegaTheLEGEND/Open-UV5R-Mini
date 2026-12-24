@@ -936,3 +936,8 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 - [ ] In VFO mode, tune a channel from an app, then V/M: the VFO is as it was.
 - [ ] From a channel, let an app tune a frequency (SPECTRUM): V/M back and forth gives the channel and a sensible VFO.
 - [ ] VFO scan in USB: it moves in the small step shown.
+
+## Updating an app of the external flash
+
+- [ ] Save something in an app, install a newer version of it: the data is there.
+- [ ] With the external flash nearly full, an update that does not fit says no room and the old app still opens.
