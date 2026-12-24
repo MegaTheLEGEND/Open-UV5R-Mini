@@ -222,9 +222,9 @@ static void rds_page(bool full)
 	put_str(p, RDS_PtyName(r->pty));
 	p = put_str(s_r.line[3], "PTYN ");
 	put_str(p, r->ptyn);
-	p = put_str(s_r.line[4], r->tp ? "TP1 " : "TP0 ");   /* "TP1 TA0 MUSIC DI 0001" */
+	p = put_str(s_r.line[4], r->tp ? "TP1 " : "TP0 ");   /* "TP1 TA0 MUSIC DI 0001"; a line is 21 */
 	p = put_str(p, r->ta ? "TA1 " : "TA0 ");
-	p = put_str(p, r->ms ? "MUSIC DI " : "SPEECH DI ");
+	p = put_str(p, r->ms ? "MUSIC DI " : "SPCH DI ");
 	for (int b = 3; b >= 0; b--)
 		*p++ = (char)('0' + ((r->di >> b) & 1u));
 	*p = 0;
