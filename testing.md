@@ -926,3 +926,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 ## Programming with an app open
 
 - [ ] Open an app, read and write the radio with CHIRP: the radio is on the main screen, settings are saved again afterwards, and the home app and app modes work.
+
+## PTT during a VOX transmission
+
+- [ ] VOX keys the radio, then PTT while talking: no beep, and PTT carries on until release.

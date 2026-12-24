@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-24T12:25:00Z', text: 'Fixed: no error beep on PTT while VOX transmits' },
   { at: '2026-12-24T12:20:00Z', text: 'Fixed: programming with an app open now closes the app' },
   { at: '2026-12-24T12:15:00Z', text: 'A held key no longer rewrites the channel at every step' },
   { at: '2026-12-24T12:10:00Z', text: 'Fixed: = actions in dual watch change the right side' },

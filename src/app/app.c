@@ -5999,11 +5999,16 @@ void APP_Tick(void)
 		}
 		light_wake();
 		gTotTx.tot_hit = false;
+#if RADIO_ENABLE_TX
+		bool by_vox = s_vox_tx && RADIO_State() == RADIO_TX;   /* PTT takes it over (vox_tick): nothing to refuse */
+#else
+		const bool by_vox = false;
+#endif
 		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
-		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartTx();
+		gTotTx.tx_refused = gTotTx.tx_why || (!by_vox && !RADIO_StartTx());
 		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
-		else {
+		else if (!by_vox) {
 			ptt_id_start(1);
 			if (DEBUG_ON)                    /* what keyed it (Sean, 2026-11-27: TX on EXIT and on blowing into the mic) */
 				note(ptt_a && ptt_b ? "TX BY PTT-A+B" : ptt_a ? "TX BY PTT-A" : "TX BY PTT-B", COLOR_WARN);
