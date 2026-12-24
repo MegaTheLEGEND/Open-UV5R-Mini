@@ -941,3 +941,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 
 - [ ] Save something in an app, install a newer version of it: the data is there.
 - [ ] With the external flash nearly full, an update that does not fit says no room and the old app still opens.
+
+## An app installed over an old cached copy
+
+- [ ] Open an app of the external flash, install an app into the main flash, restart: it is in the list.

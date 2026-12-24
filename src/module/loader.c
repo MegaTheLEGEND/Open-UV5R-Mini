@@ -70,10 +70,10 @@ void MODULES_Init(void)
 		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
 		if (!MODULES_Good(h))
 			continue;
-		if (h->flags & MOD_F_RUN) {          /* a copy of an app of the shelf: MODULES_Reshelve finds it */
-			a += foot(h) - MAP_UNIT;
+		/* A copy of an app of the shelf: MODULES_Reshelve finds it. Its units are still looked at: an app may have been
+		 * written over part of an old copy, and the copy's header stays good. */
+		if (h->flags & MOD_F_RUN)
 			continue;
-		}
 		add((const AppDef_t *)(uintptr_t)h->def, h, h->id, h->flags);
 		if (!(h->flags & MOD_F_SHARED))
 			ram_init(h);
@@ -297,6 +297,7 @@ static void match(void)                  /* the copies there are, for the apps o
 			break;
 		if (!(h->flags & MOD_F_RUN) || !MODULES_Good(h))
 			continue;
+		/* only a copy that is whole is skipped over: a newer one may lie in an overwritten one's place */
 		for (uint8_t i = 0; i < s_n; i++)
 			if (s_app[i].shelf && !s_app[i].head && s_app[i].id == h->id && SHELF_Stamped(s_app[i].shelf, c_addr(c), &gen)) {
 				s_app[i].head = h;
@@ -305,9 +306,9 @@ static void match(void)                  /* the copies there are, for the apps o
 					s_gen = gen + 1u;
 					best = c + foot(h) / MAP_SECTOR;
 				}
+				c += foot(h) / MAP_SECTOR - 1u;
 				break;
 			}
-		c += foot(h) / MAP_SECTOR - 1u;
 	}
 	s_next = (uint8_t)(best % C_ALL);
 }
