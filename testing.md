@@ -917,3 +917,8 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 ## BUTTON MAP actions during dual watch
 
 - [ ] Dual watch on, = PRESS set to SQUELCH + or POWER: pressed several times, only the side shown changes, and the other side's channel stays as it was.
+
+## A channel is written when the key is let go
+
+- [ ] Channel mode, MENU SQUELCH, hold UP, let go, switch off and on: the channel has the last value.
+- [ ] The same, then another channel and back: the value is there.

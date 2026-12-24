@@ -1751,15 +1751,36 @@ static int channel_write(int n)
 	return CHANNEL_Save((uint16_t)n, &c);
 }
 
-/* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
- * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
- * following the vfo and not the channel". */
+#if SETTINGS_ENABLE_SAVE
+/* A channel's change not written yet. A held key steps a setting about ten times a second, and each write can erase the
+ * 4 KB sector of 128 channels: the record waits here until no key is held (save_tick), or until a channel is loaded.
+ * In .ram2 (.bss is full), which is not cleared at start-up: APP_Init clears it. */
+static struct { bool due; uint16_t n; Channel_t c; } s_chan __attribute__((section(".ram2.chan")));
+
+static void channel_flush(void)
+{
+	if (!s_chan.due)
+		return;
+	s_chan.due = false;
+	(void)CHANNEL_Save(s_chan.n, &s_chan.c);
+}
+#endif
+
+/* In channel mode, squelch, step and modulation changed: into the channel shown, at once or when the key is let go, so
+ * they are that channel's and not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time).
+ * Sean, 2026-12-03: "squelch is following the vfo and not the channel". */
 static void channel_keep_as(bool power)
 {
 #if SETTINGS_ENABLE_SAVE
 	Channel_t c;
 
-	if (!s_mr || s_ch < 0 || !CHANNEL_Load((uint16_t)s_ch, &c))
+	if (!s_mr || s_ch < 0)
+		return;
+	if (s_chan.due && s_chan.n != (uint16_t)s_ch)
+		channel_flush();
+	if (s_chan.due)
+		c = s_chan.c;
+	else if (!CHANNEL_Load((uint16_t)s_ch, &c))
 		return;
 	if (power) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
 		c.low_power = gVfo.power == POWER_LOW;
@@ -1774,7 +1795,11 @@ static void channel_keep_as(bool power)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	(void)CHANNEL_Save((uint16_t)s_ch, &c);
+	s_chan.n = (uint16_t)s_ch;
+	s_chan.c = c;
+	s_chan.due = true;
+	if (s_key_held == KEY_INVALID)
+		channel_flush();
 #else
 	(void)power;
 #endif
@@ -2173,6 +2198,9 @@ static bool channel_set(int n)
 {
 	Channel_t ch;
 
+#if SETTINGS_ENABLE_SAVE
+	channel_flush();                     /* what is read now includes a change still waiting */
+#endif
 	if (n < 0 || !CHANNEL_Load((uint16_t)n, &ch)) {
 		RADIO_Beep(400, 120);
 		return false;
@@ -4569,6 +4597,7 @@ static bool     s_save_due;
 static void save_now(void)
 {
 	s_save_due = false;
+	channel_flush();
 	bool mode_ok = mode_save();          /* private choices must reach flash before the stock fallback */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
@@ -4642,6 +4671,8 @@ static void save_now(void)
 
 static void save_tick(bool busy)
 {
+	if (s_key_held == KEY_INVALID)
+		channel_flush();
 	if (!s_save_due || busy || s_hold_saves || s_key_held != KEY_INVALID)
 		return;
 	save_now();
@@ -4673,6 +4704,9 @@ void APP_Init(void)
 	RF_Init();                  /* .ram2 is not cleared: no stale session at power-on */
 #if RADIO_ENABLE_TX
 	s_vox_tx = false;           /* nor a VOX transmission */
+#endif
+#if SETTINGS_ENABLE_SAVE
+	s_chan.due = false;         /* nor a channel to write */
 #endif
 	APPDATA_Init();             /* nor a stale record owner (app/appdata.c) */
 	SERIALGUARD_Reset();        /* no cable session at power-on (app/serialguard.c) */
@@ -5822,6 +5856,9 @@ void APP_Tick(void)
 		if (p == PROGRAM_IDLE)
 			MON_PUMP();
 		if (p == PROGRAM_DONE_WRITTEN) {
+#if SETTINGS_ENABLE_SAVE
+			s_chan.due = false;          /* the PC's channels, not one still waiting */
+#endif
 			start_from_stock();          /* new channels and settings */
 			if (s_mr && SCAN_Active()) scan_map();
 		}
