@@ -218,7 +218,10 @@ static void info(void)
 		*o++ = ' ';
 		o = phex(o, PATCH_Crc32(0, (const uint8_t *)h, h->size), 8);
 		*o++ = ' ';
-		put(o, MODULES_Name(h));
+		const char *name = MODULES_Name(h);
+		for (unsigned k = 0; k < 16u && name[k]; k++)   /* a damaged module's name may not end */
+			*o++ = name[k];
+		*o = 0;
 		MON_Line(b);
 		o = phex(put(b, "@ver "), h->id, 2);    /* a line of its own: older pages take all of @mod's end as the name */
 		*o++ = ' ';

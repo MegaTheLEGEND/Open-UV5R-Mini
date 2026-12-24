@@ -266,6 +266,7 @@ check:
 	$(PYTHON) tests/battery_full_host.py
 	$(PYTHON) tests/vox_host.py
 	$(PYTHON) tests/app_keys_host.py
+	$(PYTHON) tests/shelf_host.py
 	$(PYTHON) tests/toneword_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/scanskip_host.py

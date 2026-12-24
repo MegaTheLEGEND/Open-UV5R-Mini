@@ -945,3 +945,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 ## An app installed over an old cached copy
 
 - [ ] Open an app of the external flash, install an app into the main flash, restart: it is in the list.
+
+## A removed app after a power cut in its update
+
+- [ ] Cut the power while an app is being updated, restart, delete the app, restart: it does not come back.
