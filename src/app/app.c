@@ -183,6 +183,11 @@ void APP_ModeSay(const char *text, uint16_t color)
 }
 static uint16_t s_tail_ms;     /* transmit still on after PTT was let go */
 static bool     s_eot;         /* the down code is being sent after PTT was let go */
+#if RADIO_ENABLE_TX
+/* A transmission that VOX started (vox_tick). In .ram2 (.bss is full), which is not cleared at start-up: APP_Init
+ * clears it. */
+static bool s_vox_tx __attribute__((section(".ram2.vox")));
+#endif
 
 /* PTT-ID: the up (bit 0) or down (bit 1) code if the channel (in VFO mode setting 0x0B) and the ANI block both ask
  * for it (stock 0x01E507B0 / 0x01E508C2: channel byte 13 bit, then the ANI byte 6 bit). Stock does something else when the channel asks and
@@ -4647,6 +4652,9 @@ void APP_Init(void)
 #endif
 	CRASH_Init();               /* exception handlers, the restart record, a safe start after restarts in a row */
 	RF_Init();                  /* .ram2 is not cleared: no stale session at power-on */
+#if RADIO_ENABLE_TX
+	s_vox_tx = false;           /* nor a VOX transmission */
+#endif
 	APPDATA_Init();             /* nor a stale record owner (app/appdata.c) */
 	SERIALGUARD_Reset();        /* no cable session at power-on (app/serialguard.c) */
 #if APP_FM_ENABLE
@@ -5690,6 +5698,41 @@ static void app_result(AppsResult_t r)
 	}
 }
 
+#if RADIO_ENABLE_TX
+/* VOX (stock setting 0x3A), not while PTT is held, scanning or in a menu, nor before PTT is armed at start-up. VOX
+ * ends only a transmission it started (s_vox_tx), not PTT's tail, roger or PTT-ID, nor an app's. A VOX
+ * transmission that runs into one of these ends, except under PTT, which takes it over. */
+static void vox_tick(bool ptt)
+{
+	bool may = gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN;
+
+	if (RADIO_State() != RADIO_TX || ptt)
+		s_vox_tx = false;                /* it ended some other way, or PTT has it now */
+	if (!may) {
+		if (s_vox_tx) {
+			s_vox_tx = false;
+			RADIO_EndTx();
+		}
+		return;
+	}
+	if (RADIO_State() == RADIO_TX && !s_vox_tx)
+		return;                          /* someone else's transmission */
+	uint16_t a = ADC_Read(ADC_CH_PA1, 1);
+	VoxAction_t v = VOX_Tick(a == 0xFFFFu ? 0 : (uint8_t)(a >> 2), gStock.raw[0x02], gStock.raw[0x20], s_vox_tx,
+	                         APP_TICK_MS);
+
+	if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
+		dw_end();
+		s_vox_tx = RADIO_StartTx();
+		if (s_vox_tx && DEBUG_ON)
+			note("TX BY VOX", COLOR_WARN);
+	} else if (v == VOX_STOP) {
+		s_vox_tx = false;
+		RADIO_EndTx();
+	}
+}
+#endif
+
 void APP_Tick(void)
 {
 	KEY_Code_t k;
@@ -5981,19 +6024,7 @@ void APP_Tick(void)
 	dtmf_tick();
 	cw_tick();
 #if RADIO_ENABLE_TX
-	/* VOX (stock setting 0x3A), not while PTT is held, scanning or in a menu, nor before PTT is armed at start-up */
-	if (gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN) {
-		uint16_t a = ADC_Read(ADC_CH_PA1, 1);
-		VoxAction_t v = VOX_Tick(a == 0xFFFFu ? 0 : (uint8_t)(a >> 2), gStock.raw[0x02], gStock.raw[0x20],
-		                         RADIO_State() == RADIO_TX, APP_TICK_MS);
-		if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
-			dw_end();
-			RADIO_StartTx();
-			if (DEBUG_ON)
-				note("TX BY VOX", COLOR_WARN);
-		} else if (v == VOX_STOP)
-			RADIO_EndTx();
-	}
+	vox_tick(ptt);
 #endif
 	BT_Quiet(RADIO_State() == RADIO_TX);   /* the Bluetooth chip's advertising is heard in the transmitted audio */
 	/* the microphone meter on the bottom line, after the MIC GAIN: the BK4819's voice amplitude (REG_64, which the UV-K5

@@ -902,3 +902,10 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 
 - [ ] A CP2102 K1 cable on V1.0: with no answer after half the wait, the flasher turns DTR and RTS on and the radio answers (the reporter found the radio answers only with them on). The page names PTT-B for V1.0.
 - [ ] A cable that works today (CH340, FTDI, PL2303) still answers at the first ping, with DTR and RTS off.
+
+## VOX ends only its own transmissions
+
+- [ ] VOX on, ROGER and PTT ID (down code) on: after PTT is let go, the code, the roger and the tail are sent in full.
+- [ ] VOX keys the radio, then MENU or a held LAMP while talking: the transmission ends.
+- [ ] VOX keys the radio, then PTT while talking: PTT carries on and ends on release.
+
