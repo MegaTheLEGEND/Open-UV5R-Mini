@@ -268,6 +268,7 @@ check:
 	$(PYTHON) tests/app_keys_host.py
 	$(PYTHON) tests/shelf_host.py
 	$(PYTHON) tests/pcm_host.py
+	$(PYTHON) tests/program_fail_host.py
 	$(PYTHON) tests/toneword_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/scanskip_host.py

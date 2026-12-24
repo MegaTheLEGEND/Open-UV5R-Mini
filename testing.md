@@ -953,3 +953,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 ## App audio
 
 - [ ] An app that plays audio while the wire is sampled (a decoder with sound), 10 minutes: the sound does not stop or repeat.
+
+## CHIRP: a write that fails
+
+- [ ] CHIRP read and write as before: no WRITE FAIL, and the data is there.
