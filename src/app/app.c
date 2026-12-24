@@ -1855,6 +1855,15 @@ static void zone_apply(unsigned z)
 	if (s_mr && SCAN_Active()) scan_map();
 }
 
+/* Leaving VFO mode: the VFO as it is, for V/M to come back to. */
+static void vfo_keep(void)
+{
+	if (!s_mr) {
+		s_vfo_keep[s_active] = gVfo;
+		s_vfo_kept[s_active] = true;
+	}
+}
+
 static void menu_change(int i, int dir)
 {
 	if (i >= M_SET0 && i < M_SETEND) {
@@ -1917,10 +1926,9 @@ static void menu_change(int i, int dir)
 		return;
 	case M_MEM: {
 		static int16_t ch_last[2] = { -1, -1 };   /* the channel each side was on before VFO mode (1.0.20: always 1) */
-		if (!s_mr) {
-			s_vfo_keep[s_active] = gVfo;
-			s_vfo_kept[s_active] = true;
-		} else
+		if (!s_mr)
+			vfo_keep();
+		else
 			ch_last[s_active] = (int16_t)s_ch;
 		s_mr = s_xf_ok && !s_mr;
 		if (s_mr) {
@@ -1937,6 +1945,7 @@ static void menu_change(int i, int dir)
 		} else {
 			gVfo.tx_freq = 0;
 			gVfo.rx_only = false;
+			s_mode[s_active] = s_vfo_mode[s_active];
 		}
 		break;
 	}
@@ -2554,7 +2563,7 @@ static bool scan_next(void)
 	}
 	/* The whole receive range, one end to the other and round again, stepping over the gap (Sean, 2026-12-16: a VFO
 	 * scan is not held in a part of it), or between SCAN FROM and SCAN TO when they are set (issue 137). */
-	uint32_t slo = 0, shi = 0, st = RADIO_Steps[gVfo.step], f = gVfo.freq - gVfo.freq % st;
+	uint32_t slo = 0, shi = 0, st = RADIO_Step(), f = gVfo.freq - gVfo.freq % st;
 	bool ranged = scan_range(&slo, &shi);
 
 	if (ranged && (gVfo.freq < slo || gVfo.freq > shi))
@@ -3012,6 +3021,7 @@ bool APP_TuneChannel(int n)              /* 0-based; false if the slot is empty 
 {
 	if (!s_xf_ok || n < 0 || n >= (int)CHANNEL_COUNT || CHANNEL_Next(n - 1, +1) != n)
 		return false;
+	vfo_keep();
 	s_mr = true;
 	channel_show(n);
 	return true;
@@ -3040,12 +3050,13 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 
 	if (!FREQ_OK(f))
 		return false;
+	if (ch < 0 && s_mr)
+		menu_change(M_MEM, 0);           /* the VFO as it was, then the copy on it */
 	gVfo.freq = f;
 	gVfo.tx_freq = 0;
 	gVfo.rx_only = false;
 	gVfo.rx_tone = gVfo.tx_tone = tone;
 	if (ch < 0) {
-		s_mr = false;
 		s_ch = -1;
 		if (f % RADIO_Steps[gVfo.step])
 			gVfo.step = f % 250u ? 2 : 0;    /* 6.25 or 2.5 kHz */
@@ -3054,6 +3065,7 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 #if SETTINGS_ENABLE_SAVE
 	if (s_xf_ok && ch < (int)CHANNEL_COUNT && channel_write(ch) == 0) {
 		gVfo = keep;
+		vfo_keep();
 		s_mr = true;
 		channel_show(ch);
 		return true;
@@ -3614,7 +3626,8 @@ static void app_close(AppsResult_t r)
 	TEXT_End();                          /* a field it was typing in is gone */
 	app_leave(a);
 	if (r == APPS_TUNE) {                /* the VFO on that frequency (VFO mode, no shift) */
-		s_mr = false;
+		if (s_mr)
+			menu_change(M_MEM, 0);
 		s_ch = -1;
 		gVfo.tx_freq = 0;
 		gVfo.rx_only = false;
@@ -3622,6 +3635,7 @@ static void app_close(AppsResult_t r)
 		RADIO_Apply();
 		go(SCREEN_MAIN);
 	} else if (r == APPS_CHANNEL && gAppsChannel >= 0) {
+		vfo_keep();
 		s_mr = true;
 		channel_show(gAppsChannel);
 		go(SCREEN_MAIN);
@@ -5967,7 +5981,8 @@ void APP_Tick(void)
 		if (tunes) {
 			/* the spectrum: transmit where it is tuned, on the selected side, whichever PTT (Sean, 2026-11-24) */
 			if (gAppsTune && gAppsTune != gVfo.freq) {
-				s_mr = false;
+				if (s_mr)
+					menu_change(M_MEM, 0);
 				s_ch = -1;
 				gVfo.tx_freq = 0;
 				gVfo.rx_only = false;
