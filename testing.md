@@ -957,3 +957,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 ## CHIRP: a write that fails
 
 - [ ] CHIRP read and write as before: no WRITE FAIL, and the data is there.
+
+## DTMF after a closed squelch
+
+- [ ] Receive a DTMF code right as a transmission starts: the first digit is there.

@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-24T12:55:00Z', text: 'Fixed: a false DTMF digit when the squelch opens' },
   { at: '2026-12-24T12:50:00Z', text: 'Programming shows WRITE FAIL if the flash refuses' },
   { at: '2026-12-24T12:45:00Z', text: 'Fixed: app sound could jam' },
   { at: '2026-12-24T12:40:00Z', text: 'Fixed: a newly installed app could be missing after restart' },
