@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-24T12:45:00Z', text: 'Fixed: app sound could jam' },
   { at: '2026-12-24T12:40:00Z', text: 'Fixed: a newly installed app could be missing after restart' },
   { at: '2026-12-24T12:35:00Z', text: 'App updates keep the app\'s data; no room keeps the old app' },
   { at: '2026-12-24T12:30:00Z', text: 'Fixed: V/M after an app tunes, and USB VFO scan steps' },

@@ -949,3 +949,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 ## A removed app after a power cut in its update
 
 - [ ] Cut the power while an app is being updated, restart, delete the app, restart: it does not come back.
+
+## App audio
+
+- [ ] An app that plays audio while the wire is sampled (a decoder with sound), 10 minutes: the sound does not stop or repeat.
