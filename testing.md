@@ -913,3 +913,7 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 
 - [ ] One digit of a channel, or two of a frequency, then no key: after 5 s the entry is gone, and battery save, dual watch and auto lock go on.
 - [ ] A frequency typed with three decimals and a pause is still taken.
+
+## BUTTON MAP actions during dual watch
+
+- [ ] Dual watch on, = PRESS set to SQUELCH + or POWER: pressed several times, only the side shown changes, and the other side's channel stays as it was.

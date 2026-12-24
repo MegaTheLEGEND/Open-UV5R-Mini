@@ -4893,10 +4893,15 @@ static void key_action(uint8_t a)
 #endif
 }
 
-/* the action of a BUTTON MAP key, with its shortcut */
+/* the action of a BUTTON MAP key, with its shortcut. It comes later than the key (a hold, or the wait for a second
+ * press), when dual watch may be on the other side again: back to the active side first, so that it is not the other
+ * side's settings that change and go into the channel shown. */
 static void key_do(int k)
 {
 	uint8_t a = s_key_act[k];
+
+	if (a != KA_LAMP)
+		dw_end();
 
 	if (a >= KA_APP0 && s_key_sub[k]) {
 		const AppDef_t *app = MODULES_Find((uint8_t)(a - KA_APP0));
@@ -4939,9 +4944,10 @@ static void eq_tick(bool ptt)
 	if (down && taps == 1 && !held && ms >= EQ_HOLD_MS) {
 		held = true;
 		taps = 0;
-		if (s_key_act[K_EQHOLD] == KA_MONITOR)
+		if (s_key_act[K_EQHOLD] == KA_MONITOR) {
+			dw_end();
 			RADIO_Monitor(true);         /* open while held */
-		else
+		} else
 			key_do(K_EQHOLD);
 	}
 	if (!down && held) {
