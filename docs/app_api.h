@@ -241,8 +241,11 @@ void APP_ModeSay(const char *text, uint16_t color);
 void APP_Notify(void);                   /* an app has news: the screen on, the green LED three times fast, and the envelope in the top bar
                                           * until it is opened, if it runs in the background */
 /* From an app's leave(): it goes on in the background. tick(true) each tick, tick(false) when Bluetooth or the scratch RAM is needed by
- * others: let go of it. At most 256 bytes of RAM are kept; nothing that interrupts use may be there (gBtRaw.own). Opened again: enter(),
- * with the RAM as it was. false: it can't */
+ * others: let go of it. Up to 256 bytes of RAM are kept aside; nothing that interrupts use may be there (gBtRaw.own). An app with more keeps its
+ * RAM where it is, and ends (tick(false)) when an app that uses the same RAM opens. One that is to stay running has
+ * #define APP_RESIDENT 1: its RAM is its own (module/map.h MAP_RES_RAM, a system with classic Bluetooth), up to 12 KB,
+ * and no other app opening ends it. It must not take the scratch RAM, which the others use. Opened again: enter(), with the RAM as it
+ * was. false: it can't */
 bool APP_Background(void (*tick)(bool run));
 /* DTMF D, three digits, D, heard on the main screen opens the ptt_stays app whose name makes those digits (app.c app_code; textcore.c sends it) */
 void        APP_TimerSet(uint8_t which, const AppTimer_t *t);   /* frozen */
@@ -331,6 +334,11 @@ bool BT_Raw(bool on);   /* frozen */
 /* one ACL packet of up to 27 bytes (first: it starts an L2CAP frame). 1: on its way, 0: no room now, -1: no link.
  * Nothing to send (len 0): only whether there is one */
 int  BT_AclSend(const uint8_t *data, uint16_t len, bool first);
+/* Classic Bluetooth for apps (BT_CAP_CLASSIC): the controller takes standard HCI. An app that has called BT_Raw(true) gets the events and
+ * the ACL packets in gBtRaw.evt and gBtRaw.acl, and sends with this: type 1 a command (opcode, length, parameters), 2 ACL data (handle and
+ * flags, length, data). 0: taken, -1: not on, not there in this build, or a command this controller has no call for. The host side (L2CAP, SDP, RFCOMM, pairing) is the app's. */
+int  BT_HciSend(uint8_t type, const uint8_t *packet, uint16_t len);
+void BT_ClassicLink(int (*send)(const uint8_t *data, uint16_t len), void (*tick)(void));
 /* the controller's calls for that. conn: interval (1.25 ms), latency, timeout (10 ms), 2 bytes each; addr: its type and 6 bytes, least
  * significant first. malloc, while Bluetooth is on, is from its heap: free it again (it is gone when Bluetooth goes off) */
 int   ll_hci_create_conn(const uint8_t *conn, const uint8_t *addr);   /* frozen */
@@ -445,6 +453,7 @@ uint32_t FMRX_PcmQueued(void);   /* frozen */
 void     FMRX_PcmStop(void);   /* frozen */
 void     FMRX_Close(void);                  /* also takes the tap off */   /* frozen */
 void     FMRX_Tap(FmrxTap_t f);   /* frozen */
+void     FMRX_Mirror(FmrxMirror_t f);
 /* true when the receiver was stopped because its interrupt came far too often (FMRX_Open then returns false):
  * on Sean's radio (2026-11-25) it came every 240 us instead of 853 and left no time for the keys, the screen or the
  * power switch, so it is switched off rather than freezing the radio */
@@ -477,7 +486,7 @@ unsigned AX25_BuildUi(uint8_t *out, unsigned max, const char *dst, const char *s
 unsigned AX25_ToText(const uint8_t *frame, unsigned len, char *out, unsigned max);   /* frozen */
 
 /* ==== radio/fskrx.h ==== */
-void FSKRX_Start(uint8_t mode);   /* frozen */
+void FSKRX_Start(uint8_t mode);          /* 0, 1 or 2 (another value: 0) */   /* frozen */
 void FSKRX_Stop(void);   /* frozen */
 /* Every main-loop tick. Returns the length of an AX.25 frame just received (FCS left off) and sets *frame. */
 unsigned FSKRX_Poll(const uint8_t **frame);   /* frozen */
