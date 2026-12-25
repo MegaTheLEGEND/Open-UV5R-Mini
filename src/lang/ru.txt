@@ -129,7 +129,7 @@
 #define TR_APPS_PLUSSYS "ПРИЛ.+СИС."
 #define TR_ASK "СПРОСИТЬ"
 #define TR_FULL_0_0V "ПОЛН. 0.0V"
-#define TR_MENU "MENU"
+#define TR_MENU "МЕНЮ"
 #define TR_AFTER_ITEMS " ПУНКТ"
 #define TR_RESET_ASK "СБРОС?"
 #define TR_MENU_YES_EXIT_NO "MENU ДА    EXIT НЕТ"
