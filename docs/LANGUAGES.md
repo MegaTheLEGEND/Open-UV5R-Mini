@@ -12,7 +12,8 @@ The firmware's screens can be built in English, Spanish, German, Polish or Czech
 
 Choose it on the web page ("Screen language", also in Radio options) or with `make UI_LANGUAGE=1`.
 
-The Spanish, German, Polish and Czech words are machine written. A speaker of each language should check them.
+The Spanish, German, Polish and Czech words are machine written. A Czech speaker has read the Czech ones; a speaker of
+each of the others should check them.
 
 ## What is translated
 

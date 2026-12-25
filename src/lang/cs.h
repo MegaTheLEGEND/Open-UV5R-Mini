@@ -1,4 +1,4 @@
-/* Čeština. Machine written: not yet checked by a Czech speaker.
+/* Čeština. Machine written, the words read through by a Czech speaker; not yet seen on a radio.
  * TR_DELETE and TR_ERASE stay English: updater.c compares them with the label the PC sends. */
 #define TR_OFF "VYP"
 #define TR_ON "ZAP"
