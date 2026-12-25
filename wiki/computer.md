@@ -5,11 +5,11 @@ Most things that do not fit on a 128 by 128 screen happen in a browser. The page
 
 | Tab | What it is for |
 | --- | --- |
-| Build and flash | Pick the version, the apps and the features, build the firmware, and flash it over the K1 cable |
-| Apps | See what the radio has, install, update and delete apps, with or without a radio connected |
+| Build and flash | Pick the version, the apps, the screen language and the features, build the firmware, and flash it over the K1 cable |
+| Apps | See what the radio has, install, update and delete apps, open an app on the radio, and the radio options, with or without a radio connected |
 | Make | Write an app in C, build it in the browser, put it in the radio |
 | Tools | The radio's settings and its power-on picture, by cable or Bluetooth |
-| Remote | The radio's screen on the computer, and its keys |
+| Remote | The radio's screen on the computer, its keys, and a page for an open app |
 
 ## Flashing
 
@@ -22,6 +22,15 @@ nothing outside the app area and the loader slot may be written.
 Connect the radio over the cable, or over Bluetooth with BT SERIAL, and the page says which apps the
 radio has and which of them have a newer version. Apps install without flashing: see
 [Updates](updates.md).
+
+**Radio options** on the Apps page shows the switches the radio's system was built with, and sends a
+change as a system update. The screen language is one of them: English, Spanish, German, Polish, Czech,
+Russian, Italian or French. It changes the radio's own screens, not apps. Screen text sent to the PC or phone follows the same
+language, in UTF-8. The build page has the same Screen language choice.
+
+**Open** on an installed app starts it on the radio. An app from UV-5R-Mini-Apps can have a page of its
+own; the page appears on the web page while the app is open and closes when it is left. DECK and WEB DEMO
+are examples.
 
 ## The CPS: channels and zones
 

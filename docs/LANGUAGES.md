@@ -24,7 +24,7 @@ The menu, the main screen's messages, the help pages and the firmware's own scre
 radio, update and so on).
 
 Not translated: the core image (update mode), apps from the apps repository, preset text messages and Morse sent over
-the air, key names (MENU, EXIT, PTT), and the replies the radio sends over the cable or Bluetooth.
+the air, key names (MENU, EXIT, PTT), and the monitor's own reply lines (`@ok`, `@err`, `screen ...`).
 
 ## Fixing a word
 
@@ -39,7 +39,9 @@ Edit its line in `src/lang/es.h`, `de.h`, `pl.h`, `cs.h`, `it.h`, `fr.h` or `ru.
 ## Adding a language
 
 Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/lib/features.js` and
-`web/tools/mksite.py`. `UI_LANGUAGE` has three bits in the build-settings code (`web/lib/cfg.js`, `Makefile`), so 8 to 15 are free: `UI_LANGUAGE_BITS` in `features.mk` says how many bits each version used.
+`web/tools/mksite.py`. `UI_LANGUAGE` takes the number of bits in `UI_LANGUAGE_BITS` in `features.mk` (4 now) in the
+build-settings code (`web/lib/cfg.js`, `Makefile`): values 0 to 15 fit, so 8 to 15 are free (an older version used 3
+bits). One image holds one language.
 
 ## Limits
 
@@ -47,6 +49,8 @@ Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/
 - The fonts have the accented letters of Western Europe, of Polish and of Czech, and the Russian capitals, in every build. They have no inverted question or exclamation marks.
 - Where code writes digits into a word, it must take the place from the word's length (`sizeof`), not a fixed number.
 - The Russian words are stored one byte a letter, so a line holds 21 of them. `ru.h` is made from `ru.txt`.
+- In the Russian build the second side is shown as the Cyrillic Be (`Б`) in the side badge, the A/B value and `SHOW B AS`, and the menu title is `МЕНЮ`; side A looks the same as in English.
+- Screen text sent to the PC or phone over the link is UTF-8 in every language. The Russian build converts its one-byte Cyrillic before it sends.
 
 ## Screens
 

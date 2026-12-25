@@ -16,10 +16,16 @@ An app can also be deleted on the radio: hold `EXIT` on it in the APPS or BLUETO
 `DELETE?` shows, then press `MENU`. A deleted built-in app comes back with a full cable update, or with
 Install on the Apps page when that version carries it as an app.
 
+**Radio options** on the Apps page shows the switches the radio's system was built with. Change one, choose
+**Save and send**, and confirm with `MENU` on the radio: it restarts with the new system. **Open** on an
+installed app starts it on the radio; if the app has a web page of its own, DECK and WEB DEMO in
+UV-5R-Mini-Apps do, its page opens on the web page and closes when the app is left.
+
 ## Where apps live
 
 Apps flashed with the firmware sit in the main flash. Apps installed later go into the external flash,
-which holds up to 64 of them in about a megabyte, so the main flash keeps its room for the system. The
+which holds up to 64 of them in about a megabyte, so the main flash keeps its room for the system. Each app
+also has two 4 KB sectors for its own saved data, up to 4076 bytes. The
 processor cannot run code from the external flash: opening an app copies it into a slot and runs it
 from there, in well under a second. The same app again costs nothing.
 

@@ -1,7 +1,7 @@
 # Classic Bluetooth: a small framework in the system, the rest as apps
 
 Status (2026-12-22): the controller is our own (`src/platform/jl_sdk/bt_ctl.c`, [BT-BASEBAND.md](BT-BASEBAND.md)). It was seen working on one radio with a Windows PC by the assistant that wrote it (inquiry, page, PIN pairing, encryption, SPP echo). **No person has confirmed any of it, and nothing was tried with a phone.** The system part is off by
-default (`ENABLE_BT_CLASSIC=0`). Branch `bt-classic-small`.
+default (`ENABLE_BT_CLASSIC=0`). Merged in PR #198.
 
 ## Off by default, a switch on the web builder (2026-12-24)
 

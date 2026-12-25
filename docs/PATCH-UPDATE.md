@@ -10,9 +10,10 @@ emulator only. What is left to try: [testing.md](../testing.md).
 ## Changing switches
 
 On the Apps page, under System, **Radio options** shows the `features.mk` switches of the chosen version, ticked as the
-radio was built (from the code in its build name, or this browser's own build of it). **Save and send** builds that
-version with the choices and sends what changed, as Update system does. It lists what the flash page's Features
-section lists (`web/lib/switches.js` draws both); apps are added and removed on the Apps page itself.
+radio was built (from the code in its build name, or this browser's own build of it). If the page cannot tell how the
+radio was built, it warns and shows the defaults; check them all. **Save and send** builds that version with the choices
+and sends what changed, as Update system does. It lists what the flash page's Features section lists
+(`web/lib/switches.js` draws both); apps are added and removed on the Apps page itself.
 
 ## The image's parts
 
@@ -62,9 +63,9 @@ flash keeps room for the system and new built-in apps. (Sean asked, 2026-11-30.)
 | --- | --- |
 | Where | `0x100000`–`0x200000`, 4 KB sectors. Blank on the radio whose dump was looked at; if it isn't, the radio says `memory in use` and leaves it alone until its owner erases it (below) |
 | First sector | `UV5R-MINI APPS1`: it is ours |
-| An app | whole sectors: a page with its header (`ShelfHead_t`, written last, with a CRC), then the image as a module |
-| How many | 32, 1020 KB |
-| Kept for other things | `0xC9000`–`0x100000`, 220 KB, for data of features to come |
+| An app | whole sectors: a page with its header (`ShelfHead_t`, written last, with a CRC), then the image as a module, then two 4 KB data sectors for its own record (up to 4076 bytes, `SYS_FEATURE_STORE` revision 2) |
+| How many | up to 64, 1020 KB (255 sectors) |
+| System patch stage | `0xC9000`–`0x100000`: a 4 KB marker, then the 216 KB stage (see the table above) | an update |
 
 **An area that isn't ours.** Another firmware can leave data there. One NRFB radio had 30 sectors of it (2026-12-21): another
 firmware's overlay modules (`OVL2` at the start of each, 32 KB apart from `0x140000`), and its settings and FM presets near

@@ -132,7 +132,7 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 | `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
 Write text as usual, in UTF-8: every text function reads it. Small letters are drawn as capitals. The fonts have ASCII
-the accented letters of Western Europe (Latin-1) the Polish and Czech letters and the Russian ones; anything else shows as `?`. An accented letter is two bytes in a
+the accented letters of Western Europe (Latin-1), the Polish and Czech letters, and the Russian ones; anything else shows as `?`. An accented letter is two bytes in a
 buffer and one column on the screen. To centre text, count its columns with
 `FONT_Length()` (`ui/font.h`), not its bytes. A system from before this shows `?` for them.
 
@@ -262,10 +262,13 @@ round those checks, so don't. You are the one who is on the air.
 | `BT_AclSend(data, len, first)` | one Bluetooth ACL packet of up to 27 bytes (`#include "bt/bt.h"`): 1 on its way, 0 no room, -1 no link | `BT_AclSend((const uint8_t *)buf, 20, true);` |
 | `BT_HciSend(type, packet, len)` | a standard HCI packet to the Bluetooth controller (`#include "bt/bt.h"`): type 1 a command, 2 ACL data; 0 taken, -1 no. For classic Bluetooth, with `BT_Raw(true)` and `gBtRaw.evt`/`gBtRaw.acl` for what comes back; only in a system built with `ENABLE_BT_CLASSIC` (`BT_Caps() & BT_CAP_CLASSIC`; docs/BLUETOOTH-CLASSIC.md) | `BT_HciSend(1, cmd, 4);` |
 | `BT_ClassicLink(port, pump)` | an app's classic serial link for `BT_Send` and the programming over it, and a function the system's main loop calls on every pass (`bt/bt.h`); `BT_ClassicLink(0, 0)` ends it. Only in a system built with `ENABLE_BT_CLASSIC` | `BT_ClassicLink(0, pump);` |
-| `APP_AtBoot(set)` | start this app in the background at power-on (one app at a time): 1 on, 0 off, -1 ask. Returns bit 0: on for this app; bit 1: this is that start, with no screen (`app/apps.h`). Waits while a home app is open |
+| `APP_AtBoot(set)` | start this app in the background at power-on (one app at a time): 1 on, 0 off, -1 only ask. Returns bit 0: on for this app; bit 1: this is that start, with no screen (`app/apps.h`). Waits while another app, including a home app, is open; a safe start or safe mode skips it |
 | `FMRX_Mirror(f)` | a copy of the sound the radio makes, for an app that sends it elsewhere (`platform/jl_sdk/fmrx.h`): the function gets `src`, `x` and `n`: the FM radio's sound as `n` left and right pairs at 37 500 a second (`FMRX_MIRROR_FM`, in the FM interrupt) and the key beeps as `n` samples at 48 000 a second (`FMRX_MIRROR_BEEP`, from the main loop). `FMRX_Mirror(0)` ends it, and an app must do that when it leaves | `FMRX_Mirror(mirror_cb);` |
 | `malloc(n)` | a block from the app's own heap (`APP_Malloc`), given back when the app closes; the declaration is in `bt/bt.h` | `char *p = malloc(64);` |
 | `free(p)` | gives it back | `if (p) free(p);` |
+
+An app of the apps repository can also have a web page of its own ([WEB-APPS](WEB-APPS.md)); pages are only for apps in
+that repository.
 
 ### The feature tables, member by member
 
@@ -624,7 +627,7 @@ and writes them.
 
 The colors and the two font slots are kept in the radio's external flash and survive a restart. An app that was built into the system, or
 installed from the page, keeps the colors it was written with: its own `COLOR_*` are the defaults, not the radio's.
-Holding EXIT at power-on starts with the defaults and leaves the record alone.
+Holding EXIT at power-on starts safe mode with the default colors and leaves the record alone.
 
 ### The home screen, and the settings
 
@@ -636,8 +639,7 @@ is the example (`simplehome/simplehome.c`). [docs/HOME-APPS.md](HOME-APPS.md) ha
   the system asks `SET AS HOME?`; MENU says yes and EXIT no. The app cannot set itself. MENU, SYSTEM, `HOME APP` changes
   it later, or goes back to `NORMAL`.
 - **As the home screen.** It opens at power-on, and closing another app returns to it. If it returns `APPS_EXIT`,
-  the radio's menu opens, and leaving the menu returns to the app. If the app is deleted or needs a newer system, the
-  normal screen is back. `EXIT` held at power-on starts the normal screen for that run, whatever the app does.
+  the radio's menu opens, and leaving the menu returns to the app. If the app is deleted or needs a newer system, the normal screen is back. `EXIT` held at power-on starts safe mode (normal screen, receive and transmit off) for that run, whatever the app does.
 - **The settings.** A setting is found by its name: walk `sections()` and `row(sec, r)`, read each with `get(id, &row)`,
   and keep the ids of the names the app wants. The ids do not change between versions. `put` is the same write the web
   page's settings tab does, so a value is checked and saved the same way.

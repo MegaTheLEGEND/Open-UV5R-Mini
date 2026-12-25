@@ -3,6 +3,11 @@
 The radio's processor is a Bluetooth chip. Our firmware uses its own controller library for Bluetooth
 LE, run from the main loop, so Bluetooth costs power only while an app uses it.
 
+Classic Bluetooth (headphones, speakers and a serial port) is a small separate base behind `ENABLE_BT_CLASSIC`, off
+by default. Apps use it with standard HCI. It was seen by the assistant with a PC and an ESP32
+speaker, not confirmed by a person and not tried with a phone.
+[Classic Bluetooth](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/BLUETOOTH-CLASSIC.md).
+
 ![The Bluetooth section of the menu](img/menu.png)
 
 ## The BLUETOOTH section

@@ -33,6 +33,9 @@ was a reference for the BK4819's registers, no code was copied. What has been tr
 | Remote control | `src/app/monitor.c` | the PC reads the screen and state and presses keys over the cable or Bluetooth ([below](#remote-control-from-the-pc)) |
 | Update mode | `src/update/update_radio.c` | kept: PTT-A + `=` at power-on |
 
+An app can start in the background at power-on with `APP_AtBoot` (one app at a time; a safe start or safe mode skips it).
+Classic Bluetooth is a separate base, off by default (`ENABLE_BT_CLASSIC`; [BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)).
+
 Settings are kept the stock way (`ENABLE_SAVE`, on): at power-on the app reads the stock app's own settings: the
 squelch, key beep, each side's VFO (frequency, tones, power, width, step, shift) and channel, and our own extra bytes
 (volume, FM station, APRS settings). Each side keeps its own squelch (MENU → SQUELCH, the side's own settings, or
@@ -48,6 +51,16 @@ own stock channels: UP/DOWN go through the filled slots, three digits pick a cha
 frequencies, RX and TX tones (CTCSS or DCS), power and width are used. Checked against a dump of one radio on the PC: 76 channels
 decoded with their names. If the external flash doesn't answer, MEMORY stays on VFO and the status bar shows a red
 warning triangle.
+
+## Screen language and accented letters
+
+The radio's own screens can be built in English, Spanish, German, Polish, Czech, Russian, Italian or French with
+`UI_LANGUAGE` (one language per image; chosen on the web page as "Screen language", also in Radio options). Menu items,
+main-screen messages, help pages and the firmware's own screens are translated; the core update mode, apps from the apps
+repository, preset text messages, key names and the monitor's own reply lines are not. Screen text sent over the link is UTF-8,
+and in the Russian build the second side shows as the Cyrillic Be. The built-in fonts have the accented letters
+of Western Europe, of Polish and of Czech, and the Russian capitals, in every build; an accented letter is two bytes in a
+buffer and one column on the screen. [LANGUAGES](LANGUAGES.md).
 
 ## Keys
 
@@ -85,6 +98,11 @@ firmwares do the same thing in software only: they lift the limits. Above 660 MH
 only strong signals are heard, and the radio never transmits there, whatever the TX LOCK says. Frequencies from 1000 MHz on
 can't be saved (stock's channel and VFO records hold eight digits), and the VFO scan stays within 18–660 MHz.
 
+Held at power-on: **EXIT** starts safe mode. It is a safe start with receive and transmit off (both sides show `SAFE MODE`,
+PTT says `NO TX: SAFE MODE`), the FM radio and home or boot app off, the default colors, and no app mode (MODULATION); a
+mode that would restart the radio says `MODE OFF: SAFE START`. Menu settings and BLUETOOTH changes are saved and apply at the
+next normal start, so MODULATION can be set back to FM there.
+
 In builds with `ENABLE_KEYTEST=1`: hold A/B, V/M or the flashlight key at power-on (PTT not held) to open KEY TEST.
 
 ## Typing text
@@ -110,7 +128,8 @@ and `. / + # * ( )`. While typing, `#` is the field's F, not the radio's F.
 
 The [web page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#remote) shows the radio's screen and presses its keys. From a program, the radio answers
 text commands on the cable while it runs (`src/app/monitor.h`): the screen's text, its state, key presses, BK4819 reads, and the open app's own
-commands. Memory and register writes are only in builds with `ENABLE_DEBUGGING=1`. CHIRP still works on the same cable: a monitor command is a line that starts with `!`.
+commands. Memory and register writes are only in builds with `ENABLE_DEBUGGING=1`. CHIRP still works on the same cable: a monitor command is a line that starts with `!`. `!open NAME` opens an installed app
+of that name; an app of the apps repository can have a web page shown by the web page while it is open ([WEB-APPS](WEB-APPS.md)).
 
 1. Plug in the cable and switch the radio on.
 2. Start the monitor (it owns the COM port): `python tools/radiomon.py serve --port COM7`.
