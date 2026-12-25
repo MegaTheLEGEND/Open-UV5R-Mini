@@ -153,6 +153,14 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] All fifteen of ours installed; TASK MANAGER: both bars, the apps with +, MENU opens one
 - [ ] Power switched off while an app is being sent, and while one is opened: the radio starts, the app is the old or the new one, or says so
 - [ ] The page: an app changed in UV-5R-Mini-Apps is offered within ten minutes
+
+Erasing an apps area another firmware left data in (a radio that says `memory in use` for every app):
+
+- [x] The Apps page shows the box "Apps can't be installed yet" after the install fails (NRFB V0.05, 2026-12-22)
+- [x] **Erase the old data** stays off until the box is ticked; the radio shows ERASE with its warning; EXIT: nothing erased, the page says so (NRFB V0.05, 2026-12-22)
+- [x] MENU on the radio: erased; an app then installs and opens (NRFB V0.05, 2026-12-22)
+- [x] Channels, settings, the power-on picture, and the calibration (power, squelch) are as before (NRFB V0.05, 2026-12-22)
+- [ ] `tools/radio_update.py scan`, `save FILE` and `clear` over the cable do the same
 - [ ] An app over 16 KB (RX-P25 1.1, 38 KB) installs from the page and opens (from the big slot); then CALC, then it again: each the right one
 - [ ] A system update with a big app installed: afterwards it opens again (it is copied back into the slot)
 

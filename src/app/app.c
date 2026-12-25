@@ -2633,6 +2633,7 @@ void APP_Scan(int dir)
 }
 
 int  APP_Scanning(void) { return !SCAN_Active() ? 0 : SCAN_Holding() ? 2 : 1; }
+const char *APP_Dtmf(void) { return s_dtmf; }   /* dtmf_tick's: what the main screen's bottom line shows (app/menu.h) */
 bool APP_IsHome(void) { return home_open(); }
 
 /* The squelch held open while the key just pressed stays down (eq_tick ends it at the let-go): an app's MONITOR key */
