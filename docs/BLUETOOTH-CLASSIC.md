@@ -3,10 +3,10 @@
 Status (2026-12-22): the controller is our own (`src/platform/jl_sdk/bt_ctl.c`, [BT-BASEBAND.md](BT-BASEBAND.md)). It was seen working on one radio with a Windows PC by the assistant that wrote it (inquiry, page, PIN pairing, encryption, SPP echo). **No person has confirmed any of it, and nothing was tried with a phone.** The system part is off by
 default (`ENABLE_BT_CLASSIC=0`). Branch `bt-classic-small`.
 
-## Now on by default (2026-12-24)
+## Off by default, a switch on the web builder (2026-12-24)
 
-`ENABLE_BT_CLASSIC=1` is the default, with a switch on the web builder. The sections below that say "off by default"
-and give the 3 KB packet pools are history. Measured on the NRF debug build, classic on against off:
+`ENABLE_BT_CLASSIC=0` is the default. The web builder has a switch for it, and `make ENABLE_BT_CLASSIC=1` builds it in.
+The sections below that give the 3 KB packet pools are history. Measured on the NRF debug build, classic on against off:
 
 | What | Cost |
 | --- | --- |

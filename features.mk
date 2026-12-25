@@ -98,7 +98,7 @@ ENABLE_BT_PAIRED_ONLY ?= 1
 # Classic Bluetooth, for apps that use headphones, speakers (AUDIO LINK) or a serial port: the controller and a way for
 # apps to send it standard HCI (BT_HciSend). About 25 KB of the system's room. It starts only when an app asks for it
 # (docs/BLUETOOTH-CLASSIC.md). Needs ENABLE_BT_LE.
-ENABLE_BT_CLASSIC   ?= 1
+ENABLE_BT_CLASSIC   ?= 0
 ifeq ($(ENABLE_BT_LE),1)
 ifneq ($(ENABLE_APP_FM),1)
 $(warning ENABLE_BT_LE needs ENABLE_APP_FM (its glue and libraries); Bluetooth is left out)
