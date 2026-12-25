@@ -6766,7 +6766,7 @@ bool SETLIST_Get(int id, SetRow_t *o)
 		if (on)
 			copy_text(put_num(o->buf, (unsigned)((id == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
 		else
-			copy_text(o->buf, TR_ALL, 4);
+			copy_text(o->buf, TR_ALL, sizeof TR_ALL);
 		break;
 	}
 	case M_NAME: case M_CHNAME:
