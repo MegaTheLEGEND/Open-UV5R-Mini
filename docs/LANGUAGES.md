@@ -39,7 +39,7 @@ Edit its line in `src/lang/es.h`, `de.h`, `pl.h`, `cs.h`, `it.h`, `fr.h` or `ru.
 ## Adding a language
 
 Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/lib/features.js` and
-`web/tools/mksite.py`. `UI_LANGUAGE` has three bits in the build-settings code (`web/lib/cfg.js`, `Makefile`), and all eight values are taken: a ninth language needs another bit.
+`web/tools/mksite.py`. `UI_LANGUAGE` has three bits in the build-settings code (`web/lib/cfg.js`, `Makefile`), so 8 to 15 are free: `UI_LANGUAGE_BITS` in `features.mk` says how many bits each version used.
 
 ## Limits
 

@@ -16,6 +16,10 @@ export function parseFeatures(text) {
       if (item.name === 'UI_LANGUAGE') item.values = { 0: 'English', 1: 'Español', 2: 'Deutsch', 3: 'Polski', 4: 'Čeština', 5: 'Русский', 6: 'Italiano', 7: 'Français' };
       out.push(item);
       comment = [];
+    } else if (/^[A-Z_][A-Z0-9_]*_BITS\s*:=\s*\d+/.test(line)) {
+      const [, name, n] = line.match(/^([A-Z_][A-Z0-9_]*)_BITS\s*:=\s*(\d+)/), of = out.find(f => f.name === name);
+      if (of) of.bits = +n;
+      comment = [];
     } else if (line.startsWith('#')) {
       const t = line.replace(/^#+/, '').trim();
       if (t) comment.push(t); else comment = [];

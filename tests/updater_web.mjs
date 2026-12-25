@@ -74,7 +74,9 @@ if (cfgCode(feats, { ENABLE_A: 1, REGION: 3 }) !== 'f') throw new Error('cfgCode
 const back = cfgSwitches(feats, 'f');
 if (!back || back.ENABLE_A !== 1 || back.ENABLE_B !== 1 || back.REGION !== 3) throw new Error('cfgSwitches');
 { const f = [{ name: 'ENABLE_A', default: 1 }, { name: 'UI_LANGUAGE', default: 0, values: {} }];
-  for (let v = 0; v < 8; v++) if (cfgSwitches(f, cfgCode(f, { UI_LANGUAGE: v })).UI_LANGUAGE !== v) throw new Error('UI_LANGUAGE ' + v); }
+  for (let v = 0; v < 8; v++) if (cfgSwitches(f, cfgCode(f, { UI_LANGUAGE: v })).UI_LANGUAGE !== v) throw new Error('UI_LANGUAGE ' + v);
+  f[1].bits = 4;
+  for (let v = 0; v < 16; v++) if (cfgSwitches(f, cfgCode(f, { ENABLE_A: 0, UI_LANGUAGE: v })).UI_LANGUAGE !== v) throw new Error('UI_LANGUAGE, 4 bits: ' + v); }
 if (cfgSwitches(feats, '1f')) throw new Error('cfgSwitches took a code wider than the switches');
 const nm = buildName({ toolchain: '9269a36c', releases: [] }, { sha: 'ce74105' + '1'.repeat(33) }, '5a01');
 if (nm !== 'ce74105-web-9269a36c-c5a01') throw new Error('buildName ' + nm);
