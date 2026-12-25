@@ -359,6 +359,8 @@ def main():
             print('mkmarket.mjs ended with %d%s' % (r.returncode, ', again' if tries < 2 else ''))
         else:
             sys.exit('mkmarket.mjs failed three times')
+    if node:                                 # the apps' own web pages (docs/WEB-APPS.md)
+        subprocess.run([node, os.path.join(ROOT, 'web', 'tools', 'mkwebapps.mjs'), a.apps, out], check=True)
     import mkwiki
     market = os.path.join(out, 'market', 'index.json')
     print('wiki: %d pages' % mkwiki.make(os.path.join(out, 'wiki'), a.apps, market))

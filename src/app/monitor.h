@@ -23,6 +23,7 @@
  *   !bkdump                   BK4819 registers 00-7F
  *   !key K [MS]               hold key K for MS ms (default 120) as if pressed: 0-9 * # MENU UP DOWN EXIT VM AB LAMP EQ;
  *                             MS 800 gives the held (long) action
+ *   !open NAME                opens the installed app of that name
  *   !app ...                  to the open app (the APRS app: !app help)
  *   !set ..., !boot ..., !font ...   settings, the power-on picture, the channel-name fonts (app/remset.h)
  *   !up ...                   updates while the radio runs (app/updater.h)
@@ -58,6 +59,7 @@ extern bool (*gMonApp)(const char *args);
 /* from app.c */
 #define MON_PUMP() MON_Pump()
 void APP_MonState(char *out, unsigned max);
+bool APP_MonOpen(const char *name);     /* false: no such app, or the radio cannot just now */
 void APP_MonRedraw(void);
 void APP_MonKey(KEY_Code_t k, uint16_t ms);
 #else

@@ -609,3 +609,7 @@ dialog.options { width: min(28rem, calc(100vw - 2rem)); max-height: calc(100vh -
   border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }
 dialog.options::backdrop { background: rgb(0 0 0 / .6); }
 dialog.options h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+
+/* an app's own page (webapps.js) */
+.web-app iframe { width: 100%; height: 70vh; border: 1px solid; border-radius: 8px; background: Canvas; }
+.web-app h2 { margin: 0; flex: 1; }

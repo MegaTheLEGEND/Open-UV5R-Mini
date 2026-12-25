@@ -6,6 +6,7 @@ import * as tools from './tools.js';
 import * as cps from './cps.js';
 import * as make from './make.js';
 import * as sources from './sources.js';
+import * as webapps from './webapps.js';
 import { asApp, phone } from './lib/pwa.js';
 
 const $ = id => document.getElementById(id);
@@ -163,6 +164,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     poll();
     connected(l, restarted).finally(() => { make.linkChanged(); sources.render(); });
     tools.connected(l);
+    webapps.connected(l, () => updating() || !!cpsRaw);
     cps.linkChanged();
   } catch (e) {
     if (l) await l.close();
@@ -237,6 +239,7 @@ async function disconnect(gone) {
   make.linkChanged();
   sources.render();
   tools.disconnected();
+  webapps.disconnected();
   cps.linkChanged();
   if (gone !== true) { want = null; wake?.(); }
   if (l) await l.close();

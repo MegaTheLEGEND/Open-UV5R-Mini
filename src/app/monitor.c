@@ -395,6 +395,9 @@ static bool run(const char *s)
 			}
 		return false;
 	}
+	if (is(s, "open")) {                 /* !open NAME: an installed app, as MENU, APPS would */
+		return APP_MonOpen(after(s));
+	}
 	if (is(s, "app")) {
 		return gMonApp && gMonApp(after(s));   /* no app listening: @err */
 	}

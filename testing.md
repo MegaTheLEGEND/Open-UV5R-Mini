@@ -18,6 +18,13 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] BITCHAT: a message with Å Ä Ö é ü ø ß from a phone shows the letters, readable.
 - [ ] With a system font of your own: plain letters as before, accented ones in the built-in font.
 
+## Apps with a web page
+
+- [ ] Apps page, connected: Open on an installed app starts it on the radio, by cable and by Bluetooth.
+- [ ] WEB DEMO: its page appears, a sent line shows on the radio, MENU on the radio shows on the page.
+- [ ] Leaving the app on the radio closes the page.
+- [ ] On a phone: the page is usable, typing and Send work.
+
 ## Radio options (Apps page)
 
 - [ ] With a radio on a site build: **Radio options** shows its switches as they are. Change one, **Save and send**, MENU: it restarts with the change, and the window shows it next time.
