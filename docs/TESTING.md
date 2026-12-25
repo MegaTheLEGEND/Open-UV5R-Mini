@@ -7,8 +7,8 @@ What nobody has tried on a radio yet is listed in [testing.md](../testing.md).
 
 ## Before the first time
 
-1. **Know your radio.** Hold **8** while switching on: `5RMINI NRF` (stock V0.27) or `5RMINI NRFB` (stock V0.04). Files for one
-   never go on the other. NRFB has run on one radio so far ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1): it starts, CALIB OK).
+1. **Know your radio.** Hold **8** while switching on: `5RMINI NRF` (stock V0.27) or `5RMINI NRFB` (stock V0.04 or V0.05). Files for one
+   never go on the other. NRFB V0.04 has run on one radio so far ([issue 1](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/1): it starts, CALIB OK). A V0.05 radio given the V0.04 file does not start; recovery after a failed V0.05 flash is in [NRFB05-RECOVERY](NRFB05-RECOVERY.md).
 2. **Make a full backup.** The radio's calibration and its voice prompts are in no stock file; the radio has the only copy. The
    internal flash is read with the [rescue route](#the-rescue-route), the external one with [tools/jl_extflash](../tools/jl_extflash/README.md).
 3. **Be ready to open the case.** The cable update mode is part of the app. If an app crashes before it gets there, only the rescue
@@ -49,7 +49,7 @@ Unplug the rescue wires' ESP32 first: it loads the cable's lines.
 
 The watchdog stays on and the main loop clears it, so a hang restarts the radio. The bottom line then says `RESTARTED`, or
 `CRASH E1 01E0ABCD` (vector, address) for an exception. After two restarts in a row within 20 s of power-on the next start is a
-**SAFE START**: the power-on picture, the beeps' DAC, broadcast FM in the VFO and Bluetooth don't start by themselves.
+**SAFE START**: the power-on picture, the beeps' DAC, the home or boot app, an app mode (MODULATION), broadcast FM in the VFO and Bluetooth don't start by themselves.
 
 **Safe mode:** hold EXIT while you switch on. It is a safe start with receive and transmit off (also the FM radio), the
 default colors, no home app or boot app, and no app mode (MODULATION). To get out of a mode that restarts the radio

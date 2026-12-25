@@ -18,7 +18,9 @@ Each side is drawn as a block. From the top:
 | S-meter | the signal strength as bars |
 | Tags | `FM` or `AM`, `W` or `N` or `WFM`, the power bars, the repeater shift, and `CTC` or `DCS` when a tone is set |
 
-A channel name too long for one line goes on two.
+Channel names use the built-in 9x12 font and stay on one line; with the optional 16-character names build, a long
+selected name scrolls once. NAME + FREQ shows the name above the frequency. The picture below is from an older build,
+where a long name went on two lines.
 
 ![A long channel name on B](img/main_names_rx.png)
 

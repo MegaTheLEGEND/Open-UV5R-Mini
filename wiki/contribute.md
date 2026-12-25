@@ -42,6 +42,12 @@ the same file, and the new version says what changed on the Apps page.
 | [TESTING](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md) | Flashing safely, crashes, recovery |
 | [BUILDING](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/BUILDING.md) | The toolchain to a file on the radio |
 | [K5-FEATURES](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/K5-FEATURES.md) | The UV-K5 firmwares' features and ours |
+| [LANGUAGES](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/LANGUAGES.md) | Screen languages, translated screens and adding words |
+| [WEB-APPS](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/WEB-APPS.md) | Apps with a web page on the project site |
+| [BLUETOOTH-CLASSIC](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/BLUETOOTH-CLASSIC.md) | The classic Bluetooth base for apps |
+
+Screen words go in `src/lang/en.h` and are used by their `TR_` name; `python tests/lang_host.py` checks the
+translations. An app of the apps repository can also have a web page of its own ([WEB-APPS](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/WEB-APPS.md)).
 
 ## This wiki
 

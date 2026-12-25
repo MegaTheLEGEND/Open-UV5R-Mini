@@ -1,6 +1,6 @@
 # Flash memory map
 
-The radio has two flash memories. This page shows what is in each, for version 1.0.23 (layout 4). For 1.0.22, pick it
+The radio has two flash memories. This page shows what is in each, for layout 4 (1.0.23 and later). For 1.0.22, pick it
 in the version menu at the top.
 
 ## Internal flash (AC695N, 1 MB)
@@ -59,13 +59,19 @@ The two kinds of radio differ from `0x7C000` up. The external flash is the same 
 | `0x000000` to `0x007FFF` | 32 KB | The 999 memory channels | the radio, CHIRP, apps |
 | `0x008000` to `0x009FFF` | 8 KB | VFO and radio settings, as stock keeps them | the radio, CHIRP |
 | `0x00A000` to `0x00A7FF` | 2 KB | DTMF codes | CHIRP |
-| `0x00A800` to `0x00AFFF` | 2 KB | The radio's name and what apps keep there | the radio |
-| `0x00B000` to `0x00EFFF` | 16 KB | Stock's, or unused | nothing of ours |
+| `0x00A800` to `0x00AFFF` | 2 KB | The radio's name and small records of the radio and its built-in apps | the radio |
+| `0x00B000` to `0x00BFFF` | 4 KB | Screen colors (theme record) | the radio |
+| `0x00C000` to `0x00CFFF` | 4 KB | Zone table | the CPS in Tools |
+| `0x00D000` to `0x00EFFF` | 8 KB | Stock's, or unused | nothing of ours |
 | `0x00F000` to `0x00FFFF` | 4 KB | **Calibration.** It exists nowhere else | **never** |
-| `0x010000` to `0x0BFFFF` | 704 KB | Stock's fonts and data | nothing of ours |
+| `0x010000` to `0x08BFFF` | 496 KB | Stock's fonts and data | nothing of ours |
+| `0x08C000` to `0x0BDFFF` | 200 KB | Unused, kept for future | nothing of ours |
+| `0x0BE000` to `0x0BFFFF` | 8 KB | Optional 16-character channel name suffixes (reserved even when the build switch is off) | the radio, web CPS when enabled |
 | `0x0C0000` to `0x0C7FFF` | 32 KB | Power-on picture | the web page |
-| `0x0C9000` to `0x0FFFFF` | 220 KB | **A system update waiting to be installed** | an update |
-| `0x100000` to `0x1FFFFF` | 1 MB | **Your apps**, up to 64 of them, each with 256 bytes of saved data | the Apps page, apps |
+| `0x0C8000` to `0x0C8FFF` | 4 KB | Channel-name font slots (two of 2048 bytes) | Tools tab |
+| `0x0C9000` to `0x0C9FFF` | 4 KB | Marker for a system update waiting | an update |
+| `0x0CA000` to `0x0FFFFF` | 216 KB | **A system update waiting to be installed** | an update |
+| `0x100000` to `0x1FFFFF` | 1 MB | **Your apps**, up to 64 of them (255 sectors), each with two 4 KB data sectors (up to 4076 bytes) | the Apps page, apps |
 
 The update area does not take room from your apps.
 

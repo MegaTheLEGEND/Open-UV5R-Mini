@@ -29,12 +29,16 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | Light brightness for apps | [[have]] | Screen, flashlight and green LED; the red LED is on or off |
 | Dual watch | [[have]] | The second side is checked while the first is quiet |
 | Broadcast FM in the VFO | [[have]] | 87.5 to 108 MHz plays through the radio's own FM receiver, with RDS |
-| Broadcast FM app | [[have]] | Presets, RDS, seek |
+| Broadcast FM app | [[have]] | Presets, RDS, seek; the SEEK fix is reported working on one NRFB V0.05 radio |
 | AM, and AM FIX | [[pc]] | Airband AM, with the gain held where AM does not distort |
 | SSB receive | [[pc]] | MODULATION then USB, receive only, with finer tuning steps |
 | Battery save and sleep | [[pc]] | Sleep after 1 hour by default, wake on a signal, a key or PTT |
 | Battery empty handling | [[pc]] | A warning and five minutes more on a key, then off |
 | Crash handling | [[pc]] | The watchdog restarts the radio, a note says what crashed, and two early restarts in a row give a safe start |
+| Screen languages | [[pc]] | English, Spanish, German, Polish, Czech, Russian, Italian or French in the radio's own screens; chosen when building or in Radio options |
+| Accented letters | [[pc]] | Western European, Polish, Czech and Russian letters in the built-in fonts, in all screen text |
+| Safe mode | [[pc]] | Hold EXIT while switching on: receive and transmit off, FM radio off, no home or boot app, no app mode; settings apply at the next normal start |
+| Apps started at power-on | [[pc]] | One app can start in the background at power-on (`APP_AtBoot`) |
 
 ## Apps and modes
 
@@ -46,6 +50,7 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | Apps in the background | [[have]] | BITCHAT keeps running and shows an envelope |
 | An app as a MODULATION mode | [[pc]] | RX-P25, NXDN48 and APRS on the main screen |
 | FREQ COPY | [[have]] | Finds a nearby transmitting radio's frequency and tone |
+| Apps with a web page | [[pc]] | An app of UV-5R-Mini-Apps can have its own page; Open on the Apps page starts it, leaving it closes the page |
 | SPECTRUM, SIGNAL METER, CHANNELS, SNAKE | [[have]] | Used on a radio before apps moved out of the build; now installed from the Apps page |
 
 ## Bluetooth
@@ -57,6 +62,7 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | Remote control over Bluetooth | [[have]] | With a PC so far, not yet with a phone |
 | CHIRP over Bluetooth | [[pc]] | Through `tools/ble_serial.py` on the PC |
 | FIND HUB | [[exp]] | A tracker signal reported by Android phones nearby, off by default |
+| Classic Bluetooth | [[exp]] | Headphones, speakers and a serial-port base, behind a build switch (off by default); seen with a PC and an ESP32 speaker, not with a person or a phone |
 
 ## Cable, computer and updates
 
@@ -70,6 +76,7 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | Remote control and screen mirror | [[have]] | Over the cable and, from a PC, over Bluetooth |
 | Settings and the power-on picture from the web page | [[pc]] | The Tools tab |
 | Your own app, built on the web page | [[pc]] | Write C, build it in the browser, put it in the radio |
+| Radio options on the Apps page | [[pc]] | Changes the radio's build switches and sends the system update |
 
 ## Not there yet
 

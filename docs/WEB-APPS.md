@@ -16,7 +16,7 @@ checked, and TypeScript that needs more than removing types (`enum`, `namespace`
 build is left out; the rest of the site is made as usual.
 
 The page fills the browser window, with a **Full screen** button where the browser has one. The apps repository's DECK is
-a fuller example: a radio front panel.
+a fuller example: a radio front panel. WEB DEMO is the small test app used by `node tests/webapp_emu.mjs`.
 
 ## Talking to the radio
 
@@ -32,7 +32,8 @@ A line to the app is at most 180 printable ASCII characters.
 - The page looks at `!state` once a second (two over Bluetooth). When the radio's open app has a web page, it is shown;
   when the app is left, it goes.
 - **Open** on an installed app's card sends `!open NAME`. This needs a system from this change or newer. An older system
-  still shows the page when the app is opened on the radio.
+  still shows the page when the app is opened on the radio. An app already open stays open; `!open` does nothing while the
+  radio transmits, is in safe mode or is installing an update.
 - The browser has to be connected already: the radio cannot start it.
 
 ## What a page can do

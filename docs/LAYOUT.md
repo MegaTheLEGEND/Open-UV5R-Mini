@@ -99,8 +99,14 @@ python tests/ui_preview.py          # draws the main screen on the PC into build
 `make check` runs `tools/mkassets.py --check` and fails if the generated files are out of date. Never edit
 `src/ui/icons.c` or `icons.h` by hand.
 
+### Fonts
+
+Font pixel art is text under `assets/fonts/` (`latin-5x7.txt`, `ui-plus-6x6.txt`, `ui-plus-9x12.txt`), with generated
+C under `src/ui/` (`fontlatin.inc`, `font6x6.inc`, `font9x12.inc`). `python tools/mkfont9x12.py --check` checks the
+9x12 table.
+
 ### Later
 
 Other asset kinds follow the same pattern: a text or image source under `assets/<kind>/`, a generator in `tools/`,
-generated C under `src/`. Likely next: the font (`assets/fonts/`), and voice prompts if they are ever played
-(those would be our own recordings: the stock prompts are Baofeng's and stay out of the repo).
+generated C under `src/`. Likely next: voice prompts if they are ever played (those would be our own recordings: the
+stock prompts are Baofeng's and stay out of the repo).

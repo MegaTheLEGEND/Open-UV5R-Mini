@@ -18,6 +18,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 4. **Version, apps and features**: pick a release, a branch's newest commit or a recent commit, or type any commit hash,
    branch or tag. The feature list is that version's own `features.mk` (a switch you set keeps its setting in
    every version that has it). The page shows the same `git checkout` and `make` commands for a PC build.
+   The switches include Screen language (0 to 7) and Classic Bluetooth (off by default; about 25 KB, [BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)).
    The apps (`ENABLE_APP_*`) are cards to pick from; picking a Bluetooth app switches Bluetooth on. A version
    without app modules (before 2026-11-28, so release 1.0.1 too) can't change its apps after flashing, and one from
    before `make nrfb` is not offered for NRFB (the page then goes to the newest commit).
@@ -38,6 +39,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 | The page (`web/`), and the firmware sources (Makefile, `*.mk`, `src/`) of every tag, every branch's newest commit and the 40 newest commits that changed the build (`versions/`) | ours |
 | `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins. Older compilers kept for rebuilding old radios sit in `toolchain/<id>/` (the same files; `--toolchain-keep`) | Apache-2.0 with LLVM Exceptions |
 | The apps of the newest commit and of each release that has app modules, built from those sources (`market/`) | ours |
+| The apps' own web pages from UV-5R-Mini-Apps (`webapps/`), made by `web/tools/mkwebapps.mjs` | ours |
 | MM9PDY's to-stock patches (NRF 1.1.0, NRFB 1.0.0), unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
 | JieLi's `cpu.a`, `media.a`, `btctrler.a` with their `LICENSE` | Apache-2.0 ([THIRD-PARTY.md](THIRD-PARTY.md)) |
 
@@ -160,6 +162,15 @@ CHIRP, `uv5r_flasher.py`): close it first.
   (`lib/buildcache.js`). On connecting to an older build it makes the radio show UPDATE AVAILABLE. By cable the page
   reconnects after the restart. Tested on the PC:
   `tests/updater_host.py` (with node), and in Edge's engine against a made-up radio.
+- **Radio options** (on the Apps page, under System, `web/lib/switches.js`, `lib/cfg.js`): shows the radio's `features.mk`
+  switches as they are, from its build name or this browser's build. If the page cannot tell, it warns and shows the
+  defaults. **Save and send** builds that version with the changes and sends the system patch as Update system does.
+  Apps are added and removed on the Apps page itself. Not yet tried on a radio.
+- **Apps with their own web page** (`webapps.js`, `lib/webapp.js`, `web/tools/mkwebapps.mjs`): an app of UV-5R-Mini-Apps
+  with a `web/` folder gets a page, and an **Open** button appears on its card. Open sends `!open NAME`; the page shows
+  under the link bar while the app is open and closes when it is left. A page fills the window and has a **Full screen**
+  button where the browser has one. DECK is the fuller example and WEB DEMO the test app ([WEB-APPS](WEB-APPS.md)). Not
+  yet tried on a radio.
 
 Used on Sean's radio: the Apps page and the remote control over the cable, the page's updater over Bluetooth from a PC. Not yet: stock or your own file,
-the power-on picture, Tools, Make an app, and anything from a phone.
+the power-on picture, Tools, Make an app, Radio options, apps with a web page, and anything from a phone.
