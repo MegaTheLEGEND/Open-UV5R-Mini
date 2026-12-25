@@ -371,6 +371,12 @@
 #ifndef TR_NO_ZONES
 #define TR_NO_ZONES "NO ZONES" /* max 17 */
 #endif
+#ifndef TR_SIDE_A
+#define TR_SIDE_A "A" /* max 1 */
+#endif
+#ifndef TR_SIDE_B
+#define TR_SIDE_B "B" /* max 1 */
+#endif
 #ifndef TR_VFO_NONE
 #define TR_VFO_NONE "VFO: NONE" /* max 17 */
 #endif
