@@ -1012,3 +1012,8 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 ## DTMF after a closed squelch
 
 - [ ] Receive a DTMF code right as a transmission starts: the first digit is there.
+
+## FM SEEK (FM-SEEK-EXP01)
+
+- [x] NRFB V0.05 HW1.7: reporter booted the experimental build and reported working EXP seek and RSSI bar; BASE found no stations (2026-12-25, qualitative field test).
+- [ ] FM-SEEK-EXP01, NRFB V0.05: same frequency, antenna and radio, compare BASE and EXP with the cable trace; test cancel, wrap, EXIT and manual tuning.
