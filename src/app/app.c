@@ -3314,7 +3314,7 @@ static void mode_tick(void)
 {
 	uint16_t want = s_mode[s_active];
 	bool ok = want && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && !SCAN_Active() && !s_tscan
-	          && !s_dw_runs && !s_peek;
+	          && !s_dw_runs && !s_peek && !CRASH_Safe();   /* a mode starts by itself: not on a safe start (issue 186) */
 	const AppDef_t *a;
 	const char *why;
 
@@ -3333,7 +3333,7 @@ static void mode_tick(void)
 	if (!want)
 		s_mode_why = 0;
 	else if (!s_app && !s_paused && RADIO_State() != RADIO_TX)   /* what keeps it off for longer than a moment */
-		mode_why(SCAN_Active() || s_tscan ? "MODE OFF: SCANNING" : gVfo.wfm || BCAST_On() ? "MODE OFF: FM RADIO" : s_mode_why);
+		mode_why(SCAN_Active() || s_tscan ? "MODE OFF: SCANNING" : gVfo.wfm || BCAST_On() ? "MODE OFF: FM RADIO" : CRASH_Safe() ? "MODE OFF: SAFE START" : s_mode_why);
 	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
 		return;
 	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;

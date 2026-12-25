@@ -9,6 +9,7 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] Hold EXIT and switch on: `SAFE MODE: RX/TX OFF` shows, both VFOs read `SAFE MODE`, nothing is heard, PTT says `NO TX: SAFE MODE`.
 - [ ] In safe mode change a setting and BLUETOOTH, switch off, switch on normally: both have applied.
 - [ ] A normal start afterwards receives and transmits as before.
+- [ ] With MODULATION on an app's mode (issue 186: DMR, Bluetooth off): safe mode says `MODE OFF: SAFE START` and does not restart; set FM there, restart normally, it stays FM.
 
 ## Optional 16-character names
 

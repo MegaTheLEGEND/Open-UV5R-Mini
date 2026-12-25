@@ -52,7 +52,8 @@ The watchdog stays on and the main loop clears it, so a hang restarts the radio.
 **SAFE START**: the power-on picture, the beeps' DAC, broadcast FM in the VFO and Bluetooth don't start by themselves.
 
 **Safe mode:** hold EXIT while you switch on. It is a safe start with receive and transmit off (also the FM radio), the
-default colors and no home app or boot app. Menu settings are saved and apply at the next normal start.
+default colors, no home app or boot app, and no app mode (MODULATION). To get out of a mode that restarts the radio
+(issue 186), set MODULATION to FM there. Menu settings are saved and apply at the next normal start.
 
 ## The rescue route
 
