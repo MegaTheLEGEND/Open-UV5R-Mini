@@ -2,5 +2,5 @@
 weather 1.1 447A0569
 heard 1.0 55D97061
 fmradio 2.2 9C3CD2EC
-sysinfo 1.2 B96991C9
+sysinfo 1.2 E014E8CD
 taskman 1.0 D4CB9BE5
