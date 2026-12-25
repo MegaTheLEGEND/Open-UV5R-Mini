@@ -10,6 +10,8 @@
 #include "lang/pl.h"
 #elif UI_LANGUAGE == 4
 #include "lang/cs.h"
+#elif UI_LANGUAGE == 5
+#include "lang/ru.h"
 #endif
 #include "lang/en.h"
 #endif

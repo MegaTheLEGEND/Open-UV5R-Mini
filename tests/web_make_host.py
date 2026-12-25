@@ -88,9 +88,9 @@ def main():
             fm = os.path.join(d, 'features.mk')
             feats = parse_features(fm) if os.path.exists(fm) else []
             names = [f['name'] for f in feats]
-            sets = [{}, {n: 0 for n in names if n != 'REGION'}] + ([{'UI_LANGUAGE': 4}] if 'UI_LANGUAGE' in names else [])
+            sets = [{}, {n: 0 for n in names if n != 'REGION'}] + ([{'UI_LANGUAGE': 5}] if 'UI_LANGUAGE' in names else [])
             while len(sets) < a.sets:
-                sets.append({n: (rnd.choice([0, 1, 2, 3]) if n == 'REGION' else rnd.randrange(5) if n == 'UI_LANGUAGE' else rnd.choice([0, 1])) for n in names})
+                sets.append({n: (rnd.choice([0, 1, 2, 3]) if n == 'REGION' else rnd.randrange(6) if n == 'UI_LANGUAGE' else rnd.choice([0, 1])) for n in names})
             if not names:
                 sets = [{}]
             files = {}
@@ -99,7 +99,7 @@ def main():
                     p = os.path.relpath(os.path.join(base, f), d).replace(os.sep, '/')
                     text = p == 'Makefile' or p.endswith('.mk')
                     files[p] = open(os.path.join(base, f), encoding='utf-8', errors='replace').read() if text else 1
-            js = subprocess.run(['node', os.path.join(ROOT, 'tests', 'web_make.mjs')], input=json.dumps(
+            js = subprocess.run(['node', os.path.join(ROOT, 'tests', 'web_make.mjs')], encoding='utf-8', input=json.dumps(
                 {'files': files, 'sets': sets, 'tc': TC}), capture_output=True, text=True)
             if js.returncode:
                 print('BAD  %s: node failed: %s' % (sha, js.stderr.strip()[-300:]))
