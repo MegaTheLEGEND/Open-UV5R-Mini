@@ -7,6 +7,13 @@ stock and for repair.
 **Status:** apps and system updates have gone into one radio this way (Sean's, since 2026-11-29, layout 3). The shelf is tested on the PC and in the
 emulator only. What is left to try: [testing.md](../testing.md).
 
+## Changing switches
+
+On the Apps page, under System, **Radio options** shows the `features.mk` switches of the chosen version, ticked as the
+radio was built (from the code in its build name, or this browser's own build of it). **Save and send** builds that
+version with the choices and sends what changed, as Update system does. It lists what the flash page's Features
+section lists (`web/lib/switches.js` draws both); apps are added and removed on the Apps page itself.
+
 ## The image's parts
 
 All in the stock app slot, `src/module/map.h`. Flash address = address − `0x01E00000` + `0x4000`

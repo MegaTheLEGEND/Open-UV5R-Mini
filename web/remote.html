@@ -281,12 +281,24 @@
     <div class="actions">
       <label class="pick">Version <select id="a-sysver"></select></label>
       <button id="a-sys" type="button" disabled>Update system</button>
+      <button id="a-opts" type="button" disabled>Radio options</button>
     </div>
     <p id="a-sysline" class="small"></p>
     <p class="small"><label>Or a firmware.bin: <input id="a-file" type="file" accept=".bin"></label></p>
     <p class="small">The radio asks first: nothing is written until you press MENU. Charge the battery before a system
       update.</p>
     <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
+
+    <dialog id="a-optpop" class="options">
+      <h2>Radio options</h2>
+      <p id="a-optver" class="small"></p>
+      <p id="a-optwarn" class="msg warn" hidden></p>
+      <div id="a-optlist"></div>
+      <div class="leaving-acts">
+        <button id="a-optclose" type="button">Cancel</button>
+        <button id="a-optsend" type="button" class="primary">Save and send</button>
+      </div>
+    </dialog>
 
     <div id="a-cart" class="cart" hidden>
       <span id="a-cart-text"></span>

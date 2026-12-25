@@ -13,6 +13,7 @@ import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { working } from './lib/working.js';
+import { isApp, renderSwitches } from './lib/switches.js';
 import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, install, commitOf, scanArea, clearArea } from './lib/updater.js';
 
 const $ = id => document.getElementById(id);
@@ -226,6 +227,7 @@ function render() {
   $('a-cart-text').textContent = [adds && `${adds} to install or update`, n - adds && `${n - adds} to delete`].filter(Boolean).join(', ');
   $('a-apply').disabled = $('a-clear').disabled = busy;
   for (const id of ['a-sys', 'a-version', 'a-file', 'a-sysver']) $(id).disabled = busy || (id === 'a-sys' && !have);
+  $('a-opts').disabled = busy || !have || !!own;   // a firmware.bin of one's own is built already
   systemLine();
 }
 
@@ -357,18 +359,29 @@ async function holding(fn, list) {
   try { await fn(); remember1(list); } finally { clearInterval(alive); }
 }
 
-async function buildSystem(sha = $('a-sysver').value) {
+// The switches the radio's system was built with, as what differs from version v's defaults. known false: this page
+// cannot tell (a build it did not make and whose name it cannot read).
+async function radioSwitches(v) {
+  let sw = null;
+  const code = (/-c([0-9a-f]+)$/.exec(have.build || '') || [])[1];
+  if (code && here()) {                    // the radio's own build name carries them
+    const was = await loadVersion(BASE, index, here().sha, log);
+    const its = cfgSwitches(was.features, code);
+    if (its) sw = Object.fromEntries(Object.entries(its).filter(([k, x]) => x !== +was.features.find(f => f.name === k).default));
+  }
+  if (!sw) sw = (await recall(have.sum))?.switches;     // or this browser built it
+  const known = !!sw;
+  sw = { ...(sw || {}) };
+  for (const k of Object.keys(sw)) if (!v.features.some(f => f.name === k)) delete sw[k];
+  return { sw, known };
+}
+
+// chosen: the switches picked in Radio options; null: as the radio has them
+async function buildSystem(sha = $('a-sysver').value, chosen = null) {
   if (own) return own;
   const v = await loadVersion(BASE, index, sha, log);
   if (!split(v)) throw new Error('that version is from before updates in parts: it needs a full cable update');
-  const old = await recall(have.sum);      // the switches this radio's system was built with, if this browser built it
-  let sw = { ...(old?.switches || {}) };
-  if (!old && here()) {                     // built elsewhere: its name carries what differs from that version's defaults
-    const was = await loadVersion(BASE, index, here().sha, log);
-    const its = cfgSwitches(was.features, (/-c([0-9a-f]+)$/.exec(have.build || '') || [])[1]) || {};
-    sw = Object.fromEntries(Object.entries(its).filter(([k, x]) => x !== +was.features.find(f => f.name === k).default));
-  }
-  for (const k of Object.keys(sw)) if (!v.features.some(f => f.name === k)) delete sw[k];
+  const sw = chosen || (await radioSwitches(v)).sw;
   const kind = kindOf();
   if (!kind) throw new Error('unknown kind of radio');
   const name = buildName(index, v, cfgCode(v.features, sw));
@@ -429,7 +442,7 @@ async function runningSystem() {
       log(`The rebuild of ${rb} has system ${sum ? hx(sum) : '(none)'} but the radio runs ${hx(have.sum)}: sending the whole system instead.`);
       return null;
     }
-    await remember(r.bin, {}, v.sha);
+    await remember(r.bin, sw || {}, v.sha);
     return sys;
   } catch (e) {
     say('rebuilding it failed:', e);
@@ -446,8 +459,8 @@ async function sendSystem(image, mods = null, removes = []) {
   sent(c.system);
 }
 
-const updateSystem = () => run(async () => {
-  const image = await buildSystem(), c = compare(have, image), p = pending();
+const updateSystem = (chosen = null) => run(async () => {
+  const image = await buildSystem(undefined, chosen), c = compare(have, image), p = pending();
   const site = !own && version?.sha === p.sha;          // the apps come as the site has them, so nothing is left to update after
   const ups = site ? apps().filter(x => x.mod && (x.state === 'update' || (x.state === 'old' && !x.ours))) : [];
   const n = site ? ups.length : c.changed.length;
@@ -457,6 +470,42 @@ const updateSystem = () => run(async () => {
   await sendSystem(image, mods);
   remember1(ups);
 });
+
+// --- Radio options: the version chosen under System, built with other switches, and what changed sent
+let opts = null;                         // while the window is open: {sw, list}
+async function openOptions() {
+  if (busy || !have || own) return;
+  try {
+    const v = await loadVersion(BASE, index, $('a-sysver').value, log);
+    if (!split(v)) throw new Error('that version is from before updates in parts: it needs a full cable update');
+    const { sw, known } = await radioSwitches(v), list = v.features.filter(f => !isApp(f));
+    if (!list.length) throw new Error('that version has no switches');
+    opts = { sw, list };
+    $('a-optver').textContent = `Builds ${$('a-sysver').selectedOptions[0]?.text || v.sha.slice(0, 7)} with these and sends what changed. The radio asks first.`;
+    $('a-optwarn').textContent = 'This page cannot tell how the radio was built. The boxes show the usual settings: check them all.';
+    $('a-optwarn').hidden = known;
+    renderSwitches($('a-optlist'), list, f => +(sw[f.name] ?? f.default), 'o');
+    for (const [name, what] of [['ENABLE_BT_LE', 'Off: only the cable can reach the radio afterwards.'],
+      ['ENABLE_REMOTE', 'Off: this page cannot reach the radio afterwards. Only a full cable update brings it back.']]) {
+      const needs = document.querySelector('#od-' + name + ' .needs');
+      if (needs) needs.textContent = what;
+    }
+    $('a-optpop').showModal();
+  } catch (e) { msg('Radio options: ' + e.message, 'bad'); }
+}
+function sendOptions() {
+  $('a-optpop').close();
+  if (!opts || busy || !have) return;
+  const sw = { ...opts.sw };
+  for (const f of opts.list) {
+    const input = $('ot-' + f.name), value = f.values ? +input.value : input.checked ? 1 : 0;
+    if (value === +f.default) delete sw[f.name];
+    else sw[f.name] = value;
+    if (f.name === 'ENABLE_BT_LE' && value) delete sw.ENABLE_APP_FM;   // Bluetooth needs its libraries (features.mk)
+  }
+  opts = null;
+  updateSystem(sw);
+}
 
 // the newest system and every app update in one go: one MENU press, one restart
 async function installAll(p) {
@@ -555,7 +604,7 @@ export async function connected(l, restarted) {
   offer().catch(e => { if (link === l) msg(e.message); });
 }
 
-export function disconnected() { link = have = foreign = null; picked.clear(); msg(''); $('a-foreign').hidden = true; render(); }
+export function disconnected() { link = have = foreign = opts = null; $('a-optpop').close(); picked.clear(); msg(''); $('a-foreign').hidden = true; render(); }
 
 for (const id of ['all', 'in', 'up', 'out']) $('f-' + id).addEventListener('click', () => { show = id; render(); });
 $('a-search').addEventListener('input', e => { search = e.target.value; render(); });
@@ -565,7 +614,10 @@ $('a-all').addEventListener('click', updateAll);
 $('a-every').addEventListener('click', () => { for (const x of apps()) if (x.state === 'available') picked.set(x.id, 'add'); render(); });
 $('a-version').addEventListener('change', e => { version = market.versions.find(v => v.sha === e.target.value); picked.clear(); render(); });
 $('a-sysver').addEventListener('change', () => { own = null; $('a-file').value = ''; render(); });
-$('a-sys').addEventListener('click', updateSystem);
+$('a-sys').addEventListener('click', () => updateSystem());
+$('a-opts').addEventListener('click', openOptions);
+$('a-optclose').addEventListener('click', () => $('a-optpop').close());
+$('a-optsend').addEventListener('click', sendOptions);
 $('a-fgn-ok').addEventListener('change', e => { $('a-fgn-erase').disabled = !e.target.checked; });
 $('a-fgn-erase').addEventListener('click', eraseArea);
 $('a-file').addEventListener('change', async e => {
