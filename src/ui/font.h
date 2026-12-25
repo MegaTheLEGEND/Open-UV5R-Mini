@@ -12,11 +12,11 @@ extern const uint8_t gFont5x7[FONT_LAST - FONT_FIRST + 1][5];
 
 #define FONT_LATIN_FIRST 0xC0
 #define FONT_LATIN_LAST  0xDF
-/* The Polish capitals (A E with a tail; C N S Z with an acute; L with a stroke; Z with a dot) have no byte of their own
- * in Latin-1: a folded character 0x10..0x17 is one of them. Not 0x80 and up, which would read as part of UTF-8. */
-#define FONT_PL_FIRST    0x10
-#define FONT_PL_N        8
-extern const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_PL_N][5];
+/* The Polish and Czech capitals that Latin-1 does not have, in the order of their code points: a folded character
+ * 0x0F..0x1F is one of them. Not 0x80 and up, which would read as part of UTF-8. All 17 places are taken. */
+#define FONT_EXT_FIRST   0x0F
+#define FONT_EXT_N       17
+extern const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_EXT_N][5];
 
 /* the character a font draws for c: the capital of a small letter; '?' for what no font has */
 static inline unsigned char FONT_Fold(unsigned char c)
@@ -26,7 +26,7 @@ static inline unsigned char FONT_Fold(unsigned char c)
 	if (c == 0xFF)                       /* y with two dots has no Latin-1 capital */
 		return 'Y';
 	if ((c >= FONT_FIRST && c <= FONT_LAST) || (c >= FONT_LATIN_FIRST && c <= FONT_LATIN_LAST)
-	    || (c >= FONT_PL_FIRST && c < FONT_PL_FIRST + FONT_PL_N))
+	    || (c >= FONT_EXT_FIRST && c < FONT_EXT_FIRST + FONT_EXT_N))
 		return c;
 	return '?';
 }
@@ -46,15 +46,14 @@ static inline unsigned char FONT_Next(const char **s)
 			p++;
 		if (c == 0xC3) {
 			c = 0xC0u + (next & 0x3Fu);
-		} else if (c == 0xC4 || c == 0xC5) {          /* Polish, both cases: U+0104..U+017C */
-			static const struct { unsigned char lead, cap, small; } PL[FONT_PL_N] = {
-				{ 0xC4, 0x84, 0x85 }, { 0xC4, 0x86, 0x87 }, { 0xC4, 0x98, 0x99 }, { 0xC5, 0x81, 0x82 },
-				{ 0xC5, 0x83, 0x84 }, { 0xC5, 0x9A, 0x9B }, { 0xC5, 0xB9, 0xBA }, { 0xC5, 0xBB, 0xBC } };
-			unsigned at = '?';
+		} else if (c == 0xC4 || c == 0xC5) {          /* U+0100..U+017F: the capitals' low bytes; a small letter is one more */
+			static const unsigned char EXT[FONT_EXT_N] = { 0x04, 0x06, 0x0C, 0x0E, 0x18, 0x1A, 0x41, 0x43, 0x47,
+			                                               0x58, 0x5A, 0x60, 0x64, 0x6E, 0x79, 0x7B, 0x7D };
+			unsigned low = (c & 1u) << 6 | (next & 0x3Fu), at = '?';
 
-			for (unsigned i = 0; i < FONT_PL_N; i++)
-				if (c == PL[i].lead && (next == PL[i].cap || next == PL[i].small))
-					at = FONT_PL_FIRST + i;
+			for (unsigned i = 0; i < FONT_EXT_N; i++)
+				if (low == EXT[i] || low == EXT[i] + 1u)
+					at = FONT_EXT_FIRST + i;
 			c = at;
 		} else {
 			c = '?';
@@ -76,11 +75,11 @@ static inline unsigned FONT_Length(const char *s)
 	return n;
 }
 
-/* of a folded character, its place in a table of 0x20..0x5F then 0xC0..0xDF */
+/* of a folded character, its place in a table of 0x20..0x5F, 0xC0..0xDF, then 0x0F..0x1F */
 static inline unsigned FONT_Index(unsigned char c)
 {
 	if (c < FONT_FIRST)
-		return (unsigned)c - FONT_PL_FIRST + 96u;
+		return (unsigned)c - FONT_EXT_FIRST + 96u;
 	return c <= FONT_LAST ? (unsigned)c - FONT_FIRST : (unsigned)c - FONT_LATIN_FIRST + 64u;
 }
 
@@ -88,7 +87,7 @@ static inline unsigned FONT_Index(unsigned char c)
 static inline char FONT_Plain(unsigned char c)
 {
 	if (c < FONT_FIRST)
-		return "ACELNSZZ"[c - FONT_PL_FIRST];
+		return "ACCDEELNNRSSTUZZZ"[c - FONT_EXT_FIRST];
 	return c < FONT_LATIN_FIRST ? (char)c : "AAAAAAACEEEEIIIIDNOOOOOXOUUUUYPS"[c - FONT_LATIN_FIRST];
 }
 
