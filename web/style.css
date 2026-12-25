@@ -248,7 +248,7 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.danger:disabled { opacity: .45; }
 .app-text { margin: .2rem 0 .3rem; font-size: .86rem; line-height: 1.4; }
 .app-meta { margin: 0 0 .5rem; font-size: .76rem; color: var(--muted); }
-.app-acts { display: flex; gap: .4rem; margin-top: auto; }
+.app-acts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: auto; }   /* Open, Delete and Reinstall do not fit a phone in a row */
 .app-acts button, .app-acts .add { padding: .4rem .8rem; font-size: .84rem; }
 .badge { font: 600 .68rem/1.5 var(--f-label); letter-spacing: .06em; text-transform: uppercase; padding: 0 .4rem; border-radius: 3px;
   border: 1px solid var(--rule); color: var(--muted); }
@@ -616,3 +616,52 @@ dialog.options h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
 .web-app .bar { display: flex; gap: 8px; align-items: center; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); }
 .web-app h2 { margin: 0; flex: 1; font-size: 1rem; }
 .web-app iframe { flex: 1; width: 100%; border: 0; }
+
+/* the apps as a store list (apps.js): the views, search and categories stay on top; one row an app, the rest in a sheet */
+#p-apps .filters { align-items: stretch; flex-wrap: nowrap; position: sticky; top: var(--top-h, env(safe-area-inset-top, 0px)); z-index: 5; display: flex; flex-direction: column; gap: .4rem;
+  margin: 0 0 .4rem; padding: .4rem 0; background: var(--paper); border-bottom: 1px solid var(--rule); }
+#p-apps .filters .seg { flex-wrap: nowrap; }
+#p-apps .filters .seg button { flex: 1 1 0; white-space: nowrap; padding-inline: .2rem; }
+#p-apps .filters > * { flex: none; }
+#p-apps .filters input { width: 100%; box-sizing: border-box; border-radius: 20px; padding-inline: 1rem; }
+.chips { display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; }
+.chips[hidden] { display: none; }
+#p-apps .chips button { flex: none; min-height: 2rem; padding: 0 .7rem; font-size: .82rem; border-radius: 8px; }
+.chips b { font-weight: 400; opacity: .7; margin-left: .3rem; }
+.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#p-apps .away { display: none !important; }
+.strip:not(:has(button:not([hidden]))) { display: none; }
+.app-sec { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: .6rem 0 .1rem; }
+.app-sec h3 { margin: 0; font: 600 .75rem/1 var(--f-label); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+#p-apps .app-sec button { border: 0; background: none; min-height: 2rem; padding: 0; color: var(--accent); font-size: .82rem; }
+.app-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); column-gap: 1.2rem; }
+.app-row { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .35rem 0; border-bottom: 1px solid var(--rule); }
+.app-row.picked { box-shadow: inset 3px 0 0 var(--accent); padding-left: .5rem; }
+#p-apps .app-line { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .65rem; border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; }
+.app-line .app-pic, .app-line .app-tile { flex: none; width: 2.9rem; height: 2.9rem; border-width: 1px; font-size: .75rem; }
+.app-lines { min-width: 0; display: flex; flex-direction: column; }
+.app-name { font: 600 .95rem/1.3 var(--f-label); }
+.app-name, .app-sum, .app-tags { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-sum { font-size: .8rem; color: var(--muted); }
+.app-tags { display: flex; gap: .3rem; font: .68rem/1.6 var(--f-mono); color: var(--muted); }
+.app-tags i { font-style: normal; border: 1px solid var(--rule); border-radius: 4px; padding: 0 .3rem; }
+.app-tags i.w { color: var(--bad); border-color: var(--bad); }
+#p-apps .app-row > button:not(.app-line) { flex: none; min-width: 4.8rem; min-height: 2.2rem; padding: 0 .7rem; border-radius: 18px; font-size: .82rem; }
+.app-sheet { width: min(100%, 40rem); max-width: 100%; max-height: 86dvh; margin: auto auto 0; box-sizing: border-box; padding: .8rem 1rem 1.2rem;
+  border: 0; border-top: 1px solid var(--rule); border-radius: 16px 16px 0 0; background: var(--surface); color: var(--ink); }
+.app-sheet::backdrop { background: rgb(0 0 0 / .55); }
+.app-sheet > button { float: right; min-height: 2.2rem; }
+.app-sheet .app-card { display: block; border: 0; padding: 0; background: none; box-shadow: none; }
+.app-sheet .app-pic, .app-sheet .app-tile { width: 6rem; height: 6rem; margin-bottom: .6rem; }
+
+/* the Radio view's groups (remote.html): a title, what is in it, and the controls on a tap */
+.radio-sets { display: flex; flex-direction: column; margin-top: .4rem; }
+.radio-set { border-bottom: 1px solid var(--rule); }
+.radio-set > summary, a.set { display: block; padding: .8rem 1.4rem .8rem 0; position: relative; cursor: pointer; list-style: none; color: var(--ink); text-decoration: none; }
+.radio-set > summary::-webkit-details-marker { display: none; }
+.radio-set > summary::after, a.set::after { content: "\203A"; position: absolute; right: .3rem; top: 50%; translate: 0 -50%; font-size: 1.4rem; color: var(--muted); }
+.radio-set[open] > summary::after { rotate: 90deg; }
+.radio-set b { display: block; font: 600 1rem/1.3 var(--f-label); }
+.radio-set span { display: block; font-size: .8rem; color: var(--muted); }
+details.set[open] { padding-bottom: .8rem; }
+.options .leaving-acts { position: sticky; bottom: 0; background: var(--surface); padding-block: .6rem; }

@@ -153,6 +153,10 @@ document.addEventListener('our-apps', render);
 
 // ?add=owner/repo#apps: a link that fills in the box, nothing more
 const want = new URLSearchParams(location.search).get('add');
-if (want) $('sr-link').value = want.slice(0, 200);
+if (want) {                                // the box is in the Apps page's Radio view
+  $('sr-link').value = want.slice(0, 200);
+  $('f-radio').click();
+  $('src-box').open = true;
+}
 render();
 if (list.some(s => !(s.at > Date.now() - 86400e3))) syncAll();      // once a day by itself
