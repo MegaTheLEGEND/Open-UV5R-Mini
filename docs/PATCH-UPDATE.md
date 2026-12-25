@@ -9,7 +9,7 @@ emulator only. What is left to try: [testing.md](../testing.md).
 
 ## Changing switches
 
-On the Apps page, under System, **Radio options** shows the `features.mk` switches of the chosen version, ticked as the
+On the Apps page, under Radio, **Radio options** shows the `features.mk` switches of the chosen version, ticked as the
 radio was built (from the code in its build name, or this browser's own build of it). If the page cannot tell how the
 radio was built, it warns and shows the defaults; check them all. **Save and send** builds that version with the choices
 and sends what changed, as Update system does. It lists what the flash page's Features section lists

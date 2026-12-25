@@ -18,6 +18,12 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] BITCHAT: a message with Å Ä Ö é ü ø ß from a phone shows the letters, readable.
 - [ ] With a system font of your own: plain letters as before, accented ones in the built-in font.
 
+## Apps page as a list
+
+- [ ] On a phone: Apps, Installed, Updates and Radio, search and categories stay on top while scrolling.
+- [ ] A tap on an app opens its details; Install, Apply and MENU on the radio put it in; Delete and Update work.
+- [ ] Radio: the system update, Radio options and apps from other people are there.
+
 ## Apps with a web page
 
 - [ ] Apps page, connected: Open on an installed app starts it on the radio, by cable and by Bluetooth.

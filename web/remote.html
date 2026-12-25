@@ -148,8 +148,6 @@
     }
 
     /* the apps: search and filter first, air between the cards */
-    .remote-page #p-apps .filters { margin-top: .6rem; }
-    .remote-page #p-apps .filters input { flex: 1 1 100%; order: -1; }
     .remote-page .app-grid { gap: 1rem; }
     .remote-page .app-card { padding: .9rem; gap: .9rem; }
     .remote-page .app-acts { gap: .6rem; }
@@ -217,26 +215,20 @@
   </section>
 
   <section id="p-apps" role="tabpanel" aria-labelledby="t-apps">
-    <details class="small help"><summary>Help</summary>
-      <p>Everything you can put on the radio. A radio that never had our firmware needs a <a href="flash.html">full flash</a>
-        first; its first apps are picked there.</p>
-      <p>The system is everything that is not an app: the radio itself, the screens, the menu and the FM radio. It updates
-        here too, and only the part that changed is sent when this browser built the version the radio runs. It keeps your
-        feature switches in that case; otherwise the system is built with the default ones.</p>
-      <p>The radio asks first: nothing is written until you press MENU on it. Updates here cannot touch the part that
-        starts the update mode. None of this has been tried on a radio yet.</p>
-    </details>
     <div class="filters">
-      <input id="a-search" type="search" placeholder="Search apps" aria-label="Search apps">
-      <div class="seg scroll" role="group" aria-label="Show">
-        <button type="button" id="f-all">All</button><button type="button" id="f-in">Installed</button><button
-          type="button" id="f-up">Updates</button><button type="button" id="f-out">Not installed</button>
+      <div class="seg" role="group" aria-label="Show">
+        <button type="button" id="f-all">Apps</button><button type="button" id="f-in">Installed</button><button
+          type="button" id="f-up">Updates</button><button type="button" id="f-radio">Radio</button>
       </div>
-      <button id="a-all" type="button" hidden>Update all</button>
+      <input id="a-search" type="search" placeholder="Search apps" aria-label="Search apps">
+      <div id="a-cats" class="chips" role="group" aria-label="Category"></div>
+    </div>
+    <div class="actions strip">
+      <button id="a-all" type="button" class="primary" hidden>Update all</button>
       <button id="a-every" type="button" hidden>Install others</button>
     </div>
     <p id="a-off" class="small">Connect a radio to see its apps.</p>
-    <div id="a-on" hidden>
+    <div id="a-on" hidden data-view="in radio">
       <div class="slot-bar"><span id="a-fill"></span></div>
       <p id="a-space" class="small"></p>
       <div id="a-ext"><div class="slot-bar"><span id="a-xfill"></span></div>
@@ -257,12 +249,32 @@
       </div>
       <p class="small">Then press MENU on the radio. Nothing is erased until you do.</p>
     </div>
-    <div id="a-newsbox" class="note" hidden>What the update brings:<ul id="a-news"></ul></div>
-    <label id="a-verrow" class="small" hidden>Apps from version <select id="a-version"></select></label>
+    <div id="a-newsbox" class="note" data-view="up radio" hidden>What the update brings:<ul id="a-news"></ul></div>
     <div id="a-cards"></div>
 
-    <details class="fold" id="src-box">
-      <summary><span class="sub-h">Apps from other people</span></summary>
+    <!-- The Radio view: one <details class="radio-set"> a group, its title and what is in it. A new setting goes into a group,
+         a new group is one more block. Nothing else needs to know about it. -->
+    <div class="radio-sets" data-view="radio">
+      <details class="radio-set" id="set-system" open>
+        <summary><b>System update</b><span>Version, update, your own firmware.bin</span></summary>
+        <div class="actions">
+      <label class="pick">Version <select id="a-sysver"></select></label>
+      <button id="a-sys" type="button" disabled>Update system</button>
+    </div>
+    <p id="a-sysline" class="small"></p>
+    <p class="small"><label>Or a firmware.bin: <input id="a-file" type="file" accept=".bin"></label></p>
+    <p class="small">The radio asks first: nothing is written until you press MENU. Charge the battery before a system
+      update.</p>
+    <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
+      </details>
+      <details class="radio-set" id="set-options">
+        <summary><b>Radio options</b><span>Screen language, transmit, Bluetooth and other features</span></summary>
+        <p class="small">What the system is built with. Changing one sends a system update; the radio asks first.</p>
+        <div class="actions"><button id="a-opts" type="button" disabled>Change options</button></div>
+      </details>
+      <details class="radio-set" id="src-box">
+        <summary><b>App sources</b><span>Which version's apps, and apps from other people</span></summary>
+        <label id="a-verrow" class="small" hidden>Apps from version <select id="a-version"></select></label>
       <p class="small">Paste the link of a GitHub repository with apps in it, or <a href="#make">make your own</a>.</p>
       <form class="cmd-row" id="sr-form">
         <input id="sr-link" type="text" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://github.com/someone/apps" aria-label="Link of a GitHub repository">
@@ -280,19 +292,24 @@
         <label class="ack"><input type="checkbox" id="sr-ok"> I understand</label>
       </div>
       <div id="sr-list"></div>
-    </details>
-
-    <h3 class="sub-h">System</h3>
-    <div class="actions">
-      <label class="pick">Version <select id="a-sysver"></select></label>
-      <button id="a-sys" type="button" disabled>Update system</button>
-      <button id="a-opts" type="button" disabled>Radio options</button>
+      </details>
+      <a class="radio-set" href="#tools"><b>Radio settings</b><span>Menu settings, power-on picture, channels: in Tools</span></a>
+      <details class="radio-set" id="set-help">
+        <summary><b>Help</b><span>What updates what</span></summary>
+      <p>Everything you can put on the radio. A radio that never had our firmware needs a <a href="flash.html">full flash</a>
+        first; its first apps are picked there.</p>
+      <p>The system is everything that is not an app: the radio itself, the screens, the menu and the FM radio. It updates
+        here too, and only the part that changed is sent when this browser built the version the radio runs. It keeps your
+        feature switches in that case; otherwise the system is built with the default ones.</p>
+      <p>The radio asks first: nothing is written until you press MENU on it. Updates here cannot touch the part that
+        starts the update mode. None of this has been tried on a radio yet.</p>
+      </details>
     </div>
-    <p id="a-sysline" class="small"></p>
-    <p class="small"><label>Or a firmware.bin: <input id="a-file" type="file" accept=".bin"></label></p>
-    <p class="small">The radio asks first: nothing is written until you press MENU. Charge the battery before a system
-      update.</p>
-    <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
+
+    <dialog id="a-sheet" class="app-sheet" aria-label="About the app">
+      <button id="a-sheet-close" type="button">Close</button>
+      <div id="a-sheet-body"></div>
+    </dialog>
 
     <dialog id="a-optpop" class="options">
       <h2>Radio options</h2>
