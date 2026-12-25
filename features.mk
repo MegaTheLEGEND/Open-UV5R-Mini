@@ -143,6 +143,8 @@ ENABLE_SWAP_PTT     ?= 0
 # The language of the radio's own screens (src/lang/): 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian, 6 Italian, 7 French. Apps are not translated by it. Not called
 # LANGUAGE, which many Linux systems set in the environment.
 UI_LANGUAGE         ?= 0
+# The bits UI_LANGUAGE takes in the build-settings code (web/lib/cfg.js reads this from the version it rebuilds).
+UI_LANGUAGE_BITS    := 4
 
 FEATURE_FLAGS := -DUI_LANGUAGE=$(UI_LANGUAGE) -DCHANNEL_NAMES16=$(ENABLE_CHANNEL_NAMES16) -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
                  -DSETTINGS_ENABLE_SAVE=$(ENABLE_SAVE) -DRADIO_ENABLE_TX=$(ENABLE_TX) -DLCD_HW_SPI=$(ENABLE_LCD_SPI) \
