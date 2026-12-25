@@ -265,6 +265,7 @@ check:
 	$(PYTHON) tests/display_host.py
 	$(PYTHON) tests/display_host.py --names16
 	$(PYTHON) tools/mkfont9x12.py --check
+	$(PYTHON) tests/latin_host.py
 	$(PYTHON) tests/battery_full_host.py
 	$(PYTHON) tests/vox_host.py
 	$(PYTHON) tests/app_keys_host.py
