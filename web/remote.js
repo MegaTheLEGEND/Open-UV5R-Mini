@@ -215,6 +215,11 @@ const narrow = matchMedia('(max-width: 44rem)'), adv = $('adv');
 const setAdv = () => { adv.open = !narrow.matches; };
 setAdv();
 narrow.addEventListener?.('change', setAdv);
+// on a phone Listen sits in the top bar, not in a row of its own
+const placeListen = () => (narrow.matches ? $('b-one').parentElement : $('link-row'))
+  .insertBefore($('b-listen'), narrow.matches ? $('b-one') : null);
+placeListen();
+narrow.addEventListener?.('change', placeListen);
 
 // the radio restarts after a change: by cable, the same port again once it answers
 async function restarted(system) {

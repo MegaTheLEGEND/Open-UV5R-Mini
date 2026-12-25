@@ -60,7 +60,7 @@
       min-height: var(--top-h); padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0; }
     .remote-page .top-row > div:first-child, .remote-page .site-nav, .remote-page .tabs { display: none; }
     .remote-page .conn-bar { display: flex; align-items: center; gap: .6rem; flex: 1 1 auto; min-width: 0; }
-    .remote-page #b-one { flex: none; min-width: 7rem; min-height: 3rem; }
+    .remote-page #b-one { flex: none; min-width: 6rem; min-height: 3rem; padding-inline: .8rem; }
     /* the bar at the bottom: four things, one menu */
     .remote-page .bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid;
       grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--bar);
@@ -77,14 +77,15 @@
       color: var(--ink); font-weight: 600; text-decoration: none; border-radius: 4px; }
     .remote-page .more-sheet a:active { background: var(--paper); }
 
-    /* the connection row: the choice drops down from the top bar, Listen stays in the page while linked */
+    /* the connection row: the choice drops down from the top bar. Listen is in the top bar (remote.js) */
     .remote-page #link-row { display: none; gap: .5rem; margin: .5rem 0; flex-wrap: nowrap; }
     .remote-page.choosing #link-row { display: flex; position: fixed; top: var(--top-h); left: 0; right: 0; z-index: 22;
       margin: 0; padding: .5rem max(16px, env(safe-area-inset-left, 0px)); background: var(--surface);
       border-bottom: 1px solid var(--rule); box-shadow: 0 6px 16px rgb(0 0 0 / .18); }
-    .remote-page.linked #link-row { display: flex; }
     .remote-page #link-row button { flex: 1 1 auto; min-height: 3rem; }
-    .remote-page.linked #b-cable, .remote-page.linked #b-ble, .remote-page.linked #b-off { display: none; }
+    .remote-page #b-listen { flex: none; min-height: 3rem; padding-inline: .8rem; }
+    .remote-page #b-listen[hidden] { display: none; }
+    .remote-page #rmsg.good { display: none; }    /* the top bar says it */
 
     /* the remote control: the screen as large as fits, the keys filling the rest */
     .remote-page.view-remote #p-remote { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
@@ -95,7 +96,6 @@
     .remote-page .remote-main { display: flex; flex-direction: column; gap: .5rem; flex: 1 1 auto; min-height: 0; }
     .remote-page .lcd-box { flex: 0 0 auto; margin: 0 auto; padding: 5px; aspect-ratio: 1;
       width: min(100%, calc(100dvh - var(--top-h) - var(--bar) - 26rem)); }
-    .remote-page.linked .lcd-box { width: min(100%, calc(100dvh - var(--top-h) - var(--bar) - 29.5rem)); }
     .remote-page .keypad { gap: 8px; margin: 0; flex: 1 0 auto; grid-auto-rows: minmax(48px, 1fr); }
     .remote-page .keypad button { min-height: 48px; padding: 0; font-size: 1.02rem; }
     .remote-page .keypad small { font-size: .6rem; }

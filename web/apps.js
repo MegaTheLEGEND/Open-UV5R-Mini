@@ -610,7 +610,7 @@ async function offer() {
   if (!index || !market) return;
   if (have && market.versions.some(v => v.layout > have.layout)) { msg(CABLE, 'warn'); return; }
   const p = pending(), { system: newer, ups, name } = p;
-  if (!newer && !ups.length) { msg(p.h ? 'The radio has the newest version.' : 'Connected.', 'good'); return; }
+  if (!newer && !ups.length) { msg(''); return; }
   const before = sentBefore(), stuck = ups.filter(x => before.includes(sentKey(x)));
   if (!newer && stuck.length === ups.length) {         // sent already, and the radio still has the old one: don't nag
     msg(`${stuck.map(x => x.title).join(', ')}: sent before, the radio still has the old one. Try again.`, 'bad');
