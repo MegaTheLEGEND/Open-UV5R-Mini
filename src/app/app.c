@@ -649,13 +649,15 @@ static void since_text(UiSide_t *u, uint32_t freq, int ch)
 	*p = 0;
 }
 
-static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, const char *name)
+static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, const char *name, bool sending)
 {
 	char b[8], t[8];
 	ToneKind_t rk = TONE_Kind(vf->rx_tone), tk = TONE_Kind(vf->tx_tone);
 	uint8_t dm = s_display[n];   /* saved: 0 name, 1 frequency, 2 number, 3 name + freq */
 
-	u->freq = vf->freq;
+	/* a memory channel that sends somewhere else: while it sends, the screen shows where (green) */
+	u->tx_shown = sending && mr && vf->tx_freq && vf->tx_freq != vf->freq;
+	u->freq = u->tx_shown ? vf->tx_freq : vf->freq;
 	u->label[0] = u->big[0] = 0;
 	u->channel_name = mr && ch >= 0 && (dm == 0 || dm == 3) && name[0];
 	u->name_freq = mr && ch >= 0 && dm == 3;
@@ -675,7 +677,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		else if (dm == 0 && name[0]) {
 			/* the name is the big text, so the small line gives the number and frequency: "005 145.520" (MHz,
 			 * trailing zeros dropped down to 3 decimals; 12 characters at most) */
-			uint32_t f = vf->freq, frac = f % 100000u;
+			uint32_t f = u->freq, frac = f % 100000u;
 			char *q = u->label;
 			const char *d2 = UI_FormatDec(b, (uint32_t)ch + 1, 3);
 			int dec = 5;
@@ -699,7 +701,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 			*q = 0;
 			copy_text(u->big, name, sizeof u->big);
 		}
-		if (zone_of(n)) {                /* in a zone: the number and the zone's name, "005 REPEATER" */
+		if (zone_of(n) && !(u->tx_shown && dm == 0 && name[0])) {   /* in a zone: the number and the zone's name, "005 REPEATER" */
 			char z[ZONES_NAME_LEN + 1u];
 			const char *d3 = UI_FormatDec(b, (uint32_t)ch + 1, 3);
 			char *q = u->label;
@@ -895,8 +897,12 @@ static void main_view(UiMain_t *v)
 	char b[12];
 
 	/* while dual watch looks at the other side, gVfo is that side's; the active side is in s_side[] */
-	side_view(&v->side[s_active], s_active, s_peek ? &s_side[s_active].vfo : &gVfo, s_mr, s_ch, s_ch_name);
-	side_view(&v->side[other], other, &o->vfo, o->mr, o->ch, o->name);
+	side_view(&v->side[s_active], s_active, s_peek ? &s_side[s_active].vfo : &gVfo, s_mr, s_ch, s_ch_name,
+	          st == RADIO_TX && tuned == s_active);
+	if (st == RADIO_TX && tuned == other)
+		side_view(&v->side[other], other, &gVfo, o->mr, o->ch, o->name, true);
+	else
+		side_view(&v->side[other], other, &o->vfo, o->mr, o->ch, o->name, false);
 	for (unsigned i = 0; RADIO_IsOff() && i < 2u; i++) {   /* safe mode: said where the frequencies were */
 		UiSide_t *u = &v->side[i];
 		copy_text(u->big, TR_SAFE_MODE, sizeof u->big);

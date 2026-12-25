@@ -18,6 +18,12 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] BITCHAT: a message with Å Ä Ö é ü ø ß from a phone shows the letters, readable.
 - [ ] With a system font of your own: plain letters as before, accented ones in the built-in font.
 
+## Transmit frequency in green
+
+- [ ] A memory channel with an offset, DISPLAY as NAME, FREQ and NAME + FREQ: while PTT is held the frequency is the
+  transmit one, in green; on release the receive one is back.
+- [ ] The same on side B, and in a zone.
+
 ## Apps page as a list
 
 - [ ] On a phone: Apps, Installed, Updates and Radio, search and categories stay on top while scrolling.
