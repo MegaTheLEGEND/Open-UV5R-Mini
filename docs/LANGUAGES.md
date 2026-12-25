@@ -1,6 +1,6 @@
 # Screen languages
 
-The firmware's screens can be built in English, Spanish, German, Polish, Czech or Russian. One image holds one language.
+The firmware's screens can be built in English, Spanish, German, Polish, Czech, Russian or Italian. One image holds one language.
 
 | Value | Language |
 | --- | --- |
@@ -10,10 +10,11 @@ The firmware's screens can be built in English, Spanish, German, Polish, Czech o
 | `UI_LANGUAGE=3` | Polish |
 | `UI_LANGUAGE=4` | Czech |
 | `UI_LANGUAGE=5` | Russian |
+| `UI_LANGUAGE=6` | Italian |
 
 Choose it on the web page ("Screen language", also in Radio options) or with `make UI_LANGUAGE=1`.
 
-The Spanish, German, Polish, Czech and Russian words are machine written. A Czech speaker has read the Czech ones; a speaker of
+The Spanish, German, Polish, Czech, Russian and Italian words are machine written. A Czech speaker has read the Czech ones; a speaker of
 each of the others should check them.
 
 ## What is translated
@@ -26,7 +27,7 @@ the air, key names (MENU, EXIT, PTT), and the replies the radio sends over the c
 
 ## Fixing a word
 
-Edit its line in `src/lang/es.h`, `de.h`, `pl.h`, `cs.h` or `ru.txt` (then `python tools/mklang.py`), and run `python tests/lang_host.py`.
+Edit its line in `src/lang/es.h`, `de.h`, `pl.h`, `cs.h`, `it.h` or `ru.txt` (then `python tools/mklang.py`), and run `python tests/lang_host.py`.
 
 ## Adding a word to a screen
 
@@ -37,7 +38,7 @@ Edit its line in `src/lang/es.h`, `de.h`, `pl.h`, `cs.h` or `ru.txt` (then `pyth
 ## Adding a language
 
 Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/lib/features.js` and
-`web/tools/mksite.py`. `UI_LANGUAGE` has three bits in the build-settings code (`web/lib/cfg.js`, `Makefile`), so 6 and 7 are free.
+`web/tools/mksite.py`. `UI_LANGUAGE` has three bits in the build-settings code (`web/lib/cfg.js`, `Makefile`), so 7 is free.
 
 ## Limits
 
@@ -50,6 +51,6 @@ Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/
 
 In the emulator: the button help, the menu, a menu section and the About page.
 
-| Spanish | German | Polish | Czech | Russian |
-| --- | --- | --- | --- | --- |
-| ![Spanish](screenshots/lang-es.png) | ![German](screenshots/lang-de.png) | ![Polish](screenshots/lang-pl.png) | ![Czech](screenshots/lang-cs.png) | ![Russian](screenshots/lang-ru.png) |
+| Spanish | German | Polish | Czech | Russian | Italian |
+| --- | --- | --- | --- | --- | --- |
+| ![Spanish](screenshots/lang-es.png) | ![German](screenshots/lang-de.png) | ![Polish](screenshots/lang-pl.png) | ![Czech](screenshots/lang-cs.png) | ![Russian](screenshots/lang-ru.png) | ![Italian](screenshots/lang-it.png) |

@@ -140,7 +140,7 @@ ENABLE_CHANNEL_NAMES16 ?= 0
 # issue 62). The update mode is not changed: it keeps reading PA4.
 ENABLE_SWAP_PTT     ?= 0
 
-# The language of the radio's own screens (src/lang/): 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian. Apps are not translated by it. Not called
+# The language of the radio's own screens (src/lang/): 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian, 6 Italian. Apps are not translated by it. Not called
 # LANGUAGE, which many Linux systems set in the environment.
 UI_LANGUAGE         ?= 0
 
