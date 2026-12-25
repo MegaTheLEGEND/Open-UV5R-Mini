@@ -4,6 +4,12 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Safe mode (EXIT held at power-on)
+
+- [ ] Hold EXIT and switch on: `SAFE MODE: RX/TX OFF` shows, both VFOs read `SAFE MODE`, nothing is heard, PTT says `NO TX: SAFE MODE`.
+- [ ] In safe mode change a setting and BLUETOOTH, switch off, switch on normally: both have applied.
+- [ ] A normal start afterwards receives and transmits as before.
+
 ## Optional 16-character names
 
 See [CHANNEL-NAMES.md](docs/CHANNEL-NAMES.md) for storage and compatibility details.

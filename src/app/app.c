@@ -887,6 +887,11 @@ static void main_view(UiMain_t *v)
 	/* while dual watch looks at the other side, gVfo is that side's; the active side is in s_side[] */
 	side_view(&v->side[s_active], s_active, s_peek ? &s_side[s_active].vfo : &gVfo, s_mr, s_ch, s_ch_name);
 	side_view(&v->side[other], other, &o->vfo, o->mr, o->ch, o->name);
+	for (unsigned i = 0; RADIO_IsOff() && i < 2u; i++) {   /* safe mode: said where the frequencies were */
+		UiSide_t *u = &v->side[i];
+		copy_text(u->big, "SAFE MODE", sizeof u->big);
+		u->name_freq = u->channel_name = u->rx_only = false;
+	}
 	v->active = s_active;
 	if (!s_peek || s_peek_held) {
 		UiSide_t *u = &v->side[tuned];
@@ -3474,6 +3479,10 @@ static uint32_t s_pair_ms;               /* gAppsUptimeMs when pairing mode ends
 /* BLUETOOTH in the menu. On: a phone can pair for two minutes; after that the link is for those that have */
 static void bt_switch(void)
 {
+	if (RADIO_IsOff()) {                 /* safe mode: the setting is kept, and applies at the next start */
+		note("ON NEXT START", COLOR_INFO);
+		return;
+	}
 	gMonBt = s_bt_on;
 	BT_SetPairable(s_bt_on);
 	s_pair_ms = gAppsUptimeMs + PAIR_MS;
@@ -4674,7 +4683,10 @@ void APP_Init(void)
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
-	s_home_skip = KEYBOARD_Poll() == KEY_EXIT || CRASH_Safe();   /* the way back from a home app that misbehaves */
+	bool safe_mode = KEYBOARD_Poll() == KEY_EXIT;   /* EXIT held at power-on: a safe start, and the radio off below */
+	if (safe_mode)
+		CRASH_ForceSafe();
+	s_home_skip = CRASH_Safe();          /* the way back from a home app that misbehaves */
 	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);   /* and with it the two fonts (ui/userfont.c) */
 	SHELF_Init();
 	MODULES_Reshelve();
@@ -4694,6 +4706,8 @@ void APP_Init(void)
 	ADC_Init();
 	BATTERY_Set(ADC_Read(ADC_CH_BATTERY, 8));
 	RADIO_Init();
+	if (safe_mode)
+		RADIO_Off();                     /* no receive, no transmit until the next start */
 	start_from_stock();
 	{
 		/* "LOAD S1 V1 X1": settings log, VFO log, our extra bytes (channel numbers, volume) found at start-up */
@@ -4705,8 +4719,8 @@ void APP_Init(void)
 		for (unsigned i = 0; i < 6; i++)
 			nf[13 + i] = "0123456789ABCDEF"[(xf_id >> (20 - 4 * i)) & 15u];
 		note(s_xf_ok ? m : nf, s_xf_ok ? COLOR_DIM : COLOR_TX);
-		if (CRASH_Safe())                /* restarted early twice in a row: nothing starts by itself this time */
-			note("SAFE START", COLOR_TX);
+		if (CRASH_Safe())                /* EXIT held, or restarted early twice in a row: nothing starts by itself */
+			note(safe_mode ? "SAFE MODE: RX/TX OFF" : "SAFE START", COLOR_TX);
 		else if (CRASH_Restarted())
 			note(CRASH_Text(), COLOR_WARN);
 	}
@@ -5361,7 +5375,7 @@ static void bc_tick(void)
 			s_bc_wait = 0;
 		s_bc_last[s_active] = f;
 	}
-	want = bc_mode(&gVfo) && !s_peek && s_screen != SCREEN_APP && !SCAN_Active() && !s_tscan
+	want = bc_mode(&gVfo) && !s_peek && s_screen != SCREEN_APP && !SCAN_Active() && !s_tscan && !RADIO_IsOff()
 	       && RADIO_State() != RADIO_TX && gVfo.freq != s_bc_fail;
 	if (!want) {
 		if (BCAST_On())
