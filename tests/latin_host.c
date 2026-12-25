@@ -28,9 +28,25 @@ int main(void)
 	reads("\xC3\x9F\xC3\xBF", "\xDFY", "sharp s, y with two dots");
 	reads("a\xE2\x82\xAC" "b", "A?B", "a euro sign is one question mark");
 	reads("\xF0\x9F\x98\x80.", "?.", "an emoji is one");
-	reads("\xC4\x85\xC4\x84", "\x10\x10", "Polish: A with a tail, both cases");
-	reads("\xC5\x81\xC5\xBC\xC3\x93", "\x13\x17\xD3", "Polish: L with a stroke, Z with a dot, O with an acute");
-	reads("\xC4\x8D" "x", "?X", "a letter the fonts do not have is one");
+	reads("\xC4\x85\xC4\x84", "\x0F\x0F", "Polish: A with a tail, both cases");
+	reads("\xC5\x81\xC5\xBC\xC3\x93", "\x15\x1E\xD3", "Polish: L with a stroke, Z with a dot, O with an acute");
+	reads("\xC4\x8C\xC4\x8E\xC4\x9A\xC5\x87\xC5\x98\xC5\xA0\xC5\xA4\xC5\xAE\xC5\xBD", "\x11\x12\x14\x17\x18\x1A\x1B\x1C\x1F", "Czech capitals");
+	reads("\xC4\x8D\xC4\x8F\xC4\x9B\xC5\x88\xC5\x99\xC5\xA1\xC5\xA5\xC5\xAF\xC5\xBE", "\x11\x12\x14\x17\x18\x1A\x1B\x1C\x1F", "Czech small letters");
+	{
+		const char *s = "\xC4\x84\xC4\x86\xC4\x8C\xC4\x8E\xC4\x98\xC4\x9A\xC5\x81\xC5\x83\xC5\x87\xC5\x98\xC5\x9A\xC5\xA0\xC5\xA4\xC5\xAE\xC5\xB9\xC5\xBB\xC5\xBD";
+		char plain[FONT_EXT_N + 1] = "";
+		int ok = 1;
+
+		for (unsigned i = 0; i < FONT_EXT_N; i++) {
+			unsigned char c = FONT_Next(&s);
+			plain[i] = FONT_Plain(c);
+			ok &= FONT_Index(c) == 96u + i;
+		}
+		ok &= !*s && !strcmp(plain, "ACCDEELNNRSSTUZZZ");
+		fails += !ok;
+		printf("%s Polish and Czech: the plain letters, and the places in the tables\n", ok ? "ok  " : "FAIL");
+	}
+	reads("\xC4\x9E" "x", "?X", "a letter the fonts do not have is one");
 	reads("\xC3", "\xC3", "a cut-off string does not run past its end");
 	printf(fails ? "latin_host: %d FAILED\n" : "latin_host: all passed\n", fails);
 	return fails != 0;

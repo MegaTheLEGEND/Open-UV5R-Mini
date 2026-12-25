@@ -37,7 +37,7 @@ const uint8_t gFont5x7[FONT_LAST - FONT_FIRST + 1][5] = {
 };
 
 #if !CORE_BUILD
-const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_PL_N][5] = {
+const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_EXT_N][5] = {
 #include "ui/fontlatin.inc"
 };
 #endif
