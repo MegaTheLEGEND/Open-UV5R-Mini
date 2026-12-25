@@ -131,6 +131,11 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 | `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 | `UI_PrintString("HI", 4, 30, COLOR_TEXT, COLOR_BG, 2);` |
 | `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
+Write text as usual, in UTF-8: every text function reads it. Small letters are drawn as capitals. The fonts have ASCII
+and the accented letters of Western Europe (Latin-1); anything else shows as `?`. An accented letter is two bytes in a
+buffer and one column on the screen. To centre text, count its columns with
+`FONT_Length()` (`ui/font.h`), not its bytes. A system from before this shows `?` for them.
+
 Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (green), `COLOR_TX` (red), `COLOR_WARN` (yellow),
 `COLOR_FAINT`, `COLOR_BG`, or your own with `RGB565(red, green, blue)`, 0 to 255 each.
 

@@ -4,6 +4,11 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Accented letters
+
+- [ ] BITCHAT: a message with Å Ä Ö é ü ø ß from a phone shows the letters, readable.
+- [ ] With a system font of your own: plain letters as before, accented ones in the built-in font.
+
 ## Radio options (Apps page)
 
 - [ ] With a radio on a site build: **Radio options** shows its switches as they are. Change one, **Save and send**, MENU: it restarts with the change, and the window shows it next time.
