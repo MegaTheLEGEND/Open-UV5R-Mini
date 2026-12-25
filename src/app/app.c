@@ -1590,7 +1590,7 @@ static void scan_range_set(bool low, uint32_t mhz);
 static const char *const L_MOD[] = { "AUTO", "FM", "AM", "USB" };
 static const char *const L_TSAVE[] = { "RX+TX", "RX", "TX" };
 static const char *const L_SCANMODE[] = { TR_TIME, TR_CARRIER, TR_SEARCH };
-static const char *const L_AB[] = { "A", "B" };
+static const char *const L_AB[] = { TR_SIDE_A, TR_SIDE_B };
 static const char *const L_MEM[] = { "VFO", TR_CHANNELS };
 static const char *const L_BW[] = { TR_WIDE, TR_NARROW, TR_BROADCAST };
 static const char *const L_SHIFT[] = { TR_OFF, "+", "-" };
@@ -5707,7 +5707,7 @@ static void call_show(void)
 	const char *n = s_peek ? o->name : s_ch_name;
 	char b[12], *p = u->call;
 
-	*p++ = (char)('A' + (s_active ^ (s_peek ? 1u : 0u)));
+	*p++ = *((s_active ^ (s_peek ? 1u : 0u)) ? TR_SIDE_B : TR_SIDE_A);
 	*p++ = ':';
 	*p++ = ' ';
 	if (!(mr && n[0])) {
