@@ -1,6 +1,6 @@
 # Screen languages
 
-The firmware's screens can be built in English, Spanish, German or Polish. One image holds one language.
+The firmware's screens can be built in English, Spanish, German, Polish or Czech. One image holds one language.
 
 | Value | Language |
 | --- | --- |
@@ -8,10 +8,12 @@ The firmware's screens can be built in English, Spanish, German or Polish. One i
 | `UI_LANGUAGE=1` | Spanish |
 | `UI_LANGUAGE=2` | German |
 | `UI_LANGUAGE=3` | Polish |
+| `UI_LANGUAGE=4` | Czech |
 
 Choose it on the web page ("Screen language", also in Radio options) or with `make UI_LANGUAGE=1`.
 
-The Spanish, German and Polish words are machine written. A speaker of each language should check them.
+The Spanish, German, Polish and Czech words are machine written. A Czech speaker has read the Czech ones; a speaker of
+each of the others should check them.
 
 ## What is translated
 
@@ -23,7 +25,7 @@ the air, key names (MENU, EXIT, PTT), and the replies the radio sends over the c
 
 ## Fixing a word
 
-Edit its line in `src/lang/es.h`, `de.h` or `pl.h`, then run `python tests/lang_host.py`.
+Edit its line in `src/lang/es.h`, `de.h`, `pl.h` or `cs.h`, then run `python tests/lang_host.py`.
 
 ## Adding a word to a screen
 
@@ -34,19 +36,19 @@ Edit its line in `src/lang/es.h`, `de.h` or `pl.h`, then run `python tests/lang_
 ## Adding a language
 
 Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/lib/features.js` and
-`web/tools/mksite.py`. `UI_LANGUAGE` holds 0 to 3, all taken: a fifth language
-needs another bit in the build-settings code (`web/lib/cfg.js`, `Makefile`).
+`web/tools/mksite.py`. `UI_LANGUAGE` has three bits in the build-settings code (`web/lib/cfg.js`, `Makefile`), so 5 to 7 are free.
 
 ## Limits
 
 - One line is 21 columns. A translated line may also be at most 21 bytes, and an accented letter is two.
-- The fonts have the accented letters of Western Europe and of Polish. They have no inverted question or exclamation marks.
+- The fonts have the accented letters of Western Europe, of Polish and of Czech, in every build. They have no inverted question or exclamation marks.
 - Where code writes digits into a word, it must take the place from the word's length (`sizeof`), not a fixed number.
+- `updater.c` compares `TR_DELETE` and `TR_ERASE` with the English label the PC sends, so `cs.h` leaves them out.
 
 ## Screens
 
 In the emulator: the button help, the menu, a menu section and the About page.
 
-| Spanish | German | Polish |
-| --- | --- | --- |
-| ![Spanish](screenshots/lang-es.png) | ![German](screenshots/lang-de.png) | ![Polish](screenshots/lang-pl.png) |
+| Spanish | German | Polish | Czech |
+| --- | --- | --- | --- |
+| ![Spanish](screenshots/lang-es.png) | ![German](screenshots/lang-de.png) | ![Polish](screenshots/lang-pl.png) | ![Czech](screenshots/lang-cs.png) |

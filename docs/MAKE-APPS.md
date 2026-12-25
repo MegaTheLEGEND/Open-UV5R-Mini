@@ -132,7 +132,7 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 | `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
 Write text as usual, in UTF-8: every text function reads it. Small letters are drawn as capitals. The fonts have ASCII
-the accented letters of Western Europe (Latin-1) and the Polish letters; anything else shows as `?`. An accented letter is two bytes in a
+the accented letters of Western Europe (Latin-1) and the Polish and Czech letters; anything else shows as `?`. An accented letter is two bytes in a
 buffer and one column on the screen. To centre text, count its columns with
 `FONT_Length()` (`ui/font.h`), not its bytes. A system from before this shows `?` for them.
 
