@@ -85,7 +85,7 @@ int  BT_HciSend(uint8_t type, const uint8_t *packet, uint16_t len);
 /* An app that carries the serial link over classic Bluetooth lends it to the system: send takes bytes for the PC (0 on success), as BT_Send does;
  * tick runs from the controller's loop, so the app can move events to its host stack while a blocking session (CHIRP programming,
  * PROGRAM_PollBt) waits. Both 0 again when the app leaves. BT_Send then uses send. */
-void BTLE_Reserve(void);                  /* a system with classic: leave the top of the Bluetooth RAM to a resident app */
+void BTLE_Reserve(void);                  /* leave the top of the Bluetooth RAM to a resident app */
 void BT_ClassicLink(int (*send)(const uint8_t *data, uint16_t len), void (*tick)(void));
 
 /* the controller's calls for that. conn: interval (1.25 ms), latency, timeout (10 ms), 2 bytes each; addr: its type and 6 bytes, least

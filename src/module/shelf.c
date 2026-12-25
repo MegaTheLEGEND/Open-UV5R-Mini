@@ -162,7 +162,7 @@ uint32_t SHELF_SlotOf(const ShelfApp_t *a) { return a->flags & MOD_F_BIG ? MAP_B
 /* its variables: in the RAM apps share, or in the RAM kept for a resident app (map.h), on a system that has that */
 static bool ram_fits(const ModHead_t *h)
 {
-#if BT_CLASSIC_ENABLE
+#if BT_LE_ENABLE
 	if (h->data_start >= MAP_RES_RAM && h->bss_end <= MAP_RES_END)
 		return true;
 #endif

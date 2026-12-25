@@ -2,7 +2,7 @@
 #include "module/loader.h"
 #include "module/modules.h"
 #include "module/shelf.h"
-#if BT_CLASSIC_ENABLE
+#if BT_LE_ENABLE
 #include "bt/bt.h"
 #endif
 
@@ -39,7 +39,7 @@ static bool ram_ok(const ModHead_t *h)
 {
 	if (h->data_end < h->data_start || h->bss_end < h->data_end)
 		return false;
-#if BT_CLASSIC_ENABLE
+#if BT_LE_ENABLE
 	if (h->data_start >= MAP_RES_RAM && h->bss_end <= MAP_RES_END)
 		return true;
 #endif
@@ -98,7 +98,7 @@ void MODULES_Open(const AppDef_t *def)
 {
 	for (uint8_t i = 0; i < s_n; i++)
 		if (s_app[i].def == def && s_app[i].head && (s_app[i].flags & MOD_F_SHARED)) {
-#if BT_CLASSIC_ENABLE
+#if BT_LE_ENABLE
 			if (s_app[i].head->data_start == MAP_RES_RAM)
 				BTLE_Reserve();              /* a resident app: that RAM leaves the Bluetooth heap */
 #endif

@@ -542,10 +542,11 @@ static void serve(void)                  /* the frames received: through the GAT
 }
 
 /* ------------------------------------------------------------------ start and stop */
-#if BT_CLASSIC_ENABLE
 /* A resident app's RAM is the top of the Bluetooth heap, only while such an app is loaded (module/loader.c): the rest of
- * the time the heap has all of it, as without classic. */
-static bool s_res, s_bredr;              /* s_bredr: the classic part has been started in this run of the controller */
+ * the time the heap has all of it. */
+static bool s_res;
+#if BT_CLASSIC_ENABLE
+static bool s_bredr;                     /* the classic part has been started in this run of the controller */
 #endif
 
 static void ram_setup(void)
@@ -614,9 +615,9 @@ static bool start(void)
 	ram_setup();
 	{
 		uint32_t end = (uint32_t)(uintptr_t)__btram_heap_end;
-#if BT_CLASSIC_ENABLE
 		if (s_res)
 			end = MAP_RES_RAM;
+#if BT_CLASSIC_ENABLE
 		s_bredr = false;
 #endif
 		FMGLUE_BtHeap(true, __btram_heap_start, end - (uint32_t)(uintptr_t)__btram_heap_start);
@@ -1114,7 +1115,6 @@ void BT_Init(BT_ReceiveHandler_t on_receive)
 }
 
 /* an app's own links (gBtRaw): to be found by others, until one connects; off: all done, gBtRaw.evt is 0 already */
-#if BT_CLASSIC_ENABLE
 /* before a resident app's variables are set up: the controller, if running with them in its heap, starts anew */
 void BTLE_Reserve(void)
 {
@@ -1126,7 +1126,6 @@ void BTLE_Reserve(void)
 		BTLE_Tick();
 	}
 }
-#endif
 
 bool BT_Raw(bool on)
 {

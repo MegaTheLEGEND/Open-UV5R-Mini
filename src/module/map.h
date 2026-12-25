@@ -41,7 +41,7 @@
 #define MAP_END         0x01E77000u     /* the end of the app slot */
 
 /* RAM of its own for an app that stays running while other apps are open (APP_RESIDENT, apps.h): the top of the
- * Bluetooth RAM, only on a system built with ENABLE_BT_CLASSIC. It is taken from the Bluetooth heap while such an app
+ * Bluetooth RAM, on a system with Bluetooth (ENABLE_BT_LE), classic or not. It is taken from the Bluetooth heap while such an app
  * is loaded (bt_le.c BTLE_Reserve), and no other app that opens ends it. */
 #define MAP_RES_RAM     0x00009000u
 #define MAP_RES_END     0x0000C000u
