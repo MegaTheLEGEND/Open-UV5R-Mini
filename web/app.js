@@ -241,6 +241,7 @@ const DEPS = {     // shown as hints; the Makefile's own overrides apply in the 
   ENABLE_BT_LE: [['ENABLE_APP_FM', 1]],
   ENABLE_APP_BTCHIRP: [['ENABLE_CHIRP', 1], ['ENABLE_BT_LE', 1]],
   ENABLE_BT_PAIRED_ONLY: [['ENABLE_BT_LE', 1]],
+  ENABLE_BT_CLASSIC: [['ENABLE_BT_LE', 1]],
   REGION: [['ENABLE_REGIONS', 1]],
 };
 const STORE = 'uv5r-features-3';   // new key: defaults changed (Bluetooth and paired-only are on), so older saved settings are not reused

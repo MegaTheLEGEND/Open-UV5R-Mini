@@ -845,8 +845,11 @@ static void status_fill(void)
 	v->fkey = s_fkey ? UI_F_KEY : UI_F_NONE;
 	v->locked = gStock.raw[SET_KEY_LOCK] != 0;
 #if BT_LE_ENABLE
-	if (!s_fkey && BTLE_IsOn())
+	if (!s_fkey && BTLE_IsOn()) {
 		v->fkey = BT_IsConnected() || gBtRaw.links ? UI_F_BT : UI_F_BT_WAITS;
+		if (gBtRaw.spare[0] == BT_KIND_PHONES)   /* an app with a headset (classic Bluetooth): the same two states */
+			v->fkey = gBtRaw.links ? UI_F_PHONES : UI_F_PHONES_WAITS;
+	}
 #endif
 	if (!s_fkey && s_news && (v->fkey == UI_F_NONE || (gAppsUptimeMs & 1024u)))   /* both: in turn */
 		v->fkey = UI_F_NEWS;
@@ -3120,13 +3123,16 @@ static const AppDef_t *s_bg, *s_leaving;
 static void          (*s_bg_tick)(bool run);
 static uint8_t         s_bg_again;       /* the app that lost its RAM: started again when that is free */
 static bool            s_bg_runs;
+static uint8_t         s_boot_id;        /* to start once after power-on (APP_AtBoot) */
+static const AppDef_t *s_boot_app;       /* ... while its enter() runs */
+static bool            s_bg_held;       /* more than BG_RAM: kept where it is, until an app needs that RAM */
 static uint32_t        s_bg_ram[BG_RAM / 4u];
 
 static void bg_swap(void)
 {
 	const ModHead_t *h = MODULES_HeadOf(s_bg);
 
-	if (s_bg_mode)
+	if (s_bg_mode || s_bg_held)
 		return;
 	uint32_t *p = (uint32_t *)(uintptr_t)(h->data_start & ~3u), *e = (uint32_t *)(uintptr_t)h->bss_end, *k = s_bg_ram;
 
@@ -3182,6 +3188,15 @@ void APP_BackgroundEnd(void)
 
 const AppDef_t *APP_BackgroundDef(void) { return s_bg; }
 
+int APP_AtBoot(int set)
+{
+	uint8_t id = MODULES_Id(s_boot_app ? s_boot_app : s_app);
+
+	if (id && (set > 0 || (!set && HOME_Boot() == id)))
+		HOME_SetBoot(set ? id : 0);
+	return (id && HOME_Boot() == id) | (s_boot_app ? 2 : 0);
+}
+
 void APP_Evicted(const AppDef_t *a)
 {
 	if (s_bg == a)
@@ -3210,8 +3225,9 @@ bool APP_Background(void (*tick)(bool run))
 {
 	const ModHead_t *h = MODULES_HeadOf(s_leaving);
 
-	if (s_bg || !h || (!s_bg_mode && h->bss_end - (h->data_start & ~3u) > BG_RAM))
+	if (s_bg || !h)
 		return false;
+	s_bg_held = !s_bg_mode && h->bss_end - (h->data_start & ~3u) > BG_RAM;
 	s_bg = s_leaving;
 	s_bg_tick = tick;
 	s_bg_runs = true;
@@ -3280,7 +3296,7 @@ static void find_free(const AppDef_t *but)
 
 	if (f && f != but)
 		f->leave();
-	if (but && !bt_app(but))
+	if (but && (but == s_bg || !bt_app(but)))   /* reopened from the background: its links are its own, kept */
 		return;
 	bg_run(false);
 #if MON_ENABLE
@@ -3422,6 +3438,14 @@ static void app_open(const AppDef_t *a)
 		s_news = 0;
 	if (s_bg_again && s_bg_again == MODULES_Id(a))
 		s_bg_again = 0;
+	if (s_bg && s_bg != a && s_bg_held) {          /* one kept in place ends when this one's RAM is the same */
+		const ModHead_t *n = MODULES_HeadOf(a), *o = MODULES_HeadOf(s_bg);
+
+		if (n && o && n->data_start < o->bss_end && o->data_start < n->bss_end) {
+			APP_BackgroundEnd();
+			s_bg_again = 0;              /* what it held (a connection, say) is gone: not started on its own */
+		}
+	}
 	if (s_bg == a) {                     /* as it was left */
 		bg_swap();
 		s_bg = 0;
@@ -3552,10 +3576,16 @@ static void bg_tick(void)
 		bg_run(!taken);
 	else if (s_bg_again && !s_app && !taken) {
 		const AppDef_t *a = MODULES_Find(s_bg_again);
+		bool boot = s_bg_again == s_boot_id;
+
 		s_bg_again = 0;
+		s_boot_id = 0;
 		if (a && (a = app_ready(a)) != 0) {
 			MODULES_Open(a);
+			APPDATA_Open(a);             /* its settings */
+			s_boot_app = boot ? a : 0;
 			a->enter();
+			s_boot_app = 0;
 			app_leave(a);
 		}
 	}
@@ -4696,6 +4726,8 @@ void APP_Init(void)
 		mode_load();
 		batcal_load();
 		HOME_Load();
+		s_boot_id = CRASH_Safe() ? 0 : HOME_Boot();
+		s_bg_again = s_boot_id;
 	}
 	if (s_xf_ok) {
 		uint8_t *cal = gScratch;         /* copied by CALIB_Set; nothing has the scratch RAM yet at power-on */

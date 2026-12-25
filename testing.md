@@ -376,7 +376,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] Rescue mode: ABOUT, `*`: the PC sees the USB device
 - [ ] AUDIO LINK (wire needed for analog): Remote page by Bluetooth, Listen: an open squelch on the main screen plays on the phone; closed is silent
 - [ ] AUDIO LINK: MODULATION RX-P25 or NXDN48: only the decoded voice plays on the phone, no hiss between calls
-- [ ] AUDIO LINK: the app's MENU turns it on and off; EXIT keeps it sending; open SPECTRUM or another app: no clicks, the app still works
+- [ ] AUDIO LINK: the app's TO PHONE row turns it on and off; EXIT keeps it sending; open SPECTRUM or another app: no clicks, the app still works
 - [ ] App cache: open 6 installed apps in turn, then again: the second time each opens at once (no copy); power off and on: still at once
 - [ ] App cache: BITCHAT in the background, then open 8 other apps one after another: BITCHAT still gets messages
 - [ ] App cache: an app installed before 1.0.19 still opens (or asks for an update); update it from the Apps page: it opens
@@ -931,3 +931,20 @@ See [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) for storage limits, sizes and earlier
 
 - [ ] A CP2102 K1 cable on V1.0: with no answer after half the wait, the flasher turns DTR and RTS on and the radio answers (the reporter found the radio answers only with them on). The page names PTT-B for V1.0.
 - [ ] A cable that works today (CH340, FTDI, PL2303) still answers at the first ping, with DTR and RTS off.
+
+## Classic Bluetooth and AUDIO LINK's headphones (docs/BLUETOOTH-CLASSIC.md)
+
+Classic is off by default: switch on "Classic Bluetooth (headphones)" on the web builder, or build with `ENABLE_BT_CLASSIC=1`. The system is our own small controller, not JieLi's link manager. The assistant saw it on one
+NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A person tries it with a system update first.
+
+- [ ] A build with classic on starts and the radio still works: menu, receive, a BLE app such as BT SERIAL or BITCHAT. If it does not start, say at which step.
+- [ ] NRFB: the same, then pair headphones.
+- [ ] The web builder's "Classic Bluetooth (headphones)" switch: off by default, the build works and AUDIO LINK 2.0 refuses to install. On: the build works and it installs.
+- [x] The earlier app (BT AUDIO 0.3) found a FiiO BTR3 in pairing mode, connected, and the test tune was heard on it (Sean, 2026-12-23; how clean it sounds was not said).
+- [ ] AUDIO LINK 2.0: My devices, Pair new device (headphones in pairing mode are listed by name), `*` forgets. Opening the app does not connect: MENU on the device does.
+- [ ] AUDIO LINK 2.0: CONNECT ON BOOT on, switch the radio off and on with the headphones ready: they connect without opening the app. Off: nothing connects.
+- [ ] AUDIO LINK 2.0: it keeps playing while other apps are open, with the headphones sign at the top left. Opening it again from the menu keeps the connection.
+- [ ] AUDIO LINK 2.0: FM radio into headphones without cut-outs, also while another app draws its screen.
+- [ ] AUDIO LINK 2.0: SOUND steps through All, FM radio and Test tune without the headphones dropping (All never starts the FM radio). Radio channels are heard only with the receive-audio wire.
+- [ ] AUDIO LINK 2.0: BITRATE 80, 96, 118 kbps: each connects again by itself and plays. Disconnect and connect again from the list, several times.
+- [ ] A phone and headphones at the same time (TO PHONE on with headphones connected): say what works.
