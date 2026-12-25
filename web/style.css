@@ -665,3 +665,12 @@ dialog.options h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
 .radio-set span { display: block; font-size: .8rem; color: var(--muted); }
 details.set[open] { padding-bottom: .8rem; }
 .options .leaving-acts { position: sticky; bottom: 0; background: var(--surface); padding-block: .6rem; }
+
+/* a phone: the top of the Apps page takes little of the screen */
+@media (max-width: 44rem) {
+  #p-apps .filters { gap: .3rem; margin-bottom: 0; padding: .3rem 0; }
+  #p-apps .filters .seg button { min-height: 2.3rem; font-size: .82rem; }
+  #p-apps .filters input { min-height: 2.3rem; padding-block: .2rem; }
+  #p-apps .chips button { min-height: 1.9rem; }
+  #p-apps .app-sec { margin-top: .4rem; }
+}
