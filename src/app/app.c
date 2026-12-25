@@ -6975,6 +6975,32 @@ void APP_ThemeChanged(void) { s_redraw = true; }
 #if MON_ENABLE
 void APP_MonRedraw(void) { s_redraw = true; }
 
+/* !open NAME from the web page (app/monitor.h) */
+bool APP_MonOpen(const char *name)
+{
+	ModRow_t r;
+
+	if (RADIO_State() == RADIO_TX || RADIO_IsOff() || UPD_Busy())
+		return false;
+	for (int i = 0; MODULES_Row(i, &r); i++) {
+		unsigned k = 0;
+
+		while (name[k] && r.name[k] == name[k])
+			k++;
+		if (name[k] || r.name[k])
+			continue;
+		if (s_app && MODULES_Id(s_app) == r.id)
+			return true;
+		if (s_app)
+			app_close(APPS_EXIT);
+		app_open(r.def);
+		sleep_wake();
+		light_wake();
+		return s_app != 0;
+	}
+	return false;
+}
+
 /* !state on the cable (app/monitor.h) */
 void APP_MonState(char *out, unsigned max)
 {

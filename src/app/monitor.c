@@ -395,6 +395,9 @@ static bool run(const char *s)
 			}
 		return false;
 	}
+	if (is(s, "open")) {                 /* !open NAME: an installed app, as MENU, APPS would */
+		return APP_MonOpen(after(s));
+	}
 	if (is(s, "app")) {
 		return gMonApp && gMonApp(after(s));   /* no app listening: @err */
 	}
@@ -419,7 +422,7 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 					MON_Line(b);
 				} else
 					MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up set boot)"
-				                                : "@err ? (ping state screen pic bk bkdump key app events up set boot)");
+				                                : "@err ? (ping state screen pic bk bkdump key app open events up set boot)");
 				s_on_bt = false;
 			}
 			k->n = 0;

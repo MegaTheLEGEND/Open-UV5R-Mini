@@ -1,6 +1,7 @@
 // The Apps tab of remote.html: every app there is, with or without a radio; what is in the connected radio, what has an
 // update, adding and removing, and the system's own update. remote.js owns the link and calls connected() and
-// disconnected(). See docs/PATCH-UPDATE.md.
+// disconnected(). See docs/PATCH-UPDATE.md.
+import { hasPage, openOnRadio } from './webapps.js';
 import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
 import { cfgCode, cfgSwitches } from './lib/cfg.js';
@@ -158,6 +159,13 @@ function card(x) {
   if (x.state === 'available') btn('Install', 'add', true);
   if (x.state === 'old' && !x.mod && !x.ours && canSystem()) btn('Install', 'add', true);
   if (x.state === 'update') btn(x.moves || (x.move && x.mod.ver >= x.app.ver) ? 'Move' : 'Update', 'add', true);
+  if (x.mod && have) {                     // start it on the radio; with a page of its own, that opens here too
+    const e = el('button', hasPage(x.name) ? 'primary' : '', 'Open');
+    e.type = 'button'; e.disabled = busy;
+    e.setAttribute('aria-label', 'Open ' + x.title);
+    e.onclick = async () => { if (!await openOnRadio(x.name)) msg('The radio did not open it. A system from before this page cannot: update it.', 'bad'); };
+    acts.append(e);
+  }
   if (x.mod) btn('Delete', 'remove');
   if (x.other) btn('Reinstall', 'add', false);
   if (acts.childNodes.length) b.append(acts);
