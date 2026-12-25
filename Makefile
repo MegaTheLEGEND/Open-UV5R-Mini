@@ -280,6 +280,7 @@ check:
 	$(PYTHON) tools/mkassets.py --check
 	$(PYTHON) tools/mkapi.py --check
 	$(PYTHON) tests/help_host.py
+	$(PYTHON) tests/fm_seek_host.py
 	$(PYTHON) tests/api_baseline_host.py
 	$(PYTHON) tests/abi_host.py
 	$(PYTHON) tests/stamp_host.py

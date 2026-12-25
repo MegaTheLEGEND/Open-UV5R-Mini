@@ -826,7 +826,7 @@ The jump table is append-only. To add one:
 ## Frozen calls
 
 These can be used by any app. What they do not have is a promise: their arguments or behaviour may change in a
-later major version of the interface. The 179 names below are frozen; the other 36 exports, named above, are kept
+later major version of the interface. The 180 names below are frozen; the other 37 exports, named above, are kept
 as they are. No function is removed, and API_MAJOR is still 1.
 
 - `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`
@@ -850,7 +850,7 @@ as they are. No function is removed, and API_MAJOR is still 1.
 - `APP_TimerSet`, `APP_TimerGet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
 - `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `BT_Raw`, `CRYPT_Sha256`, `CRYPT_Hmac`, `CRYPT_EdKey`
 - `CRYPT_EdSign`, `CRYPT_EdCheck`, `CRYPT_X25519`, `CRYPT_Seal`, `CRYPT_Open`, `FMRX_Open`
-- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`
+- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`, `FMRX_Seek`
 - `WIRE_Stop`, `WIRE_On`, `WIRE_Count`, `WIRE_Filled`, `FMRX_PcmStart`, `FMRX_PcmPut`
 - `FMRX_PcmQueued`, `FMRX_PcmStop`, `AUDIO_Start`, `AUDIO_Stop`, `AUDIO_On`, `MODULES_Head`
 - `MODULES_Row`, `SCAN_Active`, `SHELF_Free`, `TASKS_Mem`, `TASKS_Go`, `APP_FmKhz`

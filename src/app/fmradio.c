@@ -56,6 +56,8 @@ static uint32_t s_typed_v;
 static uint8_t  s_typed;
 static bool     s_seek;
 static uint32_t s_seek_from;
+static bool     s_seek_first;             /* the next probe starts the scan: the library is told where from */
+static uint16_t s_seek_left;              /* probes left, for a start that is off the 100 kHz grid */
 static uint16_t s_ms, s_msg_ms;
 static bool     s_ok, s_started;
 static uint32_t s_mode;
@@ -579,8 +581,10 @@ static AppsResult_t key(KEY_Code_t k)
 		s_seek = false;
 		tune(k == KEY_ACT_UP ? s_khz + FM_SEEK_STEP : s_khz - FM_SEEK_STEP);
 		hint();
-	} else if (k == KEY_EQUALS) {
+	} else if (k == KEY_EQUALS && (s_mode & FMRX_RX)) {
 		s_seek = !s_seek;
+		s_seek_first = true;
+		s_seek_left = (FMRX_MAX_KHZ - FMRX_MIN_KHZ) / FM_SEEK_STEP + 1u;
 		s_seek_from = s_khz;
 		hint();
 	} else if (k == KEY_STAR || k == KEY_HASH) {
@@ -636,11 +640,15 @@ static AppsResult_t tick(bool full)
 #endif
 	if (s_ok && !(s_mode & FMRX_RX))
 		FMRX_ToneFill();
-	if (s_ok && s_seek) {                /* one step a tick, stop on a station or after the whole band */
-		uint32_t f = s_khz + FM_SEEK_STEP > FMRX_MAX_KHZ ? FMRX_MIN_KHZ : s_khz + FM_SEEK_STEP;
+	if (s_ok && s_seek && (s_mode & FMRX_RX)) {   /* one step a tick, stop on a station or after the whole band */
+		bool wrap = s_khz + FM_SEEK_STEP > FMRX_MAX_KHZ;
+		uint32_t f = wrap ? FMRX_MIN_KHZ : s_khz + FM_SEEK_STEP;
+		uint32_t origin = wrap ? f : s_seek_first ? s_seek_from : 0u;
+
+		s_seek_first = false;
 		s_khz = f;
 		freq_text();
-		if (FMRX_Tune(f) || f == s_seek_from) {
+		if (FMRX_Seek(f, origin) || f == s_seek_from || --s_seek_left == 0u) {
 			s_seek = false;
 			hint();
 		}

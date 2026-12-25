@@ -1020,3 +1020,8 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 ## DTMF after a closed squelch
 
 - [ ] Receive a DTMF code right as a transmission starts: the first digit is there.
+
+## FM SEEK
+
+- [x] NRFB V0.05 HW1.7: SEEK stops on stations (the pull request's author, an earlier build of the same fix, 2026-12-25).
+- [ ] NRF: SEEK stops on stations; = stops it, EXIT leaves, it wraps from 108 to 64 MHz, tuning by hand is as before.

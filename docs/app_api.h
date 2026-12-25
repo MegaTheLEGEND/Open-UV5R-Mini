@@ -467,6 +467,7 @@ void     FMRX_Mirror(FmrxMirror_t f);
  * power switch, so it is switched off rather than freezing the radio */
 bool     FMRX_TooFast(void);   /* frozen */
 bool     FMRX_Tune(uint32_t khz);       /* true: the library thinks a station is there */   /* frozen */
+bool     FMRX_Seek(uint32_t khz, uint32_t origin); /* FMRX_Tune as one step of a station search */   /* frozen */
 int      FMRX_Rssi(void);               /* the library's level, as it gives it */   /* frozen */
 bool     FMRX_Stereo(void);   /* frozen */
 void     FMRX_SetVolume(uint8_t v);     /* 0..15 */   /* frozen */
