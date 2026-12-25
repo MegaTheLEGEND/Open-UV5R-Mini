@@ -13,7 +13,7 @@ export function parseFeatures(text) {
       }
       const item = { name: m[1], default: +m[2], help: comment.join(' ') };
       if (item.name === 'REGION') item.values = { 0: 'chosen in the menu', 1: 'US', 2: 'EU/UK', 3: 'AU' };
-      if (item.name === 'UI_LANGUAGE') item.values = { 0: 'English', 1: 'Español', 2: 'Deutsch', 3: 'Polski', 4: 'Čeština' };
+      if (item.name === 'UI_LANGUAGE') item.values = { 0: 'English', 1: 'Español', 2: 'Deutsch', 3: 'Polski', 4: 'Čeština', 5: 'Русский' };
       out.push(item);
       comment = [];
     } else if (line.startsWith('#')) {

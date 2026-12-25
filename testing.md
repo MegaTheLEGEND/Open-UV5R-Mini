@@ -8,6 +8,7 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 
 - [ ] Built in Español, Deutsch, Polski and Čeština: every screen reads well and fits; a speaker of each checks the words.
 - [ ] A radio name or a message with Ą Ę Ł Ż or Č Ě Ř Ů shows the letters.
+- [ ] Russian: menus and help read right, a channel name typed in Cyrillic on the PC shows.
 - [ ] Radio options: changing the language sends a patch and the menus change; back to English works.
 
 ## Accented letters

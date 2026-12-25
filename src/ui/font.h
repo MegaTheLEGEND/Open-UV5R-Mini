@@ -16,7 +16,11 @@ extern const uint8_t gFont5x7[FONT_LAST - FONT_FIRST + 1][5];
  * 0x0F..0x1F is one of them. Not 0x80 and up, which would read as part of UTF-8. All 17 places are taken. */
 #define FONT_EXT_FIRST   0x0F
 #define FONT_EXT_N       17
-extern const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_EXT_N][5];
+/* The Cyrillic capitals, U+0410..U+042F, as one byte each: 0x80..0x9F. The Russian build's words are stored so (lang/ru.h),
+ * which keeps a letter one byte and one column; text in UTF-8 reads as the same bytes. */
+#define FONT_CYR_FIRST   0x80
+#define FONT_CYR_N       32
+extern const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_EXT_N + FONT_CYR_N][5];
 
 /* the character a font draws for c: the capital of a small letter; '?' for what no font has */
 static inline unsigned char FONT_Fold(unsigned char c)
@@ -26,7 +30,8 @@ static inline unsigned char FONT_Fold(unsigned char c)
 	if (c == 0xFF)                       /* y with two dots has no Latin-1 capital */
 		return 'Y';
 	if ((c >= FONT_FIRST && c <= FONT_LAST) || (c >= FONT_LATIN_FIRST && c <= FONT_LATIN_LAST)
-	    || (c >= FONT_EXT_FIRST && c < FONT_EXT_FIRST + FONT_EXT_N))
+	    || (c >= FONT_EXT_FIRST && c < FONT_EXT_FIRST + FONT_EXT_N)
+	    || (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N))
 		return c;
 	return '?';
 }
@@ -55,6 +60,13 @@ static inline unsigned char FONT_Next(const char **s)
 				if (low == EXT[i] || low == EXT[i] + 1u)
 					at = FONT_EXT_FIRST + i;
 			c = at;
+		} else if (c == 0xD0 || c == 0xD1) {          /* U+0400..U+047F: capitals, then small letters */
+			unsigned low = (c & 1u) << 6 | (next & 0x3Fu);
+
+			if (low >= 0x10 && low < 0x50)
+				c = FONT_CYR_FIRST + (low - 0x10) % FONT_CYR_N;
+			else
+				c = low == 0x01 || low == 0x51 ? FONT_CYR_FIRST + 5 : '?';   /* IO as IE */
 		} else {
 			c = '?';
 		}
@@ -75,11 +87,13 @@ static inline unsigned FONT_Length(const char *s)
 	return n;
 }
 
-/* of a folded character, its place in a table of 0x20..0x5F, 0xC0..0xDF, then 0x0F..0x1F */
+/* of a folded character, its place in a table of 0x20..0x5F, 0xC0..0xDF, 0x0F..0x1F, then 0x80..0x9F */
 static inline unsigned FONT_Index(unsigned char c)
 {
 	if (c < FONT_FIRST)
 		return (unsigned)c - FONT_EXT_FIRST + 96u;
+	if (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N)
+		return (unsigned)c - FONT_CYR_FIRST + 96u + FONT_EXT_N;
 	return c <= FONT_LAST ? (unsigned)c - FONT_FIRST : (unsigned)c - FONT_LATIN_FIRST + 64u;
 }
 
@@ -88,6 +102,8 @@ static inline char FONT_Plain(unsigned char c)
 {
 	if (c < FONT_FIRST)
 		return "ACCDEELNNRSSTUZZZ"[c - FONT_EXT_FIRST];
+	if (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N)
+		return "ABVGDEZZIJKLMNOPRSTUFHCCSS'Y'EUA"[c - FONT_CYR_FIRST];
 	return c < FONT_LATIN_FIRST ? (char)c : "AAAAAAACEEEEIIIIDNOOOOOXOUUUUYPS"[c - FONT_LATIN_FIRST];
 }
 

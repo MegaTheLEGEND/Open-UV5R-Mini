@@ -46,6 +46,8 @@ int main(void)
 		fails += !ok;
 		printf("%s Polish and Czech: the plain letters, and the places in the tables\n", ok ? "ok  " : "FAIL");
 	}
+	reads("\xD0\x90\xD0\xB0\xD0\xAF\xD1\x8F\xD1\x80", "\x80\x80\x9F\x9F\x90", "Russian: both cases");
+	reads("\x80\x9F\xD0\x81\xD1\x91", "\x80\x9F\x85\x85", "the one-byte codes of ru.h, and IO as IE");
 	reads("\xC4\x9E" "x", "?X", "a letter the fonts do not have is one");
 	reads("\xC3", "\xC3", "a cut-off string does not run past its end");
 	printf(fails ? "latin_host: %d FAILED\n" : "latin_host: all passed\n", fails);

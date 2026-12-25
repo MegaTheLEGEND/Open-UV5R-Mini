@@ -265,6 +265,7 @@ check:
 	$(PYTHON) tests/display_host.py
 	$(PYTHON) tests/display_host.py --names16
 	$(PYTHON) tools/mkfont9x12.py --check
+	$(PYTHON) tools/mklang.py --check
 	$(PYTHON) tests/latin_host.py
 	$(PYTHON) tests/lang_host.py
 	$(PYTHON) tests/battery_full_host.py
@@ -303,6 +304,7 @@ check:
 	node tests/pin_example_host.mjs
 	$(PYTHON) tests/channel_names_features_host.py
 	$(PYTHON) tools/mkfont9x12.py --check
+	$(PYTHON) tools/mklang.py --check
 	$(PYTHON) tests/channel_names_host.py
 	node tests/cps_host.mjs
 	node tests/fontpack_host.mjs

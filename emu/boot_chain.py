@@ -225,6 +225,7 @@ def main():
         note('the system starts')(c)
         state['sym'] = sysm
     if a.serve:
+        sys.stdout.reconfigure(errors='replace')   # a Russian build's bytes, on a console that has no letter for them
         ext = bytearray(open(a.ext, 'rb').read() if a.ext else bytes([255]) * 0x200000)
         waiting, held = [], [8, 60] if a.exit else [0, 0]     # 8: KEY_EXIT
         ble_in = bytearray()
