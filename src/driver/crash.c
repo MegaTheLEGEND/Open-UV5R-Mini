@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: crash record, exception handlers and the safe start (driver/crash.h). */
+#include "lang/lang.h"
 #include "driver/crash.h"
 #include "driver/irq.h"
 
@@ -89,7 +90,7 @@ const char *CRASH_Text(void)
 
 	if (!s_restarted)
 		return 0;
-	q = s_vec ? "CRASH E" : "RESTARTED";   /* no exception noted: a hang (watchdog), or one in the FM receiver */
+	q = s_vec ? TR_CRASH_E : TR_RESTARTED;   /* no exception noted: a hang (watchdog), or one in the FM receiver */
 	while (*q)
 		*p++ = *q++;
 	if (s_vec) {

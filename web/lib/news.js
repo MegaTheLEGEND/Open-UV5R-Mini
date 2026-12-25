@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-25T20:00:00Z', text: 'Screens in Spanish, German or Polish: a Screen language choice when building or in Radio options' },
   { at: '2026-12-25T12:00:00Z', text: 'Accented capitals: apps can show Å, Ö, É, Ü' },
   { at: '2026-12-25T06:00:00Z', text: 'Safe mode: hold EXIT while switching on' },
   { at: '2026-12-24T12:55:00Z', text: 'Fixed: a false DTMF digit when the squelch opens' },

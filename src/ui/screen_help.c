@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the key help as a table (ui/screen_help.h). */
 #include <stdbool.h>
+#include "lang/lang.h"
 #include "ui/screen_help.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
@@ -148,7 +149,7 @@ void UI_HelpBegin(const char *title, unsigned top)
 	s_top = top;
 	s_rows = 0;
 	ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-	UI_TitleBar("KEYS", title);
+	UI_TitleBar(TR_KEYS, title);
 }
 
 void UI_HelpAdd(const char *text) { table(text, s_top, &s_rows); }
@@ -161,6 +162,6 @@ unsigned UI_HelpEnd(void)
 		ST7735S_FillRect(126, ROW_Y, 2, (uint8_t)all, COLOR_FAINT);
 		ST7735S_FillRect(126, (uint8_t)(ROW_Y + all * s_top / s_rows), 2, (uint8_t)h, COLOR_ACCENT);
 	}
-	UI_PrintString(s_rows > UI_HELP_ROWS ? "UP/DN MORE  EXIT BACK" : "EXIT: BACK", 2, 118, COLOR_DIM, COLOR_BG, 1);
+	UI_PrintString(s_rows > UI_HELP_ROWS ? TR_UP_DN_MORE_EXIT_BACK : TR_EXIT_BACK_2, 2, 118, COLOR_DIM, COLOR_BG, 1);
 	return s_rows;
 }

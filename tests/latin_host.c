@@ -28,7 +28,9 @@ int main(void)
 	reads("\xC3\x9F\xC3\xBF", "\xDFY", "sharp s, y with two dots");
 	reads("a\xE2\x82\xAC" "b", "A?B", "a euro sign is one question mark");
 	reads("\xF0\x9F\x98\x80.", "?.", "an emoji is one");
-	reads("\xC4\x85" "x", "?X", "a letter of another alphabet is one");
+	reads("\xC4\x85\xC4\x84", "\x10\x10", "Polish: A with a tail, both cases");
+	reads("\xC5\x81\xC5\xBC\xC3\x93", "\x13\x17\xD3", "Polish: L with a stroke, Z with a dot, O with an acute");
+	reads("\xC4\x8D" "x", "?X", "a letter the fonts do not have is one");
 	reads("\xC3", "\xC3", "a cut-off string does not run past its end");
 	printf(fails ? "latin_host: %d FAILED\n" : "latin_host: all passed\n", fails);
 	return fails != 0;

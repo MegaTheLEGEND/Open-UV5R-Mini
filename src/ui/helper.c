@@ -19,11 +19,12 @@ static void draw_char(char c, uint8_t x, uint8_t y, uint16_t fg, uint16_t bg, ui
 	const uint8_t *glyph = gFont5x7[c - FONT_FIRST];
 #else
 	unsigned char u = (unsigned char)c;   /* folded already (FONT_Next) */
-	const uint8_t *glyph = u <= FONT_LAST ? gFont5x7[u - FONT_FIRST] : gFont5x7Latin[u - FONT_LATIN_FIRST];
+	bool plain = u >= FONT_FIRST && u <= FONT_LAST;
+	const uint8_t *glyph = plain ? gFont5x7[u - FONT_FIRST] : gFont5x7Latin[FONT_Index(u) - 64u];
 #endif
 #if !CORE_BUILD
 	uint8_t  sw, sh;
-	const uint8_t *sg = u <= FONT_LAST ? UFONT_SysGlyph(u, &sw, &sh) : 0;   /* a slot used as the system font, if any: no accents in it */
+	const uint8_t *sg = plain ? UFONT_SysGlyph(u, &sw, &sh) : 0;   /* a slot used as the system font, if any: no accents in it */
 #endif
 #if MON_ENABLE                           /* what the screen says, for the PC (!screen) */
 #if CORE_BUILD
