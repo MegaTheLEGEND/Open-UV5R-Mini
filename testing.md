@@ -6,8 +6,8 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 
 ## Screen languages
 
-- [ ] Built in Español, Deutsch and Polski: every screen reads well and fits; a speaker of each checks the words.
-- [ ] A radio name or a message with Ą Ę Ł Ż shows the letters.
+- [ ] Built in Español, Deutsch, Polski and Čeština: every screen reads well and fits; a speaker of each checks the words.
+- [ ] A radio name or a message with Ą Ę Ł Ż or Č Ě Ř Ů shows the letters.
 - [ ] Radio options: changing the language sends a patch and the menus change; back to English works.
 
 ## Accented letters

@@ -17,7 +17,7 @@ english = {k: int(n) for k, _, n in words('en.h')}
 fails = 0
 for name in sorted(f for f in os.listdir(LANG) if f not in ('en.h', 'lang.h')):
     for key, text, _ in words(name):
-        drawn = all(' ' <= c <= '_' or 'a' <= c <= 'z' or '\xc0' <= c <= '\xff' or c in 'ĄĆĘŁŃŚŹŻąćęłńśźż' for c in text.replace('\\n', ''))
+        drawn = all(' ' <= c <= '_' or 'a' <= c <= 'z' or '\xc0' <= c <= '\xff' or c in 'ĄĆĘŁŃŚŹŻąćęłńśźżČĎĚŇŘŠŤŮŽčďěňřšťůž' for c in text.replace('\\n', ''))
         why = ('en.h has no such word' if key not in english else 'too long' if max(map(len, text.split('\\n'))) > english[key]
                else 'too many bytes for a line buffer' if max(len(x.encode()) for x in text.split('\\n')) > 21
                else 'the fonts cannot draw it' if not drawn else None)
