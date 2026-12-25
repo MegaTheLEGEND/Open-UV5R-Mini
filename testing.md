@@ -24,6 +24,9 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] WEB DEMO: its page appears, a sent line shows on the radio, MENU on the radio shows on the page.
 - [ ] Leaving the app on the radio closes the page.
 - [ ] On a phone: the page is usable, typing and Send work.
+- [ ] DECK: the page fills the screen, and Full screen hides the browser bars.
+- [ ] DECK: frequency and signal follow the radio; tune, type a frequency, squelch, wide/narrow and a channel work.
+- [ ] DECK open: audio and PTT work as usual, by cable and by Bluetooth.
 
 ## Radio options (Apps page)
 

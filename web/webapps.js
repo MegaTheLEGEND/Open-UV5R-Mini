@@ -2,7 +2,7 @@
 import { openApp, radioName, sendable } from './lib/webapp.js';
 
 const $ = id => document.getElementById(id);
-let link = null, list = {}, shown = '', closed = '', timer = null, busy = () => false, asking = false;
+let link = null, list = {}, shown = '', closed = '', timer = null, busy = () => false, asking = false, seen = 0;
 const ready = fetch('webapps/index.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : {})).then(j => { list = j.apps || {}; }).catch(() => {});
 
 const named = open => Object.keys(list).find(n => radioName(n) === open) || '';
@@ -10,6 +10,7 @@ export const hasPage = name => !!list[name];
 
 function hide() {
   shown = '';
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $('web-app').hidden = true;
   $('web-frame').srcdoc = '';
 }
@@ -36,6 +37,7 @@ async function look() {
     const open = openApp(await l.cmd('state'));
     if (l !== link) return;
     const name = named(open);
+    seen = name ? performance.now() : 0;
     if (name !== closed) closed = '';
     if (name && name !== shown && name !== closed) show(name);
     else if (!name && shown) hide();
@@ -60,7 +62,10 @@ addEventListener('message', async e => {
   if (!sendable(m.text)) return reply({ error: 'one line of up to 180 plain characters' });
   const l = link, name = shown;
   try {
-    if (named(openApp(await l.cmd('state'))) !== name) return reply({ error: 'the app is not open on the radio' });
+    if (performance.now() - seen > 600) {      // is it still this app? asked at most twice a second
+      if (named(openApp(await l.cmd('state'))) !== name) return reply({ error: 'the app is not open on the radio' });
+      seen = performance.now();
+    }
     reply({ lines: await l.cmd('app ' + m.text) });
   } catch (err) { reply({ error: err.message }); }
 });
@@ -82,5 +87,9 @@ export function disconnected() {
   link = null;
   hide();
 }
+
+// the whole screen, without the browser's bars (not on every phone)
+$('web-full').hidden = !document.fullscreenEnabled;
+$('web-full').addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : $('web-app').requestFullscreen()).catch(() => {}));
 
 $('web-close').addEventListener('click', () => { closed = shown; hide(); });

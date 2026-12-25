@@ -15,6 +15,9 @@ The site build (`web/tools/mkwebapps.mjs`) removes the types and makes one file,
 checked, and TypeScript that needs more than removing types (`enum`, `namespace`) does not build. A page that does not
 build is left out; the rest of the site is made as usual.
 
+The page fills the browser window, with a **Full screen** button where the browser has one. The apps repository's DECK is
+a fuller example: a radio front panel.
+
 ## Talking to the radio
 
 | In the page | On the radio (`app/monitor.h`) |
