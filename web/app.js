@@ -240,6 +240,7 @@ const DEPS = {     // shown as hints; the Makefile's own overrides apply in the 
   ENABLE_BT_LE: [['ENABLE_APP_FM', 1]],
   ENABLE_APP_BTCHIRP: [['ENABLE_CHIRP', 1], ['ENABLE_BT_LE', 1]],
   ENABLE_BT_PAIRED_ONLY: [['ENABLE_BT_LE', 1]],
+  ENABLE_BT_CLASSIC: [['ENABLE_BT_LE', 1]],
   REGION: [['ENABLE_REGIONS', 1]],
 };
 // Off on this page unless ticked, and marked experimental (not yet working reliably on a radio), whatever
@@ -259,7 +260,7 @@ const NAMES = {
   ENABLE_REMOTE: 'Remote control and updates', ENABLE_RX_PRIORITY: 'Calls come before apps', ENABLE_CW_DECODE: 'Morse on the main screen',
   ENABLE_FAST_SCAN: 'Fast scanning',
   ENABLE_CHANNEL_NAMES16: '16-character names · 9×12 scrolling',
-  ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
+  ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_CLASSIC: 'Classic Bluetooth (headphones)', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
   ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_FINDHUB: 'Find Hub tracker', ENABLE_APP_TEXT: 'Text messages', ENABLE_APP_BTSERIAL: 'BT serial terminal',
   ENABLE_APP_BTCHIRP: 'CHIRP over Bluetooth',
   ENABLE_SWAP_PTT: 'Swap PTT-A and PTT-B', ENABLE_LCD_SPI: 'Fast screen and flash (SPI1 hardware)', ENABLE_KEYTEST: 'Key test', ENABLE_DEBUGGING: 'Debug output',
@@ -268,7 +269,7 @@ const GROUPS = [
   ['Transmit', ['ENABLE_TX', 'ENABLE_REGIONS', 'REGION', 'ENABLE_TX_UNLOCK']],
   ['Programming and memory', ['ENABLE_CHIRP', 'ENABLE_SAVE', 'ENABLE_CHANNEL_NAMES16', 'ENABLE_SCREEN_TEST']],
   ['Receive', ['ENABLE_RX_PRIORITY', 'ENABLE_FAST_SCAN', 'ENABLE_CW_DECODE']],
-  ['Remote and Bluetooth', ['ENABLE_REMOTE', 'ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY']],
+  ['Remote and Bluetooth', ['ENABLE_REMOTE', 'ENABLE_BT_LE', 'ENABLE_BT_CLASSIC', 'ENABLE_BT_PAIRED_ONLY']],
   ['Hardware and debugging', ['ENABLE_SWAP_PTT', 'ENABLE_LCD_SPI', 'ENABLE_KEYTEST', 'ENABLE_DEBUGGING']],
 ];
 // one line of help: drop a leading "Name: " and the source file references, keep the first sentence
