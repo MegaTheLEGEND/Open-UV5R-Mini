@@ -15,6 +15,9 @@ not a measurement of the battery's capacity or the charger's completion signal.
   Learning runs while awake, with no open app or received audio; it does not require the inferred charging flag.
 - Nothing is learned while the radio counts itself as charging, because the charger holds the voltage up. It learns
   the battery's own voltage after the plug is out.
+- After power-on nothing is learned until the charge trend test has run once (3.5 minutes at one steady load), because
+  a charger that was connected before the start is not known yet. A charger whose voltage is flat at power-on is still
+  not detected.
 - The reference only rises, up to the PR's raw step 202, about 8.8 V. Leave the radio awake at a steady load
   near the end of a full charge to learn it. Partial charges can raise the initial reference in steps.
 - `FULL_HOLD_SECONDS` in `src/app/battery.c` sets the duration at build time, from 1 through 255 seconds.

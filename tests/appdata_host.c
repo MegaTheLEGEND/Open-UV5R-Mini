@@ -168,6 +168,15 @@ int main(void)
 	ok(APP_Load(0x4B455953u, out, sizeof out) == 32 && memcmp(out, buf + 32, 32) == 0,
 	   "the newest record is the one an app gets");
 
+	/* the same key and bytes again: nothing is erased or written */
+	gAppsUptimeMs += 5000;
+	s_fail_erase = true;
+	ok(APP_Save(0x4B455953u, buf + 32, 32) == 32 && head_word(1, 1) == 2u && head_word(0, 1) == 1u,
+	   "unchanged: reported as saved, no erase");
+	ok(APP_Save(0x4B455953u, buf + 32, 31) == 0, "a shorter one is a change (the erase fails here)");
+	ok(APP_Save(0x4B455954u, buf + 32, 32) == 0, "and so is another key");
+	s_fail_erase = false;
+
 	/* a damaged newest record leaves the older one */
 	memset(out, 0, sizeof out);
 	s_flash[1][DATA_HEAD] ^= 0xFFu;
@@ -227,7 +236,7 @@ int main(void)
 	gAppsUptimeMs = 30000;
 	APPDATA_Init();
 	APPDATA_Open(a);
-	ok(APP_Save(0x4B455953u, buf, 8) == 8, "power-on: a record from before it does not refuse the first save");
+	ok(APP_Save(0x4B455953u, buf + 1, 8) == 8, "power-on: a record from before it does not refuse the first save");
 	ok(APP_Save(0x4B455953u, buf, 8) == 0, "and the new record's own 5 s holds");
 
 	/* .ram2 is not cleared: power-on clears the owner */

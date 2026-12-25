@@ -96,6 +96,7 @@ void program_test_wait_ms(uint32_t ms);
 #endif
 
 #define IDLE_END_MS 3000u
+#define FLUSH_MS    500u             /* quiet this long: the sector goes to the flash while the PC can still be told */
 #define SECTOR      0x1000u
 #define CH_END      0x8000u          /* channels, written in place */
 #define VFO_ADDR    0x8000u          /* 64 bytes: VFO A, B (the VFO log's current slot) */
@@ -707,6 +708,9 @@ static int session(void)
 
 		WATCHDOG();
 		if (got <= 0) {
+			/* A failure here refuses the PC's next block (s_failed). */
+			if (idle + 50u == FLUSH_MS)
+				(void)flush();
 			if ((idle += 50u) >= IDLE_END_MS)
 				break;
 			continue;
@@ -738,7 +742,14 @@ static int session(void)
 		}
 	}
 end:
-	flush();
+	(void)flush();
+	if (s_failed) {                      /* the PC may have had its OK for the last block already: say it here */
+		screen("WRITE FAIL");
+		for (int i = 0; i < 30; i++) {
+			PROGRAM_WAIT_MS(100);
+			WATCHDOG();
+		}
+	}
 	return s_written ? PROGRAM_DONE_WRITTEN : PROGRAM_DONE_READ;
 }
 

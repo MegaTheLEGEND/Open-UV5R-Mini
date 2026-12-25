@@ -197,7 +197,7 @@ static void info(void)
 {
 	const SysHead_t *sys = (const SysHead_t *)(uintptr_t)MAP_SYSTEM;
 	const ModHead_t *h;
-	char b[132], *o;
+	char b[160], *o;                     /* the @sys line: up to 98 characters and a build name of up to 39 */
 
 	o = phex(put(b, "@sys kind="), sys->kind, 2);
 	o = phex(put(o, " layout="), MAP_LAYOUT, 2);
@@ -218,7 +218,10 @@ static void info(void)
 		*o++ = ' ';
 		o = phex(o, PATCH_Crc32(0, (const uint8_t *)h, h->size), 8);
 		*o++ = ' ';
-		put(o, MODULES_Name(h));
+		const char *name = MODULES_Name(h);
+		for (unsigned k = 0; k < 16u && name[k]; k++)   /* a damaged module's name may not end */
+			*o++ = name[k];
+		*o = 0;
 		MON_Line(b);
 		o = phex(put(b, "@ver "), h->id, 2);    /* a line of its own: older pages take all of @mod's end as the name */
 		*o++ = ' ';

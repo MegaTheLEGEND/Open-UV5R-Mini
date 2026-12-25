@@ -1371,12 +1371,18 @@ void FMRX_BeepCancel(void)
 bool FMRX_Beeping(void) { return s_beep && s_bms; }
 
 
+/* The main loop (FMRX_BeepTick) and the wire's interrupt both pump. The interrupt must not come between the ring's test
+ * and s_pout++, or between dac_put's reading of the DAC's pointer and its commit, so one that finds the main loop inside
+ * leaves it to it. In .ram2 (.bss is full): FMRX_PcmStart clears it. */
+static volatile bool s_pumping __attribute__((section(".ram2.pcm")));
+
 __attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
 {
 	int16_t b[48];
 
-	if (!s_pcm_on || !s_open || !s_beep)
+	if (!s_pcm_on || !s_open || !s_beep || s_pumping)
 		return;
+	s_pumping = true;
 	while ((DAC_SWN & 0xFFFFu) >= 48u) {
 		for (unsigned k = 0; k < 8u; k++) {          /* 8 samples in, 48 out */
 			int32_t a = s_pprev, z = s_pin != s_pout ? s_pcm[s_pout++ & (PCM_LEN - 1u)] : 0;
@@ -1386,6 +1392,7 @@ __attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
 		}
 		dac_put(b, 48);
 	}
+	s_pumping = false;
 }
 
 bool FMRX_PcmStart(void)
@@ -1397,6 +1404,7 @@ bool FMRX_PcmStart(void)
 	s_pin = s_pout = 0;
 	s_pprev = 0;
 	s_bleft = 0;
+	s_pumping = false;
 	s_pcm_on = true;
 	gWireAfter = FMRX_PcmPump;           /* fed from the wire's interrupt too, while that runs */
 	IO_Amp(AUDIO_PCM, true);

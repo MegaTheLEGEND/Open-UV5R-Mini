@@ -48,6 +48,7 @@ int STORE_Put(uint32_t addr, const uint8_t in[CHANNEL_SIZE]) {
 uint32_t SYSTEM_Ms(void) { return now; }
 RadioState_t RADIO_State(void) { return state; }
 void RADIO_Monitor(bool on) { (void)on; }
+static void dw_end(void) {}
 bool RADIO_MonitorOn(void) { return false; }
 void RADIO_Apply(void) { }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; }

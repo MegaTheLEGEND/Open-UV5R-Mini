@@ -4,6 +4,7 @@
  * keys turned into actions), written fresh for this radio. Not tried on a radio yet. The cable update mode is kept:
  * PTT-A + '=' at power-on, as stock (update/update_radio.c).
  */
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include "app/app.h"
@@ -183,6 +184,11 @@ void APP_ModeSay(const char *text, uint16_t color)
 }
 static uint16_t s_tail_ms;     /* transmit still on after PTT was let go */
 static bool     s_eot;         /* the down code is being sent after PTT was let go */
+#if RADIO_ENABLE_TX
+/* A transmission that VOX started (vox_tick). In .ram2 (.bss is full), which is not cleared at start-up: APP_Init
+ * clears it. */
+static bool s_vox_tx __attribute__((section(".ram2.vox")));
+#endif
 
 /* PTT-ID: the up (bit 0) or down (bit 1) code if the channel (in VFO mode setting 0x0B) and the ANI block both ask
  * for it (stock 0x01E507B0 / 0x01E508C2: channel byte 13 bit, then the ANI byte 6 bit). Stock does something else when the channel asks and
@@ -1754,15 +1760,52 @@ static int channel_write(int n)
 	return CHANNEL_Save((uint16_t)n, &c);
 }
 
-/* In channel mode, squelch, step and modulation changed: into the channel shown, right away, so they are that channel's and
- * not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time). Sean, 2026-12-03: "squelch is
- * following the vfo and not the channel". */
+#if SETTINGS_ENABLE_SAVE
+/* A channel's change not written yet. A held key steps a setting about ten times a second, and each write can erase the
+ * 4 KB sector of 128 channels: the change waits here until no key is held (save_tick), or until a channel is loaded.
+ * Only what the keys change is held, not the name: .ram2 has no room for a whole record (.bss is full). .ram2 is not
+ * cleared at start-up: APP_Init clears it. */
+#define CHAN_HEAD offsetof(Channel_t, name)
+static struct { bool due; uint8_t mode_idx; uint16_t n; uint8_t head[CHAN_HEAD]; } s_chan __attribute__((section(".ram2.chan")));
+
+/* channel n as it will be: what is in the flash, with a change still waiting on top */
+static bool channel_read(uint16_t n, Channel_t *c)
+{
+	if (!CHANNEL_Load(n, c))
+		return false;
+	if (s_chan.due && s_chan.n == n) {
+		for (unsigned i = 0; i < CHAN_HEAD; i++)
+			((uint8_t *)c)[i] = s_chan.head[i];
+		c->mode_idx = s_chan.mode_idx;
+	}
+	return true;
+}
+
+static void channel_flush(void)
+{
+	Channel_t c;
+
+	if (!s_chan.due)
+		return;
+	if (channel_read(s_chan.n, &c))
+		(void)CHANNEL_Save(s_chan.n, &c);
+	s_chan.due = false;
+}
+#endif
+
+/* In channel mode, squelch, step and modulation changed: into the channel shown, at once or when the key is let go, so
+ * they are that channel's and not the side's (a channel saved before 1.0.14, or by CHIRP, gets them the first time).
+ * Sean, 2026-12-03: "squelch is following the vfo and not the channel". */
 static void channel_keep_as(bool power)
 {
 #if SETTINGS_ENABLE_SAVE
 	Channel_t c;
 
-	if (!s_mr || s_ch < 0 || !CHANNEL_Load((uint16_t)s_ch, &c))
+	if (!s_mr || s_ch < 0)
+		return;
+	if (s_chan.due && s_chan.n != (uint16_t)s_ch)
+		channel_flush();
+	if (!channel_read((uint16_t)s_ch, &c))
 		return;
 	if (power) {                         /* POWER: HIGH, LOW or OFF (receive only: tx 0; back on, it transmits on rx) */
 		c.low_power = gVfo.power == POWER_LOW;
@@ -1777,7 +1820,13 @@ static void channel_keep_as(bool power)
 	c.mod = (uint8_t)gVfo.mod;
 	c.step = gVfo.step;
 	c.squelch = gVfo.squelch;
-	(void)CHANNEL_Save((uint16_t)s_ch, &c);
+	s_chan.n = (uint16_t)s_ch;
+	for (unsigned i = 0; i < CHAN_HEAD; i++)
+		s_chan.head[i] = ((const uint8_t *)&c)[i];
+	s_chan.mode_idx = c.mode_idx;
+	s_chan.due = true;
+	if (s_key_held == KEY_INVALID)
+		channel_flush();
 #else
 	(void)power;
 #endif
@@ -1831,6 +1880,15 @@ static void zone_apply(unsigned z)
 	if (z && !ZONES_Has(z - 1u, (unsigned)s_ch))
 		channel_show(ZONES_Next(z - 1u, s_ch, +1));
 	if (s_mr && SCAN_Active()) scan_map();
+}
+
+/* Leaving VFO mode: the VFO as it is, for V/M to come back to. */
+static void vfo_keep(void)
+{
+	if (!s_mr) {
+		s_vfo_keep[s_active] = gVfo;
+		s_vfo_kept[s_active] = true;
+	}
 }
 
 static void menu_change(int i, int dir)
@@ -1895,10 +1953,9 @@ static void menu_change(int i, int dir)
 		return;
 	case M_MEM: {
 		static int16_t ch_last[2] = { -1, -1 };   /* the channel each side was on before VFO mode (1.0.20: always 1) */
-		if (!s_mr) {
-			s_vfo_keep[s_active] = gVfo;
-			s_vfo_kept[s_active] = true;
-		} else
+		if (!s_mr)
+			vfo_keep();
+		else
 			ch_last[s_active] = (int16_t)s_ch;
 		s_mr = s_xf_ok && !s_mr;
 		if (s_mr) {
@@ -1915,6 +1972,7 @@ static void menu_change(int i, int dir)
 		} else {
 			gVfo.tx_freq = 0;
 			gVfo.rx_only = false;
+			s_mode[s_active] = s_vfo_mode[s_active];
 		}
 		break;
 	}
@@ -2176,6 +2234,9 @@ static bool channel_set(int n)
 {
 	Channel_t ch;
 
+#if SETTINGS_ENABLE_SAVE
+	channel_flush();                     /* what is read now includes a change still waiting */
+#endif
 	if (n < 0 || !CHANNEL_Load((uint16_t)n, &ch)) {
 		RADIO_Beep(400, 120);
 		return false;
@@ -2294,6 +2355,24 @@ static void entry_finish(void)
 	vfo_retune(f);
 	RADIO_Apply();
 	changed();
+}
+
+/* A frequency with 3 decimals or more is taken after ENTRY_DONE_MS without a key. Any other part of an entry is dropped
+ * after ENTRY_DROP_MS, the shortest MENU time-out: while it stays, the radio does not sleep, save, lock or watch the
+ * other side. */
+#define ENTRY_DONE_MS 1500u
+#define ENTRY_DROP_MS 5000u
+
+static void entry_tick(void)
+{
+	if (!s_entry_len)
+		return;
+	if (!s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= ENTRY_DONE_MS)
+		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
+	else if (gAppsUptimeMs - s_entry_t >= ENTRY_DROP_MS) {
+		s_entry_len = 0;
+		changed();
+	}
 }
 
 /* ------------------------------------------------------------------------------------------- tone scan
@@ -2511,7 +2590,7 @@ static bool scan_next(void)
 	}
 	/* The whole receive range, one end to the other and round again, stepping over the gap (Sean, 2026-12-16: a VFO
 	 * scan is not held in a part of it), or between SCAN FROM and SCAN TO when they are set (issue 137). */
-	uint32_t slo = 0, shi = 0, st = RADIO_Steps[gVfo.step], f = gVfo.freq - gVfo.freq % st;
+	uint32_t slo = 0, shi = 0, st = RADIO_Step(), f = gVfo.freq - gVfo.freq % st;
 	bool ranged = scan_range(&slo, &shi);
 
 	if (ranged && (gVfo.freq < slo || gVfo.freq > shi))
@@ -2851,6 +2930,7 @@ static void key_main(KEY_Code_t k)
 			changed();
 		} else if (k == KEY_STAR && !s_mr && !s_entry_dot && s_entry_len <= 4) {
 			s_entry_dot = s_entry_len;       /* the point: "1296*5", "70*1" */
+			s_entry_t = gAppsUptimeMs;
 			changed();
 		} else if (k == KEY_ACT_MENU)
 			entry_finish();
@@ -2969,6 +3049,7 @@ bool APP_TuneChannel(int n)              /* 0-based; false if the slot is empty 
 {
 	if (!s_xf_ok || n < 0 || n >= (int)CHANNEL_COUNT || CHANNEL_Next(n - 1, +1) != n)
 		return false;
+	vfo_keep();
 	s_mr = true;
 	channel_show(n);
 	return true;
@@ -2997,12 +3078,13 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 
 	if (!FREQ_OK(f))
 		return false;
+	if (ch < 0 && s_mr)
+		menu_change(M_MEM, 0);           /* the VFO as it was, then the copy on it */
 	gVfo.freq = f;
 	gVfo.tx_freq = 0;
 	gVfo.rx_only = false;
 	gVfo.rx_tone = gVfo.tx_tone = tone;
 	if (ch < 0) {
-		s_mr = false;
 		s_ch = -1;
 		if (f % RADIO_Steps[gVfo.step])
 			gVfo.step = f % 250u ? 2 : 0;    /* 6.25 or 2.5 kHz */
@@ -3011,6 +3093,7 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 #if SETTINGS_ENABLE_SAVE
 	if (s_xf_ok && ch < (int)CHANNEL_COUNT && channel_write(ch) == 0) {
 		gVfo = keep;
+		vfo_keep();
 		s_mr = true;
 		channel_show(ch);
 		return true;
@@ -3602,7 +3685,8 @@ static void app_close(AppsResult_t r)
 	TEXT_End();                          /* a field it was typing in is gone */
 	app_leave(a);
 	if (r == APPS_TUNE) {                /* the VFO on that frequency (VFO mode, no shift) */
-		s_mr = false;
+		if (s_mr)
+			menu_change(M_MEM, 0);
 		s_ch = -1;
 		gVfo.tx_freq = 0;
 		gVfo.rx_only = false;
@@ -3610,6 +3694,7 @@ static void app_close(AppsResult_t r)
 		RADIO_Apply();
 		go(SCREEN_MAIN);
 	} else if (r == APPS_CHANNEL && gAppsChannel >= 0) {
+		vfo_keep();
 		s_mr = true;
 		channel_show(gAppsChannel);
 		go(SCREEN_MAIN);
@@ -4585,6 +4670,7 @@ static bool     s_save_due;
 static void save_now(void)
 {
 	s_save_due = false;
+	channel_flush();
 	bool mode_ok = mode_save();          /* private choices must reach flash before the stock fallback */
 	side_save();
 	gStock.ext[EXT_MAGIC] = EXT_MAGIC_VALUE;
@@ -4658,6 +4744,8 @@ static void save_now(void)
 
 static void save_tick(bool busy)
 {
+	if (s_key_held == KEY_INVALID)
+		channel_flush();
 	if (!s_save_due || busy || s_hold_saves || s_key_held != KEY_INVALID)
 		return;
 	save_now();
@@ -4687,6 +4775,12 @@ void APP_Init(void)
 #endif
 	CRASH_Init();               /* exception handlers, the restart record, a safe start after restarts in a row */
 	RF_Init();                  /* .ram2 is not cleared: no stale session at power-on */
+#if RADIO_ENABLE_TX
+	s_vox_tx = false;           /* nor a VOX transmission */
+#endif
+#if SETTINGS_ENABLE_SAVE
+	s_chan.due = false;         /* nor a channel to write */
+#endif
 	APPDATA_Init();             /* nor a stale record owner (app/appdata.c) */
 	SERIALGUARD_Reset();        /* no cable session at power-on (app/serialguard.c) */
 #if APP_FM_ENABLE
@@ -4913,10 +5007,15 @@ static void key_action(uint8_t a)
 #endif
 }
 
-/* the action of a BUTTON MAP key, with its shortcut */
+/* the action of a BUTTON MAP key, with its shortcut. It comes later than the key (a hold, or the wait for a second
+ * press), when dual watch may be on the other side again: back to the active side first, so that it is not the other
+ * side's settings that change and go into the channel shown. */
 static void key_do(int k)
 {
 	uint8_t a = s_key_act[k];
+
+	if (a != KA_LAMP)
+		dw_end();
 
 	if (a >= KA_APP0 && s_key_sub[k]) {
 		const AppDef_t *app = MODULES_Find((uint8_t)(a - KA_APP0));
@@ -4959,9 +5058,10 @@ static void eq_tick(bool ptt)
 	if (down && taps == 1 && !held && ms >= EQ_HOLD_MS) {
 		held = true;
 		taps = 0;
-		if (s_key_act[K_EQHOLD] == KA_MONITOR)
+		if (s_key_act[K_EQHOLD] == KA_MONITOR) {
+			dw_end();
 			RADIO_Monitor(true);         /* open while held */
-		else
+		} else
 			key_do(K_EQHOLD);
 	}
 	if (!down && held) {
@@ -5737,6 +5837,41 @@ static void app_result(AppsResult_t r)
 	}
 }
 
+#if RADIO_ENABLE_TX
+/* VOX (stock setting 0x3A), not while PTT is held, scanning or in a menu, nor before PTT is armed at start-up. VOX
+ * ends only a transmission it started (s_vox_tx), not PTT's tail, roger or PTT-ID, nor an app's. A VOX
+ * transmission that runs into one of these ends, except under PTT, which takes it over. */
+static void vox_tick(bool ptt)
+{
+	bool may = gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN;
+
+	if (RADIO_State() != RADIO_TX || ptt)
+		s_vox_tx = false;                /* it ended some other way, or PTT has it now */
+	if (!may) {
+		if (s_vox_tx) {
+			s_vox_tx = false;
+			RADIO_EndTx();
+		}
+		return;
+	}
+	if (RADIO_State() == RADIO_TX && !s_vox_tx)
+		return;                          /* someone else's transmission */
+	uint16_t a = ADC_Read(ADC_CH_PA1, 1);
+	VoxAction_t v = VOX_Tick(a == 0xFFFFu ? 0 : (uint8_t)(a >> 2), gStock.raw[0x02], gStock.raw[0x20], s_vox_tx,
+	                         APP_TICK_MS);
+
+	if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
+		dw_end();
+		s_vox_tx = RADIO_StartTx();
+		if (s_vox_tx && DEBUG_ON)
+			note("TX BY VOX", COLOR_WARN);
+	} else if (v == VOX_STOP) {
+		s_vox_tx = false;
+		RADIO_EndTx();
+	}
+}
+#endif
+
 void APP_Tick(void)
 {
 	KEY_Code_t k;
@@ -5800,15 +5935,18 @@ void APP_Tick(void)
 #endif
 		if (p == PROGRAM_IDLE)
 			MON_PUMP();
+		/* An open app is closed before the reload: its leave() puts back what it changed (the VFO, the receiver, the
+		 * held saves) and must not write old values over the new ones. */
+		if (p != PROGRAM_IDLE && s_app)
+			app_close(APPS_EXIT);
 		if (p == PROGRAM_DONE_WRITTEN) {
+#if SETTINGS_ENABLE_SAVE
+			s_chan.due = false;          /* the PC's channels, not one still waiting */
+#endif
 			start_from_stock();          /* new channels and settings */
 			if (s_mr && SCAN_Active()) scan_map();
 		}
 		if (p != PROGRAM_IDLE) {
-			if (s_paused) {              /* left for a call already */
-				s_app = 0;
-				s_paused = false;
-			}
 			go(SCREEN_MAIN);
 			return;
 		}
@@ -5909,7 +6047,8 @@ void APP_Tick(void)
 		if (tunes) {
 			/* the spectrum: transmit where it is tuned, on the selected side, whichever PTT (Sean, 2026-11-24) */
 			if (gAppsTune && gAppsTune != gVfo.freq) {
-				s_mr = false;
+				if (s_mr)
+					menu_change(M_MEM, 0);
 				s_ch = -1;
 				gVfo.tx_freq = 0;
 				gVfo.rx_only = false;
@@ -5941,13 +6080,18 @@ void APP_Tick(void)
 		}
 		light_wake();
 		gTotTx.tot_hit = false;
-		gTotTx.tx_why = UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
-		gTotTx.tx_refused = gTotTx.tx_why || !RADIO_StartTx();
+#if RADIO_ENABLE_TX
+		bool by_vox = s_vox_tx && RADIO_State() == RADIO_TX;   /* PTT takes it over (vox_tick): nothing to refuse */
+#else
+		const bool by_vox = false;
+#endif
+		gTotTx.tx_why = by_vox ? 0 : UPD_Busy() ? "NO TX: UPDATING" : tx_busy_locked() ? "NO TX: BUSY" : tx_batt_locked() ? "NO TX: BATTERY LOW" : RADIO_TxRefusal();
+		gTotTx.tx_refused = gTotTx.tx_why || (!by_vox && !RADIO_StartTx());
 		if (gTotTx.tx_refused)
 			RADIO_Beep(400, 150);
 		else {
-			ptt_id_start(1);
-			if (DEBUG_ON)                    /* what keyed it (Sean, 2026-11-27: TX on EXIT and on blowing into the mic) */
+			ptt_id_start(1);                 /* the up code also when PTT takes over a VOX transmission */
+			if (DEBUG_ON && !by_vox)                    /* what keyed it (Sean, 2026-11-27: TX on EXIT and on blowing into the mic) */
 				note(ptt_a && ptt_b ? "TX BY PTT-A+B" : ptt_a ? "TX BY PTT-A" : "TX BY PTT-B", COLOR_WARN);
 		}
 	} else if (!ptt && s_ptt_down) {
@@ -6022,25 +6166,12 @@ void APP_Tick(void)
 	APPTX_Guard();                       /* the PA off behind a transmission that ended without RADIO_EndTx */
 	RF_Tick();                           /* the app RF deadline, and the core taking the radio (app/rf.c) */
 	tscan_tick();
-	if (s_entry_len && !s_mr && s_entry_len >= (s_entry_dot ? s_entry_dot : 3) + 3 && gAppsUptimeMs - s_entry_t >= 1500u)
-		entry_finish();                  /* "146520" and a pause, as before; more decimals keep it open */
+	entry_tick();
 	heard_tick();
 	dtmf_tick();
 	cw_tick();
 #if RADIO_ENABLE_TX
-	/* VOX (stock setting 0x3A), not while PTT is held, scanning or in a menu, nor before PTT is armed at start-up */
-	if (gStock.raw[0x3A] == 1u && s_ptt_armed && !ptt && !SCAN_Active() && !s_tscan && s_screen == SCREEN_MAIN) {
-		uint16_t a = ADC_Read(ADC_CH_PA1, 1);
-		VoxAction_t v = VOX_Tick(a == 0xFFFFu ? 0 : (uint8_t)(a >> 2), gStock.raw[0x02], gStock.raw[0x20],
-		                         RADIO_State() == RADIO_TX, APP_TICK_MS);
-		if (v == VOX_START && !UPD_Busy() && !tx_busy_locked() && !tx_batt_locked()) {
-			dw_end();
-			RADIO_StartTx();
-			if (DEBUG_ON)
-				note("TX BY VOX", COLOR_WARN);
-		} else if (v == VOX_STOP)
-			RADIO_EndTx();
-	}
+	vox_tick(ptt);
 #endif
 	BT_Quiet(RADIO_State() == RADIO_TX);   /* the Bluetooth chip's advertising is heard in the transmitted audio */
 	/* the microphone meter on the bottom line, after the MIC GAIN: the BK4819's voice amplitude (REG_64, which the UV-K5

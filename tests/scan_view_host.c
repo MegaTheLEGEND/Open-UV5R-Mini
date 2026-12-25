@@ -17,6 +17,7 @@ static uint32_t now;
 static RadioState_t state = RADIO_RX;
 static bool filled[CHANNEL_COUNT], added[CHANNEL_COUNT], member[CHANNEL_COUNT];
 const uint16_t RADIO_Steps[] = {1250};
+uint16_t RADIO_Step(void) { return RADIO_Steps[0]; }
 static unsigned zone_of(unsigned side) { (void)side; return zone; }
 bool CHANNEL_Load(uint16_t n, Channel_t *ch) { flash_reads++; ch->scan = added[n]; return filled[n]; }
 static bool ZONES_Has(unsigned z, unsigned n) { assert(z == 0); flash_reads++; return member[n]; }

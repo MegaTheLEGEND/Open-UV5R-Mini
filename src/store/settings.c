@@ -177,9 +177,16 @@ static int log_append(uint32_t header, uint32_t header_len, uint32_t first, uint
 			;
 		if (k == size)
 			return 0;
-		if (EXTFLASH_Program(first + (i + 1u) * size, slot, size))
-			return -1;
-		return EXTFLASH_Program(header + (i >> 3), &CLEAR[i & 7u], 1);
+		/* The next slot must be blank. A power cut after it was programmed and before the header bit was cleared
+		 * leaves it written, and programming over it fails the read-back: then erase and start again. */
+		EXTFLASH_Read(first + (i + 1u) * size, cur, size);
+		for (k = 0; k < size && cur[k] == 0xFFu; k++)
+			;
+		if (k == size) {
+			if (EXTFLASH_Program(first + (i + 1u) * size, slot, size))
+				return -1;
+			return EXTFLASH_Program(header + (i >> 3), &CLEAR[i & 7u], 1);
+		}
 	}
 	EXTFLASH_Read(SETTINGS_TAIL, tail, sizeof tail);
 	if (tail[26] == 0xF1u)               /* the newer key in the first place, the second free again */

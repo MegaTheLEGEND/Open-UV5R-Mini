@@ -3,6 +3,18 @@
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
   { at: '2026-12-25T06:00:00Z', text: 'Safe mode: hold EXIT while switching on' },
+  { at: '2026-12-24T12:55:00Z', text: 'Fixed: a false DTMF digit when the squelch opens' },
+  { at: '2026-12-24T12:50:00Z', text: 'Programming shows WRITE FAIL if the flash refuses' },
+  { at: '2026-12-24T12:45:00Z', text: 'Fixed: app sound could jam' },
+  { at: '2026-12-24T12:40:00Z', text: 'Fixed: a newly installed app could be missing after restart' },
+  { at: '2026-12-24T12:35:00Z', text: 'App updates keep the app\'s data; no room keeps the old app' },
+  { at: '2026-12-24T12:30:00Z', text: 'Fixed: V/M after an app tunes, and USB VFO scan steps' },
+  { at: '2026-12-24T12:25:00Z', text: 'Fixed: no error beep on PTT while VOX transmits' },
+  { at: '2026-12-24T12:20:00Z', text: 'Fixed: programming with an app open now closes the app' },
+  { at: '2026-12-24T12:15:00Z', text: 'A held key no longer rewrites the channel at every step' },
+  { at: '2026-12-24T12:10:00Z', text: 'Fixed: = actions in dual watch change the right side' },
+  { at: '2026-12-24T12:05:00Z', text: 'Fixed: a half-typed channel no longer keeps the radio awake' },
+  { at: '2026-12-24T12:00:00Z', text: 'Fixed: VOX cut the roger, tail tone and PTT ID' },
   { at: '2026-12-24T12:00:00Z', text: 'Headphones: switch on Classic Bluetooth in the builder' },
   { at: '2026-12-22T12:00:00Z', text: 'Apps area with another firmware\'s data: can be erased' },
   { at: '2026-12-21T20:00:00Z', text: 'Compact scan display; SHOW AS: NAME, CH #, FREQ, NAME + FREQ' },

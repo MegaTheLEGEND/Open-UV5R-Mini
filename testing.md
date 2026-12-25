@@ -939,7 +939,7 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 
 - [ ] A build with classic on starts and the radio still works: menu, receive, a BLE app such as BT SERIAL or BITCHAT. If it does not start, say at which step.
 - [ ] NRFB: the same, then pair headphones.
-- [ ] The web builder's "Classic Bluetooth (headphones)" switch: off by default, the build works and AUDIO LINK 2.0 refuses to install. On: the build works and it installs.
+- [ ] The web builder's "Classic Bluetooth (headphones)" switch: off by default, the build works and AUDIO LINK 2.0 says headphones are unavailable, with TO PHONE still there. On: headphones too.
 - [x] The earlier app (BT AUDIO 0.3) found a FiiO BTR3 in pairing mode, connected, and the test tune was heard on it (Sean, 2026-12-23; how clean it sounds was not said).
 - [ ] AUDIO LINK 2.0: My devices, Pair new device (headphones in pairing mode are listed by name), `*` forgets. Opening the app does not connect: MENU on the device does.
 - [ ] AUDIO LINK 2.0: CONNECT ON BOOT on, switch the radio off and on with the headphones ready: they connect without opening the app. Off: nothing connects.
@@ -948,3 +948,62 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 - [ ] AUDIO LINK 2.0: SOUND steps through All, FM radio and Test tune without the headphones dropping (All never starts the FM radio). Radio channels are heard only with the receive-audio wire.
 - [ ] AUDIO LINK 2.0: BITRATE 80, 96, 118 kbps: each connects again by itself and plays. Disconnect and connect again from the list, several times.
 - [ ] A phone and headphones at the same time (TO PHONE on with headphones connected): say what works.
+
+## VOX ends only its own transmissions
+
+- [ ] VOX on, ROGER and PTT ID (down code) on: after PTT is let go, the code, the roger and the tail are sent in full.
+- [ ] VOX keys the radio, then MENU or a held LAMP while talking: the transmission ends.
+- [ ] VOX keys the radio, then PTT while talking: PTT carries on and ends on release.
+
+## A partly typed channel or frequency is dropped
+
+- [ ] One digit of a channel, or two of a frequency, then no key: after 5 s the entry is gone, and battery save, dual watch and auto lock go on.
+- [ ] A frequency typed with three decimals and a pause is still taken.
+
+## BUTTON MAP actions during dual watch
+
+- [ ] Dual watch on, = PRESS set to SQUELCH + or POWER: pressed several times, only the side shown changes, and the other side's channel stays as it was.
+
+## A channel is written when the key is let go
+
+- [ ] Channel mode, MENU SQUELCH, hold UP, let go, switch off and on: the channel has the last value.
+- [ ] The same, then another channel and back: the value is there.
+
+## Programming with an app open
+
+- [ ] Open an app, read and write the radio with CHIRP: the radio is on the main screen, settings are saved again afterwards, and the home app and app modes work.
+
+## PTT during a VOX transmission
+
+- [ ] VOX keys the radio, then PTT while talking: no beep, and PTT carries on until release.
+
+## Apps that tune; VFO scan in USB
+
+- [ ] In VFO mode, tune a channel from an app, then V/M: the VFO is as it was.
+- [ ] From a channel, let an app tune a frequency (SPECTRUM): V/M back and forth gives the channel and a sensible VFO.
+- [ ] VFO scan in USB: it moves in the small step shown.
+
+## Updating an app of the external flash
+
+- [ ] Save something in an app, install a newer version of it: the data is there.
+- [ ] With the external flash nearly full, an update that does not fit says no room and the old app still opens.
+
+## An app installed over an old cached copy
+
+- [ ] Open an app of the external flash, install an app into the main flash, restart: it is in the list.
+
+## A removed app after a power cut in its update
+
+- [ ] Cut the power while an app is being updated, restart, delete the app, restart: it does not come back.
+
+## App audio
+
+- [ ] An app that plays audio while the wire is sampled (a decoder with sound), 10 minutes: the sound does not stop or repeat.
+
+## CHIRP: a write that fails
+
+- [ ] CHIRP read and write as before: no WRITE FAIL, and the data is there.
+
+## DTMF after a closed squelch
+
+- [ ] Receive a DTMF code right as a transmission starts: the first digit is there.

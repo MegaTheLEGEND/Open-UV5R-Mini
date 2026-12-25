@@ -25,8 +25,13 @@ EXPORT void test_fail_tail(int fail) { fail_tail = fail != 0; }
 
 void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len) { memcpy(buf, flash + addr, len); }
 
+static volatile int fail_erase;          /* tests/program_fail_host.py: the flash does not take an erase */
+EXPORT void test_fail_erase(int fail) { fail_erase = fail; }
+
 int EXTFLASH_Erase4K(uint32_t addr)
 {
+	if (fail_erase)
+		return -1;
 	if ((addr & 0xFFFu) || (addr >= EXTFLASH_WRITE_HI && !(addr >= EXTFLASH_PIC_LO && addr < EXTFLASH_PIC_HI) && !(addr >= EXTFLASH_NAMES_LO && addr < EXTFLASH_NAMES_HI))) {
 		refused++;
 		return -1;
@@ -103,7 +108,9 @@ int UART_Receive(uint8_t *buf, int max, uint32_t timeout_ms)
 	}
 	return n;
 }
-void program_test_screen(const char *what) { (void)what; }
+static const char *volatile shown = "";
+void program_test_screen(const char *what) { shown = what; }
+EXPORT const char *test_screen(void) { return shown; }
 void program_test_wait_ms(uint32_t ms)
 {
 	uint64_t end = now_ms() + ms;
