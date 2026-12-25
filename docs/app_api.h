@@ -124,7 +124,7 @@ typedef struct {
 } MemoryFeature_t;
 
 /* app/menu.h */
-#define MENU_FEATURE_REV 1u
+#define MENU_FEATURE_REV 2u
 typedef struct {
 	uint16_t size, rev;
 	int         (*sections)(void);
@@ -148,6 +148,10 @@ typedef struct {
 	 * app closes and the menu opens there; leaving the menu goes on as from any menu (back to the home app, for a home
 	 * app). Not to REGION, TX LOCK or HOME APP. false: nothing is done. */
 	bool        (*open)(const char *section, int id);
+	/* Revision 2: the DTMF heard on receive, as the main screen's bottom line shows it (up to 16 characters: 0-9, A-D,
+	 * *, #), "" once the stock hang time has passed (setting 0x39: min(n, 7) + 3 s) or before any. A PTT-ID heard,
+	 * for instance; LOCKEE shows it. */
+	const char *(*dtmf)(void);
 } MenuFeature_t;
 
 /* app/rf.h */
@@ -477,7 +481,7 @@ unsigned AX25_BuildUi(uint8_t *out, unsigned max, const char *dst, const char *s
 unsigned AX25_ToText(const uint8_t *frame, unsigned len, char *out, unsigned max);   /* frozen */
 
 /* ==== radio/fskrx.h ==== */
-void FSKRX_Start(uint8_t mode);   /* frozen */
+void FSKRX_Start(uint8_t mode);          /* 0, 1 or 2 (another value: 0) */   /* frozen */
 void FSKRX_Stop(void);   /* frozen */
 /* Every main-loop tick. Returns the length of an AX.25 frame just received (FCS left off) and sets *frame. */
 unsigned FSKRX_Poll(const uint8_t **frame);   /* frozen */

@@ -4,6 +4,13 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Safe mode (EXIT held at power-on)
+
+- [ ] Hold EXIT and switch on: `SAFE MODE: RX/TX OFF` shows, both VFOs read `SAFE MODE`, nothing is heard, PTT says `NO TX: SAFE MODE`.
+- [ ] In safe mode change a setting and BLUETOOTH, switch off, switch on normally: both have applied.
+- [ ] A normal start afterwards receives and transmits as before.
+- [ ] With MODULATION on an app's mode (issue 186: DMR, Bluetooth off): safe mode says `MODE OFF: SAFE START` and does not restart; set FM there, restart normally, it stays FM.
+
 ## Optional 16-character names
 
 See [CHANNEL-NAMES.md](docs/CHANNEL-NAMES.md) for storage and compatibility details.
@@ -26,6 +33,15 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - [ ] Receive, transmit, menu, settings and channels are as before
 - [ ] Every app opens: APPS, BLUETOOTH, ABOUT → SYSTEM INFO
 - [ ] After a day of use: no restarts, nothing odd on the screen
+
+## NRFB V0.05 [recovery after 0x88](docs/NRFB05-RECOVERY.md)
+
+- [ ] On an already affected radio, record the USB adapter and driver, any repeated requests and the result with the nonblocking Python reader.
+- [ ] Browser on an affected radio: a full 0x88 offers one retry. Check the log, boot, channels and audio after a confirmed recovery.
+- [ ] Optional browser cable check on a waiting V0.05 loader: record the count, adapter and duration. Cancellation or failure must send no header or firmware data.
+- [x] One GT-5R Mini booted Open 1.0.25 after a one-off recovery over the cable. The owner confirmed that the menu worked.
+- [ ] On an independently affected unit with a known V0.05 history and a waiting loader, verify the CLI, restart and menu. Keep the trace and the image hash.
+- [ ] Compare resource checksums with those from a known-good V0.05 unit. Verify the affected functions before wider use.
 
 ## 2. Task manager (SYSTEM → TASK MANAGER)
 
@@ -138,6 +154,14 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] All fifteen of ours installed; TASK MANAGER: both bars, the apps with +, MENU opens one
 - [ ] Power switched off while an app is being sent, and while one is opened: the radio starts, the app is the old or the new one, or says so
 - [ ] The page: an app changed in UV-5R-Mini-Apps is offered within ten minutes
+
+Erasing an apps area another firmware left data in (a radio that says `memory in use` for every app):
+
+- [x] The Apps page shows the box "Apps can't be installed yet" after the install fails (NRFB V0.05, 2026-12-22)
+- [x] **Erase the old data** stays off until the box is ticked; the radio shows ERASE with its warning; EXIT: nothing erased, the page says so (NRFB V0.05, 2026-12-22)
+- [x] MENU on the radio: erased; an app then installs and opens (NRFB V0.05, 2026-12-22)
+- [x] Channels, settings, the power-on picture, and the calibration (power, squelch) are as before (NRFB V0.05, 2026-12-22)
+- [ ] `tools/radio_update.py scan`, `save FILE` and `clear` over the cable do the same
 - [ ] An app over 16 KB (RX-P25 1.1, 38 KB) installs from the page and opens (from the big slot); then CALC, then it again: each the right one
 - [ ] A system update with a big app installed: afterwards it opens again (it is copied back into the slot)
 

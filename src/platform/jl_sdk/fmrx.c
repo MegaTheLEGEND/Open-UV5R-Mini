@@ -8,6 +8,7 @@
 #include "driver/system.h"
 #include "driver/uart.h"
 #include "driver/wire.h"
+#include "radio/radio.h"
 #include "radio/rds.h"
 
 static void ls(const char *s);
@@ -1088,6 +1089,8 @@ bool FMRX_Open(uint32_t khz, uint32_t mode)
 		FMRX_Close();                    /* the FM radio takes the DAC from the beeps */
 	if (s_open)
 		return true;
+	if (mode != FMRX_DAC && RADIO_IsOff())   /* safe mode: no FM radio (the beeps' DAC is not one) */
+		return false;
 	gFmCrumb.magic = FMRX_CRUMB_MAGIC;
 	gFmCrumb.irqs = gFmCrumb.exc = gFmCrumb.exc_pc = gFmCrumb.exc_rets = gFmCrumb.glue = 0;
 	gFmCrumb.mode = mode;
