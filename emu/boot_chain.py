@@ -42,6 +42,7 @@ def main():
     ap.add_argument('--patch', action='store_true')
     ap.add_argument('--held', action='store_true')
     ap.add_argument('--equals', action='store_true')
+    ap.add_argument('--exit', action='store_true', help='with --serve: EXIT held at power-on (safe mode)')
     ap.add_argument('--ticks', type=int, default=3)
     ap.add_argument('--serve', action='store_true')
     ap.add_argument('--ble-link', action='store_true', help='with --serve: model Bluetooth monitor input; UART hex injects wired data')
@@ -225,7 +226,7 @@ def main():
         state['sym'] = sysm
     if a.serve:
         ext = bytearray(open(a.ext, 'rb').read() if a.ext else bytes([255]) * 0x200000)
-        waiting, held = [], [0, 0]
+        waiting, held = [], [8, 60] if a.exit else [0, 0]     # 8: KEY_EXIT
         ble_in = bytearray()
         cable_paused = False
 
