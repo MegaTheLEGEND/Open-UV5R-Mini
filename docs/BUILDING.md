@@ -155,7 +155,7 @@ make ufw TOOLCHAIN=E:/toolchains/pi32v2-llvm/bin ENABLE_CHIRP=0
 
 ### Screen language
 
-`make UI_LANGUAGE=1` builds Spanish screens, `UI_LANGUAGE=2` German ones, `UI_LANGUAGE=3` Polish ones, `UI_LANGUAGE=4` Czech ones, `UI_LANGUAGE=5` Russian ones. See [LANGUAGES](LANGUAGES.md).
+`make UI_LANGUAGE=1` builds Spanish screens, `UI_LANGUAGE=2` German ones, `UI_LANGUAGE=3` Polish ones, `UI_LANGUAGE=4` Czech ones, `UI_LANGUAGE=5` Russian ones, `UI_LANGUAGE=6` Italian ones. See [LANGUAGES](LANGUAGES.md).
 
 ## 6. Put it on the radio
 
