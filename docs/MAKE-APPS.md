@@ -132,7 +132,7 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 | `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
 Write text as usual, in UTF-8: every text function reads it. Small letters are drawn as capitals. The fonts have ASCII
-and the accented letters of Western Europe (Latin-1); anything else shows as `?`. An accented letter is two bytes in a
+the accented letters of Western Europe (Latin-1) the Polish and Czech letters and the Russian ones; anything else shows as `?`. An accented letter is two bytes in a
 buffer and one column on the screen. To centre text, count its columns with
 `FONT_Length()` (`ui/font.h`), not its bytes. A system from before this shows `?` for them.
 
@@ -850,7 +850,7 @@ as they are. No function is removed, and API_MAJOR is still 1.
 - `APP_TimerSet`, `APP_TimerGet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
 - `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `BT_Raw`, `CRYPT_Sha256`, `CRYPT_Hmac`, `CRYPT_EdKey`
 - `CRYPT_EdSign`, `CRYPT_EdCheck`, `CRYPT_X25519`, `CRYPT_Seal`, `CRYPT_Open`, `FMRX_Open`
-- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`, `FMRX_SeekProbe`
+- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`, `FMRX_Seek`
 - `WIRE_Stop`, `WIRE_On`, `WIRE_Count`, `WIRE_Filled`, `FMRX_PcmStart`, `FMRX_PcmPut`
 - `FMRX_PcmQueued`, `FMRX_PcmStop`, `AUDIO_Start`, `AUDIO_Stop`, `AUDIO_On`, `MODULES_Head`
 - `MODULES_Row`, `SCAN_Active`, `SHELF_Free`, `TASKS_Mem`, `TASKS_Go`, `APP_FmKhz`

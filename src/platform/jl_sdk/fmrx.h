@@ -141,7 +141,7 @@ bool     FMRX_IsOpen(void);
  * power switch, so it is switched off rather than freezing the radio */
 bool     FMRX_TooFast(void);
 bool     FMRX_Tune(uint32_t khz);       /* true: the library thinks a station is there */
-bool     FMRX_SeekProbe(uint32_t khz, uint32_t origin, bool experimental); /* EXP01: scoped scan context */
+bool     FMRX_Seek(uint32_t khz, uint32_t origin); /* FMRX_Tune as one step of a station search */
 int      FMRX_Rssi(void);               /* the library's level, as it gives it */
 bool     FMRX_Stereo(void);
 void     FMRX_SetVolume(uint8_t v);     /* 0..15 */

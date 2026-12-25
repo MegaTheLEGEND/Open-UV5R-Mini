@@ -23,7 +23,6 @@ extern void          fm_inside_on(void);
 extern void          fm_inside_off(void);
 extern unsigned char fm_inside_freq_set(unsigned khz);    /* stock: its 10 kHz value times 10 */
 extern int           fm_inside_rssi_read(void);
-extern int8_t        fm_inside_cnr_read(void);
 extern void          save_scan_freq_org(uint32_t khz);
 extern void          FMGLUE_ScanStatus(bool active);
 extern int           fm_inside_st_read(void);
@@ -1475,38 +1474,19 @@ bool FMRX_Tune(uint32_t khz)
 	return found;
 }
 
-/* Local A/B experiment. A zero origin continues the previous scan; a nonzero origin marks a start or wrap.
- * The SDK already runs fm_agc during FM open. Do not retrim gain or change its thresholds in EXP01. */
-bool FMRX_SeekProbe(uint32_t khz, uint32_t origin, bool experimental)
+/* The library tells a station from noise only while it is told that a scan is running (get_fm_scan_status, fm_glue.c): it
+ * then compares with the channels probed before, from the scan's origin. An origin of 0 goes on with the scan. */
+bool FMRX_Seek(uint32_t khz, uint32_t origin)
 {
 	if (!s_open || !(s_mode & FMRX_RX) || khz < FMRX_MIN_KHZ || khz > FMRX_MAX_KHZ)
 		return false;
-	if (experimental && origin)
+	if (origin)
 		save_scan_freq_org(origin);
-	uint32_t start = SYSTEM_Ms();
-	FMGLUE_ScanStatus(experimental);
-	uint8_t result = fm_inside_freq_set(khz);
-	uint32_t elapsed = SYSTEM_Ms() - start;
-	/* Both A and B report the detector's cached levels, without a second ADC measurement or retune. */
 	FMGLUE_ScanStatus(true);
-	int rssi = (int8_t)fm_inside_rssi_read();
-	int cnr = fm_inside_cnr_read();
+	bool found = fm_inside_freq_set(khz) != 0;
 	FMGLUE_ScanStatus(false);
 	RDS_Reset(0);
-	if (DEBUG_ON) {
-		/* The blocking cable log is after the timed call. It adds time between probes in both modes. */
-		ls("FMSEEK m="); ld(experimental);
-		ls(" f="); ld(khz);
-		ls(" o="); ld(origin);
-		ls(" ret="); ld(result);
-		ls(" r="); if (rssi < 0) lc('-'); ld((uint32_t)(rssi < 0 ? -rssi : rssi));
-		ls(" c="); if (cnr < 0) lc('-'); ld((uint32_t)(cnr < 0 ? -cnr : cnr));
-		ls(" ms="); ld(elapsed);
-		lc('\r'); lc('\n');
-		UART_Send((const uint8_t *)s_lb, s_ln);
-		s_ln = 0;
-	}
-	return result != 0;
+	return found;
 }
 
 int FMRX_Rssi(void) { return s_open && (s_mode & FMRX_RX) ? fm_inside_rssi_read() : 0; }

@@ -238,8 +238,8 @@ fn FMRX_Mirror
 # an app started in the background at power-on (apps.h APP_AtBoot)
 fn APP_AtBoot
 
-# FM-SEEK-EXP01: probe with a scoped SDK scan context
-fn FMRX_SeekProbe
+# one step of an FM station search (platform/jl_sdk/fmrx.h)
+fn FMRX_Seek
 
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4

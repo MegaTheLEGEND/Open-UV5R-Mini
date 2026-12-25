@@ -18,8 +18,8 @@ def function(name):
 
 # Menu wiring and stable action IDs. Exercise the extracted real action dispatcher below.
 assert 'KA_TEMP_SKIP = 18' in app and 'KA_APP0 = 23' in app
-assert '"SESSION", "5 MIN", "10 MIN", "15 MIN"' in app
-assert re.search(r'CHOICES\("SKIP TIME",\s*&s_skip_time,\s*4, L_SKIP_TIME\)', app)
+assert 'TR_SESSION, TR_5_MIN, TR_10_MIN, TR_15_MIN' in app
+assert re.search(r'CHOICES\(TR_SKIP_TIME,\s*&s_skip_time,\s*4, L_SKIP_TIME\)', app)
 assert re.search(r'SEC_SCAN\[\].*SI\(34\)', app)
 assert re.search(r'else if \(k == KEY_0\).*?temp_skip\(\);', app, re.S)
 assert 'case KA_TEMP_SKIP: temp_skip(); break;' in app

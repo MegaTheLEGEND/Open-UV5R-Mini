@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the main screen (layout in ui/screen_main.h). */
+#include "lang/lang.h"
 #include "ui/screen_main.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
@@ -287,7 +288,7 @@ static void draw_scan(const UiMain_t *v, uint8_t n, bool full)
 		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), COLOR_ACCENT, COLOR_BG);
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, COLOR_ACCENT);
-		UI_PrintWindow9x12("SCANNING", 10, (uint8_t)(y + (v->single ? 23u : 12u)), 72, 0, COLOR_TEXT, COLOR_BG);
+		UI_PrintWindow9x12(TR_SCANNING, 10, (uint8_t)(y + (v->single ? 23u : 12u)), 72, 0, COLOR_TEXT, COLOR_BG);
 	}
 	if (full || differ(s->label, o->label))
 		UI_PrintPadded(s->label, 14, (uint8_t)(y + 2), COLOR_TEXT, COLOR_BG, 12);

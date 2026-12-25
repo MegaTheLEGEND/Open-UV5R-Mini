@@ -559,7 +559,7 @@ Ours: `FLASH_DropCache` in `src/driver/flash.c`. Not tried on a radio yet.
 | RF supply (VDC13) | stock's clock start-up (`sub_01E699A6`) sets P33 `P3_ANA_CON6` bits 0-2 (VDC13_VOL_SEL) to 7 = 1.40 V and `P3_ANA_CON9` bits 0-3 (SYSVDD) to 7, later raised with the CPU clock (table at `0x01E69D5E`: 7, 8, 10, 14). The bootloader leaves VDC13 at 3 = 1.20 V (our radio read `P3_ANA_CON6` = 0x0B, `CON9` = 0x19). Setting 1.40 V live: a local station's RSSI -40 → -32, pilot 19 → 24 dB over the floor, clicks halved. `WLDO06_EN` (`P3_ANA_CON1` bit 3, off) made no clear difference |
 | RDS | present on a local station (RSSI -37): a pilot-locked BPSK carrier at 57 kHz with the carrier suppressed (squared-signal lock 0.14-0.23 against 0.02 noise, no tone). Too weak to decode bits in 2.2 s captures (about -5 dB in its band); needs a stronger signal or better antenna. Capture: the 57 kHz band mixed down on the radio (oscillator, CIC2 / 128 to 4.7 kHz complex), decoded on the PC with `tools/rds_decode.py` |
 
-#### NRFB V0.05 HW1.7: FM SEEK (FM-SEEK-EXP01, 2026-12-25)
+#### NRFB V0.05 HW1.7: FM SEEK (2026-12-25)
 
 Compared the supplied V0.05 app (SHA-256 9fe111ce6b28aec6bad86f8e73b07c261254c0c4a0d92dad82c1ffd64181f4df)
 with BR23 SDK fdc018de81629e21e594d677cf05f87d288be0f0. The V0.05 driver table at 0x01E00674 names
@@ -581,12 +581,9 @@ fm_inside. Its tuning wrapper at 0x01E3DE4C scales 10 kHz to kHz and calls 0x020
   has 22 delay_2ms(1) calls across the two IF probes, nominally 44 ms before other overhead;
   the glue calls SYSTEM_DelayMs. No RF hardware timing measured. The stock scheduling argument
   20 is not an observed 20 ms pause.
-- EXP01 uses a scoped scan status and saves the origin, without repeating stock's initial AGC trim.
-  SDK fm_init already calls fm_agc. The treatment leaves existing thresholds and scan range unchanged.
-  MENU switches BASE/EXP and = seeks. Debug cable FMSEEK lines contain mode, frequency, origin,
-  detector result, cached signed RSSI/CNR and elapsed milliseconds. Field test (2026-12-25): the reporter successfully booted the NRFB V0.05 HW1.7 build and reported
-  working EXP seek with the RSSI bar, versus no stations found in BASE. Qualitative, on one radio;
-  per-frequency traces, measured timing and calibrated sensitivity remain unverified.
+- Ours (`FMRX_Seek`) sets the scan status only around each probe and saves the origin, without stock's initial AGC trim
+  (the SDK's `fm_init` already calls `fm_agc`). Thresholds and scan range are as before. Reported working on one NRFB
+  V0.05 HW1.7 radio (2026-12-25), where without the status no station was found. Not tried on NRF.
 
 #### FM receiver: what our FM radio is built on (2026-11-24)
 

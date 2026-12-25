@@ -4,6 +4,14 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Screen languages
+
+- [ ] Built in Español, Deutsch, Polski and Čeština: every screen reads well and fits; a speaker of each checks the words.
+- [ ] A radio name or a message with Ą Ę Ł Ż or Č Ě Ř Ů shows the letters.
+- [ ] Italian: menus and help read right and fit.
+- [ ] Russian: menus and help read right, a channel name typed in Cyrillic on the PC shows.
+- [ ] Radio options: changing the language sends a patch and the menus change; back to English works.
+
 ## Accented letters
 
 - [ ] BITCHAT: a message with Å Ä Ö é ü ø ß from a phone shows the letters, readable.
@@ -1013,7 +1021,7 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 
 - [ ] Receive a DTMF code right as a transmission starts: the first digit is there.
 
-## FM SEEK (FM-SEEK-EXP01)
+## FM SEEK
 
-- [x] NRFB V0.05 HW1.7: reporter booted the experimental build and reported working EXP seek and RSSI bar; BASE found no stations (2026-12-25, qualitative field test).
-- [ ] FM-SEEK-EXP01, NRFB V0.05: same frequency, antenna and radio, compare BASE and EXP with the cable trace; test cancel, wrap, EXIT and manual tuning.
+- [x] NRFB V0.05 HW1.7: SEEK stops on stations (the pull request's author, an earlier build of the same fix, 2026-12-25).
+- [ ] NRF: SEEK stops on stations; = stops it, EXIT leaves, it wraps from 108 to 64 MHz, tuning by hand is as before.

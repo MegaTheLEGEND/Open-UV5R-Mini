@@ -433,7 +433,7 @@
 	.balign 4
 	goto APP_AtBoot
 	.balign 4
-	goto FMRX_SeekProbe
+	goto FMRX_Seek
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -864,7 +864,7 @@ BT_ClassicLink:
 FMRX_Mirror:
 	.weak APP_AtBoot
 APP_AtBoot:
-	.weak FMRX_SeekProbe
-FMRX_SeekProbe:
+	.weak FMRX_Seek
+FMRX_Seek:
 	r0 = 0
 	rts

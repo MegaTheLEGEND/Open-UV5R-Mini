@@ -442,8 +442,8 @@ void cpu_assert_debug(void) { glue_show(7); gFmAsserts++; }
 void p33_soft_reset(void) { glue_show(8); gFmResets++; }
 void cpu_reset(void) { glue_show(9); gFmResets++; }
 
-/* FM-SEEK-EXP01: the library also uses this flag for its adjacent-channel detection history.
- * Scope it to a synchronous SEEK probe, never to manual tuning or VFO WFM. */
+/* the FM library asks whether a station scan is running: only inside FMRX_Seek. With it, the library keeps its history of
+ * the channels next door and finds stations; never for tuning by hand or for VFO WFM */
 static volatile uint8_t s_fm_scan_status;
 void FMGLUE_ScanStatus(bool active) { s_fm_scan_status = active ? 1u : 0u; }
 uint8_t get_fm_scan_status(void) { return s_fm_scan_status; }
