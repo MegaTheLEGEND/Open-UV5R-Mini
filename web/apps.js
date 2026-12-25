@@ -1,6 +1,6 @@
 // The Apps tab of remote.html: every app there is, with or without a radio; what is in the connected radio, what has an
 // update, adding and removing, and the system's own update. remote.js owns the link and calls connected() and
-// disconnected(). See docs/PATCH-UPDATE.md.
+// disconnected(). See docs/PATCH-UPDATE.md.
 import { hasPage, openOnRadio } from './webapps.js';
 import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
@@ -22,7 +22,7 @@ const BASE = new URL('.', import.meta.url).href;
 const DAY = 24 * 3600 * 1000;
 let link = null, have = null, index = null, market = null, version = null, busy = false, own = null, ours = [];
 let after = () => {};                    // what to do when the radio restarts (remote.js)
-let show = 'all', search = '';
+let show = 'all', search = '', cat = '', fresh = false, opened = null;   // the view, search, category ('' all), only not installed, the sheet's app
 const SHOW_MODS = new URLSearchParams(location.search).has('mods');   // apps needing a hardware change, not tried with it yet (ours.js HW)
 const picked = new Map();                // app id -> 'add' | 'remove': changes waiting to be sent in one go
 export const updating = () => busy;
@@ -43,6 +43,7 @@ export async function chooseNewer(fits) {
   set(v, v.sha);
   if (!pending().system) { set(...was); return ''; }     // it has that one, or the site doesn't know the radio's
   msg(`Version ${v.name} is chosen: "Update all" puts it in.`);
+  show = 'all'; render();
   $('a-all').scrollIntoView({ block: 'center' });
   return v.name + (v.release ? '' : ', which is not released yet');
 }
@@ -123,7 +124,58 @@ const BADGE = { installed: 'Installed', update: 'Update', available: '', old: 'N
 function wanted(x) {
   const t = search.trim().toLowerCase();
   if (t && !`${x.title} ${x.name} ${x.cat} ${x.text}`.toLowerCase().includes(t)) return false;
-  return show === 'all' || (show === 'in' && x.mod) || (show === 'up' && (x.state === 'update' || (x.state === 'old' && x.mod && !x.ours))) || (show === 'out' && !x.mod && x.state !== 'builtin');
+  if (show === 'all') return (!cat || x.cat === cat) && (!fresh || (!x.mod && x.state !== 'builtin'));
+  return (show === 'in' && x.mod) || (show === 'up' && canUpdate(x));
+}
+const canUpdate = x => x.state === 'update' || (x.state === 'old' && x.mod && !x.ours);
+// the one line under an app's name in the list: the first sentence of what it says, without a leading "Experimental"
+const summary = x => (x.text.replace(/^Experimental[^.:]*[.:]\s*/i, '').split(/(?<=[.!?])\s|[:;]\s/)[0] || '').replace(/[.:;]$/, '');
+
+// an app in the list: one row. A tap on it opens the sheet with everything (card)
+function row(x) {
+  const r = el('div', 'app-row' + (picked.has(x.id) ? ' picked' : '')), b = el('button', 'app-line'), t = el('span', 'app-lines');
+  const tags = el('span', 'app-tags'), now = verText(x.mod?.ver || x.app.ver);
+  if (now) tags.append(el('span', null, 'v' + now));
+  if (x.warn) tags.append(el('i', 'w', 'warning'));
+  if (x.exp) tags.append(el('i', null, 'experimental'));
+  if (x.bt) tags.append(el('i', null, 'BT'));
+  if (hasPage(x.name)) tags.append(el('i', null, 'web page'));
+  if (x.state === 'old') tags.append(el('i', 'w', 'needs newer system'));
+  if (x.state === 'builtin') tags.append(el('i', null, 'built in'));
+  t.append(el('span', 'app-name', x.title), el('span', 'app-sum', summary(x)), tags);
+  b.type = 'button';
+  b.append(appPicture(x), t);
+  b.onclick = () => { opened = x.id; render(); $('a-sheet').showModal(); };
+  r.append(b);
+  const main = actions(x).find(a => a.main);
+  if (main) r.append(main.button);
+  return r;
+}
+
+// the buttons an app has, the first that matters marked main (the one its row shows)
+function actions(x) {
+  const out = [];
+  const btn = (text, what) => {
+    const on = picked.get(x.id) === what, e = el('button', on ? '' : what === 'add' && text !== 'Reinstall' ? 'primary' : '', on ? 'Undo' : text);
+    e.type = 'button'; e.disabled = busy || !have;
+    if (!have) e.title = 'Connect a radio first';
+    e.setAttribute('aria-label', (on ? 'Undo: ' : '') + text + ' ' + x.title);
+    e.onclick = () => { on ? picked.delete(x.id) : picked.set(x.id, what); $('a-sheet').close(); render(); };
+    out.push({ button: e, main: on || what === 'add' && text !== 'Reinstall' });
+  };
+  if (x.state === 'available') btn('Install', 'add');
+  if (x.state === 'old' && !x.mod && !x.ours && canSystem()) btn('Install', 'add');
+  if (x.state === 'update') btn(x.moves || (x.move && x.mod.ver >= x.app.ver) ? 'Move' : 'Update', 'add');
+  if (x.mod && have) {                     // start it on the radio; with a page of its own, that opens here too
+    const e = el('button', '', 'Open');
+    e.type = 'button'; e.disabled = busy;
+    e.setAttribute('aria-label', 'Open ' + x.title);
+    e.onclick = async () => { $('a-sheet').close(); if (!await openOnRadio(x.name)) msg('The radio did not open it. A system from before this page cannot: update it.', 'bad'); };
+    out.push({ button: e, main: !out.some(a => a.main) });
+  }
+  if (x.mod) btn('Delete', 'remove');
+  if (x.other) btn('Reinstall', 'add');
+  return out;
 }
 
 function card(x) {
@@ -148,26 +200,7 @@ function card(x) {
   meta.append(...appAuthor(x.author));
   b.append(meta);
   const acts = el('div', 'app-acts');
-  const btn = (text, what, primary) => {
-    const on = picked.get(x.id) === what, e = el('button', primary && !on ? 'primary' : '', on ? 'Undo' : text);
-    e.type = 'button'; e.disabled = busy || !have;
-    if (!have) e.title = 'Connect a radio first';
-    e.setAttribute('aria-label', (on ? 'Undo: ' : '') + text + ' ' + x.title);
-    e.onclick = () => { on ? picked.delete(x.id) : picked.set(x.id, what); render(); };
-    acts.append(e);
-  };
-  if (x.state === 'available') btn('Install', 'add', true);
-  if (x.state === 'old' && !x.mod && !x.ours && canSystem()) btn('Install', 'add', true);
-  if (x.state === 'update') btn(x.moves || (x.move && x.mod.ver >= x.app.ver) ? 'Move' : 'Update', 'add', true);
-  if (x.mod && have) {                     // start it on the radio; with a page of its own, that opens here too
-    const e = el('button', hasPage(x.name) ? 'primary' : '', 'Open');
-    e.type = 'button'; e.disabled = busy;
-    e.setAttribute('aria-label', 'Open ' + x.title);
-    e.onclick = async () => { if (!await openOnRadio(x.name)) msg('The radio did not open it. A system from before this page cannot: update it.', 'bad'); };
-    acts.append(e);
-  }
-  if (x.mod) btn('Delete', 'remove');
-  if (x.other) btn('Reinstall', 'add', false);
+  acts.append(...actions(x).map(a => a.button));
   if (acts.childNodes.length) b.append(acts);
   if (x.state === 'update') {
     const n = x.move ? [] : newsLines(x);
@@ -185,22 +218,59 @@ function render() {
   const p = have ? pending() : { system: false, ups: [] }, ups = p.ups, free = list.filter(x => x.state === 'available');
   box.textContent = '';
   box.classList.toggle('no-radio', !have);
-  const rows = list.filter(wanted);
-  for (const cat of CATS) {
-    const r = rows.filter(x => x.cat === cat).sort((a, b) => a.title.localeCompare(b.title));
-    if (!r.length) continue;
-    box.append(el('h3', 'sub-h', cat));
-    const g = el('div', 'app-grid');
-    g.append(...r.map(card));
-    box.append(g);
-  }
-  if (!rows.length) box.append(el('p', 'small', !version && !have ? '' : show === 'up' ? 'Nothing to update.' : 'Nothing here.'));
-  for (const [id, t, n] of [['all', 'All', list.length], ['in', 'Installed', list.filter(x => x.mod).length], ['up', 'Updates', ups.length], ['out', 'Not installed', list.filter(x => !x.mod && x.state !== 'builtin').length]]) {
+  const rows = list.filter(wanted), radio = show === 'radio';
+  const byName = (a, b) => a.title.localeCompare(b.title), cats = CATS.filter(c => list.some(x => x.cat === c));
+  const group = (title, r, more) => {
+    const h = el('div', 'app-sec'), g = el('div', 'app-rows');
+    h.append(el('h3', null, title));
+    if (more) h.append(more);
+    g.append(...r.map(row));
+    box.append(h, g);
+  };
+  const toCat = (c, text) => {
+    const e = el('button', '', text);
+    e.type = 'button';
+    e.onclick = () => { cat = c; show = 'all'; render(); scrollTo(0, 0); };
+    return e;
+  };
+  if (radio) { /* the radio's own things are below, not apps */ }
+  else if (show === 'all' && !cat && !fresh && !search.trim()) {       // the front page: a few of each, all of one a tap away
+    for (const c of cats) {
+      const r = rows.filter(x => x.cat === c).sort(byName);
+      if (r.length) group(c, r.slice(0, 3), r.length > 3 ? toCat(c, `All ${r.length} ›`) : null);
+    }
+  } else
+    for (const c of cats) {
+      const r = rows.filter(x => x.cat === c).sort(byName);
+      if (r.length) group(c, r);
+    }
+  if (!radio && !rows.length) box.append(el('p', 'small', !version && !have ? '' : show === 'up' ? 'Nothing to update.' : 'Nothing here.'));
+  $('a-cats').hidden = show !== 'all';
+  $('a-search').hidden = radio;
+  $('a-cats').textContent = '';
+  $('a-cats').append(...['', ...cats].map(c => {
+    const e = toCat(c, c || 'All');
+    e.append(el('b', null, String(c ? list.filter(x => x.cat === c).length : list.length)));
+    e.setAttribute('aria-pressed', cat === c);
+    return e;
+  }));
+  const not = el('button', '', 'Not installed');          // beside the categories: only what the radio has not got
+  not.type = 'button'; not.disabled = !have;
+  not.setAttribute('aria-pressed', fresh && !!have);
+  not.append(el('b', null, have ? String(list.filter(x => !x.mod && x.state !== 'builtin').length) : ''));
+  not.onclick = () => { fresh = !fresh; render(); };
+  $('a-cats').insertBefore(not, $('a-cats').children[1] || null);
+  for (const [id, t, n] of [['all', 'Apps'], ['in', 'Installed', list.filter(x => x.mod).length], ['up', 'Updates', ups.length], ['radio', 'Radio']]) {
     const b = $('f-' + id);
-    b.textContent = have || id === 'all' ? `${t} (${n})` : t;
+    b.textContent = have && n != null ? `${t} (${n})` : t;
     b.setAttribute('aria-pressed', show === id);
-    b.disabled = !have && id !== 'all';
+    b.disabled = !have && (id === 'in' || id === 'up');
   }
+  for (const e of $('p-apps').querySelectorAll('[data-view]')) e.classList.toggle('away', !e.dataset.view.split(' ').includes(show));
+  // the sheet shows the app as it is now
+  const x = opened != null && list.find(a => a.id === opened);
+  $('a-sheet-body').textContent = '';
+  if (x) $('a-sheet-body').append(card(x)); else if ($('a-sheet').open) $('a-sheet').close();
   // the radio
   $('a-off').hidden = !!have; $('a-on').hidden = !have;
   if (have) {
@@ -224,8 +294,8 @@ function render() {
   $('a-all').disabled = busy || (!ups.length && !p.system);
   $('a-all').textContent = p.system ? `Update all (system${ups.length ? ` + ${ups.length}` : ''})`
     : ups.length ? `Update all (${ups.length})` : 'Up to date';
-  $('a-all').hidden = !have;
-  $('a-every').hidden = !have || free.length < 2;
+  $('a-all').hidden = !have || (!ups.length && !p.system);
+  $('a-every').hidden = !have || free.length < 2 || show !== 'in';
   $('a-every').disabled = busy;
   $('a-every').textContent = `Install others (${free.length})`;
   showNews(have ? newsOf(p) : []);
@@ -612,9 +682,12 @@ export async function connected(l, restarted) {
   offer().catch(e => { if (link === l) msg(e.message); });
 }
 
-export function disconnected() { link = have = foreign = opts = null; $('a-optpop').close(); picked.clear(); msg(''); $('a-foreign').hidden = true; render(); }
+export function disconnected() { fresh = false; link = have = foreign = opts = null; $('a-optpop').close(); picked.clear(); msg(''); $('a-foreign').hidden = true; render(); }
 
-for (const id of ['all', 'in', 'up', 'out']) $('f-' + id).addEventListener('click', () => { show = id; render(); });
+for (const id of ['all', 'in', 'up', 'radio']) $('f-' + id).addEventListener('click', () => { show = id; if (id === 'all') cat = ''; render(); scrollTo(0, 0); });
+$('a-sheet-close').addEventListener('click', () => $('a-sheet').close());
+$('a-sheet').addEventListener('click', e => { if (e.target === $('a-sheet')) $('a-sheet').close(); });   // a tap beside it
+$('a-sheet').addEventListener('close', () => { opened = null; });
 $('a-search').addEventListener('input', e => { search = e.target.value; render(); });
 $('a-apply').addEventListener('click', apply);
 $('a-clear').addEventListener('click', () => { picked.clear(); render(); });
