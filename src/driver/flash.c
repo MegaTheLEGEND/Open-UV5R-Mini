@@ -26,12 +26,13 @@
 #include "driver/flash.h"
 #include "update/update.h"
 #include "module/map.h"
+#include "section.h"
 
 #define SFC_CON  REG32(0x001F0200u)
 #define SPI0_CON REG32(0x001E1C00u)
 #define SPI0_BUF REG32(0x001E1C08u)
 
-#define RAMFUNC __attribute__((section(".ramfunc"), noinline))
+#define RAMFUNC SECTION(".ramfunc") __attribute__((noinline))
 
 #define WAIT_LOOPS 200000u
 

@@ -46,7 +46,7 @@ int main(void)
 	press(KEY_1, 100);                   /* a call sign: of key 1's marks only '-' */
 	CHECK(!strcmp(b, "BAPD11-"));
 	press(KEY_1, 100);
-	CHECK(!strcmp(b, "BAPD11-") == 0 && !strcmp(b, "BAPD111"));
+	CHECK(strcmp(b, "BAPD11-") != 0 && !strcmp(b, "BAPD111"));
 	press(KEY_0, 2000);                  /* no space in a call sign: 0 */
 	CHECK(!strcmp(b, "BAPD1110"));
 

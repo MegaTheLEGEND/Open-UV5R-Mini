@@ -31,6 +31,7 @@
 #include "app/menu.h"
 #include "app/memory.h"
 #include "app/zone.h"
+#include "section.h"
 #if KEYTEST_ENABLE
 #include "app/keytest.h"
 #endif
@@ -515,7 +516,7 @@ static struct {
 	bool       real;                     /* a letter of three or more elements was in it */
 	uint32_t   ms;                       /* since the last character */
 	uint16_t   magic;                    /* .ram2 is not cleared at start-up */
-} s_cw __attribute__((section(".ram2.cwdec")));
+} s_cw SECTION(".ram2.cwdec");
 
 static void cw_put(char c)
 {
@@ -2397,7 +2398,7 @@ static void scan_range_set(bool low, uint32_t mhz)
 #endif
 #define SWEEP_N 4
 static bool    s_sweep;                  /* looking from one to the next, the receiver held by RADIO_Probe* */
-static uint8_t s_scan_map[CHANNEL_COUNT / 8u + 1u] __attribute__((section(".ram2.scanmap")));
+static uint8_t s_scan_map[CHANNEL_COUNT / 8u + 1u] SECTION(".ram2.scanmap");
 /* Cache the zone's filled channels too: fallback and progress need no per-hop zone/flash reads.
  * Ordinary RAM, not the nearly full RAM2 region. Rebuilt on scan start and explicit memory/zone/side changes. */
 static uint8_t s_scan_zone[CHANNEL_COUNT / 8u + 1u];
@@ -2405,7 +2406,7 @@ static bool s_scan_fallback;
 static uint16_t s_scan_wait;             /* ms waited for a tone on a carrier */
 /* Session channel bitmap and a shared 10-slot pool for VFO skips / timed channels.
  * Keep map/f/n in the scan's hot path; timer work runs separately once a second. */
-static ScanSkip_t s_skip __attribute__((section(".ram2.scanskip")));
+static ScanSkip_t s_skip SECTION(".ram2.scanskip");
 
 static void skip_clear(void)
 {
@@ -3017,12 +3018,12 @@ static bool s_ptt_here;                  /* this PTT press transmits on the sele
 static struct {
 	Reception_t h[HEARD_MAX];
 	uint8_t n;
-} s_heard __attribute__((section(".ram2.heard")));
+} s_heard SECTION(".ram2.heard");
 
 /* when each channel and frequency was last heard, for the main screen: the 48 heard last */
 #define SINCE_MAX 48u
 typedef struct { uint32_t freq, end; int16_t ch; } Since_t;   /* end 0: free */
-static Since_t s_since[SINCE_MAX] __attribute__((section(".ram2.since")));
+static Since_t s_since[SINCE_MAX] SECTION(".ram2.since");
 
 void APP_HeardClear(void)
 {

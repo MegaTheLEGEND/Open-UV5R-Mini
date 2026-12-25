@@ -5,6 +5,7 @@
  *
  * Its state is 16 bytes in .ram2: the image has no free .bss. */
 #include "app/serialguard.h"
+#include "section.h"
 
 typedef struct {
 	uint32_t suspect, valid, burst;
@@ -14,7 +15,7 @@ typedef struct {
 #define G_SEEN 1u
 #define G_QUAL 2u
 
-static Guard_t G __attribute__((section(".ram2.serialguard")));
+static Guard_t G SECTION(".ram2.serialguard");
 
 void SERIALGUARD_Reset(void)
 {

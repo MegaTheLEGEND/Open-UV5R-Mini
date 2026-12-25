@@ -1,8 +1,9 @@
 /* Open-UV5R-Mini: RDS receive. See radio/rds.h. Our own code, from the public RDS standard (IEC 62106). */
 #include "radio/rds.h"
+#include "section.h"
 
 #if defined(__PI32V2__)
-#define RDS_RAMFUNC __attribute__((section(".ramfunc.rds")))
+#define RDS_RAMFUNC SECTION(".ramfunc.rds")
 #else
 #define RDS_RAMFUNC
 #endif
@@ -30,7 +31,7 @@ static volatile uint32_t s_wr, s_rd;
  * Keep the two low halves in one word and their two high nibbles in one byte. The ring keeps all 512 samples. */
 #if APP_FMTX_ENABLE
 /* FM transmit adds 1 KB of vendor buffers to .bss. Keep the word array in RAM2 as before. */
-static uint32_t s_iq_lo[RING] __attribute__((section(".ram2.rds")));
+static uint32_t s_iq_lo[RING] SECTION(".ram2.rds");
 #else
 static uint32_t s_iq_lo[RING];
 #endif

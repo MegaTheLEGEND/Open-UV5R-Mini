@@ -22,7 +22,7 @@ void C4FM_Voice(const uint8_t *m) { (void)m; }
 void C4FM_Lc(const uint8_t *m) { (void)m; }
 void C4FM_Es(const uint8_t *m) { (void)m; }
 ''')
-subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-stringop-overflow', '-Wno-array-parameter', '-shared', '-fPIC',
+subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unknown-warning-option', '-Wno-stringop-overflow', '-Wno-array-parameter', '-shared', '-fPIC',
                 '-I', A, '-o', dll, stub, os.path.join(A, 'c4fm.c'), os.path.join(A, 'tsbk.c')], check=True)
 if os.name == 'nt' and os.path.isdir('C:/msys64/mingw64/bin'):
     os.add_dll_directory('C:/msys64/mingw64/bin')

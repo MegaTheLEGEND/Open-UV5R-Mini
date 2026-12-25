@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: battery voltage and level. See app/battery.h. */
 #include "app/battery.h"
 #include "store/calib.h"
+#include "section.h"
 
 static uint8_t s_raw;
 static int32_t s_acc;            /* the value in 1/16 steps, smoothed */
@@ -150,7 +151,7 @@ bool BATTERY_Charging(void) { return s_charging; }
 /* It was charging, at so many mV: over a restart (an update's), which happens without the plug's jump. Not cleared at start-up, at
  * the same place in every build. */
 #define KEPT 0x43484721u
-static volatile struct { uint32_t magic; int32_t mv; uint32_t check; } s_kept __attribute__((section(".keepram"), used));
+static volatile struct { uint32_t magic; int32_t mv; uint32_t check; } s_kept SECTION(".keepram") __attribute__((used));
 static bool s_started;
 
 static void keep(int16_t mv)

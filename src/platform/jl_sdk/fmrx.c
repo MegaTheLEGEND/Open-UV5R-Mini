@@ -9,6 +9,7 @@
 #include "driver/uart.h"
 #include "driver/wire.h"
 #include "radio/rds.h"
+#include "section.h"
 
 static void ls(const char *s);
 static void ld(uint32_t v);
@@ -65,7 +66,7 @@ static const uint32_t DAC_PD[3] = { 0, 0, 0x00068321u };
 #define STEP_Q16     ((uint32_t)((FM_RATE * 65536ull) / DAC_RATE))   /* 0.78125 */
 
 static uint32_t s_dac_hdl[256] __attribute__((aligned(8)));   /* JieLi's audio_dac_hdl: about 300 bytes */
-static int16_t  s_dac_buf[DAC_POINTS] __attribute__((section(".ram2.dac"), aligned(8)));
+static int16_t  s_dac_buf[DAC_POINTS] SECTION(".ram2.dac") __attribute__((aligned(8)));
 static struct audio_dac_trim s_trim;
 static bool     s_trimmed, s_open;
 static uint8_t  s_vol = 10;
@@ -183,7 +184,7 @@ __attribute__((noinline)) static uint32_t test_loop(void)    /* about 0.3 ms at 
 }
 static volatile FmrxStats_t s_st;
 static uint32_t s_mode;
-volatile FmrxCrumb_t gFmCrumb __attribute__((section(".ram2.crumb")));
+volatile FmrxCrumb_t gFmCrumb SECTION(".ram2.crumb");
 
 void (*gFmTrace)(uint32_t step, uint32_t glue);
 void (*gFmBeat)(void);
@@ -249,7 +250,7 @@ EXC_HANDLER(2)
 
 /* write n mono samples into the DAC's ring, as JieLi's DAC-as-IO demo does: SWN is the room left, SWP where to
  * write; writing SWN hands the samples over */
-__attribute__((section(".ramfunc.fm"))) static void dac_put(const int16_t *d, uint32_t n)
+SECTION(".ramfunc.fm") static void dac_put(const int16_t *d, uint32_t n)
 {
 	if (!(s_mode & FMRX_DAC)) {          /* receiver alone: the DAC's buffer address is not ours (Sean's eighth try,
 	                                      * 2026-11-25: an exception writing through it, EXC 1 at 0x02001610) */
@@ -317,7 +318,7 @@ static void stall_log(uint32_t pc)
 
 /* Called by JieLi's FM interrupt with the demodulated audio: len bytes of interleaved 16-bit left/right at 41.7 kHz
  * (32 frames). Mono, volume, and 41.7 -> 48 kHz by straight-line interpolation. */
-__attribute__((section(".ramfunc.fm"))) void fm_sample_output_handler(int16_t *buf, int len)
+SECTION(".ramfunc.fm") void fm_sample_output_handler(int16_t *buf, int len)
 {
 	int16_t out[48];
 	uint32_t n = 0, frames = (uint32_t)len / 4u;
@@ -502,7 +503,7 @@ uint32_t FMRX_SysMHz(void)
 uint32_t gFmClkCon1Was;
 #define PLL_CON1_   REG32(0x001E0044u)
 static uint32_t s_old_sfc_con, s_old_sfc_baud;
-__attribute__((section(".ramfunc.fm"), noinline)) static void clock_set(uint32_t div, uint32_t con2, uint32_t sfc_con,
+SECTION(".ramfunc.fm") __attribute__((noinline)) static void clock_set(uint32_t div, uint32_t con2, uint32_t sfc_con,
                                                                        uint32_t sfc_baud)
 {
 	uint32_t was = IRQ_Save(), con0 = CLK_CON0;
@@ -712,7 +713,7 @@ static FmrxTap_t volatile s_tap;         /* an app that has the raw samples inst
 /* The FM interrupt we run: fmhw_isr's steps (as fm_isr_ours above, without the logging), with RDS first. RDS needs
  * the raw FM samples before fm_dem: read after it (from fm_sample_output_handler) the pilot loop never locked on
  * Sean's radio (2026-11-26, cable log: "pilot 0" on every station; fm_dem appears to work in its input buffer). */
-__attribute__((section(".ramfunc.fm"))) static IRQ_HANDLER void fm_isr_rds(void)
+SECTION(".ramfunc.fm") static IRQ_HANDLER void fm_isr_rds(void)
 {
 	uint32_t hf, st, in;
 
@@ -1354,7 +1355,7 @@ void FMRX_BeepCancel(void)
 bool FMRX_Beeping(void) { return s_beep && s_bms; }
 
 
-__attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
+SECTION(".ramfunc.fm") void FMRX_PcmPump(void)
 {
 	int16_t b[48];
 

@@ -22,6 +22,7 @@
 #include "driver/irq.h"
 #include "driver/system.h"
 #include "platform/jl_sdk/fmrx.h"
+#include "section.h"
 
 /* the last call JieLi's code made into this file, for the breadcrumbs (fmrx.h) */
 #define GLUE(id) (gFmCrumb.glue = (id))
@@ -45,7 +46,7 @@ static void glue_show(uint32_t id)
  * while it is on; free gives a block back to the heap it came from, found by its address. */
 typedef struct Blk { uint32_t size; uint32_t used; } Blk_t;   /* size: bytes after the header */
 typedef struct { uint8_t *base; uint32_t size; } Heap_t;
-static uint8_t s_heap[HEAP_SIZE] __attribute__((section(".ram2.heap"), aligned(8)));
+static uint8_t s_heap[HEAP_SIZE] SECTION(".ram2.heap") __attribute__((aligned(8)));
 static uint8_t s_heap_ready;
 static Heap_t  s_fm = { s_heap, HEAP_SIZE }, s_bt;
 uint32_t gFmHeapUsed, gFmHeapPeak, gFmAllocFails, gBtHeapUsed, gBtHeapPeak, gBtAllocFails;

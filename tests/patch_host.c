@@ -12,7 +12,16 @@
 static uint8_t  flash[FL_LEN], start[FL_LEN], before[FL_LEN];
 static uint8_t  scratch[PATCH_SCRATCH] __attribute__((aligned(4)));
 static uint8_t  xstage[MAP_STAGE_LEN], xstart[MAP_STAGE_LEN];   /* the patch waits in the external flash */
+#ifdef _WIN32
 static void    *cut[5];             /* __builtin_setjmp: mingw's longjmp unwinds and fails here */
+#define CUT_SET()  __builtin_setjmp(cut)
+#define CUT_JUMP() __builtin_longjmp(cut, 1)
+#else
+#include <setjmp.h>
+static jmp_buf  cut;                /* __builtin_setjmp is not there on every CPU (arm64) */
+#define CUT_SET()  setjmp(cut)
+#define CUT_JUMP() longjmp(cut, 1)
+#endif
 static long     ops, cut_at;
 static unsigned bad_writes;
 
@@ -41,7 +50,7 @@ static int er(uint32_t a)
 	if (ops++ == cut_at) {
 		for (uint32_t i = 0; i < 0x1000u; i++)          /* part way: any bit may have gone up */
 			flash[a + i] |= (uint8_t)rand();
-		__builtin_longjmp(cut, 1);
+		CUT_JUMP();
 	}
 	memset(flash + a, 0xFF, 0x1000);
 	return 0;
@@ -54,7 +63,7 @@ static int pr(uint32_t a, const uint8_t *b, uint32_t n)
 	if (ops++ == cut_at) {
 		for (uint32_t i = 0; i < n; i++)                /* part way: any of its bits may have gone down */
 			flash[a + i] &= (uint8_t)(b[i] | rand());
-		__builtin_longjmp(cut, 1);
+		CUT_JUMP();
 	}
 	for (uint32_t i = 0; i < n; i++)
 		flash[a + i] &= b[i];
@@ -84,7 +93,7 @@ static int boot(long at)
 {
 	ops = 0;
 	cut_at = at;
-	if (__builtin_setjmp(cut))
+	if (CUT_SET())
 		return -1;
 	return (int)PATCH_Boot(&PORT, SYS_KIND_NRF, scratch);
 }

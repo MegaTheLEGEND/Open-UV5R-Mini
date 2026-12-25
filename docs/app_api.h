@@ -625,8 +625,9 @@ extern bool  gTextActive;
 void         TEXT_End(void);             /* the field closed (also done by TEXT_DONE and TEXT_CANCEL) */   /* frozen */
 
 /* ==== app/userapp.h ==== */
-void *memcpy(void *to, const void *from, size_t n);
-void *memset(void *to, int v, size_t n);
+/* in parentheses: a C library may define memcpy and memset as macros (macOS's <string.h> does, which the PC tests include first) */
+void *(memcpy)(void *to, const void *from, size_t n);
+void *(memset)(void *to, int v, size_t n);
 
 /* ---- 3. The helpers of app/userapp.h ---- */
 

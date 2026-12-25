@@ -49,6 +49,7 @@
 #include "store/settings.h"
 #include "store/channels.h"
 #include "ui/userfont.h"
+#include "section.h"
 #if PROGRAM_BT
 #include "bt/bt.h"
 #if BT_LE_ENABLE && !defined PROGRAM_HOST_TEST
@@ -538,7 +539,7 @@ bool PROGRAM_FontEnd(void)
 #ifdef PROGRAM_HOST_TEST
 static volatile uint8_t  s_bt_q[BT_Q];
 #else
-static volatile uint8_t  s_bt_q[BT_Q] __attribute__((section(".ram2.program")));   /* .bss is full */
+static volatile uint8_t  s_bt_q[BT_Q] SECTION(".ram2.program");   /* .bss is full */
 #endif
 static volatile uint32_t s_bt_w, s_bt_r;
 static uint8_t           s_bt_window[16];
