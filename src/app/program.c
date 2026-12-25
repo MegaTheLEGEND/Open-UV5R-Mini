@@ -36,6 +36,7 @@
  * over the cable and, built with PROGRAM_BT, over the Bluetooth queue.
  */
 #include <stdbool.h>
+#include "lang/lang.h"
 #include "app/program.h"
 #include "app/io.h"
 #include "app/monitor.h"
@@ -84,7 +85,7 @@ static void bt_wait_ms(uint32_t ms)
 static void screen(const char *what)
 {
 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
-	UI_PrintString("PROGRAMMING", 31, 52, COLOR_TEXT, COLOR_BG, 1);
+	UI_PrintString(TR_PROGRAMMING, 31, 52, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString(what, 40, 68, COLOR_ACCENT, COLOR_BG, 1);
 }
 #else
@@ -137,7 +138,7 @@ static uint8_t  s_cable;             /* readiness and the wired receive pause (P
  * for 3 s at start-up: "PINS OK", "SKIP Rr Bbb" (register r of UART_RouteBits, bit bb), "SKIP Rr ALL", or "PINS ??"
  * (nothing helped: the routing is undone and CHIRP stays off). */
 static bool        s_off;
-static const char *s_diag = "PINS OK";
+static const char *s_diag = TR_PINS_OK;
 static char        s_diag_buf[12];
 static uint32_t    s_check_ms;
 
@@ -186,7 +187,7 @@ static void find_clash(void)
 	for (int r = 0; r < UART_ROUTE_REGS; r++)
 		UART_RouteSkip(r, 0xFFFFFFFFu);
 	s_off = true;
-	s_diag = "PINS ??";
+	s_diag = TR_PINS;
 }
 
 #if PROGRAM_SCREEN_TEST
@@ -195,7 +196,7 @@ static void lcd_step(const char *label)
 {
 	ST7735S_Init();
 	UI_PrintString(label, 4, 40, COLOR_TEXT, COLOR_BG, 2);
-	UI_PrintString(xf_ok() ? "FLASH OK" : "FLASH BAD", 4, 72, xf_ok() ? COLOR_ACCENT : COLOR_WARN, COLOR_BG, 1);
+	UI_PrintString(xf_ok() ? TR_FLASH_OK : TR_FLASH_BAD, 4, 72, xf_ok() ? COLOR_ACCENT : COLOR_WARN, COLOR_BG, 1);
 	for (int i = 0; i < 20; i++) {
 		SYSTEM_DelayMs(100);
 		WATCHDOG();
@@ -211,19 +212,19 @@ void PROGRAM_Init(void)
 {
 	s_cable = CABLE_READY;
 #if PROGRAM_SCREEN_TEST
-	lcd_step("T1 BOOT");
+	lcd_step(TR_T1_BOOT);
 #endif
 	UART_Init(PROGRAM_BAUD);
 	UART_FixedPinsOff();
 #if PROGRAM_SCREEN_TEST
-	lcd_step("W1 FIXED");
+	lcd_step(TR_W1_FIXED);
 #endif
 	ST7735S_Init();
 	find_clash();
 	if (s_off || s_diag == s_diag_buf || PROGRAM_SCREEN_TEST) {
 		ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 		ST7735S_SetBacklight(true);      /* power-on keeps the LCD dark until the picture (app.c) */
-		UI_PrintString("CPS CABLE", 37, 52, COLOR_TEXT, COLOR_BG, 1);
+		UI_PrintString(TR_CPS_CABLE, 37, 52, COLOR_TEXT, COLOR_BG, 1);
 		UI_PrintString(s_diag, 34, 68, s_off ? COLOR_WARN : COLOR_ACCENT, COLOR_BG, 1);
 		for (int i = 0; i < 30; i++) {
 			SYSTEM_DelayMs(100);
@@ -695,7 +696,7 @@ static int session(void)
 {
 	uint32_t idle = 0;
 
-	screen(s_link == LINK_BT ? "CPS BT" : "CPS");
+	screen(s_link == LINK_BT ? TR_CPS_BT : TR_CPS);
 	s_failed = s_written = s_sec_dirty = false;
 #if CHANNEL_NAMES16
 	s_names_aware = false;
@@ -744,7 +745,7 @@ static int session(void)
 end:
 	(void)flush();
 	if (s_failed) {                      /* the PC may have had its OK for the last block already: say it here */
-		screen("WRITE FAIL");
+		screen(TR_WRITE_FAIL);
 		for (int i = 0; i < 30; i++) {
 			PROGRAM_WAIT_MS(100);
 			WATCHDOG();

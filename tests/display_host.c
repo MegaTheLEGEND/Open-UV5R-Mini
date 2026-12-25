@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui/screen_main.h"
+#include "lang/lang.h"
 #include "radio/radio.h"
 #include "radio/tones.h"
 #include "store/calib.h"

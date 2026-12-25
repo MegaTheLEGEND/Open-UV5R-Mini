@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the apps there are. See module/loader.h. */
+#include "lang/lang.h"
 #include "module/loader.h"
 #include "module/modules.h"
 #include "module/shelf.h"
@@ -422,7 +423,7 @@ const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 				only = (int)(r < MAP_BIG ? (r - MAP_MODULES) / MAP_SECTOR : C_MOD + (r - MAP_BIG) / MAP_SECTOR);
 			}
 			if ((c = place(n, only, bg)) < 0) {
-				*why = only >= 0 ? "APP TOO OLD" : "NO ROOM TO RUN";
+				*why = only >= 0 ? TR_APP_TOO_OLD : TR_NO_ROOM_TO_RUN;
 				return 0;
 			}
 			for (uint32_t k = 0; k < n; k++) {
@@ -436,7 +437,7 @@ const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 			s_next = (uint8_t)(((uint32_t)c + n) % C_ALL);
 			const ModHead_t *h = (const ModHead_t *)(uintptr_t)c_addr((uint32_t)c);
 			if (!MODULES_Good(h) || !(h->flags & MOD_F_RUN)) {
-				*why = "APP IS DAMAGED";
+				*why = TR_APP_IS_DAMAGED;
 				return 0;
 			}
 			s_app[i].head = h;

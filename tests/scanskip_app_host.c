@@ -3,6 +3,7 @@
 #include <string.h>
 #include "radio/scanskip.h"
 #include "radio/scan.h"
+#include "lang/lang.h"
 #include "radio/radio.h"
 #include "store/settings.h"
 #include "app/keys.h"

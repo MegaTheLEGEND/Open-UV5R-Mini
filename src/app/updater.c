@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: updates while the radio runs. See app/updater.h. */
+#include "lang/lang.h"
 #include "app/updater.h"
 #include "app/app.h"
 #include "app/battery.h"
@@ -563,14 +564,14 @@ const char *UPD_Delete(const AppDef_t *app)
 	const char *why;
 
 	if (!MODULES_RowOf(app, &r))
-		return "PART OF THE SYSTEM";
+		return TR_PART_OF_THE_SYSTEM;
 	if (UPD_Busy() || s_open)
-		return "UPDATE UNDER WAY";
+		return TR_UPDATE_UNDER_WAY;
 	if (BATTERY_Raw() && BATTERY_Percent() < 20u)
-		return "BATTERY LOW";
+		return TR_BATTERY_LOW;
 	if (r.shelf) {
 		why = SHELF_Remove(r.id);
-		return why ? "MEMORY ERROR" : 0;
+		return why ? TR_MEMORY_ERROR : 0;
 	}
 	return mod_room(at, 1) && take_out(at) ? 0 : s_fl;
 }
@@ -897,7 +898,7 @@ bool UPD_Command(const char *s)
 				if (!page(MAP_FL(MAP_JOURNAL), h))
 					return fail("flash");
 			}
-			s_msg = "RESTARTING...";
+			s_msg = TR_RESTARTING;
 			s_restart_ms = gAppsUptimeMs ? gAppsUptimeMs : 1u;
 		} else {
 			s_state = IDLE;
@@ -908,7 +909,7 @@ bool UPD_Command(const char *s)
 	if (!allowed())
 		return false;
 	if (!auto_ok(s))
-		return fail("press MENU");
+		return fail(TR_PRESS_MENU_2);
 	if (is(s, "try")) {
 		try_write();
 		return true;
@@ -933,7 +934,7 @@ bool UPD_Command(const char *s)
 		s_len = v[0];
 		s_off = 0;
 		s_kind = T_SYS;
-		s_msg = "SYSTEM";
+		s_msg = TR_SYSTEM;
 		return true;
 	}
 	if (is(s, "mod")) {
@@ -973,7 +974,7 @@ bool UPD_Command(const char *s)
 			return false;
 		s_changed = true;
 		why = SHELF_Remove((uint8_t)v[0]);
-		s_msg = why ? "FAILED" : "DELETED";
+		s_msg = why ? TR_FAILED : TR_DELETED;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -983,7 +984,7 @@ bool UPD_Command(const char *s)
 		why = s_kind == T_SYS ? sys_ready() : s_kind == T_SHELF ? shelf_write() : s_kind == T_XBIG ? xbig_write() : mod_write();
 		s_kind = T_NONE;
 		s_last_ms = gAppsUptimeMs;
-		s_msg = why ? "FAILED" : "OK";
+		s_msg = why ? TR_FAILED : TR_OK;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -994,7 +995,7 @@ bool UPD_Command(const char *s)
 		if (!erasing() || s_auto)
 			return fail("ask first");
 		why = SHELF_Clear(v[0]);
-		s_msg = why ? "FAILED" : "ERASED";
+		s_msg = why ? TR_FAILED : TR_ERASED;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -1004,7 +1005,7 @@ bool UPD_Command(const char *s)
 			return fail("no app there");
 		s_changed = true;
 		why = take_out(v[0]) ? 0 : s_fl;
-		s_msg = why ? "FAILED" : "DELETED";
+		s_msg = why ? TR_FAILED : TR_DELETED;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -1026,7 +1027,7 @@ static void restart(void)
 #endif
 #else
 bool UPD_Command(const char *s) { (void)s; return false; }
-const char *UPD_Delete(const AppDef_t *app) { (void)app; return "NOT IN THIS BUILD"; }
+const char *UPD_Delete(const AppDef_t *app) { (void)app; return TR_NOT_IN_THIS_BUILD; }
 #define restart() ((void)0)
 #define drop()    (s_kind = T_NONE)
 #endif
@@ -1037,7 +1038,7 @@ const char *UPD_Delete(const AppDef_t *app) { (void)app; return "NOT IN THIS BUI
 /* the PC wants to take apps out, and nothing else: its label says so ("DELETE SNAKE", "DELETE APPS") */
 static bool deleting(void)
 {
-	const char *d = "DELETE ", *l = s_label;
+	const char *d = TR_DELETE, *l = s_label;
 
 	while (*d)
 		if (*d++ != *l++)
@@ -1048,7 +1049,7 @@ static bool deleting(void)
 /* the PC wants to erase the apps area: "ERASE APPS AREA" */
 static bool erasing(void)
 {
-	const char *d = "ERASE ", *l = s_label;
+	const char *d = TR_ERASE, *l = s_label;
 
 	while (*d)
 		if (*d++ != *l++)
@@ -1063,10 +1064,10 @@ static void draw(bool full)
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar(del ? "DELETE" : era ? "ERASE" : "UPDATE", "");
+		UI_TitleBar(del ? TR_DELETE_2 : era ? TR_ERASE_2 : TR_UPDATE, "");
 	}
 	if (UPD_Busy() || s_msg) {
-		UI_PrintPadded(s_kind ? "RECEIVING" : "", 2, 24, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(s_kind ? TR_RECEIVING : "", 2, 24, COLOR_TEXT, COLOR_BG, 21);
 		UI_PrintPadded(s_msg ? s_msg : "", 2, 38, COLOR_INFO, COLOR_BG, 21);
 		if (s_kind && s_len) {
 			uint32_t pc = s_off * 100u / s_len;
@@ -1079,45 +1080,45 @@ static void draw(bool full)
 		}
 		if (s_reason && !s_kind)
 			UI_PrintPadded(s_reason, 2, 80, COLOR_WARN, COLOR_BG, 21);
-		UI_PrintPadded("KEEP THE LINK AND", 2, 96, COLOR_DIM, COLOR_BG, 21);
-		UI_PrintPadded("THE RADIO ON", 2, 106, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded(TR_KEEP_THE_LINK_AND, 2, 96, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded(TR_THE_RADIO_ON, 2, 106, COLOR_DIM, COLOR_BG, 21);
 		return;
 	}
 	if (s_state == GO) {
-		UI_PrintPadded("WAITING FOR THE PC", 2, 24, COLOR_TEXT, COLOR_BG, 21);
-		UI_PrintPadded("EXIT   CANCEL", 2, 118, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded(TR_WAITING_FOR_THE_PC, 2, 24, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(TR_EXIT_CANCEL, 2, 118, COLOR_DIM, COLOR_BG, 21);
 		return;
 	}
 	if (era) {                               /* the warning is the radio's own, whatever the PC says under it */
-		UI_PrintPadded("ERASE OLD DATA FROM", 2, 15, COLOR_WARN, COLOR_BG, 21);
-		UI_PrintPadded("ANOTHER FIRMWARE?", 2, 26, COLOR_WARN, COLOR_BG, 21);
-		UI_PrintPadded("IT IS GONE FOR GOOD", 2, 36, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(TR_ERASE_OLD_DATA_FROM, 2, 15, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded(TR_ANOTHER_FIRMWARE, 2, 26, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded(TR_IT_IS_GONE_FOR_GOOD, 2, 36, COLOR_TEXT, COLOR_BG, 21);
 		for (unsigned r = 0; r < NOTE_SHOWN; r++)
 			UI_PrintPadded(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2, (uint8_t)(49u + 10u * r), COLOR_TEXT, COLOR_BG, 21);
-		UI_PrintPadded("MENU ERASE", 2, 107, COLOR_WARN, COLOR_BG, 14);
-		UI_PrintPadded("EXIT KEEP", 2, 117, COLOR_TEXT, COLOR_BG, 14);
-		UI_PrintPadded(s_note_top ? "UP" : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
-		UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? "DOWN" : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
+		UI_PrintPadded(TR_MENU_ERASE, 2, 107, COLOR_WARN, COLOR_BG, 14);
+		UI_PrintPadded(TR_EXIT_KEEP, 2, 117, COLOR_TEXT, COLOR_BG, 14);
+		UI_PrintPadded(s_note_top ? TR_UP : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
+		UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? TR_DOWN : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
 		return;
 	}
-	UI_PrintPadded(!del ? "UPDATE AVAILABLE" : s_want_mods > 1u ? "DELETE THESE APPS?" : "DELETE THIS APP?", 2, 15, COLOR_WARN, COLOR_BG, 21);
+	UI_PrintPadded(!del ? TR_UPDATE_AVAILABLE : s_want_mods > 1u ? TR_DELETE_THESE_APPS : TR_DELETE_THIS_APP, 2, 15, COLOR_WARN, COLOR_BG, 21);
 	UI_PrintPadded(del ? s_label + 7 : s_label, 2, 26, COLOR_TEXT, COLOR_BG, 21);
 	o = b;
-	for (const char *q = s_want_sys ? s_want_mods ? "SYSTEM + " : "SYSTEM" : ""; *q; )
+	for (const char *q = s_want_sys ? s_want_mods ? TR_SYSTEM_2 : TR_SYSTEM : ""; *q; )
 		*o++ = *q++;
 	if (s_want_mods && (!del || s_want_mods > 1u)) {
 		o = APPS_PutInt(o, s_want_mods);
-		for (const char *q = s_want_mods == 1u ? " APP" : " APPS"; *q; )
+		for (const char *q = s_want_mods == 1u ? TR_APP : TR_APPS_2; *q; )
 			*o++ = *q++;
 	}
 	*o = 0;
 	UI_PrintPadded(b, 2, 36, COLOR_INFO, COLOR_BG, 21);
 	for (unsigned r = 0; r < NOTE_SHOWN; r++)
 		UI_PrintPadded(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2, (uint8_t)(49u + 10u * r), COLOR_TEXT, COLOR_BG, 21);
-	UI_PrintPadded(del ? "MENU DELETE" : "MENU INSTALL", 2, 107, COLOR_TEXT, COLOR_BG, 14);
-	UI_PrintPadded(del ? "EXIT KEEP" : "EXIT LATER", 2, 117, COLOR_TEXT, COLOR_BG, 14);
-	UI_PrintPadded(s_note_top ? "UP" : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
-	UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? "DOWN" : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
+	UI_PrintPadded(del ? TR_MENU_DELETE : TR_MENU_INSTALL, 2, 107, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(del ? TR_EXIT_KEEP : TR_EXIT_LATER, 2, 117, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(s_note_top ? TR_UP : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
+	UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? TR_DOWN : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
 }
 
 static void enter(void)
@@ -1171,7 +1172,7 @@ static AppsResult_t tick(bool full)
 	}
 	if (s_kind != T_NONE && gAppsUptimeMs - s_last_ms > SILENT_MS) {
 		drop();
-		s_msg = "LINK LOST";
+		s_msg = TR_LINK_LOST;
 	}
 	if (!s_show || (s_state != ASK && !s_restart_ms && gAppsUptimeMs - s_last_ms > 120000u))
 		return APPS_EXIT;
@@ -1183,4 +1184,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
-	"MENU    YES\nEXIT    LATER\nUP/DOWN WHAT IS NEW\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };
+	TR_MENU_YES_EXIT_LATER_UP_DOWN, 0 };

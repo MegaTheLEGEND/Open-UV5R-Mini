@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "lang/lang.h"
 #include "radio/vox.h"
 
 #ifdef __APPLE__

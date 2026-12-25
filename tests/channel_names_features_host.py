@@ -18,7 +18,7 @@ const features = parseFeatures(readFileSync('features.mk', 'utf8'));
 console.log(JSON.stringify({features, cfgs: [0, 1].map(enabled => cfgCode(features, {ENABLE_CHANNEL_NAMES16: enabled}))}));
 """
 page = json.loads(subprocess.check_output(
-    ['node', '--input-type=module', '-e', script], cwd=ROOT, text=True))
+    ['node', '--input-type=module', '-e', script], cwd=ROOT, encoding='utf-8'))
 page_features = page['features']
 assert page_features == python_features
 feature = next(f for f in page_features if f['name'] == 'ENABLE_CHANNEL_NAMES16')

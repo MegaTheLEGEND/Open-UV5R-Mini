@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the apps kept in the external flash. See module/shelf.h. */
+#include "lang/lang.h"
 #include "module/shelf.h"
 #include "app/app.h"
 #include "driver/extflash.h"
@@ -693,16 +694,16 @@ const char *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen)
 	uint32_t crc = 0, foot = SHELF_Foot(a->size, SHELF_Relocs(a)), len = (foot + MAP_SECTOR - 1u) & ~(MAP_SECTOR - 1u), s = STAMP_AT(a->size);
 
 	if (a->api_major != API_MAJOR || a->api_count > API_COUNT)
-		return "UPDATE THE SYSTEM";
+		return TR_UPDATE_THE_SYSTEM;
 	for (uint32_t o = 0; o < a->size; o += PAGE) {
 		uint32_t n = a->size - o < PAGE ? a->size - o : PAGE;
 		EXTFLASH_Read(at(a->sector) + PAGE + o, s_page, n);
 		crc = PATCH_Crc32(crc, s_page, n);
 	}
 	if (crc != a->crc)
-		return "APP IS DAMAGED";
+		return TR_APP_IS_DAMAGED;
 	if (PATCH_MapWrong(&PORT))
-		return "FLASH MAP";
+		return TR_FLASH_MAP;
 	s_rel.a = a;
 	{
 		ModHead_t h;
@@ -716,7 +717,7 @@ const char *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen)
 	s_rel.n = SHELF_Relocs(a);
 	s_rel.list = a->size - 4u * s_rel.n;
 	if (s_rel.delta && !s_rel.n)
-		return "APP TOO OLD";            /* made for one place only (before 1.0.19): rebuild it */
+		return TR_APP_TOO_OLD;            /* made for one place only (before 1.0.19): rebuild it */
 	for (unsigned k = 0; k < 3u; k++) {
 		bool ok = true;
 		s_rel.i = s_rel.at = 0;
@@ -742,7 +743,7 @@ const char *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen)
 			return 0;
 		FLASH_Unprotect();
 	}
-	return "FLASH WRITE";
+	return TR_FLASH_WRITE;
 }
 #else
 void              SHELF_Init(void) {}
@@ -760,7 +761,7 @@ const char       *SHELF_Remove(uint8_t id) { (void)id; return "not in this build
 bool              SHELF_Ours(void) { return false; }
 uint32_t          SHELF_Foreign(uint8_t map[SHELF_MAP]) { for (unsigned i = 0; i < SHELF_MAP; i++) map[i] = 0; return 0; }
 const char       *SHELF_Clear(uint32_t expect) { (void)expect; return "not in this build"; }
-const char       *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen) { (void)a; (void)r; (void)gen; return "NOT IN THIS BUILD"; }
+const char       *SHELF_Load(const ShelfApp_t *a, uint32_t r, uint32_t gen) { (void)a; (void)r; (void)gen; return TR_NOT_IN_THIS_BUILD; }
 uint32_t          SHELF_Relocs(const ShelfApp_t *a) { (void)a; return 0; }
 uint32_t          SHELF_Foot(uint32_t size, uint32_t relocs) { (void)relocs; return size; }
 bool              SHELF_StageFree(void) { return false; }

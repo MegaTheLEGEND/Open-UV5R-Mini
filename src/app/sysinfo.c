@@ -1,6 +1,7 @@
 /* Open-UV5R-Mini: system info (ENABLE_APP_SYSINFO), after F4HWN's System Info app: battery, calibration, external
  * flash, channels in use, transmit lock, uptime, version, build, and whether this run began after a restart.
  * Refreshed every second; any key goes back. Opened from MENU -> ABOUT with 1 (since 1.0.0). */
+#include "lang/lang.h"
 #include "app/apps.h"
 #if APP_SYSINFO_ENABLE
 #include "app/app.h"
@@ -78,7 +79,7 @@ static void enter(void)
 				break;
 		}
 	p = APPS_PutInt(s_chans, used);
-	q = " USED";
+	q = TR_AFTER_USED;
 	while (*q)
 		*p++ = *q++;
 	*p = 0;
@@ -91,18 +92,18 @@ static void enter(void)
 		*p++ = *q++;
 	*p = 0;
 
-	s_p.title = "SYSTEM INFO";
-	s_p.label[0] = "BATTERY";  s_p.value[0] = s_batt;
-	s_p.label[1] = "CALIB";    s_p.value[1] = CALIB_Present() ? "OK" : "MISSING";
-	s_p.label[2] = "FLASH";    s_p.value[2] = gAppsFlashOk ? "OK" : "NOT FOUND";
-	s_p.label[3] = "CHANNELS"; s_p.value[3] = s_chans;
-	s_p.label[4] = "TX LOCK";  s_p.value[4] = s_lock;
-	s_p.label[5] = "UPTIME";   s_p.value[5] = s_up;
-	s_p.label[6] = "VERSION";  s_p.value[6] = version();
-	s_p.label[7] = "BUILD";    s_p.value[7] = VERSION_Build();
+	s_p.title = TR_SYSTEM_INFO;
+	s_p.label[0] = TR_BATTERY;  s_p.value[0] = s_batt;
+	s_p.label[1] = TR_CALIB;    s_p.value[1] = CALIB_Present() ? TR_OK : TR_MISSING;
+	s_p.label[2] = TR_FLASH;    s_p.value[2] = gAppsFlashOk ? TR_OK : TR_NOT_FOUND;
+	s_p.label[3] = TR_CHANNELS; s_p.value[3] = s_chans;
+	s_p.label[4] = TR_TX_LOCK;  s_p.value[4] = s_lock;
+	s_p.label[5] = TR_UPTIME;   s_p.value[5] = s_up;
+	s_p.label[6] = TR_VERSION;  s_p.value[6] = version();
+	s_p.label[7] = TR_BUILD;    s_p.value[7] = VERSION_Build();
 	/* the radio kind is on the ABOUT screen this opens from; here how this run started (driver/crash.h) */
-	s_p.label[8] = "START";    s_p.value[8] = CRASH_Safe() ? "SAFE START" : CRASH_Restarted() ? "AFTER RESTART" : "NORMAL";
-	s_p.hint = "EXIT: BACK";
+	s_p.label[8] = TR_START;    s_p.value[8] = CRASH_Safe() ? TR_SAFE_START : CRASH_Restarted() ? TR_AFTER_RESTART : TR_NORMAL;
+	s_p.hint = TR_EXIT_BACK_2;
 	s_ms = 0;
 	fill();
 }
@@ -125,5 +126,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, "EXIT    LEAVE", 0 };
+const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, TR_EXIT_LEAVE, 0 };
 #endif

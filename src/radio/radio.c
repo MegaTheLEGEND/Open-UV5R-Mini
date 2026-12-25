@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
+#include "lang/lang.h"
 #include "radio/ax25.h"
 #include "radio/radio.h"
 #if APP_FM_ENABLE
@@ -887,31 +888,31 @@ static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw)
 	uint8_t bias;
 
 	if (s_off)
-		return "NO TX: SAFE MODE";
+		return TR_NO_TX_SAFE_MODE;
 	if (!RADIO_ENABLE_TX)
-		return "TX OFF IN BUILD";
+		return TR_TX_OFF_IN_BUILD;
 	if (s_parked)
-		return "NO TX ON BROADCAST";
+		return TR_NO_TX_ON_BROADCAST;
 	if (gVfo.rx_only)
-		return "RX ONLY CHANNEL";
+		return TR_RX_ONLY_CHANNEL;
 	if (!cw && s_overlay)
-		return "NO VOICE TX IN CW";      /* the overlay is a CW receiver: a voice carrier there would be alone */
+		return TR_NO_VOICE_TX_IN_CW;      /* the overlay is a CW receiver: a voice carrier there would be alone */
 	if (!cw && demod_of())              /* a CW carrier is not a voice path: the demodulation does not forbid it */
-		return "NO TX IN AM/USB";
+		return TR_NO_TX_IN_AM_USB;
 	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
-		return "NO TX PATH HERE";
+		return TR_NO_TX_PATH_HERE;
 	if ((why = TXLOCK_Check(f, low, narrow)) != 0)
 		return why;
 	if (b == BAND_AIR || b == BAND_220)
-		return "NO TX PATH HERE";
+		return TR_NO_TX_PATH_HERE;
 	if (!CALIB_Present())
-		return "NO TX: NO CALIB";
+		return TR_NO_TX_NO_CALIB;
 	if ((bias = CALIB_PaBias(f, gVfo.power)) == 0)   /* no calibration for this frequency: no TX */
-		return "NO TX: CALIB 0";
+		return TR_NO_TX_CALIB_0;
 	/* An erased endpoint is not a measured CW power setting (the p3 build's check). Voice admits 0xFF as before: this is
 	 * not a calibration-integrity check. */
 	if (cw && bias == 0xFFu)
-		return "NO CW: CALIB FF";
+		return TR_NO_CW_CALIB_FF;
 	return 0;
 }
 
