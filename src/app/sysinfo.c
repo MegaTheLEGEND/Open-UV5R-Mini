@@ -14,7 +14,7 @@
 #include "ui/screen_apps.h"
 
 static UiInfo_t s_p;
-static char     s_batt[14], s_chans[10], s_up[12], s_lock[14];
+static char     s_batt[14], s_chans[sizeof TR_AFTER_USED + 3], s_up[12], s_lock[14];
 static uint16_t s_ms;
 
 static void fill(void)

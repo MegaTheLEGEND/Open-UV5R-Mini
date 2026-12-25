@@ -384,7 +384,7 @@
 #define TR_ASK "ASK" /* max 17 */
 #endif
 #ifndef TR_FULL_0_0V
-#define TR_FULL_0_0V "FULL 0.0V" /* max 17 */
+#define TR_FULL_0_0V "FULL 0.0V" /* max 13 */
 #endif
 #ifndef TR_MENU
 #define TR_MENU "MENU" /* max 9 */
@@ -696,7 +696,7 @@
 #define TR_YOUR_BUTTONS "YOUR BUTTONS:" /* max 21 */
 #endif
 #ifndef TR_SAVE_FAIL_S
-#define TR_SAVE_FAIL_S "SAVE FAIL S" /* max 21 */
+#define TR_SAVE_FAIL_S "SAVE FAIL S" /* max 11 */
 #endif
 #ifndef TR_SAVED
 #define TR_SAVED "SAVED" /* max 8 */
@@ -1175,12 +1175,6 @@
 #ifndef TR_NOT_IN_THIS_BUILD
 #define TR_NOT_IN_THIS_BUILD "NOT IN THIS BUILD" /* max 21 */
 #endif
-#ifndef TR_DELETE
-#define TR_DELETE "DELETE " /* max 10 */
-#endif
-#ifndef TR_ERASE
-#define TR_ERASE "ERASE " /* max 9 */
-#endif
 #ifndef TR_DELETE_2
 #define TR_DELETE_2 "DELETE" /* max 9 */
 #endif
@@ -1284,10 +1278,10 @@
 #define TR_PAIR_FAILED_5_AGAIN "PAIR FAILED  5 AGAIN" /* max 21 */
 #endif
 #ifndef TR_PAIRING_ON
-#define TR_PAIRING_ON "PAIRING ON " /* max 21 */
+#define TR_PAIRING_ON "PAIRING ON " /* max 11 */
 #endif
 #ifndef TR_S_5_OFF
-#define TR_S_5_OFF "S  5 OFF" /* max 11 */
+#define TR_S_5_OFF "S  5 OFF" /* max 8 */
 #endif
 #ifndef TR_5_PAIRING_MODE
 #define TR_5_PAIRING_MODE "5 PAIRING MODE" /* max 21 */

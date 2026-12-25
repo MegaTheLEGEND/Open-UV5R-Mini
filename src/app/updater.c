@@ -1038,7 +1038,7 @@ const char *UPD_Delete(const AppDef_t *app) { (void)app; return TR_NOT_IN_THIS_B
 /* the PC wants to take apps out, and nothing else: its label says so ("DELETE SNAKE", "DELETE APPS") */
 static bool deleting(void)
 {
-	const char *d = TR_DELETE, *l = s_label;
+	const char *d = "DELETE ", *l = s_label;    /* the PC's words, not the screen's */
 
 	while (*d)
 		if (*d++ != *l++)
@@ -1049,7 +1049,7 @@ static bool deleting(void)
 /* the PC wants to erase the apps area: "ERASE APPS AREA" */
 static bool erasing(void)
 {
-	const char *d = TR_ERASE, *l = s_label;
+	const char *d = "ERASE ", *l = s_label;
 
 	while (*d)
 		if (*d++ != *l++)

@@ -1722,9 +1722,9 @@ static const char *menu_value(int i, char *b)
 	case M_BATRST: {                     /* the voltage that reads 100 % now: "FULL 8.2V" */
 		uint8_t t = (uint8_t)((uint32_t)BATTERY_Full() * 435u / 1000u);
 
-		copy_text(b, TR_FULL_0_0V, 10);
-		b[5] = (char)('0' + t / 10u);
-		b[7] = (char)('0' + t % 10u);
+		copy_text(b, TR_FULL_0_0V, sizeof TR_FULL_0_0V);
+		b[sizeof TR_FULL_0_0V - 5] = (char)('0' + t / 10u);
+		b[sizeof TR_FULL_0_0V - 3] = (char)('0' + t % 10u);
 		return b;
 	}
 	default:        return "";
@@ -4726,7 +4726,7 @@ static void save_now(void)
 	int rv = s_xf_ok && gStock.have_vfo ? SETTINGS_SaveVfos() : 0;
 	if (rs || rv) {
 		/* "SAVE FAIL S1 V0 E5 ST1C": which log failed, the flash driver's reason (extflash.h), status register */
-		static char m[24];
+		static char m[sizeof TR_SAVE_FAIL_S + 12];   /* the word and what follows it */
 		char *p = m, b[4];
 		const char *q = TR_SAVE_FAIL_S;
 		while (*q)

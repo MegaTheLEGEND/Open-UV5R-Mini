@@ -24,5 +24,18 @@ for name in sorted(f for f in os.listdir(LANG) if f not in ('en.h', 'lang.h')):
         if why:
             fails += 1
             print('FAIL %s %s "%s": %s' % (name, key, text, why))
+# words that code joins or writes into: the finished line, in bytes (a missing word is the English one)
+base = {k: t for k, t, _ in words('en.h')}
+for name in sorted(f for f in os.listdir(LANG) if f != 'lang.h'):
+    w = dict(base, **{k: t for k, t, _ in words(name)})
+    size = {k: len(t.encode()) for k, t in w.items()}
+    for why, ok in (('the pairing line with its two digits is over 21 bytes (app/btpair.c)',
+                     size['TR_PAIRING_ON'] + 2 + size['TR_S_5_OFF'] <= 21),
+                    ('TR_FULL_0_0V must end "0.0V" (the digits go there) and be at most 13 bytes',
+                     w['TR_FULL_0_0V'].endswith('0.0V') and size['TR_FULL_0_0V'] <= 13),
+                    ('TR_AFTER_USED is over 7 bytes (app.c copies 7)', size['TR_AFTER_USED'] <= 7)):
+        if not ok:
+            fails += 1
+            print('FAIL %s %s' % (name, why))
 print('lang_host: %s' % ('%d FAILED' % fails if fails else 'all passed'))
 sys.exit(fails != 0)
