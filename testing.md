@@ -398,7 +398,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] FIND HUB: receive, dual watch, FM RADIO and the other Bluetooth apps work as before while it is on
 - [ ] FIND HUB: a place shows up in GoogleFindMyTools
 - [ ] FIND HUB: how much sooner the battery is empty with it on
-- [ ] TEXT, between two of ours: a message arrives and shows as delivered; a long one (two parts); SYNC, OK and BAD count
+- [ ] TEXT, between two of ours: a message arrives and shows as delivered; a long one (two parts); SYNC, OK and BAD count. Two NRFB radios with 1.0.26: a message arrives with TEXT open; the rest not tried
 - [ ] TEXT 5RM with a radio that has jakegarrett13-afk's mod, both ways
 - [ ] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
 - [ ] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
@@ -540,7 +540,14 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] BITCHAT 2.5 in the background: receive, transmit, scan, dual watch and games as before; FM RADIO, BLE SCAN and BT SERIAL work, and it links again after them
 - [ ] BITCHAT 2.5: AES TEXT or SUB-GHZ open meanwhile: both work, BITCHAT starts anew after them; 9, EXIT: it ends
 - [ ] BITCHAT 2.5: how much sooner the battery is empty with it in the background
-- [ ] TEXT 1.2, two radios: the other on its main screen: a message opens TEXT there and arrives; asleep, with dual watch on the other side, with a CTCSS tone; it closes by itself when nothing comes; 4 turns it off
+- [ ] TEXT 1.2, two radios: the other on its main screen: a message opens TEXT there and arrives; asleep, with dual watch on the other side, with a CTCSS tone; it closes by itself when nothing comes; 4 turns it off. Two NRFB radios with 1.0.26 (2026-12-25): TEXT did not open. The five tones were heard, but the other radio showed nothing, `DTMF C` or `DTMF 9`
+- [x] TEXT 2.0, MODULATION on TEXT, the app closed: a message shows on the main screen and is in TEXT's list (two NRFB radios with 1.0.26, the same code installed as TEXT2, 2026-12-25)
+- [ ] TEXT 2.0 as a mode, on an NRF radio: the same
+- [ ] TEXT 2.0 as a mode: the sender's message gets its `=`; a long one (two parts); three messages before TEXT is opened are all in the list, and still there after EXIT and switching the radio off and on
+- [ ] TEXT 2.0 as a mode: a message with the screen asleep; with RX TONE set, the packets are not heard and the message still comes in
+- [ ] TEXT 2.0 as a mode: voice both ways as on FM; after PTT or a scan messages come in again; with DUAL WATCH on, the bottom line says `DW PAUSED: TEXT`; MODULATION back to FM: the radio as before
+- [ ] TEXT 2.0 as a mode: an app installed from the Apps page meanwhile works, and messages come in again after it
+- [ ] TEXT 2.0 as a mode: how much sooner the battery is empty
 - [ ] AES TEXT 2.1, dummy loads: a message opens AES TEXT on the other radio's main screen; after `*` it arrives
 - \[x\] BITCHAT 2.2: a message while the screen is dark: the screen comes on, three fast green blinks (Sean, 2026-11-29)
 - [ ] BITCHAT 2.2: a message while the radio sleeps: the screen comes on, three fast green blinks, a beep; a key then works at once

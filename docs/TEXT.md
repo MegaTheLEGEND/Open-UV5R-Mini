@@ -1,7 +1,8 @@
 # Text messages
 
-Two apps, both sending text with the BK4819's own FSK modem on the selected side's frequency, while they are open. Neither
-has been tried on a radio.
+Two apps, both sending text with the BK4819's own FSK modem on the selected side's frequency, while they are open. TEXT can
+also [receive while it is closed](#receiving-while-closed). TEXT's 5RM messages have been tried between two NRFB radios with
+system 1.0.26. The UV-K5 messages and AES TEXT have not been tried on a radio.
 
 | App | Where | What |
 | --- | --- | --- |
@@ -34,6 +35,24 @@ of 50 characters. The list is saved when the app is left: EXIT, the power switch
 out or the radio crashes while TEXT is open, what came since it was opened is lost. The system allows one save every 5 s, so
 leaving again within 5 s of the last time keeps nothing new. A message still being sent is kept as not delivered (`!`). 0 clears the list in the flash as well. Deleting the app deletes the list. It needs system 1.0.22
 or newer. AES TEXT keeps its messages only while it is open.
+
+## Receiving while closed
+
+From TEXT 2.0 on. MENU, CHANNEL, MODULATION: TEXT, for the side the messages come in on. The main screen shows TEXT instead of FM,
+and the radio listens for the packets themselves, so the other radio's calling tone (below) is not needed.
+
+| What | How |
+| --- | --- |
+| A message comes in | a beep, the envelope, and the name and text on the bottom line. The radio sends the reply by itself |
+| Where it is | in TEXT's list, the newest seven. Open TEXT before you switch the radio off: until then the messages are only in RAM, and some other apps use that RAM too |
+| Which messages | 5RM only, not the UV-K5's |
+| Voice | FM as before, both ways, with the receiver 550 Hz low |
+| The packets' sound | a short buzz. With RX TONE set it is not heard, and the messages still come in |
+| When it stops | while the radio sends or scans, and while an app is open. It starts again within 3 s |
+| Dual watch | waits while the mode is on |
+| Battery | BAT SAVE is off while the mode is on |
+
+The mode stays on that side after a restart. To turn it off, set MODULATION to AUTO or FM.
 
 ## 5RM messages
 
@@ -106,3 +125,6 @@ DTMF code `D`, three digits, `D`. The digits are made of the app's name (`app_co
 `h = h * 31 + c`, 16 bits, then modulo 1000). A radio that hears it on its main screen (squelch open) opens the app it has with
 that name, if PTT doesn't close that app, and closes it again after 30 s without a message or a key. AES TEXT still shows its warning first and waits for
 `*`; what comes before that is sent again by the other radio, or 4 gets it. No code goes out for the answer or for another try.
+
+On two NRFB radios with system 1.0.26 (2026-12-25) the five tones were heard, but the other radio read nothing, `DTMF C` or
+`DTMF 9`, so TEXT did not open. The cause is not known. The mode above does not depend on the code.
