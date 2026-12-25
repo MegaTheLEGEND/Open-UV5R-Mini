@@ -124,7 +124,7 @@ typedef struct {
 } MemoryFeature_t;
 
 /* app/menu.h */
-#define MENU_FEATURE_REV 1u
+#define MENU_FEATURE_REV 2u
 typedef struct {
 	uint16_t size, rev;
 	int         (*sections)(void);
@@ -148,6 +148,10 @@ typedef struct {
 	 * app closes and the menu opens there; leaving the menu goes on as from any menu (back to the home app, for a home
 	 * app). Not to REGION, TX LOCK or HOME APP. false: nothing is done. */
 	bool        (*open)(const char *section, int id);
+	/* Revision 2: the DTMF heard on receive, as the main screen's bottom line shows it (up to 16 characters: 0-9, A-D,
+	 * *, #), "" once the stock hang time has passed (setting 0x39: min(n, 7) + 3 s) or before any. A PTT-ID heard,
+	 * for instance; LOCKEE shows it. */
+	const char *(*dtmf)(void);
 } MenuFeature_t;
 
 /* app/rf.h */

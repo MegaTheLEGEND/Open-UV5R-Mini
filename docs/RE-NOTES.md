@@ -963,7 +963,7 @@ Two reads identical. The contents are **not encrypted**.
 | `0x00F000`–`0x00F280` | per-radio calibration (inside the settings range; see "Calibration" in the peripheral sweep) |
 | `0x010000`–`0x08C000` | font and icon bitmaps |
 | `0x0C4000`–`0x0D0000` | RGB565 picture data |
-| `0x100000`–`0x200000` | blank |
+| `0x100000`–`0x200000` | blank (Open's apps go there; on one NRFB radio another firmware had left data there, [PATCH-UPDATE](PATCH-UPDATE.md)) |
 
 The theme record at `0xB000` (`SYS_FEATURE_THEME`, `ui/theme.c`) was outside the write fence until 2026-12-11. It is
 `'T' 'H' 'M' '1'`, then version 3, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
@@ -1111,6 +1111,29 @@ Every build uses it since 1.0.1 (before, only DEBUGGING builds): MENU → ABOUT,
 `reboot_to_rescue`): the cable UART gives the USB pins back, 1 s for the PC to see the line let go, then the tag and the
 soft reset. On Sean's radio a first try (debug build) restarted but the PC found nothing; the USB pins are given
 back since. Not yet seen to work, and not tried in a release build.
+
+## NRFB V0.05 loader verification
+
+[Two reports on #85](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85)
+describe a separate serial problem. On Windows with a PL2303, every pySerial
+timeout assignment reconfigured the port during a transfer. The Python flasher
+opens the port in nonblocking mode and waits against a monotonic deadline.
+A damaged request length of 0x0209 also stalled a CH340 session. Both hosts
+limit incoming request lengths to 256 bytes. This limit only applies to the
+radio-to-host direction.
+
+The recorded V0.05 recovery starts with two 9600-baud greetings and a
+read at offset 0 for 512 bytes. The [optional cable check](NRFB05-RECOVERY.md#optional-cable-check-in-the-browser)
+uses the padded greetings reported by everythingsaspringpod. This version
+uses synthetic padding and one fixed rate. Only the original short greetings
+were captured on our radio.
+
+In the 1.1.2 UART loader model, a payload CRC mismatch at RAM `0xC6F4`
+returns 20, mapped to `0x88` at `0xC74E`. A zero word at entry offset
+14 continues to the next area. The tone header at SoC `0x7BE4C` covers
+data up to `0x939FC` exclusive. A cable update ends at `0x7C000`.
+On one GT-5R Mini, the retained bytes accounted for a CRC mismatch
+measured twice after [recovery](NRFB05-RECOVERY.md).
 
 ## Bootloader: what it checks before it starts the app (2026-11-28)
 

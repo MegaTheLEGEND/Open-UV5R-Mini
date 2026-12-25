@@ -13,7 +13,7 @@ import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { working } from './lib/working.js';
-import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, install, commitOf } from './lib/updater.js';
+import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, install, commitOf, scanArea, clearArea } from './lib/updater.js';
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
@@ -239,15 +239,53 @@ function systemLine() {
 }
 
 // --- doing things: one at a time, buttons off, the page's other polling stopped
-async function run(fn) {
+async function run(fn, title = 'Updating the radio') {
   if (busy || !link) return;
-  busy = true; render(); working.begin('Updating the radio', $('amsg').textContent);
+  busy = true; render(); working.begin(title, $('amsg').textContent);
   let awake = null;                      // a phone's screen going off would stop the transfer
   try { awake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed now */ }
-  try { await fn(); } catch (e) { msg('Not done: ' + e.message, 'bad'); log('Not done: ' + e.message); }
+  try { await fn(); } catch (e) {
+    msg('Not done: ' + e.message, 'bad'); log('Not done: ' + e.message);
+    if (/memory in use/.test(e.message)) await foreignLook();
+  }
   try { await awake?.release(); } catch { /* */ }
   working.end();
   busy = false; $('abar').hidden = true; render();
+}
+
+// --- the apps area holds data Open did not write ("memory in use", module/shelf.h): what is there, a copy, and an erase
+// behind a plain warning, a tick and MENU on the radio's own ERASE screen
+let foreign = null;                      // the last look: {used, sectors}
+async function foreignLook() {
+  foreign = null;
+  $('a-foreign').hidden = true;
+  try { foreign = await scanArea(link); } catch (e) { log('Could not look at the apps area: ' + e.message); return; }
+  if (foreign.ours || !foreign.used) { foreign = null; return; }
+  const at = foreign.sectors.map(a => a.toString(16).toUpperCase().padStart(6, '0'));
+  log(`Apps area: ${foreign.used} of 256 sectors hold data: ${at.join(' ')}`);
+  $('a-fgn-ok').checked = false;
+  $('a-fgn-erase').disabled = true;
+  $('a-foreign').hidden = false;
+  $('a-foreign').scrollIntoView({ block: 'center' });
+}
+
+function eraseArea() {
+  return run(async () => {
+    if (!foreign) throw new Error('look at the apps area first');
+    if (!$('a-fgn-ok').checked) throw new Error('tick the box first');
+    await menu(false, 0, 'ERASE APPS AREA', ['Channels and settings are kept.']);
+    const t0 = Date.now(), say = () => msg(`Erasing the old data: ${Math.round((Date.now() - t0) / 1000)} s. Keep the radio on and connected.`);
+    say();
+    $('abar').removeAttribute('value'); $('abar').hidden = false;     // no measure: the bars move until the radio answers
+    working.wait();
+    const tick = setInterval(say, 1000);
+    try { await clearArea(link, foreign.used); } finally { clearInterval(tick); }
+    log(`Erased the apps area (${foreign.used} sectors)`);
+    foreign = null;
+    $('a-foreign').hidden = true;
+    have = await radioInfo(link);
+    msg('The old data is erased. Apps can be installed now.', 'good');
+  }, 'Erasing the old data');
 }
 
 async function menu(system, n, label, notes = []) {
@@ -497,7 +535,8 @@ const ready = (async () => {
 })();
 
 export async function connected(l, restarted) {
-  link = l; after = restarted; have = null; picked.clear();
+  link = l; after = restarted; have = foreign = null; picked.clear();
+  $('a-foreign').hidden = true;
   await ready;
   try { have = await radioInfo(l); } catch {
     if (link !== l) return;
@@ -516,7 +555,7 @@ export async function connected(l, restarted) {
   offer().catch(e => { if (link === l) msg(e.message); });
 }
 
-export function disconnected() { link = have = null; picked.clear(); msg(''); render(); }
+export function disconnected() { link = have = foreign = null; picked.clear(); msg(''); $('a-foreign').hidden = true; render(); }
 
 for (const id of ['all', 'in', 'up', 'out']) $('f-' + id).addEventListener('click', () => { show = id; render(); });
 $('a-search').addEventListener('input', e => { search = e.target.value; render(); });
@@ -527,6 +566,8 @@ $('a-every').addEventListener('click', () => { for (const x of apps()) if (x.sta
 $('a-version').addEventListener('change', e => { version = market.versions.find(v => v.sha === e.target.value); picked.clear(); render(); });
 $('a-sysver').addEventListener('change', () => { own = null; $('a-file').value = ''; render(); });
 $('a-sys').addEventListener('click', updateSystem);
+$('a-fgn-ok').addEventListener('change', e => { $('a-fgn-erase').disabled = !e.target.checked; });
+$('a-fgn-erase').addEventListener('click', eraseArea);
 $('a-file').addEventListener('change', async e => {
   const f = e.target.files[0];
   own = null;
