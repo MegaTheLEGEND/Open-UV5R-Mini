@@ -15,6 +15,7 @@ export const SYSTEM_NEWS = [
   { at: '2026-12-24T12:10:00Z', text: 'Fixed: = actions in dual watch change the right side' },
   { at: '2026-12-24T12:05:00Z', text: 'Fixed: a half-typed channel no longer keeps the radio awake' },
   { at: '2026-12-24T12:00:00Z', text: 'Fixed: VOX cut the roger, tail tone and PTT ID' },
+  { at: '2026-12-24T12:00:00Z', text: 'Headphones: switch on Classic Bluetooth in the builder' },
   { at: '2026-12-22T12:00:00Z', text: 'Apps area with another firmware\'s data: can be erased' },
   { at: '2026-12-21T20:00:00Z', text: 'Compact scan display; SHOW AS: NAME, CH #, FREQ, NAME + FREQ' },
   { at: '2026-12-20T08:00:00Z', text: 'Single-line names and NAME + FREQ with built-in fonts' },

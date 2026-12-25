@@ -160,6 +160,16 @@ static uint32_t slot_of(const ModHead_t *m, uint32_t size)
 
 uint32_t SHELF_SlotOf(const ShelfApp_t *a) { return a->flags & MOD_F_BIG ? MAP_BIG : SHELF_Slot(a->size); }
 
+/* its variables: in the RAM apps share, or in the RAM kept for a resident app (map.h), on a system that has that */
+static bool ram_fits(const ModHead_t *h)
+{
+#if BT_LE_ENABLE
+	if (h->data_start >= MAP_RES_RAM && h->bss_end <= MAP_RES_END)
+		return true;
+#endif
+	return h->data_start >= MOD_RAM && h->bss_end <= MOD_RAM + MOD_RAM_SHARED;
+}
+
 static bool fits(const ModHead_t *h, uint32_t size)
 {
 	uint32_t r = slot_of(h, size);
@@ -167,8 +177,8 @@ static bool fits(const ModHead_t *h, uint32_t size)
 	return size >= sizeof *h && size <= MAP_BIG_LEN && h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->size == size
 	       && (h->flags & (MOD_F_RUN | MOD_F_SHARED)) == (MOD_F_RUN | MOD_F_SHARED) && !(h->def & 3u)
 	       && h->def > r && h->def < r + size && r + size - h->def >= MOD_DEF_LEN
-	       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
-	       && h->bss_end <= MOD_RAM + MOD_RAM_SHARED && h->data_load >= r && h->data_load <= r + size
+	       && h->data_end >= h->data_start && h->bss_end >= h->data_end
+	       && ram_fits(h) && h->data_load >= r && h->data_load <= r + size
 	       && h->data_end - h->data_start <= r + size - h->data_load;
 }
 
