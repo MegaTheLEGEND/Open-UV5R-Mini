@@ -680,7 +680,7 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 ## CPS (Channels, channels)
 
 - [ ] One connection: connect by cable at the top, then Read radio; with nothing connected the page says to connect there, and a file still opens and edits
-- [ ] Connected by Bluetooth: the page says the CPS needs the cable, and Read and Write are off
+- [ ] A browser with Bluetooth and no cable support (Chrome on Android, Bluefy on an iPhone): Read radio and Write are shown
 - [ ] While Read or Write runs the remote's polling and Listen are off; after it, also after an error or a cancel, they come back
 - [ ] The table: one line a channel (#, name, receive, transmit or offset, tones, power, width, scan, zones); the header stays while only the table scrolls
 - [ ] Click, Shift click and Ctrl click select; double click on name, receive or transmit edits that cell; Enter or a double click elsewhere opens the editor beside the table
@@ -697,6 +697,8 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 
 - [x] A write from the web CPS succeeded (Sean, 2026-12-08)
 - [x] Test build installed from a phone over Bluetooth; Read radio then works from the main screen, with no app open (Sean, 2026-12-08)
+- [x] iPhone with Bluefy: Read radio over Bluetooth gets the channels (johnhcc, NRFB with 1.0.27, 2026-12-26, issue 201)
+- [ ] iPhone with Bluefy: a write. The same person saw problems, not yet described
 - [ ] Connected by Bluetooth, Read radio: the channels come, and the remote works again afterwards
 - [ ] One channel renamed and written over Bluetooth: each block reads back, and the radio shows the name
 - [ ] The same with the older system and BT CHIRP open on the radio

@@ -722,7 +722,7 @@ function buildFilePane() {
 }
 
 function wireBar() {
-  const has = !!navigator.serial;
+  const has = !!(navigator.serial || navigator.bluetooth);   // the page's link is either
   $('cps-noserial').hidden = has;
   $('cps-read').addEventListener('click', readRadio);
   $('cps-write').addEventListener('click', writeRadio);
