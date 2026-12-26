@@ -767,3 +767,8 @@ input[type="file"]::file-selector-button { border: 0; border-radius: 8px; backgr
 /* whose code an app is built from, when more than one repository has it */
 .app-source { display: flex; align-items: center; gap: .6rem; margin: .5rem 0; font-weight: 600; }
 .app-source select { flex: 1; min-width: 0; min-height: 2.6rem; }
+
+/* the window the README button opens */
+.add-apps { list-style: none; padding: 0; margin: .8rem 0; }
+.add-apps li { background: var(--fill); border-radius: 10px; padding: .6rem .8rem; margin-bottom: .4rem; }
+.add-apps b, .add-apps span { display: block; }

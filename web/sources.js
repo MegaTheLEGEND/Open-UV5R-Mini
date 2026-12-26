@@ -31,35 +31,53 @@ async function run(fn) {
 
 // --- the repositories
 async function sync(s) {
+  s.tried = Date.now();
   try {
-    const r = await fetchRepo(s.repo);
-    Object.assign(s, r, { at: Date.now(), error: '' });
+    const r = await fetchRepo(s.repo, undefined, s.apps ? [s.sha] : []);    // nothing new: one request
+    if (!r.same) Object.assign(s, r);
+    Object.assign(s, { at: Date.now(), error: '' });
   } catch (e) { s.error = e.message; throw e; }
 }
-const add = text => run(async () => {
+// looking at a link: -> the repository with its apps, not added yet
+async function look(text) {
   const repo = parseRepo(text);
-  if (sameRepo(repo, OURS)) throw new Error('those apps are in the list above already');
-  if (list.some(x => sameRepo(x.repo, repo))) throw new Error('that one is here already');
+  if (sameRepo(repo, OURS)) throw new Error('those apps are on the Apps page already');
+  const old = list.find(x => sameRepo(x.repo, repo));
+  if (old) return { old };
   if (list.length >= 20) throw new Error('20 repositories at most');
-  msg('Looking at ' + repoName(repo) + '…');
   const s = { repo };
   await sync(s);
   if (!s.apps.length) throw new Error('no apps there: an app is a .c file with a USER_APP line');
+  return { s };
+}
+const changed = () => document.dispatchEvent(new Event('repos-changed'));
+function keepIt(s) {
   list.push(s);
+  msg(`${s.apps.length} app${s.apps.length > 1 ? 's' : ''} in ${repoName(s.repo)}.` + (save() ? '' : ' This browser has no room to remember it.'), 'good');
+}
+const add = text => run(async () => {
+  msg('Looking…');
+  const { s, old } = await look(text);
+  if (old) throw new Error('that one is here already');
+  keepIt(s);
   $('sr-link').value = '';
-  msg(`${s.apps.length} app${s.apps.length > 1 ? 's' : ''} in ${repoName(repo)}.` + (save() ? '' : ' This browser has no room to remember it.'), 'good');
 });
-const syncAll = () => run(async () => {
-  let bad = 0, news = 0;
-  for (const s of list) {
-    const was = s.sha;
-    msg('Looking at ' + repoName(s.repo) + '…');
-    try { await sync(s); news += s.sha !== was; } catch { bad++; }
-  }
+// By itself: when the page opens, when it comes back into view, on the pages that show these apps, and while it stays open.
+// GitHub allows 60 requests an hour, so more repositories are looked at less often.
+let syncing = false;
+async function autoSync() {
+  if (syncing || busy || document.hidden) return;
+  const every = Math.max(10, list.length * 2) * 60e3;
+  const stale = list.filter(s => !(Math.max(s.at || 0, s.tried || 0) > Date.now() - every));
+  if (!stale.length) return;
+  syncing = true;
+  const shown = () => JSON.stringify(list.map(s => [s.sha, s.error])), was = shown();
+  for (const s of stale) try { await sync(s); } catch { /* said under its name; the next round tries again */ }
+  syncing = false;
   save();
-  const n = updates().length;
-  msg([news ? `${news} of ${list.length} changed` : 'Nothing new', n ? `${n} update${n > 1 ? 's' : ''} for your radio` : '', bad ? `${bad} could not be read` : ''].filter(Boolean).join(', ') + '.', bad ? 'bad' : 'good');
-});
+  if (!busy) render();
+  if (shown() !== was) changed();
+}
 function drop(s) {
   if (!confirm(`Take ${repoName(s.repo)} off this page? Its apps stay in the radio.`)) return;
   list = list.filter(x => x !== s);
@@ -151,8 +169,7 @@ export function render() {
     if (s.skipped?.length) box.append(el('p', 'small', 'Left out: ' + s.skipped.map(k => `${k.path} (${k.why})`).join(', ') + '.'));
   }
   const up = updates();
-  $('sr-sync').hidden = !list.length;
-  $('sr-sync').disabled = $('sr-add').disabled = busy;
+  $('sr-add').disabled = busy;
   $('sr-up').hidden = !up.length || !radioApps();
   $('sr-up').disabled = busy;
   $('sr-up').textContent = `Update (${up.length})`;
@@ -160,16 +177,61 @@ export function render() {
 }
 
 $('sr-form').addEventListener('submit', e => { e.preventDefault(); if ($('sr-link').value.trim()) add($('sr-link').value); });
-$('sr-sync').addEventListener('click', syncAll);
 $('sr-up').addEventListener('click', () => install(updates()));
 document.addEventListener('our-apps', render);
 document.addEventListener('source-chosen', render);
 
-// ?add=owner/repo#apps: a link that fills in the box, nothing more
+// --- the README button: remote.html?add=owner/repo asks in a window of its own
+const sheet = $('add-sheet');
+async function addFromLink(text) {
+  const body = $('add-body'), title = el('h3', null, 'Add app repository'), note = el('p', 'msg', 'Looking…');
+  const acts = el('div', 'app-acts');
+  const see = () => { sheet.close(); location.hash = '#radio/sources'; };
+  body.replaceChildren(title, note);
+  $('add-close').textContent = 'Cancel';
+  sheet.showModal();
+  let found;
+  try { found = await look(text); } catch (e) { note.textContent = 'Not added: ' + e.message + '.'; note.className = 'msg bad'; $('add-close').textContent = 'Close'; return; }
+  if (!sheet.open) return;
+  if (found.old) {
+    note.textContent = `${repoName(found.old.repo)} is added already.`;
+    acts.append(button('See its apps', 'primary', see));
+    body.append(acts);
+    $('add-close').textContent = 'Close';
+    return;
+  }
+  const s = found.s, a = el('a', null, repoName(s.repo)), ul = el('ul', 'add-apps');
+  a.href = repoUrl(s.repo); a.target = '_blank'; a.rel = 'noopener noreferrer';
+  note.replaceChildren(a); note.className = '';
+  for (const x of s.apps) {
+    const li = el('li'), warn = [warnOf(x.code), rfOf(x.code) && RF_WARN].filter(Boolean).join(' ');
+    li.append(el('b', null, x.name), el('span', null, x.about.charAt(0).toUpperCase() + x.about.slice(1)));
+    if (warn) li.append(el('span', 'app-warn', warn));
+    ul.append(li);
+  }
+  const ack = el('label', 'ack'), box = el('input'), yes = button('Add', 'primary', () => {
+    if (!list.some(x => sameRepo(x.repo, s.repo))) keepIt(s);
+    $('sr-ok').checked = true;                 // said here, so not asked again
+    render(); changed(); see();
+  });
+  box.type = 'checkbox'; yes.disabled = true;
+  box.onchange = () => { yes.disabled = !box.checked; };
+  ack.append(box, ' I understand');
+  acts.append(yes);
+  body.append(ul, el('p', 'app-warn', 'An app from someone else can hang the radio, change its memory or transmit. Install only code you trust.'), ack, acts);
+}
+$('add-close').addEventListener('click', () => sheet.close());
+
 const want = new URLSearchParams(location.search).get('add');
-if (want) {                                // the box is on the Radio tab's App sources page
-  $('sr-link').value = want.slice(0, 200);
-  location.hash = '#radio/sources';
+if (want) {
+  const here = new URL(location.href);
+  here.searchParams.delete('add');             // a reload does not ask again
+  here.hash = '#apps';
+  history.replaceState(null, '', here);
+  addFromLink(want.slice(0, 200));
 }
 render();
-if (list.some(s => !(s.at > Date.now() - 86400e3))) syncAll();      // once a day by itself
+autoSync();
+document.addEventListener('visibilitychange', autoSync);
+addEventListener('hashchange', autoSync);
+setInterval(autoSync, 60e3);

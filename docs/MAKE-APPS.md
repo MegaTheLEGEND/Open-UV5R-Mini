@@ -750,23 +750,23 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
   are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
-- **Raise `APP_VERSION` with every change.** Sync offers an update when the repository's version is higher than the one in the radio.
+- **Raise `APP_VERSION` with every change.** The page offers an update when the repository's version is higher than the one in the radio.
 - There is one card for each name. If your app has the name of one of the site's apps, that app's card gets a **Source**
   list on the Apps page, where the person can pick yours. A built-in app's name can't be used. Two repositories with the same
   name share one card with the same list.
-- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps`.
+- A link that asks to add the repository: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps`.
 
 ## A button for your README
 
-A button in your README that opens the web page with your repository filled in. Nothing is added until the person presses
-Add.
+A button in your README that opens the web page and asks whether to add your repository, showing its apps. Nothing is added
+until the person presses Add.
 
 Type your repository in the box below and copy the result into `README.md`. The box is on the
 [wiki](https://megathelegend.github.io/Open-UV5R-Mini/wiki/make-apps.html#a-button-for-your-readme), not in the file on GitHub.
 
 <!-- add-button -->
 
-The page reads GitHub straight from the browser and keeps what it found there. It looks again once a day, or when you press Sync.
+The page reads GitHub straight from the browser and keeps what it found there. It looks again by itself while it is open, at most every ten minutes.
 GitHub allows 60 such requests an hour for one address; a repository takes two.
 
 ## Into the project

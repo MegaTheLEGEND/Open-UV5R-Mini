@@ -497,7 +497,6 @@
         <button id="sr-add" type="submit">Add</button>
       </form>
       <div class="actions">
-        <button id="sr-sync" type="button" hidden>Sync</button>
         <button id="sr-up" type="button" class="primary" hidden></button>
       </div>
       <progress id="sr-bar" hidden></progress>
@@ -576,6 +575,11 @@
     </dialog>
 
 </main>
+
+<dialog id="add-sheet" class="app-sheet" aria-label="Add app repository">
+  <button id="add-close" type="button">Cancel</button>
+  <div id="add-body"></div>
+</dialog>
 
 <nav class="bnav" aria-label="Sections">
   <a href="#remote" id="nb-remote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2v5M7 7h10v15H7zM9.5 10h5v4h-5zM10 18h.01M14 18h.01"/></svg>Remote</a>
