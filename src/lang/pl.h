@@ -381,7 +381,7 @@
 #define TR_PEAK "SZCZYT "
 #define TR_TICK_ON "  TAKT WŁ"
 #define TR_TICK_OFF "  TAKT WYŁ"
-#define TR_VOL "GŁOŚ. "
+#define TR_VOL "GŁ "
 #define TR_UP_DN_MORE_EXIT_BACK "UP/DN DALEJ  EXIT WST"
 #define TR_SCANNING "SKANOWANIE"
 #define TR_NO_TX_SAFE_MODE "BRAK TX: TRYB BEZP."
