@@ -24,6 +24,9 @@ where a long name went on two lines.
 
 ![A long channel name on B](img/main_names_rx.png)
 
+On a memory channel with an offset or split, the frequency changes to the transmit one and turns green while you
+transmit. With DISPLAY on number only, no frequency is shown.
+
 ## The LEDs
 
 The green LED is on while a signal is open and the red one while the radio transmits. A sleeping radio

@@ -100,7 +100,7 @@ start. Then the Bluetooth apps. [Bluetooth](bluetooth.md) has the detail.
 | BEEP | ON, OFF | The key beep |
 | BACKLIGHT | ALWAYS, 5S, 10S, 15S, 20S | The first key press only lights the screen. When the time is up, and at switch-off, the light dims out over 3/4 s |
 | BRIGHTNESS | 100 %, 50 %, 25 %, 10 % | How bright the screen's light is. Apps can set their own while they are open |
-| SHOW A AS | NAME, CH #, FREQ, NAME + FREQ | What side A shows for a channel. NAME + FREQ shows the name above its frequency |
+| SHOW A AS | NAME, CH #, FREQ, NAME + FREQ | What side A shows for a channel. NAME + FREQ (the default) shows the name above its frequency |
 | SHOW B AS | NAME, CH #, FREQ, NAME + FREQ | The same for side B |
 | BATTERY | ICON, PERCENT, VOLTS | What the status bar shows |
 | BAT SAVE | OFF, 1:1, 1:2, 1:4 | After ten seconds idle the receiver listens 100 ms, then rests for n times that |

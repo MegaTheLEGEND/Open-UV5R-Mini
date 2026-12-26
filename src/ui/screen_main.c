@@ -165,6 +165,8 @@ static void draw_ago(const UiSide_t *s, uint8_t y)
 
 static uint16_t freq_color(const UiSide_t *s, bool active)
 {
+	if (s->tx_shown && !s->big[0])       /* the big line is the frequency */
+		return COLOR_RX;
 	if (s->state == UI_STATE_TX)
 		return COLOR_TX;
 	if (s->state == UI_STATE_RX)
@@ -385,12 +387,14 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, active ? COLOR_ACCENT : COLOR_BAR);
 	}
-	if (full || active != was || layout_changed || differ(s->label, o->label)) {
+	if (full || active != was || layout_changed || differ(s->label, o->label)
+	    || s->tx_shown != o->tx_shown) {
 		if (s->name_freq) {
 			ST7735S_FillRect(14, (uint8_t)(y + 2), 72, 8, COLOR_BG);
 			UI_PrintString6x6(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 3), COLOR_DIM, COLOR_BG);
 		} else
-		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2), active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
+		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2),
+		               s->tx_shown && s->channel_name ? COLOR_RX : active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
 	}
 	bool a = ago(s), changed = full || a != ago(o);
 	if (changed)
@@ -429,7 +433,8 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			if (font) UFONT_Print(s->big, bx, (uint8_t)(y + ny), freq_color(s, active), COLOR_BG, 12);
 			else UI_PrintWindow9x12(s->big, bx, (uint8_t)(y + ny), (uint8_t)(LCD_WIDTH - bx), 0, freq_color(s, active), COLOR_BG);
 #endif
-			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + height + 2), COLOR_DIM, COLOR_BG);
+			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + height + 2),
+			                  s->tx_shown ? COLOR_RX : COLOR_DIM, COLOR_BG);
 		}
 	} else if (typing) {
 		if (!full && !typed && (o->rx_only

@@ -173,6 +173,31 @@ int main(int argc, char **argv)
 		UI_MainDraw(&n, true);
 		snprintf(path, sizeof path, "%s/main_names.ppm", dir);
 		dump(path);
+		/* transmitting on a memory with an offset: the transmit frequency in green (name; name + frequency; frequency) */
+		for (unsigned mode = 0; mode < 3; mode++) {
+			static uint16_t keep[sizeof fb / sizeof(uint16_t)];
+			UiMain_t idle = n, tx;
+			UiSide_t *a = &idle.side[1];
+
+			idle.active = 1;
+			a->channel_name = mode < 2;
+			a->name_freq = mode == 1;
+			if (mode == 1) strcpy(a->label, "CH-012");
+			if (mode == 2) { a->big[0] = 0; strcpy(a->label, "CH-012 RPT 7"); }
+			tx = idle;
+			tx.side[1].state = UI_STATE_TX;
+			tx.side[1].tx_shown = true;
+			tx.side[1].freq = 44700000u;
+			if (mode == 0) strcpy(tx.side[1].label, "012 447.000");
+			UI_MainDraw(&tx, true);
+			memcpy(keep, fb, sizeof fb);
+			snprintf(path, sizeof path, "%s/tx_offset_%u.ppm", dir, mode);
+			dump(path);
+			UI_MainDraw(&idle, true);
+			UI_MainDraw(&tx, false);
+			if (memcmp(keep, fb, sizeof fb)) { printf("tx offset %u: redraw differs\n", mode); return 1; }
+		}
+		UI_MainDraw(&n, true);
 		/* receiving on a named channel, the other side a long single-line name */
 		n.side[0].state = UI_STATE_RX;
 		n.side[0].meter = 5;

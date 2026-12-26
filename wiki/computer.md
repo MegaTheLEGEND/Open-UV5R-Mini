@@ -23,7 +23,10 @@ Connect the radio over the cable, or over Bluetooth with BT SERIAL, and the page
 radio has and which of them have a newer version. Apps install without flashing: see
 [Updates](updates.md).
 
-**Radio options** on the Apps page shows the switches the radio's system was built with, and sends a
+The page is a list with one line an app; a tap opens the details. **Apps** is every app, **Installed** what the radio
+has, **Updates** what is newer. **Radio** holds the system update, Radio options, app sources and help.
+
+**Radio options**, under **Radio** on the Apps page, shows the switches the radio's system was built with, and sends a
 change as a system update. The screen language is one of them: English, Spanish, German, Polish, Czech,
 Russian, Italian or French. It changes the radio's own screens, not apps. Screen text sent to the PC or phone follows the same
 language, in UTF-8. The build page has the same Screen language choice.

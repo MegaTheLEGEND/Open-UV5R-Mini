@@ -2,6 +2,8 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-25T23:30:00Z', text: 'Channels show name and frequency, if you never chose' },
+  { at: '2026-12-25T23:00:00Z', text: 'Transmitting with an offset shows that frequency in green' },
   { at: '2026-12-25T22:00:00Z', text: 'Open apps from the Apps page; some have a page of their own' },
   { at: '2026-12-25T20:00:00Z', text: 'Screens in Spanish, German, Polish, Czech, Russian, Italian or French: a Screen language choice when building or in Radio options' },
   { at: '2026-12-25T12:00:00Z', text: 'Accented capitals: apps can show Å, Ö, É, Ü' },
