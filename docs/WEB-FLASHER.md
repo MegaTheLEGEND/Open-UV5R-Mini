@@ -38,7 +38,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 | --- | --- |
 | The page (`web/`), and the firmware sources (Makefile, `*.mk`, `src/`) of every tag, every branch's newest commit and the 40 newest commits that changed the build (`versions/`) | ours |
 | `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins. Older compilers kept for rebuilding old radios sit in `toolchain/<id>/` (the same files; `--toolchain-keep`) | Apache-2.0 with LLVM Exceptions |
-| The apps of the newest commit and of each release that has app modules, built from those sources (`market/`) | ours |
+| The apps of the newest commit and of the newest release, built from those sources (`market/`). A radio on any other version has its apps compiled in the browser | ours |
 | The apps' own web pages from UV-5R-Mini-Apps (`webapps/`), made by `web/tools/mkwebapps.mjs` | ours |
 | MM9PDY's to-stock patches (NRF 1.1.0, NRFB 1.0.0), unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
 | JieLi's `cpu.a`, `media.a`, `btctrler.a` with their `LICENSE` | Apache-2.0 ([THIRD-PARTY.md](THIRD-PARTY.md)) |
@@ -134,6 +134,9 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - **Our apps that aren't in a build** (`lib/ours.js`): from [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps), in the same list as the others. The site has a copy
   (`apps/`, made by `mksite.py --apps`; the Pages run is repeated daily) and each one built (`market/<sha>/x-*.bin`, `mkmarket.mjs`); what the
   repository has newer is read from GitHub at most once in ten minutes and built on the page. They go into the external flash.
+- **The compiler ahead of time** (`prefetchToolchain`, `lib/build.js`): the Apps and flash pages download it at low
+  priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start on mobile data or with data
+  saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
 - **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,

@@ -94,6 +94,8 @@ check(st(null).CALC === 'available', 'no radio: there to look at');
 check(st({ ...older, api: 0x10004 }).CALC === 'update move' && st({ ...older, api: 0x10004 }).GLASS === 'available' && st({ ...older, api: 0x10004 }).SAT === 'old', 'a radio: can move, can be installed, needs a newer system');
 check(st({ ...older, shelf: null, api: 0x10004 }).CALC === 'installed' && st({ ...older, shelf: null, api: 0x10004 }).GLASS === 'old', 'a system from before: what it has stays, others need the newer one');
 check(st({ ...radio, api: 0x10004 }).CALC === 'installed', 'installed');
+check(st({ ...older, api: 0x10003 }).GLASS === 'old' && st({ ...older, api: 0x10003, sha: 'abc' }).GLASS === 'available' && st({ ...older, api: 0x10003, sha: 'abc' }).SAT === 'available',
+  'a radio older than every built version: its apps are compiled here');
 check(OURS.name === 'UV-5R-Mini-Apps' && sumOf('a') !== sumOf('b'), 'the repository');
 const slots = siteSlots(files);
 check(slots.length >= 3 && built.hello.m && !built.hello.m.over.length, 'HELLO is in no site app\'s place');

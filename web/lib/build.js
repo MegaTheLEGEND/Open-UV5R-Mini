@@ -4,8 +4,8 @@
 import { makePlan, SDK_LIBS, BUILTINS } from './plan.js';
 
 const cache = {};
-async function fetchBytes(url, progress) {
-  const r = await fetch(url);
+async function fetchBytes(url, progress, how) {
+  const r = await fetch(url, how);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const total = +r.headers.get('content-length') || 0;
   if (!r.body || !progress) return new Uint8Array(await r.arrayBuffer());
@@ -28,6 +28,24 @@ async function gunzip(bytes) {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
+// The compiler fetched before it is asked for, at low priority, so that the browser has it when a build needs it. The
+// download is its own speed test: if 1.5 MB have not come in 3 s (4 Mbit/s) it is dropped. Not on mobile data or with
+// data saver on. -> 'ready', 'slow' or 'skipped'
+let early = null;                        // the one under way: {url, got, bytes, wanted, on}
+export async function prefetchToolchain(base) {
+  const net = navigator.connection;
+  if (early || cache[''] || net?.saveData || net?.type === 'cellular') return 'skipped';
+  const job = early = { url: base + 'toolchain/llvm.wasm.gz', got: 0, wanted: false, on: null }, stop = new AbortController();
+  const timer = setTimeout(() => { if (!job.wanted && job.got < 1.5e6) stop.abort(); }, 3000);
+  try {
+    job.bytes = fetchBytes(job.url, (g, t) => { job.got = g; job.on?.(g, t); }, { priority: 'low', signal: stop.signal });
+    await job.bytes;
+    for (const f of ['toolchain/clang-include.json', 'sdk/cpu.a', 'sdk/media.a', 'sdk/btctrler.a', 'toolchain/libclang_rt.builtins.a'])
+      await fetchBytes(base + f, null, { priority: 'low' });
+    return 'ready';
+  } catch { return 'slow'; } finally { clearTimeout(timer); early = null; }
+}
+
 // id: '' for the site's compiler (toolchain/), else one it keeps for older builds (toolchain/<id>/), so a radio built
 // by an earlier compiler can still be rebuilt exactly (index.toolchains lists the ones the site has).
 export async function loadToolchain(base, log, id = '') {
@@ -35,10 +53,17 @@ export async function loadToolchain(base, log, id = '') {
   const dir = 'toolchain/' + (id ? id + '/' : '');
   log(`Downloading the compiler${id ? ' ' + id : ''} (once; the browser keeps it)...`);
   let last = 0;
-  const gz = await fetchBytes(base + dir + 'llvm.wasm.gz', (g, t) => {
+  const url = base + dir + 'llvm.wasm.gz', said = (g, t) => {
     const p = t ? Math.floor(g * 100 / t) : Math.floor(g / 1e6);
     if (p >= last + 10) { last = p; log(t ? `  ${p}%` : `  ${p} MB`); }
-  });
+  };
+  let gz = null;
+  if (early?.url === url) {              // already on its way: wait for that one
+    early.wanted = true;
+    early.on = said;
+    gz = await early.bytes.catch(() => null);
+  }
+  gz ||= await fetchBytes(url, said);
   log('Starting the compiler...');
   const module = await WebAssembly.compile(await gunzip(gz));
   const [inc, cpu, media, btc, rt] = await Promise.all([

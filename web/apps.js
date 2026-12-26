@@ -4,6 +4,7 @@
 import { hasPage, openOnRadio } from './webapps.js';
 import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
+import { prefetchToolchain } from './lib/build.js';
 import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
@@ -31,7 +32,7 @@ export const radioHave = () => have;
 export const ourNames = () => ours.map(a => a.name);
 export const marketVersion = () => {       // the newest of the site's that the connected radio can run apps of
   const fits = v => !have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF));
-  return market?.versions.find(fits)?.sha || null;
+  return market?.versions.find(fits)?.sha || have?.sha || null;
 };
 // An app needs a newer system: the newest of the site's is chosen at the top, if this radio can go to it. -> its name, or ''
 // fits: async sha -> has that version what the app needs?
@@ -80,7 +81,7 @@ async function getApps(list, gone = []) {
     const v = shelfVersion(market, have);
     let m = await fetchOurs(BASE, v, x, now);
     if (!m) {
-      msg(`Building ${x.name}, which is newer than this page. The first time downloads the compiler (21 MB).`);
+      msg(`Building ${x.name} ${v.live ? 'for your radio\'s version' : 'which is newer than this page'}. The first time downloads the compiler (21 MB).`);
       m = await buildOwn(x.code, v.sha, now, log, () => {}, []);
     }
     now = withApp(now, m);
@@ -364,6 +365,7 @@ function eraseArea() {
     foreign = null;
     $('a-foreign').hidden = true;
     have = await radioInfo(link);
+    have.sha = here()?.sha;
     msg('The old data is erased. Apps can be installed now.', 'good');
   }, 'Erasing the old data');
 }
@@ -659,6 +661,7 @@ const ready = (async () => {
   }
   $('a-sysver').value = version?.sha || index?.head || '';
   render();
+  if (index) setTimeout(() => prefetchToolchain(BASE), 3000);   // once the page is up
 })();
 
 export async function connected(l, restarted) {
@@ -672,6 +675,7 @@ export async function connected(l, restarted) {
     return;
   }
   if (link !== l) return;
+  have.sha = here()?.sha;                 // for a version the market has no built apps of
   if (have.layout < GOOD_LAYOUT) {
     have = null;
     msg('This build writes apps to the wrong place. Flash the newest build by cable once.', 'bad');
