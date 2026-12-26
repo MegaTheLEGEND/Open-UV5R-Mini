@@ -13,10 +13,10 @@ OUT = os.path.join(ROOT, 'build', 'host')
 os.makedirs(OUT, exist_ok=True)
 dll = os.path.join(OUT, 'dmr.dll')
 stub = os.path.join(OUT, 'dmr_stub.c')
-open(stub, 'w').write('#include "dmr.h"\n#include <string.h>\nuint8_t gV[8192][9], gVt[8192]; uint32_t nV;\n'
-                      'void DMR_Voice(unsigned t, const uint8_t b[9]) { if (nV < 8192) { memcpy(gV[nV], b, 9); gVt[nV] = gDmr.t[t].slot; } nV++; }\n')
+open(stub, 'w').write('#include "dmr.h"\n#include <string.h>\nuint8_t gV[8192][8], gVt[8192]; uint32_t nV;\n'
+                      'void DMR_Voice(unsigned t, const uint8_t *b) { if (nV < 8192) { memcpy(gV[nV], b, 8); gVt[nV] = gDmr.t[t].slot; } nV++; }\n')
 env = dict(os.environ, PATH=os.environ['PATH'] + os.pathsep + r'C:\msys64\mingw64\bin')
-mbe = [os.path.join(D, f) for f in ('dmrrx.c', 'dmrdata.c', 'avoice.c', 'mbe_mbelib.c', 'mbe_ambe3600x2450.c', 'mbe_ecc.c')]
+mbe = [os.path.join(D, f) for f in ('dmrrx.c', 'dmrdata.c', 'amend.c', 'avoice.c', 'mbe_mbelib.c', 'mbe_ambe3600x2450.c')]
 subprocess.run(['gcc', '-std=gnu11', '-O2', '-w', '-shared', '-fPIC', '-I', D, '-o', dll, stub] + mbe, check=True, env=env)
 for f in ('dmrrx', 'dmrdata'):
     subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-c', '-I', D, '-o', os.path.join(OUT, f + '.o'), os.path.join(D, f + '.c')], check=True, env=env)
@@ -184,6 +184,39 @@ def voice_burst(frames, middle):
     return f[:108] + middle + f[108:]
 
 
+# a voice frame as DSD's tables lay it out: which code word and which bit of it each dibit's first and second bit are
+AW = [0, 1] * 11 + [0, 2] * 7
+AX = [23, 10, 22, 9, 21, 8, 20, 7, 19, 6, 18, 5, 17, 4, 16, 3, 15, 2, 14, 1, 13, 0, 12, 10, 11, 9, 10, 8, 9, 7, 8, 6, 7, 5, 6, 4]
+AY = [0, 2] * 4 + [0, 3] * 2 + [1, 3] * 12
+AZ = [5, 3, 4, 2, 3, 1, 2, 0, 1, 13, 0, 12, 22, 11, 21, 10, 20, 9, 19, 8, 18, 7, 17, 6, 16, 5, 15, 4, 14, 3, 13, 2, 12, 1, 11, 0]
+READ = {}                                      # a frame as sent: the voice coder's 49 bits in it
+
+
+def golay23(d):
+    r = d << 11
+    for i in range(22, 10, -1):
+        if r >> i & 1:
+            r ^= 0xC75 << (i - 11)
+    return d << 11 | r
+
+
+def voice_frame(rng):
+    """one with a pitch of 44 or 45 (amend.c holds the pitch's unprotected bits to the last frame's), the rest at random"""
+    c0, c1 = golay23(5 << 8 | int(rng.integers(0, 256))), golay23(int(rng.integers(0, 4096)))
+    c, mix = [c0 << 1 | bin(c0).count('1') & 1, c1, int(rng.integers(0, 2048)), int(rng.integers(0, 16384)) & ~0xC00 | 0x800], 0
+    p = 16 * (c0 >> 11)
+    for j in range(22, -1, -1):
+        p = (173 * p + 13849) & 0xFFFF
+        mix |= (p >> 15) << j
+    sent = []
+    read = bits_of(c0 >> 11, 12) + bits_of(c1 >> 11, 12) + bits_of(c[2], 11) + bits_of(c[3], 14)
+    for i in range(36):
+        for w, b in ((AW[i], AX[i]), (AY[i], AZ[i])):
+            sent.append((c[w] ^ (mix if w == 1 else 0)) >> b & 1)
+    READ[tuple(sent)] = tuple(read)
+    return sent
+
+
 def call(src, dst, cc, nsf, rng, kind='bs', group=True, opts=0, header=True, term=True, pi=False):
     """the bursts of one call, in order, and the voice frames in them"""
     lc = lc_bytes(src, dst, group, opts)
@@ -195,7 +228,7 @@ def call(src, dst, cc, nsf, rng, kind='bs', group=True, opts=0, header=True, ter
     pieces = emb_pieces(lc)
     for _ in range(nsf):
         for k in range(6):
-            fr = [[int(x) for x in rng.integers(0, 2, 72)] for _ in range(3)]
+            fr = [voice_frame(rng) for _ in range(3)]
             voices += fr
             if k == 0:
                 mid = SYNC[kind + '_v']
@@ -209,6 +242,7 @@ def call(src, dst, cc, nsf, rng, kind='bs', group=True, opts=0, header=True, ter
 
 
 LEVEL = {(0, 1): 3, (0, 0): 1, (1, 0): -1, (1, 1): -3}
+LEVEL_BITS = {v: k for k, v in LEVEL.items()}
 
 
 def symbols(bits):
@@ -262,9 +296,9 @@ def air(sym, snr, rng, inv=False, dc=-40 * 16, scale=100 * 16, ppm=0.0, gaps=Non
     return np.clip(np.round(x + dc), -32767, 32767).astype(np.int16)
 
 
-room = (ctypes.c_uint64 * 1280)()              # DMR_ROOM, 10240 bytes
+room = (ctypes.c_uint64 * 1320)()              # DMR_ROOM, 10560 bytes
 L.DMR_Msg.restype = ctypes.POINTER(Msg)
-V = (ctypes.c_uint8 * 9 * 8192).in_dll(L, 'gV')
+V = (ctypes.c_uint8 * 8 * 8192).in_dll(L, 'gV')
 VT = (ctypes.c_uint8 * 8192).in_dll(L, 'gVt')
 NV = ctypes.c_uint32.in_dll(L, 'nV')
 
@@ -283,7 +317,7 @@ def run(x, watch=None):
                 k = (o.slot, o.src, o.dst, bool(o.group), bool(o.enc), bool(o.emerg))
                 if k not in seen:
                     seen.append(k)
-    got = [([int(c) for byte in bytes(V[i]) for c in format(byte, '08b')], VT[i]) for i in range(min(NV.value, 8192))]
+    got = [([int(c) for byte in bytes(V[i]) for c in format(byte, '08b')][:49], VT[i]) for i in range(min(NV.value, 8192))]
     return seen, got
 
 
@@ -302,7 +336,7 @@ def info():
 
 
 def right(got, voices):
-    s = {tuple(v) for v in voices}
+    s = {READ[tuple(v)] for v in voices}
     return sum(tuple(g) in s for g, _ in got)
 
 
@@ -313,14 +347,51 @@ check(S.st_ok >= 78 and S.cc >= 0 and S.voice == 0 and not S.inv, 'MMDVMHost\'s 
 one, _ = call(1234567, 91, 1, 0, rng)
 s_frames = bytes_bits(SILENCE)
 silent = [s_frames[0:72], s_frames[72:108] + s_frames[156:192], s_frames[192:264]]
-room_v = (ctypes.c_uint64 * 512)()
+room_v = (ctypes.c_uint64 * 600)()             # AVOICE_ROOM, 4800 bytes
+tab = (ctypes.c_int16 * 256)()
+
+
+def mend(levels, last):
+    o = (ctypes.c_uint8 * 21)()
+    L.AVOICE_Mend((ctypes.c_int8 * 36)(*[max(-112, min(112, int(round(16 * v)))) for v in levels]), o, tab, last)
+    return bytes(o)
+
+
 L.AVOICE_Reset(room_v)
-errs = []
+last, res, pcm = (ctypes.c_uint8 * 3)(255), [], (ctypes.c_int16 * 160)()
 for f in silent * 5:
-    b = bytes(int(''.join(map(str, f[i:i + 8])), 2) for i in range(0, 72, 8))
-    pcm = (ctypes.c_int16 * 160)()
-    errs.append(L.AVOICE_Frame(b, pcm))
-check(max(errs) == 0, 'MMDVMHost\'s silence burst: its three voice frames decode with %d errors, peak %d' % (max(errs), max(abs(v) for v in pcm)))
+    b = mend(symbols(f), last)
+    c0 = golay23(int(''.join(map(str, bytes_bits(b)[:12])), 2)) << 1
+    c0 |= bin(c0).count('1') & 1
+    was = [(AW[i], AX[i], f[2 * i]) for i in range(36)] + [(AY[i], AZ[i], f[2 * i + 1]) for i in range(36)]
+    res.append((b[7] & 1, L.AVOICE_Frame(b, pcm), sum(c0 >> k & 1 != x for w, k, x in was if w == 0)))
+check(set(res) == {(0, 0, 0)}, 'MMDVMHost\'s silence burst: its three voice frames read without an error, peak %d' % max(abs(v) for v in pcm))
+
+# silence in noise stays silence: its code (124) has no protection in its last bits, a wrong one says a tone or an erased frame
+rng = np.random.default_rng(9)
+last, codes = (ctypes.c_uint8 * 3)(255), []
+for f in silent * 100:
+    v = bytes_bits(mend(np.array(symbols(f)) + rng.normal(0, 0.8, 36), last)[:7])
+    codes.append(int(''.join(str(v[i]) for i in (0, 1, 2, 3, 37, 38, 39)), 2))
+n = sum(c in (124, 125) for c in codes)
+check(n >= 0.95 * len(codes), 'silence in noise: %d of %d frames read as such' % (n, len(codes)))
+
+# a frame's two protected code words in noise, read by how sure each symbol was, against the most a code of 3 errors a word could do
+rng = np.random.default_rng(8)
+for sd, need in ((0.7, 0.99), (0.9, 0.9), (1.0, 0.8)):
+    soft = hard = 0
+    for _ in range(400):
+        f = voice_frame(rng)
+        x = np.array(symbols(f)) + rng.normal(0, sd, 36)
+        soft += bytes_bits(mend(x, (ctypes.c_uint8 * 3)(255)))[:24] == list(READ[tuple(f)][:24])
+        h = symbols([b for y in x for b in ((0, 1) if y > 2 else (0, 0) if y > 0 else (1, 0) if y > -2 else (1, 1))])
+        q = [LEVEL_BITS[y] for y in h]
+        e = [0, 0, 0, 0]
+        for i in range(36):
+            e[AW[i]] += q[i][0] != f[2 * i]
+            e[AY[i]] += q[i][1] != f[2 * i + 1]
+        hard += e[0] <= 3 and e[1] <= 3
+    check(soft >= need * 400 and soft > hard, 'voice frames in noise of %.1f of a level: %d of 400 read, %d by counting errors' % (sd, soft, hard))
 
 # a base station: a call in each slot at once
 for snr, inv, ppm, need in ((40, False, 0, 0.99), (40, True, 0, 0.99), (20, False, 60, 0.98), (20, True, -60, 0.98), (14, False, 30, 0.9), (11, False, 0, 0.6)):
@@ -330,7 +401,7 @@ for snr, inv, ppm, need in ((40, False, 0, 0.99), (40, True, 0, 0.99), (20, Fals
     syms = [int(x) for x in rng.choice([-3, -1, 1, 3], 300)] + base_station([None] * 4 + a + [None] * 4, [None] * 7 + b + [None] * 4, rng, 7)
     seen, got = run(air(syms, snr, rng, inv=inv, ppm=ppm))
     n = right(got, va + vb)
-    slots_right = all((tuple(g) in {tuple(v) for v in (va if s == 1 else vb)}) for g, s in got if tuple(g) in {tuple(v) for v in va + vb})
+    slots_right = all((tuple(g) in {READ[tuple(v)] for v in (va if s == 1 else vb)}) for g, s in got if tuple(g) in {READ[tuple(v)] for v in va + vb})
     ok = n >= need * (len(va) + len(vb)) and (1, 3141592, 91, True, False, False) in seen and (2, 2620001, 262, True, False, False) in seen \
         and S.cc == 7 and S.inv == inv and slots_right
     if snr >= 20:
@@ -339,6 +410,26 @@ for snr, inv, ppm, need in ((40, False, 0, 0.99), (40, True, 0, 0.99), (20, Fals
         snr, ' upside down' if inv else '', ppm, n, len(va) + len(vb), len(got), info()))
     if not ok:
         print(seen)
+
+# Bluetooth holds the sampler off, about 13 samples every 100 ms (one NRF radio, 2026-12-26): lost, or the last value in their
+# place, as driver/wire.c does since then
+rng = np.random.default_rng(3)
+a, va = call(3141592, 91, 7, 6, rng)
+b, vb = call(2620001, 262, 7, 6, rng)
+syms = [int(x) for x in rng.choice([-3, -1, 1, 3], 300)] + base_station([None] * 4 + a + [None] * 4, [None] * 7 + b + [None] * 4, rng, 7)
+x = air(syms, 20, rng)
+hole = np.zeros(len(x), bool)
+held = x.copy()
+for at in range(1000, len(x) - 20, 2470):
+    hole[at:at + 13] = True
+    held[at:at + 13] = x[at - 1]
+part = {}
+for name, y in (('lost', x[~hole]), ('held', held)):
+    seen, got = run(y)
+    s = [READ[tuple(v)] for v in va + vb]
+    part[name] = len(got), sum(any(sum(p != q for p, q in zip(g, v)) <= 10 for v in s) for g, _ in got)
+check(part['held'][1] >= 0.95 * (len(va) + len(vb)), 'samples held off by Bluetooth every 100 ms: %d of %d voice frames given and right or nearly; '
+      'with the samples lost: %d' % (part['held'][1], len(va) + len(vb), part['lost'][1]))
 
 # late entry: no header, the call named by the link control in the voice; no terminator, the signal just stops
 rng = np.random.default_rng(4)
@@ -349,6 +440,16 @@ seen, got = run(air(syms + [1] * 6000, 25, rng, gaps=gap))
 n = right(got, va)
 check((1, 7000001, 3100, True, False, False) in seen and n >= len(va) - 25 and len(got) - n <= 18 and not S.t[0].voice and not S.t[1].voice,
       'joined late, then the carrier gone: %d of %d frames, %d of noise after; %s' % (n, len(va), len(got) - n, info()))
+
+# an idle channel too weak to read its bursts: silence. (1.2 and before took each unread data sync for a voice sync upside down and
+# played it as jumbled speech: a real site at -126 dBm, 2026-12-26)
+played = []
+for snr in (8, 6, 4, 2):
+    for seed in range(4):
+        rng = np.random.default_rng(40 + seed)
+        run(air(base_station([None] * 40, [None] * 40, rng, 11), snr, rng))
+        played.append(S.voice)
+check(sum(played) <= 6, 'an idle channel in noise, 8 to 2 dB, 16 times 2.4 s: %d voice frames played' % sum(played))
 
 # encrypted, emergency, a private call
 rng = np.random.default_rng(5)
@@ -403,7 +504,7 @@ def call_with_alias(src, dst, name, form, rng, fid=0, base=4):
     for lc in lcs:
         pieces = emb_pieces(lc)
         for k in range(6):
-            fr = [[int(x) for x in rng.integers(0, 2, 72)] for _ in range(3)]
+            fr = [voice_frame(rng) for _ in range(3)]
             if k == 0:
                 mid = SYNC['bs_v']
             else:

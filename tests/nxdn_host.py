@@ -11,11 +11,11 @@ OUT = os.path.join(ROOT, 'build', 'host')
 os.makedirs(OUT, exist_ok=True)
 dll = os.path.join(OUT, 'nxdn.dll')
 stub = os.path.join(OUT, 'nxdn_stub.c')
-open(stub, 'w').write('#include "nxdn.h"\n#include <string.h>\nuint8_t gV[4096][9]; uint32_t nV;\n'
-                      'void NXDN_Voice(const uint8_t b[9]) { if (nV < 4096) memcpy(gV[nV], b, 9); nV++; }\n'
+open(stub, 'w').write('#include "nxdn.h"\n#include <string.h>\nuint8_t gV[4096][8]; uint32_t nV;\n'
+                      'void NXDN_Voice(const uint8_t *b) { if (nV < 4096) memcpy(gV[nV], b, 8); nV++; }\n'
                       'uint8_t gC[19]; uint32_t nC;\nvoid NXDN_Cac(const uint8_t m[19]) { memcpy(gC, m, 19); nC++; }\n')
 env = dict(os.environ, PATH=os.environ['PATH'] + os.pathsep + r'C:\msys64\mingw64\bin')
-subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-shared', '-fPIC', '-I', D, '-o', dll, stub, os.path.join(D, 'nxdnrx.c')], check=True, env=env)
+subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-shared', '-fPIC', '-I', D, '-o', dll, stub, os.path.join(D, 'nxdnrx.c'), os.path.join(D, 'amend.c')], check=True, env=env)
 if os.name == 'nt' and os.path.isdir('C:/msys64/mingw64/bin'):
     os.add_dll_directory('C:/msys64/mingw64/bin')
 L = ctypes.CDLL(dll)
@@ -78,16 +78,21 @@ FSW = bits_of(0xCDF59, 20)
 LEVEL = {(0, 1): 3, (0, 0): 1, (1, 0): -1, (1, 1): -3}
 
 
-def superframe(ran, src, dst, rng):
+# a voice frame (AMBE+2, as DMR's) and the voice coder's bits in it: dmr_host.py's
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dmr_host.py'), encoding='utf8').read()
+exec(src[src.index('AW = '):src.index('def call(')])
+
+
+def superframe(ran, src, dst, rng, rfct=1):
     l3 = [0x01, 0x00, 0x00, src >> 8, src & 255, dst >> 8, dst & 255, 0x00, 0x00]
     l3b = sum((bits_of(x, 8) for x in l3), [])
     frames, voices = [], []
     for k in range(4):
         sr = 3 - k
-        bits = FSW + lich_bits(1, 0, 3, 1) + sacch_bits(sr, ran, l3b[k * 18:(k + 1) * 18])
-        v = [int(x) for x in rng.integers(0, 2, 288)]
-        voices += [v[i * 72:(i + 1) * 72] for i in range(4)]
-        bits += v
+        bits = FSW + lich_bits(rfct, 2, 3, 1) + sacch_bits(sr, ran, l3b[k * 18:(k + 1) * 18])
+        v = [voice_frame(rng) for _ in range(4)]
+        voices += [list(READ[tuple(f)]) + [0] * 15 for f in v]
+        bits += sum(v, [])
         by = bytearray(int(''.join(map(str, bits[i * 8:i * 8 + 8])), 2) for i in range(48))
         by = bytes(a ^ b for a, b in zip(by, SCR))
         bb = [int(c) for byte in by for c in format(byte, '08b')]
@@ -110,7 +115,7 @@ for snr, need in ((40, 1.0), (20, 1.0), (12, 0.9), (8, 0.5)):
     rng = np.random.default_rng(1)
     syms, voices = [], []
     for c in range(10):
-        s, v = superframe(5 + c, 1000 + c, 200 + c, rng)
+        s, v = superframe(5 + c, 1000 + c, 200 + c, rng, 1 + c % 2)    # trunked and conventional channels
         syms += [int(x) for x in rng.choice([-3, -1, 1, 3], 50)] + s
         voices += v
     syms += [int(x) for x in rng.choice([-3, -1, 1, 3], 50)]
@@ -122,7 +127,7 @@ for snr, need in ((40, 1.0), (20, 1.0), (12, 0.9), (8, 0.5)):
         L.NXDN_Push(b.ctypes.data_as(ctypes.c_void_p), len(b))
         L.NXDN_Poll()
     nv = min(ctypes.c_uint32.in_dll(L, 'nV').value, 4096)
-    V = (ctypes.c_uint8 * 9 * 4096).in_dll(L, 'gV')
+    V = (ctypes.c_uint8 * 8 * 4096).in_dll(L, 'gV')
     got = [[int(c) for byte in bytes(V[i]) for c in format(byte, '08b')] for i in range(nv)]
     right = sum(1 for g in got if g in voices)
     ok = S.calls >= need * 10 and (snr < 12 or (S.ran == 14 and S.src == 1009 and S.dst == 209))
@@ -178,5 +183,21 @@ for sps, snr, need in ((10, 40, 1.0), (10, 12, 0.9), (10, 8, 0.6), (5, 40, 1.0),
     bad += not ok
     print('%s CAC %s SNR %2d dB: syncs %d, RCCH %d, CAC %d (bad %d), grants %d, last %d -> %d on channel %d' % (
         'ok  ' if ok else 'FAIL', 'NXDN96' if sps == 5 else 'NXDN48', snr, S.syncs, S.rcch, S.cac_ok, S.cac_bad, S.grants, S.g_src, S.g_dst, S.g_ch))
+for sps in (10, 5):
+    ctypes.c_bool.in_dll(L, 'gNxdn96').value = sps == 5
+    after = 0
+    for seed in range(20):                                  # noise after a call must not play on as voice
+        rng = np.random.default_rng(100 + seed)
+        x = air(superframe(5, 1, 2, rng)[0] + superframe(5, 1, 2, rng)[0], 20, rng, sps=sps)
+        x = np.concatenate([x, (rng.standard_normal(48000) * 2400 + 7520).astype(np.int16)])
+        L.NXDN_Reset(room)
+        for i in range(0, len(x), 256):
+            b = x[i:i + 256].copy()
+            L.NXDN_Push(b.ctypes.data_as(ctypes.c_void_p), len(b))
+            L.NXDN_Poll()
+        after += max(0, S.voice - 32)
+    ok = after <= 20 * 14
+    bad += not ok
+    print('%s NXDN%d: 2 s of noise after a call, 20 times: %.1f voice frames each made of it' % ('ok  ' if ok else 'FAIL', 48 if sps == 10 else 96, after / 20))
 print('nxdn_host: ' + ('all passed' if not bad else '%d failed' % bad))
 sys.exit(bool(bad))
