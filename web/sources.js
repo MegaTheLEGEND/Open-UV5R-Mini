@@ -6,7 +6,7 @@ import { APPS, appPicture, appAuthor } from './lib/appinfo.js';
 import { OURS, RF_WARN } from './lib/ours.js';
 import { rfOf, warnOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
-import { installOwn, removeOwn, radioApps, radioHave, ourNames, marketVersion, chooseNewer, setOthers, chosenSource, chooseSource } from './apps.js';
+import { installOwn, removeOwn, radioApps, radioHave, ourNames, marketVersion, chooseNewer, setOthers, setRepoApps, chosenSource, chooseSource } from './apps.js';
 
 const $ = id => document.getElementById(id);
 const STORE = 'uv5r-repos';                         // [{repo, sha, date, at, apps, skipped, error}]
@@ -91,6 +91,11 @@ function drop(s) {
 const found = name => list.flatMap(s => (s.apps || []).filter(a => a.name === name).slice(0, 1).map(a => ({ s, a })));
 setOthers(name => found(name).map(({ s, a }) => ({ key: repoUrl(s.repo), label: repoName(s.repo), app: a,
   warn: [warnOf(a.code), rfOf(a.code) && RF_WARN].filter(Boolean).join(' ') })));
+setRepoApps(() => {
+  const site = SITE();
+  return [...new Set(list.flatMap(s => (s.apps || []).map(a => a.name)))].filter(n => !site.includes(n))
+    .map(name => ({ name, all: found(name).map(({ s, a }) => ({ key: repoUrl(s.repo), owner: s.repo.owner, label: repoName(s.repo), app: a })) }));
+});
 function rows() {
   const site = SITE(), out = [];
   for (const name of new Set(list.flatMap(s => (s.apps || []).map(a => a.name)))) {
@@ -186,7 +191,7 @@ const sheet = $('add-sheet');
 async function addFromLink(text) {
   const body = $('add-body'), title = el('h3', null, 'Add app repository'), note = el('p', 'msg', 'Looking…');
   const acts = el('div', 'app-acts');
-  const see = () => { sheet.close(); location.hash = '#radio/sources'; };
+  const see = () => { sheet.close(); location.hash = '#apps'; };
   body.replaceChildren(title, note);
   $('add-close').textContent = 'Cancel';
   sheet.showModal();

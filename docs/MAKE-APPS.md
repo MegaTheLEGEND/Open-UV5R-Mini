@@ -751,6 +751,7 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
 - **Raise `APP_VERSION` with every change.** The page offers an update when the repository's version is higher than the one in the radio.
+- On the Apps page your apps are listed under **<your name>'s apps**, and in their category when the person picks one.
 - There is one card for each name. If your app has the name of one of the site's apps, that app's card gets a **Source**
   list on the Apps page, where the person can pick yours. A built-in app's name can't be used. Two repositories with the same
   name share one card with the same list.
