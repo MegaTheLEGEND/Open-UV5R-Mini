@@ -403,6 +403,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] Radio tab: a radio with a build from before it: the page says to update the system
 - [ ] Radio tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
 - [ ] Radio tab: read, upload and remove the power-on picture (cable, then Bluetooth); it shows at power-on; pull the cable in the middle, then upload again
+- [ ] Update all from v1.0.26 with an app that has saved settings and an update: the system restarts first, MENU again sends the app, its settings are still there
 - [ ] The site on a phone and on a computer: the Remote, Apps, Channels and Radio tabs; Radio's pages, their back arrow and the phone's back button
 - [ ] Radio tab with a radio connected: the card shows the version and battery; each settings group opens, a change reaches the radio, the search finds a setting
 - [ ] Radio tab, Firmware: an update to a released and to an unreleased version; Features sends its change
