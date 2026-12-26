@@ -308,6 +308,8 @@ static bool display_load(void)
 		EXTFLASH_Read(MODE_REC + 29u, r, sizeof r);
 	if (r[2] == 'D' && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
 		flags = r[0];
+	else if (r[2] != 'D')
+		flags = 3;                           /* never chosen: NAME + FREQ on both sides */
 	for (unsigned side = 0; side < 2; side++) {
 		uint8_t raw = gStock.raw[side ? SET_DISP_B : SET_DISP_A];
 		uint8_t mode = raw == 0u && (flags & (1u << side)) ? 3u : raw;
@@ -4468,7 +4470,7 @@ static bool splash(void)
 static void start_from_stock(void)
 {
 	SETTINGS_Defaults();
-	s_display[0] = s_display[1] = 0;
+	s_display[0] = s_display[1] = 3;        /* NAME + FREQ */
 	s_active = 0;
 	side_save();                            /* without stock settings both sides start as the default VFO */
 	s_side[1] = s_side[0];

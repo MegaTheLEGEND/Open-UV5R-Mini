@@ -23,6 +23,7 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] A memory channel with an offset, DISPLAY as NAME, FREQ and NAME + FREQ: while PTT is held the frequency is the
   transmit one, in green; on release the receive one is back.
 - [ ] The same on side B, and in a zone.
+- [ ] A radio that never chose SHOW A AS starts with NAME + FREQ on both sides; one that did keeps its choice.
 
 ## Apps page as a list
 
