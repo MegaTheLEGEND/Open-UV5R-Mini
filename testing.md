@@ -41,6 +41,11 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] DECK: frequency and signal follow the radio; tune, type a frequency, squelch, wide/narrow and a channel work.
 - [ ] DECK open: audio and PTT work as usual, by cable and by Bluetooth.
 
+## Source of an app
+
+- [ ] Add a repository with an app named like one of ours: one card only. Pick the other source in its details, install: that one runs.
+- [ ] Pick our source again: Switch source puts ours back, and Update all does not change the source.
+
 ## Radio options (Apps page)
 
 - [ ] With a radio on a site build: **Radio options** shows its switches as they are. Change one, **Save and send**, MENU: it restarts with the change, and the window shows it next time.
