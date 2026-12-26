@@ -754,7 +754,17 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
 - There is one card for each name. If your app has the name of one of the site's apps, that app's card gets a **Source**
   list on the Apps page, where the person can pick yours. A built-in app's name can't be used. Two repositories with the same
   name share one card with the same list.
-- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps#apps`.
+- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps`.
+
+## A button for your README
+
+A button in your README that opens the web page with your repository filled in. Nothing is added until the person presses
+Add.
+
+Type your repository in the box below and copy the result into `README.md`. The box is on the
+[wiki](https://megathelegend.github.io/Open-UV5R-Mini/wiki/make-apps.html#a-button-for-your-readme), not in the file on GitHub.
+
+<!-- add-button -->
 
 The page reads GitHub straight from the browser and keeps what it found there. It looks again once a day, or when you press Sync.
 GitHub allows 60 such requests an hour for one address; a repository takes two.
