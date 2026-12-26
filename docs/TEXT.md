@@ -50,9 +50,15 @@ and the radio listens for the packets themselves, so the other radio's calling t
 | The packets' sound | a short buzz. With RX TONE set it is not heard, and the messages still come in |
 | When it stops | while the radio sends or scans, and while an app is open. It starts again within 3 s |
 | Dual watch | waits while the mode is on |
-| Battery | BAT SAVE is off while the mode is on |
+| Battery | BAT SAVE is off while the mode is on, and the receiver stays on while the radio sleeps, so the battery is empty sooner |
+| The reply can't be sent | the bottom line says why after the message (`NO TX: NOT HAM BAND`, for one), and the sender shows its message as not delivered |
 
 The mode stays on that side after a restart. To turn it off, set MODULATION to AUTO or FM.
+
+Between two NRFB radios with system 1.0.26, RX TONE off and TX TONE 67.0, messages to a closed TEXT were shown as delivered
+(2026-12-25). Earlier that day they arrived but were shown as not delivered, with TEXT closed and with it open, until both radios
+were switched off and on. The cause is not known. The receiver staying on in sleep, and the line that says why there was no reply,
+have been tested in the emulator only.
 
 ## 5RM messages
 

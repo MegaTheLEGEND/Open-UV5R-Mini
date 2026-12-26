@@ -398,7 +398,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] FIND HUB: receive, dual watch, FM RADIO and the other Bluetooth apps work as before while it is on
 - [ ] FIND HUB: a place shows up in GoogleFindMyTools
 - [ ] FIND HUB: how much sooner the battery is empty with it on
-- [ ] TEXT, between two of ours: a message arrives and shows as delivered; a long one (two parts); SYNC, OK and BAD count. Two NRFB radios with 1.0.26: a message arrives with TEXT open; the rest not tried
+- [ ] TEXT, between two of ours: a message arrives and shows as delivered; a long one (two parts); SYNC, OK and BAD count. Two NRFB radios with 1.0.26 (2026-12-25): with TEXT open on both, a message arrives and shows as delivered, after both were switched off and on (before that: not delivered, cause not known); the rest not tried
 - [ ] TEXT 5RM with a radio that has jakegarrett13-afk's mod, both ways
 - [ ] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
 - [ ] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
@@ -543,8 +543,11 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] TEXT 1.2, two radios: the other on its main screen: a message opens TEXT there and arrives; asleep, with dual watch on the other side, with a CTCSS tone; it closes by itself when nothing comes; 4 turns it off. Two NRFB radios with 1.0.26 (2026-12-25): TEXT did not open. The five tones were heard, but the other radio showed nothing, `DTMF C` or `DTMF 9`
 - [x] TEXT 2.0, MODULATION on TEXT, the app closed: a message shows on the main screen and is in TEXT's list (two NRFB radios with 1.0.26, the same code installed as TEXT2, 2026-12-25)
 - [ ] TEXT 2.0 as a mode, on an NRF radio: the same
-- [ ] TEXT 2.0 as a mode: the sender's message gets its `=`; a long one (two parts); three messages before TEXT is opened are all in the list, and still there after EXIT and switching the radio off and on
-- [ ] TEXT 2.0 as a mode: a message with the screen asleep; with RX TONE set, the packets are not heard and the message still comes in
+- [x] TEXT 2.0 as a mode: the sender's message shows as delivered (two NRFB radios with 1.0.26, RX TONE off, TX TONE 67.0, the same code installed as TEXT2, 2026-12-25)
+- [ ] TEXT 2.0 as a mode, used for some days: no message arrives that the sender shows as not delivered. It happened on 2026-12-25 until both radios were switched off and on. If it happens again, note what was done before and the bottom line of the receiving radio, then switch off
+- [ ] TEXT 2.0 as a mode: a long message (two parts); three messages before TEXT is opened are all in the list, and still there after EXIT and switching the radio off and on
+- [ ] TEXT 2.0 as a mode, a reply that can't be sent (TX LOCK on a band it refuses): the bottom line says why after the message
+- [ ] TEXT 2.0 as a mode, asleep (SLEEP 1 MIN): a message comes in with RX TONE off and with RX TONE set. With RX TONE set the packets are not heard
 - [ ] TEXT 2.0 as a mode: voice both ways as on FM; after PTT or a scan messages come in again; with DUAL WATCH on, the bottom line says `DW PAUSED: TEXT`; MODULATION back to FM: the radio as before
 - [ ] TEXT 2.0 as a mode: an app installed from the Apps page meanwhile works, and messages come in again after it
 - [ ] TEXT 2.0 as a mode: how much sooner the battery is empty
