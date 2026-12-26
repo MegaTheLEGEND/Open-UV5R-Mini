@@ -53,7 +53,7 @@ export const hasApp = id => !!have?.all.some(m => m.id === id);   // in the conn
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function cardText(cls, text) { const p = el('p', cls); p.append(...appText(text)); return p; }
 function msg(t, kind = '') {
-  for (const id of ['amsg', 'upmsg']) { $(id).textContent = t; $(id).className = 'msg ' + kind; }
+  for (const id of ['amsg', 'upmsg', 'fwmsg']) { $(id).textContent = t; $(id).className = 'msg ' + kind; }
   working.say(t, kind);
 }
 function log(t) { const l = $('alog'); l.textContent += t + '\n'; l.scrollTop = l.scrollHeight; working.line(t); }
@@ -219,7 +219,7 @@ function render() {
   const p = have ? pending() : { system: false, ups: [] }, ups = p.ups, free = list.filter(x => x.state === 'available');
   box.textContent = '';
   box.classList.toggle('no-radio', !have);
-  const rows = list.filter(wanted), radio = show === 'radio';
+  const rows = list.filter(wanted);
   const byName = (a, b) => a.title.localeCompare(b.title), cats = CATS.filter(c => list.some(x => x.cat === c));
   const group = (title, r, more) => {
     const h = el('div', 'app-sec'), g = el('div', 'app-rows');
@@ -234,8 +234,7 @@ function render() {
     e.onclick = () => { cat = c; show = 'all'; render(); scrollTo(0, 0); };
     return e;
   };
-  if (radio) { /* the radio's own things are below, not apps */ }
-  else if (show === 'all' && !cat && !fresh && !search.trim()) {       // the front page: a few of each, all of one a tap away
+  if (show === 'all' && !cat && !fresh && !search.trim()) {       // the front page: a few of each, all of one a tap away
     for (const c of cats) {
       const r = rows.filter(x => x.cat === c).sort(byName);
       if (r.length) group(c, r.slice(0, 3), r.length > 3 ? toCat(c, `All ${r.length} ›`) : null);
@@ -245,9 +244,8 @@ function render() {
       const r = rows.filter(x => x.cat === c).sort(byName);
       if (r.length) group(c, r);
     }
-  if (!radio && !rows.length) box.append(el('p', 'small', !version && !have ? '' : show === 'up' ? 'Nothing to update.' : 'Nothing here.'));
+  if (!rows.length) box.append(el('p', 'small', !version && !have ? '' : show === 'up' ? 'Nothing to update.' : 'Nothing here.'));
   $('a-cats').hidden = show !== 'all';
-  $('a-search').hidden = radio;
   $('a-cats').textContent = '';
   $('a-cats').append(...['', ...cats].map(c => {
     const e = toCat(c, c || 'All');
@@ -261,7 +259,7 @@ function render() {
   not.append(el('b', null, have ? String(list.filter(x => !x.mod && x.state !== 'builtin').length) : ''));
   not.onclick = () => { fresh = !fresh; render(); };
   $('a-cats').insertBefore(not, $('a-cats').children[1] || null);
-  for (const [id, t, n] of [['all', 'Apps'], ['in', 'Installed', list.filter(x => x.mod).length], ['up', 'Updates', ups.length], ['radio', 'Radio']]) {
+  for (const [id, t, n] of [['all', 'Apps'], ['in', 'Installed', list.filter(x => x.mod).length], ['up', 'Updates', ups.length]]) {
     const b = $('f-' + id);
     b.textContent = have && n != null ? `${t} (${n})` : t;
     b.setAttribute('aria-pressed', show === id);
@@ -300,6 +298,11 @@ function render() {
   $('a-every').disabled = busy;
   $('a-every').textContent = `Install others (${free.length})`;
   showNews(have ? newsOf(p) : []);
+  // the Radio tab's card
+  const release = have && index?.releases.find(r => r.sha === here()?.sha)?.tag;
+  $('r-who').textContent = !have ? 'No radio connected' : `UV-5R Mini, ${kindOf()?.toUpperCase() || 'unknown kind'}` + (have.batt >= 0 ? `, battery ${have.batt} %` : '');
+  $('r-fw').textContent = have ? `Firmware ${release || have.build}` : 'Firmware';
+  $('r-new').textContent = p.system ? 'An update is ready.' : '';
   // what waits
   const n = picked.size, adds = [...picked.values()].filter(v => v === 'add').length;
   $('a-cart').hidden = !n || !have;
@@ -688,7 +691,7 @@ export async function connected(l, restarted) {
 
 export function disconnected() { fresh = false; link = have = foreign = opts = null; $('a-optpop').close(); picked.clear(); msg(''); $('a-foreign').hidden = true; render(); }
 
-for (const id of ['all', 'in', 'up', 'radio']) $('f-' + id).addEventListener('click', () => { show = id; if (id === 'all') cat = ''; render(); scrollTo(0, 0); });
+for (const id of ['all', 'in', 'up']) $('f-' + id).addEventListener('click', () => { show = id; if (id === 'all') cat = ''; render(); scrollTo(0, 0); });
 $('a-sheet-close').addEventListener('click', () => $('a-sheet').close());
 $('a-sheet').addEventListener('click', e => { if (e.target === $('a-sheet')) $('a-sheet').close(); });   // a tap beside it
 $('a-sheet').addEventListener('close', () => { opened = null; });

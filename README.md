@@ -97,12 +97,12 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | **used on a radio** |
 | Apps added later kept in the external flash | since 1.0.8; PC- and emulator-tested only |
 | Apps with their own web page | an Open button and `!open` command, full screen pages; DECK and WEB DEMO in the apps repository. PC and emulator tested only ([docs/WEB-APPS.md](docs/WEB-APPS.md)) |
-| Radio options on the Apps page | changes the `features.mk` switches of the radio's system and sends the patch; emulator and browser tested, not on a radio |
+| Features on the web page's Radio tab | changes the `features.mk` switches of the radio's system and sends the patch; emulator and browser tested, not on a radio |
 | An app started at power-on (`APP_AtBoot`) | one app starts in the background at power-on; written, not tried on a radio |
 | Apps up to 48 KB, and apps that play sound (decoded P25 and NXDN voice) | since 1.0.10; PC- and emulator-tested only |
 | Modes from apps: MODULATION can be P25, NXDN48 or NXDN96, decoded on the main screen | since 1.0.11; emulator-tested only |
 | MODULATION can be APRS: stations and messages on the main screen, the beacon from there | new in 1.0.12; emulator-tested only |
-| Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
+| Settings and power-on picture from the web page (Radio tab) | written, tested in the emulator and the browser only |
 | Remote control from a PC over the cable or Bluetooth, also as MCP tools | **works on a radio**; not tried with a phone |
 | Clock on the screen, digital voice | to do |
 

@@ -1,7 +1,7 @@
 # Apps with a web page
 
 An app of the [apps repository](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps) can have a page of its own, shown on
-the web page's Apps, Remote control and Tools pages while the app is open on the radio.
+the web page's Apps, Remote control and Radio pages while the app is open on the radio.
 
 ## Files
 

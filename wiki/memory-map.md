@@ -68,7 +68,7 @@ The two kinds of radio differ from `0x7C000` up. The external flash is the same 
 | `0x08C000` to `0x0BDFFF` | 200 KB | Unused, kept for future | nothing of ours |
 | `0x0BE000` to `0x0BFFFF` | 8 KB | Optional 16-character channel name suffixes (reserved even when the build switch is off) | the radio, web CPS when enabled |
 | `0x0C0000` to `0x0C7FFF` | 32 KB | Power-on picture | the web page |
-| `0x0C8000` to `0x0C8FFF` | 4 KB | Channel-name font slots (two of 2048 bytes) | Tools tab |
+| `0x0C8000` to `0x0C8FFF` | 4 KB | Channel-name font slots (two of 2048 bytes) | Radio tab |
 | `0x0C9000` to `0x0C9FFF` | 4 KB | Marker for a system update waiting | an update |
 | `0x0CA000` to `0x0FFFFF` | 216 KB | **A system update waiting to be installed** | an update |
 | `0x100000` to `0x1FFFFF` | 1 MB | **Your apps**, up to 64 of them (255 sectors), each with two 4 KB data sectors (up to 4076 bytes) | the Apps page, apps |
