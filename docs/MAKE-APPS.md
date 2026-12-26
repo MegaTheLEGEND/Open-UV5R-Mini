@@ -752,7 +752,17 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
 - **Raise `APP_VERSION` with every change.** Sync offers an update when the repository's version is higher than the one in the radio.
 - A name one of the site's apps has can't be installed. Two repositories with the same name: the one added first counts.
-- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps#apps`.
+- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps`.
+
+## A button for your README
+
+A button in your README that opens the web page with your repository filled in. Nothing is added until the person presses
+Add.
+
+Type your repository in the box below and copy the result into `README.md`. The box is on the
+[wiki](https://megathelegend.github.io/Open-UV5R-Mini/wiki/make-apps.html#a-button-for-your-readme), not in the file on GitHub.
+
+<!-- add-button -->
 
 The page reads GitHub straight from the browser and keeps what it found there. It looks again once a day, or when you press Sync.
 GitHub allows 60 such requests an hour for one address; a repository takes two.

@@ -128,6 +128,20 @@ def list_html(nodes):
 BLOCK_START = re.compile(r'^(:::|#{2,4}\s|\s*[-*]\s|\s*\d+\.\s|>\s?|\||\s*```|---+\s*$|!\[[^\]]*\]\([^)]+\)\s*$)')
 
 
+ADD_BUTTON = '''<div class="gen" id="gen" hidden>
+<label for="gen-repo">Your repository</label>
+<input id="gen-repo" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="you/radio-apps">
+<p class="gen-msg" id="gen-msg" aria-live="polite"></p>
+<div id="gen-out" hidden>
+<p><a id="gen-try" target="_blank" rel="noopener"><img id="gen-pic" alt="Add app repository to Open UV-5R Mini" width="270" height="66"></a></p>
+<label for="gen-code">Put this in your README.md</label>
+<textarea id="gen-code" readonly rows="7" spellcheck="false"></textarea>
+<button type="button" id="gen-copy">Copy</button>
+</div>
+</div>
+<noscript><p>The button maker needs scripts.</p></noscript>'''
+
+
 def convert(text):
     """Markdown to (title, body html, [h2 headings])."""
     lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
@@ -138,6 +152,11 @@ def convert(text):
         s = line.strip()
 
         if not s:
+            i += 1
+            continue
+
+        if s == '<!-- add-button -->':            # docs/MAKE-APPS.md: the maker of a README button (wiki.js)
+            body.append(ADD_BUTTON)
             i += 1
             continue
 
