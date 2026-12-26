@@ -232,3 +232,15 @@ h2 { border-top-color: var(--line); }
   .side .nav { display: none; }
   .navt:checked ~ .nav, .side:has(#q:not(:placeholder-shown)) .nav { display: grid; }
 }
+
+/* the README button maker (make-apps) */
+.gen { background: var(--panel); border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+.gen[hidden], .gen [hidden] { display: none; }
+.gen label { display: block; font-weight: 600; margin-bottom: .4rem; }
+.gen input, .gen textarea { width: 100%; box-sizing: border-box; background: var(--panel-2); color: var(--ink); border: 0; border-radius: 8px;
+  padding: .65rem .8rem; font: .9rem/1.5 var(--f-mono); }
+.gen textarea { resize: vertical; white-space: pre; overflow-x: auto; }
+.gen img { max-width: 100%; height: auto; }
+.gen button { margin-top: .6rem; min-height: 2.6rem; padding: 0 1.4rem; border: 0; border-radius: 8px; background: var(--blue); color: #0c1a24;
+  font: 600 .95rem var(--f-body); cursor: pointer; }
+.gen-msg { color: var(--amber); min-height: 1.6em; margin: .3rem 0; }
