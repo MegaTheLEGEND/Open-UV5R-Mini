@@ -160,6 +160,14 @@ export function inTheWay(have, mods, removes = []) {
     : m.at < x.at + roomOf(x.size) && x.at < m.at + (m.room || roomOf(m.size))));
 }
 
+// A system from before this time (99236d6, "shelf: keep an app's data on update") erases an app's saved data when it
+// writes a newer copy over it. With a system update, such updates wait for the new system: they go after the restart.
+const KEEPS_DATA = 1798152088;          // seconds; h: the radio's commit in the site's index, null if it does not know it
+export function holdBack(have, mods, h) {
+  const held = h && h.time >= KEEPS_DATA ? [] : mods.filter(m => m.ext && have.ext.some(x => x.id === m.id));
+  return { now: mods.filter(m => !held.includes(m)), held };
+}
+
 // After MENU: the system (a patch against old's bytes if they are what the radio runs) and these modules, then a restart.
 export async function install(link, have, c, o) {
   try { return await put(link, have, c, o); } catch (e) {

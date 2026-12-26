@@ -559,6 +559,32 @@ Ours: `FLASH_DropCache` in `src/driver/flash.c`. Not tried on a radio yet.
 | RF supply (VDC13) | stock's clock start-up (`sub_01E699A6`) sets P33 `P3_ANA_CON6` bits 0-2 (VDC13_VOL_SEL) to 7 = 1.40 V and `P3_ANA_CON9` bits 0-3 (SYSVDD) to 7, later raised with the CPU clock (table at `0x01E69D5E`: 7, 8, 10, 14). The bootloader leaves VDC13 at 3 = 1.20 V (our radio read `P3_ANA_CON6` = 0x0B, `CON9` = 0x19). Setting 1.40 V live: a local station's RSSI -40 → -32, pilot 19 → 24 dB over the floor, clicks halved. `WLDO06_EN` (`P3_ANA_CON1` bit 3, off) made no clear difference |
 | RDS | present on a local station (RSSI -37): a pilot-locked BPSK carrier at 57 kHz with the carrier suppressed (squared-signal lock 0.14-0.23 against 0.02 noise, no tone). Too weak to decode bits in 2.2 s captures (about -5 dB in its band); needs a stronger signal or better antenna. Capture: the 57 kHz band mixed down on the radio (oscillator, CIC2 / 128 to 4.7 kHz complex), decoded on the PC with `tools/rds_decode.py` |
 
+#### NRFB V0.05 HW1.7: FM SEEK (2026-12-25)
+
+Compared the supplied V0.05 app (SHA-256 9fe111ce6b28aec6bad86f8e73b07c261254c0c4a0d92dad82c1ffd64181f4df)
+with BR23 SDK fdc018de81629e21e594d677cf05f87d288be0f0. The V0.05 driver table at 0x01E00674 names
+fm_inside. Its tuning wrapper at 0x01E3DE4C scales 10 kHz to kHz and calls 0x02003950.
+
+- Stock start (0x01E4B718, 0x01E4B932) sets scan state nonzero, calls the equivalent of
+  fm_inside_trim(origin) and schedules the first probe with argument 20. The seek callback at
+  0x01E4C810 increments/decrements 100 kHz in 87.5–108 MHz, sets the scan origin at a band wrap
+  (0x01E4C846/0x01E4C860), stops on a nonzero detector return or a complete loop, and clears scan state.
+- The stock status getter 0x01E3DE3E returns the scan byte from its FM context. The RAM detector
+  calls it at 0x02003C14 and either updates adjacent-channel history or clears it. The SDK
+  fm_scan_channal_cnr has the same structure. Its status also selects cached CNR/RSSI readings.
+- The two IF probes each make ten ADC_CON samples (0x0200398C–0x02003BAC). The power/noise averages
+  discard both extrema; CNR and the average 11-bit counter are checked in both IFs. The configured
+  counter window is 400–600, CNR 2, IF mode 3; 96/108 MHz have special CNR offsets. Scan mode
+  adds comparisons against earlier power/noise and an origin-dependent exception, not just RSSI.
+  Stock and Open use the same four IO-control initialization calls (V0.05 0x01E3D1D8–0x01E3D216).
+- Stock waits via 0x01E3D150 (tick-based) and 0x01E3CD2C (busy loop). SDK fm_scan_channal_cnr
+  has 22 delay_2ms(1) calls across the two IF probes, nominally 44 ms before other overhead;
+  the glue calls SYSTEM_DelayMs. No RF hardware timing measured. The stock scheduling argument
+  20 is not an observed 20 ms pause.
+- Ours (`FMRX_Seek`) sets the scan status only around each probe and saves the origin, without stock's initial AGC trim
+  (the SDK's `fm_init` already calls `fm_agc`). Thresholds and scan range are as before. Reported working on one NRFB
+  V0.05 HW1.7 radio (2026-12-25), where without the status no station was found. Not tried on NRF.
+
 #### FM receiver: what our FM radio is built on (2026-11-24)
 
 | What | Found |

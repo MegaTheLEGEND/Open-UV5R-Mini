@@ -302,12 +302,15 @@ static bool display_load(void)
 {
 	uint8_t r[3] = {0};
 	unsigned flags = 0, kept = 0;
-	bool dirty = false;
+	bool dirty = false, chosen;
 
 	if (gAppsFlashOk)
 		EXTFLASH_Read(MODE_REC + 29u, r, sizeof r);
-	if (r[2] == 'D' && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
+	chosen = r[2] == 'D';
+	if (chosen && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
 		flags = r[0];
+	else if (!chosen)
+		flags = 3;                           /* never chosen: NAME + FREQ on both sides */
 	for (unsigned side = 0; side < 2; side++) {
 		uint8_t raw = gStock.raw[side ? SET_DISP_B : SET_DISP_A];
 		uint8_t mode = raw == 0u && (flags & (1u << side)) ? 3u : raw;
@@ -316,7 +319,7 @@ static bool display_load(void)
 			kept |= 1u << side;
 		dirty = dirty || raw > 2u;
 	}
-	return dirty || kept != flags;
+	return dirty || (chosen && kept != flags);    /* the default is not something to save */
 }
 
 /* a mode app's modes: how many (1 to 4), each name copied to names[i] (13 bytes each) if names */
@@ -649,13 +652,15 @@ static void since_text(UiSide_t *u, uint32_t freq, int ch)
 	*p = 0;
 }
 
-static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, const char *name)
+static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, const char *name, bool sending)
 {
 	char b[8], t[8];
 	ToneKind_t rk = TONE_Kind(vf->rx_tone), tk = TONE_Kind(vf->tx_tone);
 	uint8_t dm = s_display[n];   /* saved: 0 name, 1 frequency, 2 number, 3 name + freq */
 
-	u->freq = vf->freq;
+	/* a memory channel that sends somewhere else: while it sends, the screen shows where (green) */
+	u->tx_shown = sending && mr && vf->tx_freq && vf->tx_freq != vf->freq;
+	u->freq = u->tx_shown ? vf->tx_freq : vf->freq;
 	u->label[0] = u->big[0] = 0;
 	u->channel_name = mr && ch >= 0 && (dm == 0 || dm == 3) && name[0];
 	u->name_freq = mr && ch >= 0 && dm == 3;
@@ -675,7 +680,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 		else if (dm == 0 && name[0]) {
 			/* the name is the big text, so the small line gives the number and frequency: "005 145.520" (MHz,
 			 * trailing zeros dropped down to 3 decimals; 12 characters at most) */
-			uint32_t f = vf->freq, frac = f % 100000u;
+			uint32_t f = u->freq, frac = f % 100000u;
 			char *q = u->label;
 			const char *d2 = UI_FormatDec(b, (uint32_t)ch + 1, 3);
 			int dec = 5;
@@ -699,7 +704,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 			*q = 0;
 			copy_text(u->big, name, sizeof u->big);
 		}
-		if (zone_of(n)) {                /* in a zone: the number and the zone's name, "005 REPEATER" */
+		if (zone_of(n) && !(u->tx_shown && dm == 0 && name[0])) {   /* in a zone: the number and the zone's name, "005 REPEATER" */
 			char z[ZONES_NAME_LEN + 1u];
 			const char *d3 = UI_FormatDec(b, (uint32_t)ch + 1, 3);
 			char *q = u->label;
@@ -895,8 +900,12 @@ static void main_view(UiMain_t *v)
 	char b[12];
 
 	/* while dual watch looks at the other side, gVfo is that side's; the active side is in s_side[] */
-	side_view(&v->side[s_active], s_active, s_peek ? &s_side[s_active].vfo : &gVfo, s_mr, s_ch, s_ch_name);
-	side_view(&v->side[other], other, &o->vfo, o->mr, o->ch, o->name);
+	side_view(&v->side[s_active], s_active, s_peek ? &s_side[s_active].vfo : &gVfo, s_mr, s_ch, s_ch_name,
+	          st == RADIO_TX && tuned == s_active);
+	if (st == RADIO_TX && tuned == other)
+		side_view(&v->side[other], other, &gVfo, o->mr, o->ch, o->name, true);
+	else
+		side_view(&v->side[other], other, &o->vfo, o->mr, o->ch, o->name, false);
 	for (unsigned i = 0; RADIO_IsOff() && i < 2u; i++) {   /* safe mode: said where the frequencies were */
 		UiSide_t *u = &v->side[i];
 		copy_text(u->big, TR_SAFE_MODE, sizeof u->big);
@@ -1590,7 +1599,7 @@ static void scan_range_set(bool low, uint32_t mhz);
 static const char *const L_MOD[] = { "AUTO", "FM", "AM", "USB" };
 static const char *const L_TSAVE[] = { "RX+TX", "RX", "TX" };
 static const char *const L_SCANMODE[] = { TR_TIME, TR_CARRIER, TR_SEARCH };
-static const char *const L_AB[] = { "A", "B" };
+static const char *const L_AB[] = { TR_SIDE_A, TR_SIDE_B };
 static const char *const L_MEM[] = { "VFO", TR_CHANNELS };
 static const char *const L_BW[] = { TR_WIDE, TR_NARROW, TR_BROADCAST };
 static const char *const L_SHIFT[] = { TR_OFF, "+", "-" };
@@ -4462,7 +4471,7 @@ static bool splash(void)
 static void start_from_stock(void)
 {
 	SETTINGS_Defaults();
-	s_display[0] = s_display[1] = 0;
+	s_display[0] = s_display[1] = 3;        /* NAME + FREQ */
 	s_active = 0;
 	side_save();                            /* without stock settings both sides start as the default VFO */
 	s_side[1] = s_side[0];
@@ -4891,6 +4900,24 @@ void APP_Init(void)
 #endif
 }
 
+/* The panel follows the backlight (Sean, 2026-12-18: people say the battery dies fast). With the backlight off nobody sees the
+ * screen, so no bytes go to it (ST7735S_Hold: the draws still run, the remote control's text and picture still see them), and
+ * after DARK_PANEL_MS the panel itself sleeps. When the light comes back the panel wakes (120 ms, only if it slept) and the
+ * screen is drawn whole again. The radio's own sleep mode holds and sleeps the panel too: this only gives it back. */
+#define DARK_PANEL_MS 5000u
+static uint16_t s_dark_ms;
+static bool     s_sleep_warn;      /* the last seconds before sleep: the light blinks, so the panel is not put to sleep */
+
+static void lcd_unhold(void)
+{
+	s_dark_ms = 0;
+	if (ST7735S_Held()) {
+		ST7735S_Hold(false);
+		ST7735S_Sleep(false);            /* wakes it before the light comes */
+		s_redraw = true;
+	}
+}
+
 /* Backlight as the stock setting 0x03: 0 always on, 1-4 = 5/10/15/20 s after the last key, PTT or signal, as stock;
  * 5-8 = 30 s, 1, 2 and 5 min, ours (CHIRP shows those as always on). */
 static void light_wake(void)
@@ -4898,6 +4925,7 @@ static void light_wake(void)
 	s_light_ms = 0;
 	if (!s_light_on) {
 		s_light_on = true;
+		lcd_unhold();
 		BACKLIGHT_Set(true);
 	}
 }
@@ -4912,6 +4940,19 @@ static void light_tick(void)
 		s_light_on = false;
 		BACKLIGHT_FadeOut();
 	}
+}
+
+static void lcd_follow(void)
+{
+	if (!BACKLIGHT_Dark()) {
+		lcd_unhold();
+		return;
+	}
+	ST7735S_Hold(true);
+	if (s_dark_ms < DARK_PANEL_MS)
+		s_dark_ms = (uint16_t)(s_dark_ms + APP_TICK_MS);
+	else if (!s_sleep_warn)
+		ST7735S_Sleep(true);
 }
 
 /* Transmit refusals from the stock settings: busy lockout in VFO mode (0x0F) refuses PTT while a signal is
@@ -5280,13 +5321,26 @@ void APP_Notify(void)
 		s_news = s_bg;
 }
 
+/* Awake, the CPU may stop between two ticks (system.h gSystemRest = 2: the tick stays 2 ms, the time is waited out with the
+ * core's idle instruction and not in a loop). Not while: an idle hook runs between ticks (the FM radio's RDS, broadcast
+ * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), or
+ * Bluetooth is on (its stack runs from interrupts at its own clock). */
+static bool awake_rest_ok(void)
+{
+	return !gSystemIdle && !UPD_Busy() && !RF_SessionActive() && SYSTEM_TicksPerSec() == 375000u && PERF_Level() == 0u
+#if BT_LE_ENABLE
+	       && !BTLE_IsOn()
+#endif
+	       ;
+}
+
 /* busy: something that keeps the radio awake (a key down, PTT, transmit, an open squelch, scanning, typing) */
 static void sleep_tick(bool busy)
 {
 	uint32_t limit = (uint32_t)SLEEP_S[s_sleep_set < SLEEP_N ? s_sleep_set : SLEEP_DEFAULT] * 1000u;
 	uint8_t bs = s_bsave < 4 ? BSAVE_OFF[s_bsave] : 0;
 
-	gSystemRest = false;
+	gSystemRest = awake_rest_ok() ? 2u : 0u;
 	if (busy) {
 		if (s_awake_blink) {
 			s_awake_blink = false;
@@ -5343,8 +5397,10 @@ static void sleep_tick(bool busy)
 		s_idle_sleep_ms += APP_TICK_MS;
 	if (s_by_signal && (!limit || limit > SLEEP_AGAIN_MS))
 		limit = SLEEP_AGAIN_MS;          /* also after SLEEP NOW with SLEEP off */
+	s_sleep_warn = false;
 	if (limit) {
 		if (!s_by_signal && s_idle_sleep_ms + SLEEP_WARN_MS >= limit && s_idle_sleep_ms < limit) {
+			s_sleep_warn = true;
 			/* the last 10 s: the backlight on for 0.5 s every 2 s (as F4HWN) */
 			BACKLIGHT_Set((limit - s_idle_sleep_ms) % 2000u >= 1500u);
 			s_light_on = false;          /* a key then lights it again (light_wake) */
@@ -5707,7 +5763,7 @@ static void call_show(void)
 	const char *n = s_peek ? o->name : s_ch_name;
 	char b[12], *p = u->call;
 
-	*p++ = (char)('A' + (s_active ^ (s_peek ? 1u : 0u)));
+	*p++ = *((s_active ^ (s_peek ? 1u : 0u)) ? TR_SIDE_B : TR_SIDE_A);
 	*p++ = ':';
 	*p++ = ' ';
 	if (!(mr && n[0])) {
@@ -6213,6 +6269,7 @@ void APP_Tick(void)
 	BACKLIGHT_Refresh(APP_TICK_MS);
 	if (UPD_KeepsLight())
 		light_wake();
+	lcd_follow();
 	if (ptt)
 		SCAN_Stop();
 	else
@@ -6974,6 +7031,32 @@ void APP_ThemeChanged(void) { s_redraw = true; }
 
 #if MON_ENABLE
 void APP_MonRedraw(void) { s_redraw = true; }
+
+/* !open NAME from the web page (app/monitor.h) */
+bool APP_MonOpen(const char *name)
+{
+	ModRow_t r;
+
+	if (RADIO_State() == RADIO_TX || RADIO_IsOff() || UPD_Busy())
+		return false;
+	for (int i = 0; MODULES_Row(i, &r); i++) {
+		unsigned k = 0;
+
+		while (name[k] && r.name[k] == name[k])
+			k++;
+		if (name[k] || r.name[k])
+			continue;
+		if (s_app && MODULES_Id(s_app) == r.id)
+			return true;
+		if (s_app)
+			app_close(APPS_EXIT);
+		app_open(r.def);
+		sleep_wake();
+		light_wake();
+		return s_app != 0;
+	}
+	return false;
+}
 
 /* !state on the cable (app/monitor.h) */
 void APP_MonState(char *out, unsigned max)

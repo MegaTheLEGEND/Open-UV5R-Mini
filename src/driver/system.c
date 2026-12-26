@@ -39,7 +39,7 @@ void (*gSystemIdle)(void);
 #define T3_PRD REG32(0x001E0708u)
 #define IRQ_TIMER3 7
 #define REST_MAGIC 0x52455354u
-bool gSystemRest;
+uint8_t gSystemRest;
 static volatile uint32_t s_rest_mark __attribute__((section(".ram2.rest")));   /* REST_MAGIC while the CPU is stopped */
 static bool s_rest_bad, s_rest_irq;
 
@@ -57,11 +57,18 @@ static void rest(uint32_t until)
 		IRQ_InitKeep();
 	s_rest_irq = true;
 	T3_CON = 1u << 14;
-	T3_CNT = 0;
-	T3_PRD = T2_TICKS_PER_SEC / 100u;
-	T3_CON = 1u << 0 | 2u << 2 | 3u << 4;
 	IRQ_Request(IRQ_TIMER3, 3, timer3_irq);
-	while ((int32_t)(SYSTEM_Ms() - until) < 0) {
+	for (;;) {
+		uint32_t left = until - SYSTEM_Ms();
+
+		if ((int32_t)left <= 0)
+			break;
+		if (left > 10u)
+			left = 10u;                  /* the timer's interrupt ends the idle: no later than the end of the wait */
+		T3_CON = 1u << 14;
+		T3_CNT = 0;
+		T3_PRD = T2_TICKS_PER_SEC / 1000u * left;
+		T3_CON = 1u << 0 | 2u << 2 | 3u << 4;
 		SYSTEM_WatchdogClear();
 		s_rest_mark = REST_MAGIC;
 		if (!was)

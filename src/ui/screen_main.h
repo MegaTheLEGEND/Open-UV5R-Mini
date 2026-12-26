@@ -27,7 +27,8 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 #define UI_MIC_SEGS   12   /* segments of the microphone meter on the bottom line while transmitting */
 
 typedef struct {
-	uint32_t freq;          /* receive frequency, 10 Hz units */
+	uint32_t freq;          /* the frequency shown, 10 Hz units: receive, or transmit with tx_shown */
+	bool     tx_shown;      /* transmitting with an offset or split: freq is the transmit one, in green */
 	char     big[CHANNEL_NAME_MAX + 1u];       /* shown instead of the frequency when set (channel name or number) */
 	char     label[13];     /* small text by the badge: channel name or "CH-012"; "" shows "VFO" */
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */

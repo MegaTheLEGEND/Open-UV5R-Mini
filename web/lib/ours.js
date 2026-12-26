@@ -52,8 +52,11 @@ export async function newerOurs(site, now = Date.now(), get = (u, o) => fetch(u,
   } catch { return null; }
 }
 
-// the version of the market to take one from: the newest whose apps the radio's system runs
-export const shelfVersion = (market, have) => market?.versions.find(v => v.extra && (!have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF)))) || null;
+// the version of the market to take one from: the newest whose apps the radio's system runs. The market has only the
+// newest ones; a radio on an older version (have.sha, its commit) gets one with nothing ready-built: compiled here
+export const shelfVersion = (market, have) => market?.versions.find(v => v.extra && (!have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF))))
+  || liveVersion(have);
+const liveVersion = have => have?.sha ? { sha: have.sha, api: have.api, extra: [], live: true } : null;
 export const builtOf = (version, app) => version?.extra?.find(x => x.name === app.name && x.sum === app.sum) || null;
 
 // The site's built one, for this radio; null: there is none of this source
@@ -72,9 +75,23 @@ export function ourRows(apps, market, have) {
   const v = shelfVersion(market, have);
   return apps.map(a => {
     const mod = have?.all.find(m => m.name === a.name && m.ext) || have?.all.find(m => m.name === a.name) || null, built = builtOf(v, a);
-    const missing = !built && v?.extra?.every(x => x.name !== a.name) && !a.fresh;     // this version can't have it (APP_NEEDS)
+    const missing = !built && !v?.live && v?.extra?.every(x => x.name !== a.name) && !a.fresh;     // this version can't have it (APP_NEEDS)
     const can = !!v && !missing && (!have || !!have.shelf), move = can && !!mod && !mod.ext;
     return { ...a, id: 'o:' + a.name, ours: true, img: null, mod, move, app: { id: mod?.id || 0, ver: a.ver, size: built?.size || mod?.size || 0, crc: a.sum },
       state: !have ? 'available' : mod ? (can && (move || mod.ver < a.ver) ? 'update' : 'installed') : can ? 'available' : 'old' };
   });
+}
+
+// One of ours that other people's repositories have too, by name: one card, with a choice of whose to install.
+// others: [{key, label, app}] (lib/repos.js apps); pick: the chosen key, '' ours; from: whose was last sent to the radio.
+export function withSource(x, others, pick, from) {
+  if (!others.length) return x;
+  const s = others.find(o => o.key === pick), key = s ? s.key : '';
+  const out = { ...x, source: key, sources: [{ key: '', label: 'Open UV-5R Mini' }, ...others.map(o => ({ key: o.key, label: o.label }))],
+    swap: !!x.mod && key !== (from || '') };
+  if (!s) return out;
+  const a = s.app;
+  return { ...out, theirs: true, label: s.label, code: a.code, author: a.author, text: a.about, warn: s.warn || '',
+    app: { ...x.app, ver: a.ver, size: x.mod?.size || 0, crc: a.sum },
+    state: !x.mod || x.state === 'old' ? x.state : x.mod.ver < a.ver || x.move ? 'update' : 'installed' };
 }

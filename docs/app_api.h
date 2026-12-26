@@ -283,7 +283,7 @@ bool AUDIO_On(void);   /* frozen */
 /* ==== app/battery.h ==== */
 uint8_t BATTERY_Raw(void);                 /* the stock 8-bit value, 0 if none */   /* frozen */
 uint16_t BATTERY_Millivolts(void);         /* smoothed, 0 if none */   /* frozen */
-uint8_t BATTERY_Percent(void);            /* 0..100 from the calibrated thresholds (battery.c) */
+uint8_t BATTERY_Percent(void);            /* 0..100 from a Li-ion discharge curve, the learned full voltage as 100 % (battery.c) */
 
 /* ==== app/bcast.h ==== */
 void BCAST_ClockCheck(void);   /* frozen */
@@ -467,6 +467,7 @@ void     FMRX_Mirror(FmrxMirror_t f);
  * power switch, so it is switched off rather than freezing the radio */
 bool     FMRX_TooFast(void);   /* frozen */
 bool     FMRX_Tune(uint32_t khz);       /* true: the library thinks a station is there */   /* frozen */
+bool     FMRX_Seek(uint32_t khz, uint32_t origin); /* FMRX_Tune as one step of a station search */   /* frozen */
 int      FMRX_Rssi(void);               /* the library's level, as it gives it */   /* frozen */
 bool     FMRX_Stereo(void);   /* frozen */
 void     FMRX_SetVolume(uint8_t v);     /* 0..15 */   /* frozen */

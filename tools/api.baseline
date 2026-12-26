@@ -227,6 +227,7 @@ fn BT_HciSend
 fn BT_ClassicLink
 fn FMRX_Mirror
 fn APP_AtBoot
+fn FMRX_Seek
 var gAppTickMs 4 125
 var gAppsUptimeMs 4 125
 var gAppsTune 4 125
@@ -283,4 +284,4 @@ table SYS_FEATURE_LAUNCH 8 1 2 12 size rev open read
 table SYS_FEATURE_MEMORY 9 1 2 12 size rev save remove
 table SYS_FEATURE_ZONE 10 1 2 12 size rev get set
 table SYS_FEATURE_THEME 11 3 8 36 size rev get set reset font_get font_set font_info sysfont_get sysfont_set
-table SYS_FEATURE_MENU 12 1 11 48 size rev sections row get option put scan scanning is_home keylock monitor open
+table SYS_FEATURE_MENU 12 2 12 52 size rev sections row get option put scan scanning is_home keylock monitor open dtmf

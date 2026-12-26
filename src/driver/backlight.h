@@ -17,6 +17,8 @@ void BACKLIGHT_AppEnd(void);
 /* Dims from the level now to off over 3/4 s, stepped by BACKLIGHT_Refresh; any BACKLIGHT_Set ends it. */
 void BACKLIGHT_FadeOut(void);
 bool BACKLIGHT_Fading(void);
+/* Off for good: not lit at any level and not fading out (the main loop holds the panel then). */
+bool BACKLIGHT_Dark(void);
 /* Call every tick with the tick's length: steps a fade, applies a changed level, and restores the PWM if anything
  * disturbed it. */
 void BACKLIGHT_Refresh(uint16_t ms);

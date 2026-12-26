@@ -50,7 +50,8 @@ else is needed, and nothing here is generated: the HTML is built each time.
 
 ## Pages made from other files
 
-Do not add `make-apps.md` or `app-api.md` here. The first is `docs/MAKE-APPS.md`. The second is made from
+Do not add `make-apps.md`, `web-apps.md` or `app-api.md` here. The first two are `docs/MAKE-APPS.md` and
+`docs/WEB-APPS.md`. The last is made from
 `docs/app_api.h`, which `python tools/mkappapi.py` writes from the headers (`make check` fails when it is stale).
 
 ## Versions

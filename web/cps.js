@@ -12,7 +12,7 @@ import { working } from './lib/working.js';
 
 const $ = id => document.getElementById(id);
 const WORK = 'cps.work';
-const PANES = ['channels', 'zones', 'settings', 'dtmf', 'vfo', 'radio', 'file'];
+const PANES = ['channels', 'zones', 'settings', 'dtmf', 'vfo', 'file'];
 const ROW_LIMIT = 400;
 
 const state = {
@@ -722,7 +722,7 @@ function buildFilePane() {
 }
 
 function wireBar() {
-  const has = !!navigator.serial;
+  const has = !!(navigator.serial || navigator.bluetooth);   // the page's link is either
   $('cps-noserial').hidden = has;
   $('cps-read').addEventListener('click', readRadio);
   $('cps-write').addEventListener('click', writeRadio);

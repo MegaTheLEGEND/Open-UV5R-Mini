@@ -11,6 +11,12 @@
 #include "ui/font.h"
 #include "ui/font6x6.h"
 
+#if UI_LANGUAGE == 5            /* the second side is Be in Russian; A looks the same */
+#define ICON_SIDE_2 ICON_SIDE_BE
+#else
+#define ICON_SIDE_2 ICON_SIDE_B
+#endif
+
 #define BAR_H     11u
 #define PANEL_Y0  13u
 #define PANEL_H   48u
@@ -159,6 +165,8 @@ static void draw_ago(const UiSide_t *s, uint8_t y)
 
 static uint16_t freq_color(const UiSide_t *s, bool active)
 {
+	if (s->tx_shown && !s->big[0])       /* the big line is the frequency */
+		return COLOR_RX;
 	if (s->state == UI_STATE_TX)
 		return COLOR_TX;
 	if (s->state == UI_STATE_RX)
@@ -285,7 +293,7 @@ static void draw_scan(const UiMain_t *v, uint8_t n, bool full)
 	uint8_t detail = v->single ? 43u : 26u, progress = v->single ? 72u : 40u;
 	char b[12], count[8];
 	if (full) {
-		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), COLOR_ACCENT, COLOR_BG);
+		UI_DrawIcon(n ? &ICON_SIDE_2 : &ICON_SIDE_A, 2, (uint8_t)(y + 1), COLOR_ACCENT, COLOR_BG);
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, COLOR_ACCENT);
 		UI_PrintWindow9x12(TR_SCANNING, 10, (uint8_t)(y + (v->single ? 23u : 12u)), 72, 0, COLOR_TEXT, COLOR_BG);
@@ -375,16 +383,18 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 	}
 
 	if (full || active != was) {
-		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), active ? COLOR_ACCENT : COLOR_DIM, COLOR_BG);
+		UI_DrawIcon(n ? &ICON_SIDE_2 : &ICON_SIDE_A, 2, (uint8_t)(y + 1), active ? COLOR_ACCENT : COLOR_DIM, COLOR_BG);
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, active ? COLOR_ACCENT : COLOR_BAR);
 	}
-	if (full || active != was || layout_changed || differ(s->label, o->label)) {
+	if (full || active != was || layout_changed || differ(s->label, o->label)
+	    || s->tx_shown != o->tx_shown) {
 		if (s->name_freq) {
 			ST7735S_FillRect(14, (uint8_t)(y + 2), 72, 8, COLOR_BG);
 			UI_PrintString6x6(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 3), COLOR_DIM, COLOR_BG);
 		} else
-		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2), active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
+		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2),
+		               s->tx_shown && s->channel_name ? COLOR_RX : active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
 	}
 	bool a = ago(s), changed = full || a != ago(o);
 	if (changed)
@@ -423,7 +433,8 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			if (font) UFONT_Print(s->big, bx, (uint8_t)(y + ny), freq_color(s, active), COLOR_BG, 12);
 			else UI_PrintWindow9x12(s->big, bx, (uint8_t)(y + ny), (uint8_t)(LCD_WIDTH - bx), 0, freq_color(s, active), COLOR_BG);
 #endif
-			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + height + 2), COLOR_DIM, COLOR_BG);
+			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + height + 2),
+			                  s->tx_shown ? COLOR_RX : COLOR_DIM, COLOR_BG);
 		}
 	} else if (typing) {
 		if (!full && !typed && (o->rx_only

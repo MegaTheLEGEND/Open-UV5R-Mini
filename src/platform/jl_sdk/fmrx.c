@@ -23,6 +23,8 @@ extern void          fm_inside_on(void);
 extern void          fm_inside_off(void);
 extern unsigned char fm_inside_freq_set(unsigned khz);    /* stock: its 10 kHz value times 10 */
 extern int           fm_inside_rssi_read(void);
+extern void          save_scan_freq_org(uint32_t khz);
+extern void          FMGLUE_ScanStatus(bool active);
 extern int           fm_inside_st_read(void);
 
 /* ---- JieLi's DAC driver */
@@ -1469,6 +1471,21 @@ bool FMRX_Tune(uint32_t khz)
 	bool found = fm_inside_freq_set(khz) != 0;
 
 	RDS_Reset(0);                        /* a new station: decode from scratch */
+	return found;
+}
+
+/* The library tells a station from noise only while it is told that a scan is running (get_fm_scan_status, fm_glue.c): it
+ * then compares with the channels probed before, from the scan's origin. An origin of 0 goes on with the scan. */
+bool FMRX_Seek(uint32_t khz, uint32_t origin)
+{
+	if (!s_open || !(s_mode & FMRX_RX) || khz < FMRX_MIN_KHZ || khz > FMRX_MAX_KHZ)
+		return false;
+	if (origin)
+		save_scan_freq_org(origin);
+	FMGLUE_ScanStatus(true);
+	bool found = fm_inside_freq_set(khz) != 0;
+	FMGLUE_ScanStatus(false);
+	RDS_Reset(0);
 	return found;
 }
 

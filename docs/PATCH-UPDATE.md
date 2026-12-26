@@ -9,10 +9,11 @@ emulator only. What is left to try: [testing.md](../testing.md).
 
 ## Changing switches
 
-On the Apps page, under System, **Radio options** shows the `features.mk` switches of the chosen version, ticked as the
-radio was built (from the code in its build name, or this browser's own build of it). **Save and send** builds that
-version with the choices and sends what changed, as Update system does. It lists what the flash page's Features
-section lists (`web/lib/switches.js` draws both); apps are added and removed on the Apps page itself.
+On the Apps page, under Radio, **Radio options** shows the `features.mk` switches of the chosen version, ticked as the
+radio was built (from the code in its build name, or this browser's own build of it). If the page cannot tell how the
+radio was built, it warns and shows the defaults; check them all. **Save and send** builds that version with the choices
+and sends what changed, as Update system does. It lists what the flash page's Features section lists
+(`web/lib/switches.js` draws both); apps are added and removed on the Apps page itself.
 
 ## The image's parts
 
@@ -62,9 +63,9 @@ flash keeps room for the system and new built-in apps. (Sean asked, 2026-11-30.)
 | --- | --- |
 | Where | `0x100000`–`0x200000`, 4 KB sectors. Blank on the radio whose dump was looked at; if it isn't, the radio says `memory in use` and leaves it alone until its owner erases it (below) |
 | First sector | `UV5R-MINI APPS1`: it is ours |
-| An app | whole sectors: a page with its header (`ShelfHead_t`, written last, with a CRC), then the image as a module |
-| How many | 32, 1020 KB |
-| Kept for other things | `0xC9000`–`0x100000`, 220 KB, for data of features to come |
+| An app | whole sectors: a page with its header (`ShelfHead_t`, written last, with a CRC), then the image as a module, then two 4 KB data sectors for its own record (up to 4076 bytes, `SYS_FEATURE_STORE` revision 2) |
+| How many | up to 64, 1020 KB (255 sectors) |
+| System patch stage | `0xC9000`–`0x100000`: a 4 KB marker, then the 216 KB stage (see the table above) | an update |
 
 **An area that isn't ours.** Another firmware can leave data there. One NRFB radio had 30 sectors of it (2026-12-21): another
 firmware's overlay modules (`OVL2` at the start of each, 32 KB apart from `0x140000`), and its settings and FM presets near
@@ -125,7 +126,7 @@ the big slot while no patch needs it. An app can run from any of them.
 **A whole system must fit the stage.** A system patch that can't build on the radio's old system carries all of it, deflated. In 1.0.19 that grew past the 140 KB stage, so TASK MANAGER became a module of the main flash (`app/taskman.c`, id 40; its system part is `app/tasksys.c`) and more files are built with `-Oz` (the Makefile's `SMALL`). `tests/updater_host.py` checks it. **2026-12-05: over again** — the whole system deflates to 147,231 bytes in a release build (147,597 with the debug switches) against the 143,360-byte stage, so a radio running an unknown build needs the full cable update. A patch from the image a radio ran a day earlier was 25,115 bytes and fits.
 
 **The page rebuilds the system it is patching.** The pages kept the images this browser built (`web/lib/buildcache.js`) and nothing else, so a radio flashed elsewhere (a release, another browser) had to be sent the whole system, and the full cable update was the only way in. `runningSystem()` (`web/apps.js`) now builds the version the radio's build name names, with that version's `features.mk`, and uses it as the base when its system checksum is the one the radio reports. The same sources and compiler stand behind a page-built and a rebuilt image, so the two agree; a dirty build, another switch set or anything the site cannot name still falls back to the whole system. A page build is named after both, `v1.0.21-web-4f2a9c1d` (versions.js `buildName`), the last part the compiler's id: a radio built by a compiler this site does not publish says so in its name, and `runningSystem()` then says which one it is missing instead of building a near-copy that cannot be patched. The name is part of the image (`gSysBuild`, the `.syshead.build` section), so the rebuild is built with the radio's own name, not today's: a radio flashed before names carried the compiler (`v1.0.21-web`) is rebuilt as `v1.0.21-web`, or the one string would change the checksum (d80b348: `d80b348-web` is `FB692963`, `d80b348-web-9269a36c` is `83062D51`). Measured 2026-12-05: v1.0.21 to the newest commit is a 30,138-byte patch against the 143,360-byte stage (51 sectors, every one of them changed).
-The name also carries the switches, `-c<hex>`: one bit per switch in `features.mk` order, two for `REGION`, three for `UI_LANGUAGE`, each the value the build was given (the default when it was not changed) (`web/lib/cfg.js`; the Makefile computes the same code in `CFG_HEX`, so a build made with `make` names its switches too). A radio flashed from another browser or another computer is therefore rebuilt with its own switch values, not this page's defaults. A radio whose name predates the code (`v1.0.21-web`) still falls back to the version's `features.mk`.
+The name also carries the switches, `-c<hex>`: one bit per switch in `features.mk` order, two for `REGION`, `UI_LANGUAGE_BITS` for `UI_LANGUAGE` (3 in a version without that line), each the value the build was given (the default when it was not changed) (`web/lib/cfg.js`; the Makefile computes the same code in `CFG_HEX`, so a build made with `make` names its switches too). A radio flashed from another browser or another computer is therefore rebuilt with its own switch values, not this page's defaults. A radio whose name predates the code (`v1.0.21-web`) still falls back to the version's `features.mk`.
 
 ### When the whole system won't fit
 
