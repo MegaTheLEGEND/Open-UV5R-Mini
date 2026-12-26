@@ -751,7 +751,9 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
 - **Raise `APP_VERSION` with every change.** Sync offers an update when the repository's version is higher than the one in the radio.
-- A name one of the site's apps has can't be installed. Two repositories with the same name: the one added first counts.
+- There is one card for each name. If your app has the name of one of the site's apps, that app's card gets a **Source**
+  list on the Apps page, where the person can pick yours. A built-in app's name can't be used. Two repositories with the same
+  name share one card with the same list.
 - A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps`.
 
 ## A button for your README

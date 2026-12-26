@@ -6,7 +6,7 @@ import { APPS, appPicture, appAuthor } from './lib/appinfo.js';
 import { OURS, RF_WARN } from './lib/ours.js';
 import { rfOf, warnOf } from './lib/userapp.js';
 import { verText } from './lib/patch.js';
-import { installOwn, removeOwn, radioApps, radioHave, ourNames, marketVersion, chooseNewer } from './apps.js';
+import { installOwn, removeOwn, radioApps, radioHave, ourNames, marketVersion, chooseNewer, setOthers, chosenSource, chooseSource } from './apps.js';
 
 const $ = id => document.getElementById(id);
 const STORE = 'uv5r-repos';                         // [{repo, sha, date, at, apps, skipped, error}]
@@ -26,6 +26,7 @@ async function run(fn) {
   busy = true; render();
   try { await fn(); } catch (e) { msg('Not done: ' + e.message, 'bad'); log('Not done: ' + e.message); }
   busy = false; $('sr-bar').hidden = true; render();
+  document.dispatchEvent(new Event('repos-changed'));
 }
 
 // --- the repositories
@@ -63,20 +64,25 @@ function drop(s) {
   if (!confirm(`Take ${repoName(s.repo)} off this page? Its apps stay in the radio.`)) return;
   list = list.filter(x => x !== s);
   save(); msg(''); render();
+  document.dispatchEvent(new Event('repos-changed'));
 }
 
 // --- the apps
-// the first repository with a name has it: two apps of one name can't be told apart in the radio
+// One card for each name. A name one of the site's apps has gets none here: its card on the Apps page offers the source.
+// A name two repositories have gets one card, with the same choice.
+const found = name => list.flatMap(s => (s.apps || []).filter(a => a.name === name).slice(0, 1).map(a => ({ s, a })));
+setOthers(name => found(name).map(({ s, a }) => ({ key: repoUrl(s.repo), label: repoName(s.repo), app: a,
+  warn: [warnOf(a.code), rfOf(a.code) && RF_WARN].filter(Boolean).join(' ') })));
 function rows() {
-  const seen = new Set(), out = [];
-  for (const s of list) for (const a of s.apps || []) {
-    const twice = seen.has(a.name);
-    seen.add(a.name);
-    out.push({ s, a, twice, ...stateOf(a, radioApps(), SITE()) });
+  const site = SITE(), out = [];
+  for (const name of new Set(list.flatMap(s => (s.apps || []).map(a => a.name)))) {
+    if (site.includes(name)) continue;
+    const all = found(name), x = all.find(y => repoUrl(y.s.repo) === chosenSource(name)) || all[0];
+    out.push({ ...x, all, ...stateOf(x.a, radioApps(), []) });
   }
   return out;
 }
-const updates = () => rows().filter(x => x.state === 'update' && !x.twice);
+const updates = () => rows().filter(x => x.state === 'update');
 
 const install = what => run(async () => {
   if (!$('sr-ok').checked) { msg('Tick the box first.', 'bad'); location.hash = '#radio/sources'; $('sr-ok').scrollIntoView({ block: 'center' }); return; }
@@ -105,16 +111,21 @@ function card(x) {
   const warn = [warnOf(x.a.code), rfOf(x.a.code) && RF_WARN].filter(Boolean).join(' ');
   b.append(head, ...(warn ? [el('p', 'app-warn', warn)] : []), el('p', 'app-text', x.a.about.charAt(0).toUpperCase() + x.a.about.slice(1)));
   const bits = [x.state === 'update' ? `${verText(x.mod.ver)} → ${verText(x.a.ver)}` : 'version ' + verText(x.a.ver), ...(x.a.path ? [x.a.path] : [])];
-  if (x.state === 'taken') bits.push('has the name of one of the site\'s apps, so it can\'t be installed');
-  if (x.twice) bits.push('another repository has an app of this name');
   const meta = el('p', 'app-meta', bits.join(' · '));
   meta.append(...appAuthor(x.a.author));
   b.append(meta);
+  if (x.all.length > 1) {                  // whose
+    const l = el('label', 'app-source', 'Source '), sel = el('select');
+    for (const y of x.all) { const o = el('option', null, repoName(y.s.repo)); o.value = repoUrl(y.s.repo); sel.append(o); }
+    sel.value = repoUrl(x.s.repo); sel.disabled = busy;
+    sel.onchange = () => { chooseSource(x.a.name, sel.value); render(); };
+    l.append(sel); b.append(l);
+  }
   const acts = el('div', 'app-acts');
   const put = (t, cls, fn) => { const e = button(t, cls, fn); if (!radioApps()) { e.disabled = true; e.title = 'Connect a radio first'; } e.setAttribute('aria-label', `${t} ${x.a.name}`); acts.append(e); };
-  if (!x.twice && x.state === 'available') put('Install', 'primary', () => install([x]));
-  if (!x.twice && x.state === 'update') put('Update', 'primary', () => install([x]));
-  if (!x.twice && x.mod) put('Delete', '', () => remove(x));
+  if (x.state === 'available') put('Install', 'primary', () => install([x]));
+  if (x.state === 'update') put('Update', 'primary', () => install([x]));
+  if (x.mod) put('Delete', '', () => remove(x));
   const look = button('Look at the code', '', () => { document.dispatchEvent(new CustomEvent('own-code', { detail: x.a.code })); });
   look.setAttribute('aria-label', `Look at the code of ${x.a.name}`);
   acts.append(look);
@@ -135,6 +146,8 @@ export function render() {
     const g = el('div', 'app-grid');
     g.append(...all.filter(x => x.s === s).map(card));
     box.append(g);
+    const ours = (s.apps || []).filter(a => SITE().includes(a.name)).map(a => a.name);
+    if (ours.length) box.append(el('p', 'small', `Also one of ours, so it has no card here: ${ours.join(', ')}. Choose the source on its card on the Apps page.`));
     if (s.skipped?.length) box.append(el('p', 'small', 'Left out: ' + s.skipped.map(k => `${k.path} (${k.why})`).join(', ') + '.'));
   }
   const up = updates();
@@ -150,6 +163,7 @@ $('sr-form').addEventListener('submit', e => { e.preventDefault(); if ($('sr-lin
 $('sr-sync').addEventListener('click', syncAll);
 $('sr-up').addEventListener('click', () => install(updates()));
 document.addEventListener('our-apps', render);
+document.addEventListener('source-chosen', render);
 
 // ?add=owner/repo#apps: a link that fills in the box, nothing more
 const want = new URLSearchParams(location.search).get('add');

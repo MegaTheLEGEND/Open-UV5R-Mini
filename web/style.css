@@ -763,3 +763,7 @@ a[href="#make"].ritem { display: block; }
 input[type="file"]::file-selector-button { border: 0; border-radius: 8px; background: var(--fill); color: var(--ink); font: 600 .9rem var(--f-body); }
 @media (min-width: 44.01rem) { #p-radio .r-head:has(> a[hidden]) h2, #p-make .r-head h2 { display: none; } }
 @media (max-width: 44rem) { .site-nav a { font-size: .72rem; } }
+
+/* whose code an app is built from, when more than one repository has it */
+.app-source { display: flex; align-items: center; gap: .6rem; margin: .5rem 0; font-weight: 600; }
+.app-source select { flex: 1; min-width: 0; min-height: 2.6rem; }

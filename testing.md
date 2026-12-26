@@ -45,6 +45,11 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 
 - [ ] Make one on the wiki (App development), put it in a README: it shows on GitHub in light and dark, and a tap opens App sources with the repository filled in.
 
+## Source of an app
+
+- [ ] Add a repository with an app named like one of ours: one card only. Pick the other source in its details, install: that one runs.
+- [ ] Pick our source again: Switch source puts ours back, and Update all does not change the source.
+
 ## Radio options (Apps page)
 
 - [ ] With a radio on a site build: **Radio options** shows its switches as they are. Change one, **Save and send**, MENU: it restarts with the change, and the window shows it next time.
