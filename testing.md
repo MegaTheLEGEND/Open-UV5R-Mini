@@ -56,6 +56,10 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] Add a repository: its apps are under <owner>'s apps, and under their category when that is picked.
 - [ ] Install one from the Apps page: it asks first, then it runs on the radio and shows under Installed.
 
+## Update to a branch
+
+- [ ] Radio, Firmware: pick a branch, Update system: it asks first, builds, and the radio runs that branch. Going back to a release works.
+
 ## Radio options (Apps page)
 
 - [ ] With a radio on a site build: **Radio options** shows its switches as they are. Change one, **Save and send**, MENU: it restarts with the change, and the window shows it next time.

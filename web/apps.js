@@ -363,6 +363,8 @@ function render() {
 
 const canSystem = () => !!(have && version && commit(version.sha));
 function systemLine() {
+  const branch = !own && branches.get($('a-sysver').value);
+  if (have && branch) { $('a-sysline').textContent = `Branch ${branch}: not released.`; return; }
   if (!have) { $('a-sysline').textContent = 'Connect a radio to see its version.'; return; }
   const h = here(), then = commit($('a-sysver').value);
   $('a-sysline').textContent = own ? 'Your own firmware.bin is chosen.' : !then ? '' : h?.sha === then.sha ? 'The radio has this version.'
@@ -510,9 +512,45 @@ async function radioSwitches(v) {
   return { sw, known };
 }
 
+// Branches of the firmware's repository, listed when the Firmware page is opened. GitHub is asked, so it is as they are now
+const branches = new Map();              // sha -> branch, of those picked
+let listed = false;
+async function github(path) {
+  const r = await fetch(`https://api.github.com/repos/${index.repo}/${path}`, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'GitHub\'s hourly limit is used up: try again later' : 'GitHub: ' + r.status);
+  return r.json();
+}
+async function listBranches() {
+  await ready;
+  if (listed || !index?.repo || !location.hash.startsWith('#radio/firmware')) return;
+  listed = true;
+  let names = index.branches || [];
+  try { names = (await github('branches?per_page=100')).map(b => b.name); } catch { listed = false; }   // the site's list meanwhile
+  let group = $('a-branches');
+  if (!group) { group = el('optgroup'); group.id = 'a-branches'; group.label = 'Branches, not released'; $('a-sysver').append(group); }
+  group.replaceChildren(...names.map(n => new Option(n, 'branch:' + n)));
+}
+addEventListener('hashchange', listBranches);
+async function pickBranch(name) {
+  const list = $('a-sysver');
+  msg(`Looking at branch ${name}…`);
+  try {
+    const sha = (await github('commits/' + encodeURIComponent(name))).sha;
+    branches.set(sha, name);
+    const label = `${name} (${sha.slice(0, 7)})`;            // its own line, so that the list shows the branch's name
+    let o = [...$('a-branches').children].find(x => x.value === sha);
+    if (!o) { o = new Option(label, sha); $('a-branches').prepend(o); }
+    o.selected = true;
+    msg('');
+  } catch (e) { list.value = version?.sha || index.head; msg(`Branch ${name}: ${e.message}.`, 'bad'); }
+  render();
+}
+
 // chosen: the switches picked in Radio options; null: as the radio has them
 async function buildSystem(sha = $('a-sysver').value, chosen = null) {
   if (own) return own;
+  if (branches.has(sha) && !confirm(`${branches.get(sha)} is a branch: not released and maybe never tried. If it does not start, the cable may not be able to reflash the radio. Build and send it?`))
+    throw new Error('nothing was changed');
   const v = await loadVersion(BASE, index, sha, log);
   if (!split(v)) throw new Error('that version is from before updates in parts: it needs a full cable update');
   const sw = chosen || (await radioSwitches(v)).sw;
@@ -717,6 +755,7 @@ const ready = (async () => {
     $('a-sysver').append(new Option(rel ? `${rel.tag} (${rel.date})` : `${c.sha.slice(0, 7)} (${c.date}) ${c.subject.slice(0, 50)}`, c.sha));
   }
   $('a-sysver').value = version?.sha || index?.head || '';
+  setTimeout(listBranches);
   render();
   if (index) setTimeout(() => prefetchToolchain(BASE), 3000);   // once the page is up
 })();
@@ -755,7 +794,10 @@ $('a-clear').addEventListener('click', () => { picked.clear(); render(); });
 $('a-all').addEventListener('click', updateAll);
 $('a-every').addEventListener('click', () => { for (const x of apps()) if (x.state === 'available') picked.set(x.id, 'add'); render(); });
 $('a-version').addEventListener('change', e => { version = market.versions.find(v => v.sha === e.target.value); picked.clear(); render(); });
-$('a-sysver').addEventListener('change', () => { own = null; $('a-file').value = ''; render(); });
+$('a-sysver').addEventListener('change', e => {
+  own = null; $('a-file').value = '';
+  if (e.target.value.startsWith('branch:')) pickBranch(e.target.value.slice(7)); else render();
+});
 $('a-sys').addEventListener('click', () => updateSystem());
 $('a-opts').addEventListener('click', openOptions);
 $('a-optclose').addEventListener('click', () => $('a-optpop').close());
