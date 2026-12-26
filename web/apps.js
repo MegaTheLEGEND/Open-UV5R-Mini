@@ -16,7 +16,7 @@ import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.
 import { KINDS } from './lib/ufw.js';
 import { working } from './lib/working.js';
 import { isApp, renderSwitches } from './lib/switches.js';
-import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, install, commitOf, scanArea, clearArea } from './lib/updater.js';
+import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, holdBack, install, commitOf, scanArea, clearArea } from './lib/updater.js';
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
@@ -91,7 +91,8 @@ async function getApps(list, gone = []) {
 }
 const sentKey = x => `${x.app.id}:${x.app.crc}`;
 const sentBefore = () => { try { return JSON.parse(localStorage.getItem('uv5r-sent') || '[]'); } catch { return []; } };
-function remember1(list) { try { localStorage.setItem('uv5r-sent', JSON.stringify([...new Set([...sentBefore(), ...list.map(sentKey)])].slice(-100))); } catch { /* */ } }
+let held = new Set();                    // app ids that wait for the restart (holdBack): not sent yet
+function remember1(list) { try { localStorage.setItem('uv5r-sent', JSON.stringify([...new Set([...sentBefore(), ...list.filter(x => !held.has(x.app.id)).map(sentKey)])].slice(-100))); } catch { /* */ } }
 // what there is to update: a newer system, apps (market ones). Apps that need the newer system count when it comes along.
 function pending() {
   const sha = $('a-sysver').value, h = here(), then = commit(sha);
@@ -380,8 +381,10 @@ async function menu(system, n, label, notes = []) {
   if (r !== 'go') { await bye(link); throw new Error(r === 'no' ? 'Later was chosen on the radio. Nothing changed.' : 'Nobody pressed MENU on the radio. Nothing changed.'); }
 }
 
-function sent(system) {
-  msg(system ? 'Done. The radio restarts and installs; do not switch it off.' : 'Done. The radio restarts.', 'good');
+function sent(system, more = 0) {
+  msg(system ? 'Done. The radio restarts and installs; do not switch it off.' +
+    (more ? ` Then press MENU on it again for ${more} app update${more > 1 ? 's' : ''}: sent after, so their settings stay.` : '')
+    : 'Done. The radio restarts.', 'good');
   picked.clear();
   setTimeout(() => after(system), 1500);
 }
@@ -537,9 +540,11 @@ async function runningSystem() {
 // mods: the site's own builds of the apps to send (null: what differs in the image)
 async function sendSystem(image, mods = null, removes = []) {
   const c = compare(have, image), old = c.system ? await runningSystem() : null;
+  const all = mods || c.changed, split = c.system ? holdBack(have, all, here()) : { now: all, held: [] };
+  held = new Set(split.held.map(m => m.id));
   msg('Sending. Keep the radio on.');
-  await install(link, have, c, { system: c.system, mods: mods || c.changed, removes, old, log, progress: bar });
-  sent(c.system);
+  await install(link, have, c, { system: c.system, mods: split.now, removes, old, log, progress: bar });
+  sent(c.system, split.held.length);
 }
 
 const updateSystem = (chosen = null) => run(async () => {
@@ -592,6 +597,7 @@ function sendOptions() {
 
 // the newest system and every app update in one go: one MENU press, one restart
 async function installAll(p) {
+  held = new Set();
   const mods = await getApps(p.ups);
   if (p.system) {
     await holding(async () => sendSystem(await buildSystem(p.sha), mods), p.ups);
