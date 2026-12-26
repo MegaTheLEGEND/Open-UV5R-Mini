@@ -43,7 +43,8 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 
 ## README button for app repositories
 
-- [ ] Make one on the wiki (App development), put it in a README: it shows on GitHub in light and dark, and a tap opens App sources with the repository filled in.
+- [ ] Make one on the wiki (App development), put it in a README: it shows on GitHub in light and dark, and a tap opens a window that lists its apps and adds it after I understand.
+- [ ] Change an app in an added repository: the page shows the new version within ten minutes, without a button.
 
 ## Source of an app
 
