@@ -51,6 +51,11 @@ Transmit tests: into a dummy load or on a band you may use, lowest power.
 - [ ] Add a repository with an app named like one of ours: one card only. Pick the other source in its details, install: that one runs.
 - [ ] Pick our source again: Switch source puts ours back, and Update all does not change the source.
 
+## Added repositories on the Apps page
+
+- [ ] Add a repository: its apps are under <owner>'s apps, and under their category when that is picked.
+- [ ] Install one from the Apps page: it asks first, then it runs on the radio and shows under Installed.
+
 ## Radio options (Apps page)
 
 - [ ] With a radio on a site build: **Radio options** shows its switches as they are. Change one, **Save and send**, MENU: it restarts with the change, and the window shows it next time.

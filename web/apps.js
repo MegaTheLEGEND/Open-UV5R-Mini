@@ -9,7 +9,7 @@ import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
 import { roomOf, verText, systemOf, sectorSum, headOf } from './lib/patch.js';
-import { loadOurs, newerOurs, ourRows, withSource, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
+import { loadOurs, newerOurs, ourRows, withSource, entry, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
 import { buildOwn, withApp } from './lib/ownbuild.js';
 import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.js';
@@ -33,6 +33,18 @@ let others = () => [];                   // name -> what the added repositories 
 export const setOthers = fn => { others = fn; };
 export const chosenSource = name => kept('uv5r-source')[name] || '';
 export const chooseSource = (name, key) => keep('uv5r-source', name, key);
+let added = () => [];                    // the added repositories' apps that are none of ours (sources.js)
+export const setRepoApps = fn => { added = fn; };
+
+// An added repository's app as a row like ours. all: who has that name, the chosen one first
+function repoRow({ name, all }) {
+  const s = all.find(o => o.key === chosenSource(name)) || all[0];
+  let e;
+  try { e = entry(s.app.code, s.app.path); } catch { return null; }
+  const [x] = ourRows([{ ...e, fresh: true, news: {} }], market, have), from = kept('uv5r-from')[name];
+  return { ...x, theirs: true, repo: true, from: s.owner, label: s.owner, source: s.key,
+    sources: all.length > 1 ? all.map(o => ({ key: o.key, label: o.label })) : undefined, swap: all.length > 1 && !!x.mod && !!from && from !== s.key };
+}
 export const updating = () => busy;
 document.addEventListener('repos-changed', () => render());
 export const radioApps = () => have?.all || null;
@@ -77,6 +89,8 @@ function apps() {
   // some of ours are a part of older versions: those count while the radio has no room for apps in the external flash
   const here_ = have ? !!have.shelf : !!shelfVersion(market, null), mine = ourRows(ours, market, have).filter(o => !o.hidden || o.mod || SHOW_MODS)
     .map(o => withSource(o, others(o.name), chosenSource(o.name), kept('uv5r-from')[o.name]));
+  const taken = new Set([...mine, ...std.filter(x => x.state !== 'unknown')].map(x => x.name));
+  mine.push(...added().filter(a => !taken.has(a.name)).map(repoRow).filter(Boolean));
   return here_ ? [...std.filter(x => !mine.some(o => o.name === x.name)), ...mine]
     : [...std.filter(x => !(x.state === 'unknown' && mine.some(o => o.name === x.name))), ...mine.filter(o => !std.some(x => x.name === o.name && x.state !== 'unknown'))];
 }
@@ -136,7 +150,7 @@ const BADGE = { installed: 'Installed', update: 'Update', available: '', old: 'N
 function wanted(x) {
   const t = search.trim().toLowerCase();
   if (t && !`${x.title} ${x.name} ${x.cat} ${x.text}`.toLowerCase().includes(t)) return false;
-  if (show === 'all') return (!cat || x.cat === cat) && (!fresh || (!x.mod && x.state !== 'builtin'));
+  if (show === 'all') return (!cat || (cat.startsWith('by:') ? x.from === cat.slice(3) : x.cat === cat)) && (!fresh || (!x.mod && x.state !== 'builtin'));
   return (show === 'in' && x.mod) || (show === 'up' && canUpdate(x));
 }
 const canUpdate = x => x.state === 'update' || (x.state === 'old' && x.mod && !x.ours);
@@ -173,7 +187,10 @@ function actions(x) {
     e.type = 'button'; e.disabled = busy || !have;
     if (!have) e.title = 'Connect a radio first';
     e.setAttribute('aria-label', (on ? 'Undo: ' : '') + text + ' ' + x.title);
-    e.onclick = () => { on ? picked.delete(x.id) : picked.set(x.id, what); $('a-sheet').close(); render(); };
+    e.onclick = () => {
+      if (!on && x.repo && what === 'add' && !confirm(`${x.title} is from ${x.from}, not checked by us. An app can hang the radio, change its memory or transmit. ${text} it?`)) return;
+      on ? picked.delete(x.id) : picked.set(x.id, what); $('a-sheet').close(); render();
+    };
     out.push({ button: e, main: on || what === 'add' && text !== 'Reinstall' });
   };
   if (x.state === 'available') btn('Install', 'add');
@@ -263,22 +280,24 @@ function render() {
     e.onclick = () => { cat = c; show = 'all'; render(); scrollTo(0, 0); };
     return e;
   };
-  if (show === 'all' && !cat && !fresh && !search.trim()) {       // the front page: a few of each, all of one a tap away
-    for (const c of cats) {
-      const r = rows.filter(x => x.cat === c).sort(byName);
-      if (r.length) group(c, r.slice(0, 3), r.length > 3 ? toCat(c, `All ${r.length} ›`) : null);
-    }
-  } else
-    for (const c of cats) {
-      const r = rows.filter(x => x.cat === c).sort(byName);
-      if (r.length) group(c, r);
-    }
+  const owners = [...new Set(list.filter(x => x.repo).map(x => x.from))].sort();
+  const front = show === 'all' && !cat && !fresh && !search.trim();      // a few of each, all of one a tap away
+  const theirs = show === 'all' && (!cat || cat.startsWith('by:'));
+  if (theirs) for (const o of owners) {
+    const r = rows.filter(x => x.from === o).sort(byName);
+    if (r.length) group(`${o}'s apps`, r);
+  }
+  for (const c of cats) {
+    const r = rows.filter(x => x.cat === c && !(theirs && x.repo)).sort(byName);
+    if (r.length) group(c, front ? r.slice(0, 3) : r, front && r.length > 3 ? toCat(c, `All ${r.length} ›`) : null);
+  }
   if (!rows.length) box.append(el('p', 'small', !version && !have ? '' : show === 'up' ? 'Nothing to update.' : 'Nothing here.'));
   $('a-cats').hidden = show !== 'all';
   $('a-cats').textContent = '';
-  $('a-cats').append(...['', ...cats].map(c => {
-    const e = toCat(c, c || 'All');
-    e.append(el('b', null, String(c ? list.filter(x => x.cat === c).length : list.length)));
+  if (cat.startsWith('by:') && !owners.includes(cat.slice(3))) cat = '';
+  $('a-cats').append(...['', ...owners.map(o => 'by:' + o), ...cats].map(c => {
+    const by = c.startsWith('by:'), e = toCat(c, by ? c.slice(3) + "'s" : c || 'All');
+    e.append(el('b', null, String(by ? list.filter(x => x.from === c.slice(3)).length : c ? list.filter(x => x.cat === c).length : list.length)));
     e.setAttribute('aria-pressed', cat === c);
     return e;
   }));
