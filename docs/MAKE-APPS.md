@@ -709,7 +709,7 @@ opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones,
 | The decoder | `c4fm.c`, the same as P25 FM's: the sync by correlation, the NID, the control channel's messages through their trellis code, voice frames, link control and encryption sync |
 | The control channel | `tsbk.c`: the site says its bands (IDEN_UP), so each grant's channel number becomes a frequency without a list to type |
 | In a simulation (`python tests/p25_host.py`) | 90 of 90 messages from 14 dB signal to noise up, upside down too, the network, site and four calls on the right frequencies; nothing from 20 s of noise |
-| Voice | the frames go to a PC over the cable (`!app p`); the radio doesn't make the sound (ROADMAP 3.12). Encrypted calls are marked and not decoded |
+| Voice | the radio makes the sound itself (mbelib, ISC) and plays it on the speaker; `!app p` also sends the frames to a PC over the cable. Encrypted calls are marked and not decoded |
 
 Sites and talkgroup names go into `systems.h` in a copy of your own.
 

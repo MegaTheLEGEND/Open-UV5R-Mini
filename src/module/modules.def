@@ -170,8 +170,8 @@ fn FMRX_Rssi
 fn FMRX_SetVolume
 fn FMRX_BeepPrepare
 fn FMRX_Tap
-fn WIRE_Start
-fn WIRE_Stop
+fn WIRE_Start=APP_WireStart
+fn WIRE_Stop=APP_WireStop
 fn WIRE_On
 fn WIRE_Count
 fn WIRE_Filled

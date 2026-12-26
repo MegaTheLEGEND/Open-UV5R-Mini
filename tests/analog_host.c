@@ -25,7 +25,8 @@ static void tap(const int16_t *x, uint32_t n)
 
 /* the chip's pieces the wire driver uses, in the host build */
 uint32_t SYSTEM_Raw(void) { return raw_now; }
-uint32_t SYSTEM_TicksPerSec(void) { return 1000u; }
+static uint32_t tps = 1000u;
+uint32_t SYSTEM_TicksPerSec(void) { return tps; }
 bool IRQ_GlobalIsOn(void) { return true; }
 void IRQ_InitKeep(void) {}
 void IRQ_GlobalOn(void) {}
@@ -102,6 +103,46 @@ int main(void)
 		for (uint32_t i = 0; i < seen_n; i++)
 			all_zero = all_zero && seen[i] == 0;
 		ok(all_zero, "a complete block of 768 filled samples is all the last value");
+	}
+
+	/* the interrupt held off, as Bluetooth does: 1 s at the timer's own 375 kHz, 10 to 13 samples lost every 100 ms */
+	WIRE_Stop();
+	tps = 375000u;
+	raw_now = 60000u;                    /* the 16-bit timer wraps on the way */
+	seen_n = 0;
+	ok(WIRE_Start(tap), "the wire starts at the real clock");
+	{
+		uint32_t lost = 0, k, worst = 0;
+
+		for (k = 1; k <= WIRE_RATE; k++) {
+			raw_now = 60000u + (uint32_t)((uint64_t)k * 375000u / WIRE_RATE) + k % 7u;   /* and never quite on time */
+			if (k % 2400u >= 1000u && k % 2400u < 1010u + k / 2400u % 4u) {
+				lost++;
+				continue;
+			}
+			sample(512 + 5);
+			uint32_t off = k > WIRE_Count() ? k - WIRE_Count() : WIRE_Count() - k;
+			if (off > worst)
+				worst = off;
+		}
+		ok(lost > 100u && worst <= 1u, "samples lost to a late interrupt are made up at once");
+		ok(WIRE_Filled() >= lost - 1u && WIRE_Filled() <= lost + 1u, "and only those: an interrupt a little late adds none");
+	}
+
+	/* and ADC_Sum's pauses at that clock, over and over: no part of a sample is lost each time */
+	{
+		uint32_t n0 = WIRE_Count(), t0 = raw_now, k;
+
+		for (k = 0; k < 200u; k++) {
+			raw_now += 7u;
+			WIRE_Pause();
+			raw_now += 3737u;
+			WIRE_Resume(true);
+			raw_now += 9u;
+			sample(512 + 5);
+		}
+		uint32_t due = (uint32_t)((uint64_t)(raw_now - t0) * WIRE_RATE / 375000u), got = WIRE_Count() - n0;
+		ok(got + 2u >= due && got <= due + 2u, "200 pauses of 10 ms leave the timing where it was");
 	}
 
 	/* a pause with no wire, and a stop, change nothing */

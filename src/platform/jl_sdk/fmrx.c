@@ -473,7 +473,8 @@ static bool dac_open(void)
 #define CLK_SYS_DIV REG32(0x001E0008u)
 #define CLK_CON2    REG32(0x001E0014u)
 static uint32_t s_old_div, s_old_con2;
-static bool     s_fast;
+static uint8_t  s_fast;                  /* the clock is the fast one: 1, and FAST_WIRE while an app decodes from the wire */
+#define FAST_WIRE 2u
 
 uint32_t FMRX_SysMHz(void)
 {
@@ -554,20 +555,20 @@ static void clock_fast(void)
 	 * and FM ran with about 35% left for the main loop. Stock runs FM at 120 MHz, with no RDS. */
 	clock_set((s_old_div & ~(7u << 8 | 7u << 12)) | 3u << 8, (s_old_con2 & ~0x3Fu) | 3u | 1u << 2,
 	          (s_old_sfc_con & ~(0xFu << 20)) | SFC_FAST_RDLY << 20, SFC_FAST_BAUD);
-	s_fast = true;
+	s_fast |= 1u;
 }
 
 static void clock_back(void)
 {
-	if (!s_fast)
+	if (!(s_fast & 1u))
 		return;
 	clock_set(s_old_div, s_old_con2, s_old_sfc_con, s_old_sfc_baud);
-	s_fast = false;
+	s_fast &= (uint8_t)~1u;
 }
 
-void FMRX_ClockFast(void) { if (!s_fast) clock_fast(); }
-bool FMRX_ClockIsFast(void) { return s_fast; }
-void FMRX_ClockBack(void) { clock_back(); }
+void FMRX_ClockFast(void) { if (!(s_fast & 1u)) clock_fast(); }
+bool FMRX_ClockIsFast(void) { return s_fast & 1u; }
+void FMRX_ClockBack(void) { if (!(s_fast & FAST_WIRE)) clock_back(); }   /* Bluetooth goes off under a decoder: it keeps the clock */
 
 /* The real FM interrupt period, with the interrupt off: wait for its pending flag (HF_CON1 bit 7, seen set in the
  * log), clear it as JieLi's interrupt does (|= 0x40), 9 times; also counts the half-buffer bit's toggles between
@@ -1234,6 +1235,7 @@ void FMRX_Close(void)
 	s_st.step = 0;
 	if (bt_on())
 		IRQ_GlobalOn();                  /* off since above: left off, Bluetooth hears nothing from here on */
+	WIRE_Irq();                          /* the radio asleep with an app's mode on: its wire goes on */
 	crumb(0);                            /* closed cleanly */
 }
 
@@ -1290,6 +1292,9 @@ bool FMRX_BeepPrepare(void)
 	s_bms = 0;
 	IO_Amp(AUDIO_FM, false);             /* the amp only while a beep plays */
 	beep_fill();
+	WIRE_Irq();
+	if (s_fast & FAST_WIRE)              /* closed and opened again while an app decodes */
+		FMRX_ClockFast();
 	return true;
 }
 
@@ -1299,6 +1304,35 @@ void FMRX_BeepOff(void)
 {
 	if (s_open && s_beep && !bt_on())
 		FMRX_Close();
+}
+
+/* An app's WIRE_Start and WIRE_Stop (module/modules.def). What it reads there is a digital voice to decode and make into
+ * sound, more than 48 MHz can do: with Bluetooth off the DMR app never caught up with the samples and the watchdog restarted
+ * the radio (issue 186; one NRF radio, 2026-12-25), so the clock is the fast one meanwhile, as with Bluetooth on. The timers count
+ * the crystal: uptime ran right at both. The DAC opens first: its trim ends at 48 MHz only, and opening it without
+ * Bluetooth puts every interrupt off, the wire's too. */
+bool APP_WireStart(WireTap_t tap)
+{
+	if (WIRE_On() || !tap)
+		return false;
+	if (FMRX_BeepPrepare()) {
+		s_fast |= FAST_WIRE;
+		FMRX_ClockFast();
+	}
+	if (WIRE_Start(tap))
+		return true;
+	APP_WireStop();
+	return false;
+}
+
+void APP_WireStop(void)
+{
+	WIRE_Stop();
+	if (!(s_fast & FAST_WIRE))
+		return;
+	s_fast &= (uint8_t)~FAST_WIRE;
+	if (!bt_on() && (!s_open || s_beep))
+		clock_back();
 }
 
 /* An app's sound at 8 kHz (fmrx.h), six times over into the 48 kHz DAC, a straight line between two samples */

@@ -327,9 +327,9 @@
 	.balign 4
 	goto FMRX_Tap
 	.balign 4
-	goto WIRE_Start
+	goto APP_WireStart
 	.balign 4
-	goto WIRE_Stop
+	goto APP_WireStop
 	.balign 4
 	goto WIRE_On
 	.balign 4
@@ -758,10 +758,10 @@ FMRX_SetVolume:
 FMRX_BeepPrepare:
 	.weak FMRX_Tap
 FMRX_Tap:
-	.weak WIRE_Start
-WIRE_Start:
-	.weak WIRE_Stop
-WIRE_Stop:
+	.weak APP_WireStart
+APP_WireStart:
+	.weak APP_WireStop
+APP_WireStop:
 	.weak WIRE_On
 WIRE_On:
 	.weak WIRE_Count

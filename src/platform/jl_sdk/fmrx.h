@@ -14,6 +14,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "driver/wire.h"
 
 /* FM bring-up aids (Nov 2026): the step trace, heartbeat, live counters, the FM cable monitor and log. Off, also in
  * debug builds since 1.0.22 (a debug system has to fit the patch stage too): set it to 1 here for bring-up work */
@@ -102,6 +103,9 @@ uint32_t FMRX_SysMHz(void);      /* the CPU clock now, from the clock registers 
 void     FMRX_ClockFast(void);
 bool     FMRX_ClockIsFast(void);   /* true: the clock really is the fast one (clock_fast may leave it) */
 void     FMRX_ClockBack(void);
+/* the receive wire for an app (driver/wire.h), with the fast clock while it runs */
+bool     APP_WireStart(WireTap_t tap);
+void     APP_WireStop(void);
 bool     FMRX_Open(uint32_t khz, uint32_t mode);   /* FMRX_DAC | FMRX_RX for the radio */
 void     FMRX_ToneFill(void);    /* DAC only: keep a 1 kHz test tone in the DAC buffer (call every tick) */
 /* Key beeps on the DAC. FMRX_BeepPrepare opens it for them (slow: at power-on, behind the picture) unless the FM

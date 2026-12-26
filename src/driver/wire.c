@@ -13,12 +13,14 @@ static volatile uint32_t s_t1_con, s_t1_cnt, s_t1_prd, s_adc_con, s_adc_res;
 #define T1_PRD  s_t1_prd
 #define ADC_CON s_adc_con
 #define ADC_RES s_adc_res
+#define NOW()   ((uint16_t)SYSTEM_Raw())
 #else
 #define T1_CON  REG32(0x001E0500u)       /* as Timer 2 and 3 (driver/system.c): bit 0 count, bits 2-3 = 2 the crystal, 4-7 divider, */
 #define T1_CNT  REG32(0x001E0504u)       /* bit 14 clears the interrupt */
 #define T1_PRD  REG32(0x001E0508u)
 #define ADC_CON REG32(0x001E3100u)
 #define ADC_RES REG32(0x001E3104u)
+#define NOW()   ((uint16_t)REG32(0x001E0604u))   /* Timer 2, the clock behind SYSTEM_Raw (driver/system.c); free running */
 #endif
 #define IRQ_TIMER1 5
 #define PC6     IO_PORTC(6)
@@ -34,6 +36,8 @@ static volatile uint32_t  s_count, s_filled;
 static int16_t            s_blk[WIRE_BLOCK], s_last;
 static uint8_t            s_n;
 static uint32_t           s_paused_at;
+static uint16_t           s_at;          /* NOW() at the last interrupt */
+static int32_t            s_late;        /* how far the samples are behind the clock: a whole one is SYSTEM_TicksPerSec() */
 
 static void put(int16_t v)
 {
@@ -51,11 +55,30 @@ static void put(int16_t v)
 	}
 }
 
+/* An interrupt held off for longer than a sample loses the ones in between: with Bluetooth on, about 10 every 100 ms (its
+ * advertising). A DMR burst was then read some symbols off and the voice lost (one NRF radio, 2026-12-26). The last value
+ * goes in their place, so the timing stays. */
+static void catch_up(void)
+{
+	uint16_t now = NOW();
+	int32_t one = (int32_t)SYSTEM_TicksPerSec();
+
+	s_late += (int32_t)((uint32_t)(uint16_t)(now - s_at) * WIRE_RATE) - one;
+	s_at = now;
+	if (s_late < -one)
+		s_late = -one;
+	for (; s_late >= one; s_late -= one) {
+		put(s_last);
+		s_filled++;
+	}
+}
+
 static IRQ_HANDLER void t1_irq(void)
 {
 	T1_CON |= 1u << 14;
 	if (s_paused)
 		return;
+	catch_up();
 	put((int16_t)(((int)(ADC_RES & 0x3FFu) - 512) * 16));
 	ADC_CON |= 0x40u;                    /* the next one, ready long before the next interrupt */
 }
@@ -96,9 +119,18 @@ bool WIRE_Start(WireTap_t tap)
 	T1_CNT = 0;
 	T1_PRD = PRD;
 	T1_CON = 1u << 0 | 2u << 2 | 1u << 4;    /* count, the crystal, divide by 4 */
+	s_at = NOW();
+	s_late = 0;
+	WIRE_Irq();
+	return true;
+}
+
+void WIRE_Irq(void)
+{
+	if (!s_tap)
+		return;
 	IRQ_Request(IRQ_TIMER1, 3, t1_irq);
 	IRQ_GlobalOn();
-	return true;
 }
 
 void WIRE_Stop(void)
@@ -142,6 +174,12 @@ void WIRE_Resume(bool was)
 		for (uint32_t i = 0; i < n && i < WIRE_RATE / 10u; i++) {   /* the missed ones: the last value, so the timing stays */
 			put(s_last);
 			s_filled++;
+		}
+		if (n < WIRE_RATE / 10u)     /* the next interrupt makes up the rest: the wait above, and what the division left */
+			s_late -= (int32_t)(n * SYSTEM_TicksPerSec());
+		else {
+			s_at = NOW();
+			s_late = 0;
 		}
 		s_paused = false;
 		IRQ_Restore(irq);
