@@ -242,7 +242,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] Dual watch in SNAKE or BREAKOUT while pressing keys all the time
 - [ ] Typing with the keys; `#` switches letters and numbers; caps
 - [ ] Power-off with the switch
-- [ ] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this build, change, and stay after off and on (their code was rewritten for the Tools tab)
+- [ ] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this build, change, and stay after off and on (their code was rewritten for the Radio tab)
 - [ ] MENU → SYSTEM → BUTTON MAP: opens, EXIT goes back to its row; = PRESS, = DOUBLE, = HOLD are as they were set before this build
 - [ ] BUTTON MAP: an app on LAMP PRESS, A/B HOLD, V/M HOLD, MENU HOLD and the = keys opens; still set after off and on
 - [x] Hold `*` 1 s: keys lock, and again unlocks (main screen, menu, in an app). Hold `#` on the main screen: scan. Tap `*`: W/N. Tap `#`: F (Sean, NRF, 2026-12-10: works)
@@ -393,17 +393,21 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] PTT-A and PTT-B still key at once, with and without the cable, on the main screen, in SPECTRUM and in WATERFALL
 - [ ] PTT-A and PTT-B let go: transmit ends at once
 - [ ] TASK MANAGER, APPS: each app shows its version and size
-- [ ] Tools tab by cable: every setting shows the value the radio has; change a few of each kind, look in the menu, switch off and on
-- [ ] Tools tab by Bluetooth: the same
-- [ ] Tools tab: change RX tone while on a channel: it does; CH NAME and SCAN ADD are listed, and work
-- [ ] Tools tab: change the squelch and frequency while dual watch is on: the right side changes
-- [ ] Tools tab: change something while the radio sleeps: it wakes and takes it
-- [ ] Tools tab: APRS and FM settings show up in the apps; a call sign set in the app shows on the page
-- [ ] Tools tab: reading all settings doesn't make receive audio stutter badly
-- [ ] Tools tab: a radio with a build from before it: the page says to update the system
-- [ ] Tools tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
-- [ ] Tools tab: read, upload and remove the power-on picture (cable, then Bluetooth); it shows at power-on; pull the cable in the middle, then upload again
-- [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view, the Tools settings
+- [ ] Radio tab by cable: every setting shows the value the radio has; change a few of each kind, look in the menu, switch off and on
+- [ ] Radio tab by Bluetooth: the same
+- [ ] Radio tab: change RX tone while on a channel: it does; CH NAME and SCAN ADD are listed, and work
+- [ ] Radio tab: change the squelch and frequency while dual watch is on: the right side changes
+- [ ] Radio tab: change something while the radio sleeps: it wakes and takes it
+- [ ] Radio tab: APRS and FM settings show up in the apps; a call sign set in the app shows on the page
+- [ ] Radio tab: reading all settings doesn't make receive audio stutter badly
+- [ ] Radio tab: a radio with a build from before it: the page says to update the system
+- [ ] Radio tab: while scanning, in an app or in the menu it says why it can't; delete APRS and its settings are gone
+- [ ] Radio tab: read, upload and remove the power-on picture (cable, then Bluetooth); it shows at power-on; pull the cable in the middle, then upload again
+- [ ] The site on a phone and on a computer: the Remote, Apps, Channels and Radio tabs; Radio's pages, their back arrow and the phone's back button
+- [ ] Radio tab with a radio connected: the card shows the version and battery; each settings group opens, a change reaches the radio, the search finds a setting
+- [ ] Radio tab, Firmware: an update to a released and to an unreleased version; Features sends its change
+- [ ] Apps and Remote after the new layout: install, delete and update an app; keys, live screen and full screen
+- [ ] The site on a phone: the bar at the bottom, the apps list, the remote's screen and keys in one view, the Radio settings
 - [ ] On an Android phone by Bluetooth: connect, keys, hold a key, install an app
 - [ ] CHIRP read and write by cable, then by Bluetooth
 - [ ] Power-on picture from the flash page (the older way, cable only): send, read back, remove
@@ -424,7 +428,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 
 ## 7. Off by default, or another radio
 
-- [ ] FIND HUB: the key from the Tools page goes in with the app open (cable); without it open the page says so
+- [ ] FIND HUB: the key from the Radio tab goes in with the app open (cable); without it open the page says so
 - [ ] FIND HUB: typing a key on the radio; the key is still there after off and on, and after changing settings many times
 - [ ] FIND HUB: the radio shows on a BLE scanner app 5 s a minute, with the app closed, asleep too; nothing hangs when Bluetooth goes on and off for hours
 - [ ] FIND HUB: receive, dual watch, FM RADIO and the other Bluetooth apps work as before while it is on
@@ -435,7 +439,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] TEXT K5 with a UV-K5 that has UV_K5_playground, both ways
 - [ ] TEXT: ready messages, reading, no answer (8 tries, then `!`), EXIT stops it, PTT talks in it, the receiver is as before after EXIT
 - [ ] Radio name: after the update the radio has one (MENU, SYSTEM, RADIO NAME), another on a second radio; the same after switching off and on
-- [ ] Radio name: changed on the radio and on the web page's Tools tab; kept after switching off; channels, settings and DTMF codes are as before
+- [ ] Radio name: changed on the radio and on the web page's Radio tab; kept after switching off; channels, settings and DTMF codes are as before
 - [ ] Radio name: BT SERIAL, BT CHIRP and BT BEACON show up under it on a phone
 - [ ] TEXT: messages start with the name; 3 leaves it out; TEXT still opens after the update (its place in the flash moved)
 - [ ] TEXT 1.4: the list is still there after EXIT and opening it again, and after switching the radio off and on; 0 clears it for good; deleting the app deletes it
@@ -643,7 +647,7 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] TEXT 1.9 (Mini mode), dummy loads, on a radio with calibration byte `0xF216` in 0-7 or 9-16 (8 and 17-255 give no trim): update to system 1.0.24 or newer. Both TEXT and AES TEXT 2.8 start at -550 Hz from the channel and retune up to +/-1200 Hz on retries. Immediately after opening the app, before a retry retunes it, read REG_38 and REG_39 using a debug build and remote link (`bk 38`, `bk 39` in `radiomon.py`). REG_39 is the high word and REG_38 the low word, in 10 Hz units. Compare with the same app, mode and offset on a radio with trim byte 8, or calculate the expected frequency: the trim is about (byte - 8) x 0.5 ppm, applied after the app offset. A message arrives both ways with a radio whose trim byte is 8, including on a channel at 435 MHz, where the largest trim is about 1.7 kHz. The AES TEXT 2.8 half is for someone licensed to try it, on dummy loads.
 - [ ] TEXT 1.7 and AES TEXT 2.6 on two radios: a message gets its = mark (the other radio answers) when the channel is a little noisy; the microphone stays off while it sends, also on an NRFB radio, and works again after
 
-## CPS (Tools, channels)
+## CPS (Channels, channels)
 
 - [ ] One connection: connect by cable at the top, then Read radio; with nothing connected the page says to connect there, and a file still opens and edits
 - [ ] Connected by Bluetooth: the page says the CPS needs the cable, and Read and Write are off
@@ -671,7 +675,7 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 
 - [ ] Needs the new system. Read the radio, save a channel that transmits outside what the TX lock allows: the editor says the radio will not transmit there, and why. With TX lock UNLOCKED there is no warning
 
-## CPS (Tools, zones)
+## CPS (Channels, zones)
 
 - [ ] Read a radio that has zones (MM9PDY's table): the Zones tab lists them with their channel counts, and Write says the radio already has it
 - [ ] A zone renamed and a channel ticked into it, written: the page counts a zone changed, and the radio's MENU, SCAN, ZONE shows the new name
@@ -781,14 +785,14 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 - [ ] A longer name instead of a shorter one: no pieces of the older name stay on the line
 - [ ] After switching the radio off and on the font is still the one applied; a slot blanked through the monitor
       link goes back to the built-in font
-- [ ] Tools page, Radio tab, Channel name font: a font file (.otf, .ttf, .woff or .woff2) drawn by itself in the
+- [ ] Radio tab, Channel name font: a font file (.otf, .ttf, .woff or .woff2) drawn by itself in the
       preview, the sample line and the 64 characters at the radio's size; Upload puts it in the chosen slot and the
       slots line says its name and size
 - [ ] Upload and use: the channel name on the main screen is in it at once, and THEME's FONT screen shows it in use
 - [ ] The font is still there after switching the radio off and on
 - [ ] Use built-in: the radio's own font is back, and the slot keeps its font
 - [ ] Remove from slot: the slot says empty, and the font in use falls back to the built-in one
-- [ ] Tools page, Fonts, Saved fonts, From the repository (once a .fnt file is in assets/fonts/uploadable): pick a
+- [ ] Radio tab, Fonts, Saved fonts, From the repository (once a .fnt file is in assets/fonts/uploadable): pick a
       font, the preview and the pixel grid show it; Upload and use puts it on the radio's screen
 - [ ] After Upload or Upload and use, the font is in Saved fonts under its name, also after reloading the page; picking
       it shows it again; Forget removes it from the list and leaves the radio's slot alone
@@ -804,7 +808,7 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 - [ ] A name too long for the font (a long channel name): the main screen uses the built-in font, as before
 - [ ] THEME on a system of revision 1 (one from before the fonts): the colors still work, and 4 shows NEEDS A NEWER
       SYSTEM
-- [ ] Tools page, Use for: Menus and settings (or Both) only offers a cell 6 to 8 high and 4 to 6 wide, with the line
+- [ ] Radio tab, Use for: Menus and settings (or Both) only offers a cell 6 to 8 high and 4 to 6 wide, with the line
       that says why; the second preview shows two menu rows in the radio's 6 x 8 cells
 - [ ] THEME, 4, then 6 (MENUS): BUILT-IN and the two slots, a slot bigger than 6 x 8 shown as TOO BIG and stepped
       over, MENU applies it; 4 goes back to NAME
@@ -891,7 +895,7 @@ The FM receiver's level is negative and dBm-like on a radio (strong stations rea
 ## Scan range
 
 - [ ] MENU, SCAN: SCAN FROM and SCAN TO read ALL. Set 144 and 148: a VFO scan stays between them, and from outside it comes in at the near end.
-- [ ] SCAN FROM down to ALL (or typing 000) is the whole receive range again. Check the same over the Bluetooth link and the web Tools tab.
+- [ ] SCAN FROM down to ALL (or typing 000) is the whole receive range again. Check the same over the Bluetooth link and the web Radio tab.
 - [ ] A radio that had stock's 400 to 470 range reads ALL. A range of 400 to 470 cannot be set, as that pair counts as ALL.
 
 ## Pairing code stays on screen
@@ -923,7 +927,7 @@ transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.m
 
 - [ ] Apps page, Update all (or one app): a window in the middle of the page says what it is doing (building, press MENU, sending), shows a bar with a percentage, and says not to leave the page; it cannot be closed with Esc until the work ends, then it has a Close button
 - [ ] Build and flash page, Flash: the same window appears during the cable flash, the bar and the percentage move, and it ends with the result
-- [ ] Tools, CPS, Write to radio (after the confirmation): the window appears while the channels are written and ends with the "Written" line
+- [ ] Channels, Write to radio (after the confirmation): the window appears while the channels are written and ends with the "Written" line
 - [ ] Power-on picture, Upload picture / No picture: the window appears while it is written; Read from radio does not show it
 - [ ] Every progress bar on the pages is thicker and has its percentage beside it (also on a phone)
 

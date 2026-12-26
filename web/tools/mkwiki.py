@@ -283,7 +283,10 @@ PAGE = '''<!doctype html>
   <nav class="site" aria-label="The project">
     <a href="{up}index.html">About</a>
     <a href="{up}flash.html">Build and flash</a>
+    <a href="{up}remote.html#remote">Remote</a>
     <a href="{up}remote.html#apps">Apps</a>
+    <a href="{up}remote.html#channels">Channels</a>
+    <a href="{up}remote.html#radio">Radio</a>
     <a href="{repo}">GitHub</a>
   </nav>
 </header>
@@ -291,6 +294,7 @@ PAGE = '''<!doctype html>
   <aside class="side">
     <div class="find"><label for="q">Find a page</label>
       <input id="q" type="search" placeholder="keys, menu, apps" autocomplete="off" spellcheck="false"></div>
+    <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">All pages</label>
     <nav class="nav" aria-label="Wiki pages">
 {nav}
     </nav>

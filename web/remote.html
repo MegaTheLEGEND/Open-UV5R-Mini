@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Open UV-5R Mini Apps, Remote and Tools</title>
+<title>Open UV-5R Mini Apps, Remote and Radio</title>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="img/app-180.png">
@@ -43,7 +43,7 @@
   #b-off2 { display: none; }
 
   /* the top bar's state and one button, and the bar at the bottom: a phone only */
-  .conn-bar, .bnav, .more-sheet { display: none; }
+  .conn-bar, .bnav { display: none; }
   .conn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font: 600 .95rem/1.2 var(--f-label); letter-spacing: .04em; color: var(--muted); }
   .conn.on { color: var(--ok); }
@@ -65,17 +65,11 @@
     .remote-page .bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid;
       grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--bar);
       padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--surface); border-top: 1px solid var(--rule); }
-    .remote-page .bnav a, .remote-page .bnav button { display: grid; place-items: center; min-height: 48px; margin: 0;
-      padding: 0; border: 0; border-radius: 0; background: none; text-decoration: none; color: var(--muted);
-      font: 600 .78rem/1 var(--f-label); letter-spacing: .04em; text-transform: uppercase; box-shadow: inset 0 3px 0 transparent; }
-    .remote-page .bnav a[aria-current="page"], .remote-page .bnav button[aria-expanded="true"],
-    .remote-page .bnav button.on { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
-    .remote-page .more-sheet { position: fixed; left: 0; right: 0; bottom: var(--bar); z-index: 29; display: grid;
-      gap: .1rem; padding: .5rem max(16px, env(safe-area-inset-left, 0px)) .8rem; background: var(--surface);
-      border-top: 1px solid var(--rule); box-shadow: 0 -8px 20px rgb(0 0 0 / .18); }
-    .remote-page .more-sheet a { display: flex; align-items: center; min-height: 3rem; padding: 0 .4rem;
-      color: var(--ink); font-weight: 600; text-decoration: none; border-radius: 4px; }
-    .remote-page .more-sheet a:active { background: var(--paper); }
+    .remote-page .bnav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      text-decoration: none; color: var(--muted); font: 600 .74rem/1 var(--f-body); }
+    .remote-page .bnav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7;
+      stroke-linecap: round; stroke-linejoin: round; }
+    .remote-page .bnav a[aria-current="page"] { color: var(--accent); }
 
     /* the connection row: the choice drops down from the top bar. Listen is in the top bar (remote.js) */
     .remote-page #link-row { display: none; gap: .5rem; margin: .5rem 0; flex-wrap: nowrap; }
@@ -133,7 +127,7 @@
     .remote-page .remote-tools .help { flex: 1 1 auto; margin: .2rem 0; }
 
     /* full screen: only the radio's screen and keys */
-    .remote-page.focus .top, .remote-page.focus .bnav, .remote-page.focus .more-sheet, .remote-page.focus .sheet-back,
+    .remote-page.focus .top, .remote-page.focus .bnav, .remote-page.focus .sheet-back,
     .remote-page.focus .remote-tools, .remote-page.focus .adv, .remote-page.focus #upmsg, .remote-page.focus #link-row,
     .remote-page.focus #rmsg, .remote-page.focus .install { display: none; }
     .remote-page.focus main.wrap { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -163,7 +157,7 @@
     .remote-page .cps-bar .ack { flex: 1 1 100%; margin: .2rem 0 0; }
     .remote-page #cps-link { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .remote-page #cps-noserial { font-size: .82rem; }
-    .remote-page #s-off, .remote-page .hint { display: none; }
+    .remote-page .hint { display: none; }
   }
 </style>
 </head>
@@ -183,8 +177,8 @@
       <a href="flash.html"><span class="long">Build and flash</span><span class="short">Flash</span></a>
       <a href="remote.html#remote" id="n-remote"><span class="long">Remote control</span><span class="short">Remote</span></a>
       <a href="remote.html#apps" id="n-apps">Apps</a>
-      <a href="remote.html#tools" id="n-tools">Tools</a>
-      <a href="remote.html#make" id="n-make" class="wide-only">Make</a>
+      <a href="remote.html#channels" id="n-channels">Channels</a>
+      <a href="remote.html#radio" id="n-radio">Radio</a>
       <a href="wiki/index.html">Wiki</a>
       <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
     </nav>
@@ -195,12 +189,6 @@
   <p id="i-text"></p>
   <div><button id="i-yes" type="button" class="primary">Install</button><button id="i-no" type="button">Not now</button></div>
 </aside>
-  <nav class="tabs" role="tablist" aria-label="Apps, remote control or tools">
-    <button type="button" role="tab" id="t-remote" aria-controls="p-remote" aria-selected="false">Remote<span class="long"> control</span></button>
-    <button type="button" role="tab" id="t-apps" aria-controls="p-apps" aria-selected="true">Apps</button>
-    <button type="button" role="tab" id="t-tools" aria-controls="p-tools" aria-selected="false">Tools</button>
-    <button type="button" role="tab" id="t-make" aria-controls="p-make" aria-selected="false">Make<span class="long"> an app</span></button>
-  </nav>
   <div class="actions link-row" id="link-row">
     <button id="b-cable" type="button" class="primary">Use cable</button>
     <button id="b-ble" type="button">Use Bluetooth</button>
@@ -214,11 +202,11 @@
     <iframe id="web-frame" sandbox="allow-scripts allow-forms" title="The app's own page"></iframe>
   </section>
 
-  <section id="p-apps" role="tabpanel" aria-labelledby="t-apps">
+  <section id="p-apps" role="tabpanel" aria-label="Apps">
     <div class="filters">
       <div class="seg" role="group" aria-label="Show">
         <button type="button" id="f-all">Apps</button><button type="button" id="f-in">Installed</button><button
-          type="button" id="f-up">Updates</button><button type="button" id="f-radio">Radio</button>
+          type="button" id="f-up">Updates</button>
       </div>
       <input id="a-search" type="search" placeholder="Search apps" aria-label="Search apps">
       <div id="a-cats" class="chips" role="group" aria-label="Category"></div>
@@ -228,7 +216,7 @@
       <button id="a-every" type="button" hidden>Install others</button>
     </div>
     <p id="a-off" class="small">Connect a radio to see its apps.</p>
-    <div id="a-on" hidden data-view="in radio">
+    <div id="a-on" hidden data-view="in">
       <div class="slot-bar"><span id="a-fill"></span></div>
       <p id="a-space" class="small"></p>
       <div id="a-ext"><div class="slot-bar"><span id="a-xfill"></span></div>
@@ -249,77 +237,12 @@
       </div>
       <p class="small">Then press MENU on the radio. Nothing is erased until you do.</p>
     </div>
-    <div id="a-newsbox" class="note" data-view="up radio" hidden>What the update brings:<ul id="a-news"></ul></div>
+    <div id="a-newsbox" class="note" data-view="up" hidden>What the update brings:<ul id="a-news"></ul></div>
     <div id="a-cards"></div>
-
-    <!-- The Radio view: one <details class="radio-set"> a group, its title and what is in it. A new setting goes into a group,
-         a new group is one more block. Nothing else needs to know about it. -->
-    <div class="radio-sets" data-view="radio">
-      <details class="radio-set" id="set-system" open>
-        <summary><b>System update</b><span>Version, update, your own firmware.bin</span></summary>
-        <div class="actions">
-      <label class="pick">Version <select id="a-sysver"></select></label>
-      <button id="a-sys" type="button" disabled>Update system</button>
-    </div>
-    <p id="a-sysline" class="small"></p>
-    <p class="small"><label>Or a firmware.bin: <input id="a-file" type="file" accept=".bin"></label></p>
-    <p class="small">The radio asks first: nothing is written until you press MENU. Charge the battery before a system
-      update.</p>
-    <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
-      </details>
-      <details class="radio-set" id="set-options">
-        <summary><b>Radio options</b><span>Screen language, transmit, Bluetooth and other features</span></summary>
-        <p class="small">What the system is built with. Changing one sends a system update; the radio asks first.</p>
-        <div class="actions"><button id="a-opts" type="button" disabled>Change options</button></div>
-      </details>
-      <details class="radio-set" id="src-box">
-        <summary><b>App sources</b><span>Which version's apps, and apps from other people</span></summary>
-        <label id="a-verrow" class="small" hidden>Apps from version <select id="a-version"></select></label>
-      <p class="small">Paste the link of a GitHub repository with apps in it, or <a href="#make">make your own</a>.</p>
-      <form class="cmd-row" id="sr-form">
-        <input id="sr-link" type="text" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://github.com/someone/apps" aria-label="Link of a GitHub repository">
-        <button id="sr-add" type="submit">Add</button>
-      </form>
-      <div class="actions">
-        <button id="sr-sync" type="button" hidden>Sync</button>
-        <button id="sr-up" type="button" class="primary" hidden></button>
-      </div>
-      <progress id="sr-bar" hidden></progress>
-      <p id="sr-msg" class="msg" aria-live="polite"></p>
-      <div id="sr-note" hidden>
-        <p class="app-warn">An app from someone else can hang the radio, change its memory or transmit. Install only
-          code you trust.</p>
-        <label class="ack"><input type="checkbox" id="sr-ok"> I understand</label>
-      </div>
-      <div id="sr-list"></div>
-      </details>
-      <a class="radio-set" href="#tools"><b>Radio settings</b><span>Menu settings, power-on picture, channels: in Tools</span></a>
-      <details class="radio-set" id="set-help">
-        <summary><b>Help</b><span>What updates what</span></summary>
-      <p>Everything you can put on the radio. A radio that never had our firmware needs a <a href="flash.html">full flash</a>
-        first; its first apps are picked there.</p>
-      <p>The system is everything that is not an app: the radio itself, the screens, the menu and the FM radio. It updates
-        here too, and only the part that changed is sent when this browser built the version the radio runs. It keeps your
-        feature switches in that case; otherwise the system is built with the default ones.</p>
-      <p>The radio asks first: nothing is written until you press MENU on it. Updates here cannot touch the part that
-        starts the update mode. None of this has been tried on a radio yet.</p>
-      </details>
-    </div>
 
     <dialog id="a-sheet" class="app-sheet" aria-label="About the app">
       <button id="a-sheet-close" type="button">Close</button>
       <div id="a-sheet-body"></div>
-    </dialog>
-
-    <dialog id="a-optpop" class="options">
-      <h2>Radio options</h2>
-      <p id="a-optver" class="small"></p>
-      <p id="a-optwarn" class="msg warn" hidden></p>
-      <div id="a-optlist"></div>
-      <div class="leaving-acts">
-        <button id="a-optclose" type="button">Cancel</button>
-        <button id="a-optsend" type="button" class="primary">Save and send</button>
-      </div>
     </dialog>
 
     <div id="a-cart" class="cart" hidden>
@@ -329,7 +252,7 @@
     </div>
   </section>
 
-  <section id="p-remote" role="tabpanel" aria-labelledby="t-remote" hidden>
+  <section id="p-remote" role="tabpanel" aria-label="Remote control" hidden>
     <p id="upmsg" class="msg"></p>
     <div class="remote-tools"><details class="small help" id="how"><summary>Help</summary>
       <p>Chrome or Edge, and a radio running a build with <code>ENABLE_REMOTE</code> on (the default). By cable: plug in the
@@ -366,7 +289,7 @@
     </div>
   </section>
 
-  <section id="p-tools" role="tabpanel" aria-labelledby="t-tools" hidden>
+  <section id="p-tools" role="tabpanel" aria-label="Channels" hidden>
     <details class="small help" id="cps-help"><summary>Help</summary>
       <p>Read takes the radio's channels, zones, settings, DTMF and VFOs. Write sends back only the blocks that differ and
         reads each one back. Calibration is never written.</p>
@@ -379,7 +302,6 @@
       <button type="button" role="tab" id="ct-settings" aria-controls="cps-settings" aria-selected="false" tabindex="-1">Settings</button>
       <button type="button" role="tab" id="ct-dtmf" aria-controls="cps-dtmf" aria-selected="false" tabindex="-1">DTMF</button>
       <button type="button" role="tab" id="ct-vfo" aria-controls="cps-vfo" aria-selected="false" tabindex="-1">VFO</button>
-      <button type="button" role="tab" id="ct-radio" aria-controls="cps-radio" aria-selected="false" tabindex="-1">Radio</button>
       <button type="button" role="tab" id="ct-file" aria-controls="cps-file" aria-selected="false" tabindex="-1">File</button>
     </nav>
     <div class="cps-bar">
@@ -398,19 +320,72 @@
     <div id="cps-dtmf" class="cps-pane" role="tabpanel" aria-labelledby="ct-dtmf" hidden></div>
     <div id="cps-vfo" class="cps-pane" role="tabpanel" aria-labelledby="ct-vfo" hidden></div>
     <div id="cps-file" class="cps-pane" role="tabpanel" aria-labelledby="ct-file" hidden></div>
-    <div id="cps-radio" class="cps-pane" role="tabpanel" aria-labelledby="ct-radio" hidden>
-      <p id="s-off">The radio's own settings, its power-on picture and the Find Hub key. Connect a radio first.</p>
+  </section>
+
+  <section id="p-radio" role="tabpanel" aria-label="Radio" hidden>
+    <div class="r-head"><a id="r-back" href="#radio" aria-label="Back to Radio" hidden>&#8249;</a><h2 id="r-title">Radio</h2></div>
+    <div id="r-search"><input id="r-q" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off"></div>
+
+    <div id="r-home">
+      <div class="rcard">
+        <p id="r-who">No radio connected</p>
+        <p class="big" id="r-fw">Firmware</p>
+        <p id="r-new"></p>
+        <a class="button primary" href="#radio/firmware">Update or change version</a>
+      </div>
+    </div>
+
+      <div class="set-top"><p id="smsg" class="msg" aria-live="polite"></p>
+        <button id="s-again" type="button" disabled>Read again</button></div>
       <p id="s-old" class="note" hidden>This radio's firmware is too old to list its settings. Update the system on the
-        <a href="#apps">Apps</a> tab. The power-on picture can be changed by cable on the
+        <a href="#radio/firmware">Firmware</a> page. The power-on picture can be changed by cable on the
         <a href="flash.html">flash page</a>.</p>
       <p id="s-nosave" class="note" hidden>This build was made without saving, so changes last until the radio is switched
         off.</p>
-      <div class="set-top"><p id="smsg" class="msg" aria-live="polite"></p>
-        <button id="s-again" type="button" disabled>Read again</button></div>
+    <div id="r-set" hidden>
       <div id="s-rows"></div>
+      <p id="r-nohit" class="small" hidden>No setting by that name.</p>
+      <p class="small">Changes here are kept like ones made on the radio.</p>
+    </div>
+
+    <div id="r-menu">
+      <h3 class="rh">Settings on the radio</h3>
+      <div class="rgroup" id="r-groups"></div>
+      <p id="s-off">Connect a radio to see its settings.</p>
+      <h3 class="rh">Make it yours</h3>
+      <div class="rgroup">
+        <a class="ritem" href="#radio/picture"><b>Power-on picture</b><span>Upload, read, clear, download</span></a>
+        <a class="ritem" href="#radio/fonts"><b>Fonts</b><span>Channel name and menu fonts</span></a>
+        <button type="button" class="ritem" id="a-opts" disabled><b>Features</b><span>Screen language, transmit, Bluetooth and more</span></button>
+      </div>
+      <h3 class="rh">Firmware and extras</h3>
+      <div class="rgroup">
+        <a class="ritem" href="#radio/firmware"><b>Firmware</b><span>Released and unreleased versions, your own file</span></a>
+        <a class="ritem" href="#radio/sources"><b>App sources</b><span>Which version's apps, apps from other people</span></a>
+        <a class="ritem" href="#make"><b>Make an app</b><span>Write one in C, build it, install it</span></a>
+        <a class="ritem" href="#radio/findhub"><b>Find Hub key</b><span>Send your key to the FIND HUB app</span></a>
+        <a class="ritem" href="#radio/help"><b>Help and about</b><span>Wiki, cable flashing, GitHub</span></a>
+      </div>
+    </div>
+
+    <div class="rpage" data-page="firmware" hidden>
+        <div class="actions">
+      <label class="pick">Version <select id="a-sysver"></select></label>
+      <button id="a-sys" type="button" disabled>Update system</button>
+    </div>
+    <p id="a-sysline" class="small"></p>
+    <p class="small"><label>Or a firmware.bin: <input id="a-file" type="file" accept=".bin"></label></p>
+    <p class="small">The radio asks first: nothing is written until you press MENU. Charge the battery before a system
+      update.</p>
+    <details><summary>Details</summary><pre id="alog" class="log"></pre></details>
+      <p id="fwmsg" class="msg" aria-live="polite"></p>
+      <p class="small">A new radio, or one that will not start: <a href="flash.html">flash it with a cable</a>.</p>
+    </div>
+
+    <div class="rpage" data-page="picture" hidden>
+      <p class="need">Connect a radio to use this.</p>
       <div id="boot" hidden>
-        <h3 class="sub-h">Power-on picture</h3>
-        <p class="small">Shown briefly when the radio is switched on, cut to 128 × 128. Read the radio's own picture and
+                <p class="small">Shown briefly when the radio is switched on, cut to 128 × 128. Read the radio's own picture and
           download it first if you want it back later.</p>
         <div class="pic-row">
           <canvas id="bt-pic" width="128" height="128" class="pic" aria-label="Picture preview"></canvas>
@@ -431,9 +406,11 @@
           </div>
         </div>
       </div>
+    </div>
+    <div class="rpage" data-page="fonts" hidden>
+      <p class="need">Connect a radio to use this.</p>
       <div id="fonts" hidden>
-        <h3 class="sub-h">Fonts</h3>
-        <p class="small">The channel's name on the main screen, or the menus and settings, in a font of your own, in
+                <p class="small">The channel's name on the main screen, or the menus and settings, in a font of your own, in
           place of the radio's. A font file is drawn into the radio's 64 characters: A to Z, 0 to 9 and the signs.
           Lowercase is drawn as uppercase. Use only a font you have the right to put on your radio.</p>
         <div class="pic-row">
@@ -498,9 +475,11 @@
           </div>
         </div>
       </div>
+    </div>
+    <div class="rpage" data-page="findhub" hidden>
+      <p class="need">Connect a radio that has the FIND HUB app installed.</p>
       <div id="fh" hidden>
-        <h3 class="sub-h">Find Hub key</h3>
-        <p class="small">Open FIND HUB on the radio, paste the key and send it.
+                <p class="small">Open FIND HUB on the radio, paste the key and send it.
           <a href="https://github.com/Megathelegend/Open-UV5R-Mini/blob/main/docs/FINDHUB.md">How to get a key</a>.</p>
         <form class="cmd-row" id="fh-form">
           <input id="fh-key" type="text" spellcheck="false" autocomplete="off" aria-label="Advertisement key" placeholder="40 digits, 0-9 and A-F">
@@ -508,11 +487,49 @@
         </form>
         <p id="fmsg" class="msg" aria-live="polite"></p>
       </div>
-      <p class="small">Changes here are kept like ones made on the radio.</p>
+    </div>
+
+    <div class="rpage" data-page="sources" id="src-box" hidden>
+        <label id="a-verrow" class="small" hidden>Apps from version <select id="a-version"></select></label>
+      <p class="small">Paste the link of a GitHub repository with apps in it, or <a href="#make">make your own</a>.</p>
+      <form class="cmd-row" id="sr-form">
+        <input id="sr-link" type="text" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://github.com/someone/apps" aria-label="Link of a GitHub repository">
+        <button id="sr-add" type="submit">Add</button>
+      </form>
+      <div class="actions">
+        <button id="sr-sync" type="button" hidden>Sync</button>
+        <button id="sr-up" type="button" class="primary" hidden></button>
+      </div>
+      <progress id="sr-bar" hidden></progress>
+      <p id="sr-msg" class="msg" aria-live="polite"></p>
+      <div id="sr-note" hidden>
+        <p class="app-warn">An app from someone else can hang the radio, change its memory or transmit. Install only
+          code you trust.</p>
+        <label class="ack"><input type="checkbox" id="sr-ok"> I understand</label>
+      </div>
+      <div id="sr-list"></div>
+    </div>
+
+    <div class="rpage" data-page="help" hidden>
+      <div class="rgroup">
+        <a class="ritem" href="wiki/index.html"><b>Wiki</b><span>Keys, menu, apps</span></a>
+        <a class="ritem" href="flash.html"><b>Build and flash</b><span>First install, by cable</span></a>
+        <a class="ritem" href="index.html"><b>About</b><span>What this is</span></a>
+        <a class="ritem" href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini"><b>GitHub</b><span>Code, bugs, ideas</span></a>
+      </div>
+      <h3 class="rh">What updates what</h3>
+      <p>Everything you can put on the radio. A radio that never had our firmware needs a <a href="flash.html">full flash</a>
+        first; its first apps are picked there.</p>
+      <p>The system is everything that is not an app: the radio itself, the screens, the menu and the FM radio. It updates
+        here too, and only the part that changed is sent when this browser built the version the radio runs. It keeps your
+        feature switches in that case; otherwise the system is built with the default ones.</p>
+      <p>The radio asks first: nothing is written until you press MENU on it. Updates here cannot touch the part that
+        starts the update mode. None of this has been tried on a radio yet.</p>
     </div>
   </section>
 
-  <section id="p-make" role="tabpanel" aria-labelledby="t-make" hidden>
+  <section id="p-make" role="tabpanel" aria-label="Make an app" hidden>
+    <div class="r-head"><a href="#radio" aria-label="Back to Radio">&#8249;</a><h2>Make an app</h2></div>
     <details class="small help"><summary>Help</summary>
       <p>Write an app in C or C++, build it in this browser and put it into your radio. Start from an example, or read
         <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/MAKE-APPS.md">the guide</a>.</p>
@@ -547,21 +564,25 @@
     <p id="mk-msg" class="msg" aria-live="polite"></p>
     <details><summary>Details</summary><pre id="mk-log" class="log"></pre></details>
   </section>
+    <dialog id="a-optpop" class="options">
+      <h2>Radio options</h2>
+      <p id="a-optver" class="small"></p>
+      <p id="a-optwarn" class="msg warn" hidden></p>
+      <div id="a-optlist"></div>
+      <div class="leaving-acts">
+        <button id="a-optclose" type="button">Cancel</button>
+        <button id="a-optsend" type="button" class="primary">Save and send</button>
+      </div>
+    </dialog>
+
 </main>
 
 <nav class="bnav" aria-label="Sections">
-  <a href="#remote" id="nb-remote">Remote</a>
-  <a href="#apps" id="nb-apps">Apps</a>
-  <a href="#tools" id="nb-tools">Tools</a>
-  <button type="button" id="nb-more" aria-expanded="false" aria-controls="more-sheet">More</button>
+  <a href="#remote" id="nb-remote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2v5M7 7h10v15H7zM9.5 10h5v4h-5zM10 18h.01M14 18h.01"/></svg>Remote</a>
+  <a href="#apps" id="nb-apps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Apps</a>
+  <a href="#channels" id="nb-channels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Channels</a>
+  <a href="#radio" id="nb-radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg>Radio</a>
 </nav>
-<div class="more-sheet" id="more-sheet" hidden>
-  <a href="#make">Make an app</a>
-  <a href="wiki/index.html">Wiki</a>
-  <a href="flash.html">Build and flash</a>
-  <a href="index.html">About</a>
-  <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">GitHub</a>
-</div>
 <div class="sheet-back" id="sheet-back" hidden></div>
 <button type="button" id="focus-exit" aria-label="Leave full screen">&times;</button>
 <script type="module" src="remote.js"></script>

@@ -213,7 +213,7 @@ adverts the PC's dongle got stuck after a few reconnects, so it is 100 ms. Not t
 
 | Part | How |
 | --- | --- |
-| The switch | MENU → BLUETOOTH → BLUETOOTH (`s_bt_on`, bit 6 of `EXT_BATT`), also on the page's Tools tab; BT SERIAL's 9 is the same switch. On at the next power-on too (not after two early crashes). Off while the FM radio plays: one radio block |
+| The switch | MENU → BLUETOOTH → BLUETOOTH (`s_bt_on`, bit 6 of `EXT_BATT`), also on the page's Radio tab; BT SERIAL's 9 is the same switch. On at the next power-on too (not after two early crashes). Off while the FM radio plays: one radio block |
 | Pairing | switched on, the radio can be paired for 2 minutes: name and its own (static random) address in the air, `CODE 123456` on the main screen. Only with the code (`SMP_NeedKey`). After that nothing more to do; off and on again pairs another phone |
 | Who may use it | only an encrypted link (`BT_Private` → `GATT_Secure`): a phone without the key gets "insufficient authentication" and has to go after 20 s. The radio sends a Security Request, so a paired phone encrypts by itself |
 | What is in the air | flags, and the serial service's UUID when asked; no name. Every 100 ms, under a resolvable private address that changes every 15 minutes (`air_new`). Paired phones have the radio's identity key (IRK, made from ER like the other keys, nothing stored) and know it under all of them |

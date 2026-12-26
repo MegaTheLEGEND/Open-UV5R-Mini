@@ -28,7 +28,7 @@ You need a PC with Python and Chrome, and a Google account that is used on an An
 3. At the list of devices press `r` (register a new microcontroller device). It shows an **advertisement key**: 40 digits.
 4. On the radio: MENU → BLUETOOTH → FIND HUB.
 5. Send the key: connect the radio **with the cable** on the
-   [web page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html), Tools, *Find Hub key*. (Not over Bluetooth:
+   [web page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html), Radio, *Find Hub key*. (Not over Bluetooth:
    that needs BT SERIAL open, and the key needs FIND HUB open.) Or type it on the radio, see below.
 6. The radio says `ON`, and `SENDING` for 5 seconds each minute.
 7. Leave the app. It goes on in the background.

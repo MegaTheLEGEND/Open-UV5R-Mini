@@ -11,7 +11,7 @@ item: two digits, or one digit then `MENU`.
 A menu left alone closes after the time set in MENU EXIT. Hold the flashlight key on any page to see what
 the menu's keys do; `EXIT` goes back. [Keys and shortcuts](keys.md) has that page for every screen.
 
-The screen language is not a menu item. It is chosen when building or in Radio options on the web page.
+The screen language is not a menu item. It is chosen when building or under Features on the web page's Radio tab.
 
 ## CHANNEL
 

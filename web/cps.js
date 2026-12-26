@@ -12,7 +12,7 @@ import { working } from './lib/working.js';
 
 const $ = id => document.getElementById(id);
 const WORK = 'cps.work';
-const PANES = ['channels', 'zones', 'settings', 'dtmf', 'vfo', 'radio', 'file'];
+const PANES = ['channels', 'zones', 'settings', 'dtmf', 'vfo', 'file'];
 const ROW_LIMIT = 400;
 
 const state = {

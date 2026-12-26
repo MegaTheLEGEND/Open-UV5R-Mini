@@ -79,7 +79,7 @@ function rows() {
 const updates = () => rows().filter(x => x.state === 'update' && !x.twice);
 
 const install = what => run(async () => {
-  if (!$('sr-ok').checked) { msg('Tick the box first.', 'bad'); $('src-box').open = true; $('sr-ok').scrollIntoView({ block: 'center' }); return; }
+  if (!$('sr-ok').checked) { msg('Tick the box first.', 'bad'); location.hash = '#radio/sources'; $('sr-ok').scrollIntoView({ block: 'center' }); return; }
   const have = radioHave();
   if (!have) throw new Error('connect a radio first');
   msg('Building. First time: 21 MB download.');
@@ -153,10 +153,9 @@ document.addEventListener('our-apps', render);
 
 // ?add=owner/repo#apps: a link that fills in the box, nothing more
 const want = new URLSearchParams(location.search).get('add');
-if (want) {                                // the box is in the Apps page's Radio view
+if (want) {                                // the box is on the Radio tab's App sources page
   $('sr-link').value = want.slice(0, 200);
-  $('f-radio').click();
-  $('src-box').open = true;
+  location.hash = '#radio/sources';
 }
 render();
 if (list.some(s => !(s.at > Date.now() - 86400e3))) syncAll();      // once a day by itself

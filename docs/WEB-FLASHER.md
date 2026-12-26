@@ -66,7 +66,7 @@ image that it asked for. Transmit is limited by the firmware itself (TX LOCK = H
 | The cable update session over Web Serial | `web/lib/flasher.js` (port of `flash_radio` in `tools/uv5r_flasher.py`) |
 | The toolchain as WebAssembly | `web/toolchain/build-wasm.sh`: pi32v2-llvm cross-built with wasi-sdk, with YoWASP's WASI patch and our small fix-ups (`*-fixups.pl`); about an hour on 24 cores |
 | The Apps page: every app, with or without a radio | `web/apps.js`, `lib/appinfo.js` (names, pictures, texts), `lib/market.js` |
-| The Apps page's Radio view: one `<details class="radio-set">` a group of settings. A new group is one more block | `web/remote.html` |
+| The Radio tab: a home list and its pages (`#radio/firmware`). A new page is a row in the list, a `<div class="rpage" data-page="…">` and a title | `web/remote.html`, `web/radiopage.js` |
 | The ready-built apps | `web/tools/mkmarket.mjs` (Node, the same toolchain: `nodebuild.mjs`) → `market/index.json`, `market/<sha>/<id>.bin` |
 | The site | `python web/tools/mksite.py` → `build/site/` (needs node for the apps; `--no-market` without) |
 | Publishing | `.github/workflows/pages.yml`: on every push to `main`, every tag, or by hand; needs Settings → Pages → Source = GitHub Actions once. The first run builds `llvm.wasm` (about two hours), later runs take it from the cache |
@@ -138,7 +138,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
   priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start with data saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
-- **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
+- **The CPS, the Channels tab** (`remote.html#channels`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
   the VFOs and files. It uses the page's one connection at the top: for a read or a write it borrows the cable's raw bytes
   (115200, the protocol of `src/app/program.c`), or the Bluetooth link, and gives them back after, and until then nothing else sends: the
   remote's polling, the settings rows, the keys, the apps' buttons and Listen are held off. Files and editing work without a
@@ -153,7 +153,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
   the page's own backup file (the areas, base64) go both ways. `tests/cps_host.mjs` (in `make check`) runs the data and
   the protocol against a fake cable. A write, and a read over
   Bluetooth, have been tried on a radio.
-- **Tools** (`remote.html#tools`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
+- **Radio settings** (`remote.html#radio`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
   Bluetooth. The radio lists its own settings (`!set`, `src/app/remset.h`): the page is built from that list, so it has
   what the build and the installed apps have, and a new menu row shows up with no change here. The texts under the
   names are in `tools.js` (`HELP`); a row without one just shows its name.
@@ -175,4 +175,4 @@ CHIRP, `uv5r_flasher.py`): close it first.
   yet tried on a radio.
 
 Used on Sean's radio: the Apps page and the remote control over the cable, the page's updater over Bluetooth from a PC. Not yet: stock or your own file,
-the power-on picture, Tools, Make an app, Radio options, apps with a web page, and anything from a phone.
+the power-on picture, the Radio and Channels tabs, Make an app, the features window, apps with a web page, and anything from a phone.

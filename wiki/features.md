@@ -35,7 +35,7 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | Battery save and sleep | [[pc]] | Sleep after 1 hour by default, wake on a signal, a key or PTT |
 | Battery empty handling | [[pc]] | A warning and five minutes more on a key, then off |
 | Crash handling | [[pc]] | The watchdog restarts the radio, a note says what crashed, and two early restarts in a row give a safe start |
-| Screen languages | [[pc]] | English, Spanish, German, Polish, Czech, Russian, Italian or French in the radio's own screens; chosen when building or in Radio options |
+| Screen languages | [[pc]] | English, Spanish, German, Polish, Czech, Russian, Italian or French in the radio's own screens; chosen when building or under Features |
 | Accented letters | [[pc]] | Western European, Polish, Czech and Russian letters in the built-in fonts, in all screen text |
 | Safe mode | [[pc]] | Hold EXIT while switching on: receive and transmit off, FM radio off, no home or boot app, no app mode; settings apply at the next normal start |
 | Apps started at power-on | [[pc]] | One app can start in the background at power-on (`APP_AtBoot`) |
@@ -74,9 +74,9 @@ One radio and one person is what "on a radio" means so far. Treat even those as 
 | CPS on the web page | [[have]] | Channels, zones and settings, by cable or Bluetooth |
 | CHIRP over the cable | [[pc]] | CHIRP's own UV-5R Mini driver works against ours |
 | Remote control and screen mirror | [[have]] | Over the cable and, from a PC, over Bluetooth |
-| Settings and the power-on picture from the web page | [[pc]] | The Tools tab |
+| Settings and the power-on picture from the web page | [[pc]] | The Radio tab |
 | Your own app, built on the web page | [[pc]] | Write C, build it in the browser, put it in the radio |
-| Radio options on the Apps page | [[pc]] | Changes the radio's build switches and sends the system update |
+| Features on the Radio tab | [[pc]] | Changes the radio's build switches and sends the system update |
 
 ## Not there yet
 

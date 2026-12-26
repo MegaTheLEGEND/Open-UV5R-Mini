@@ -44,7 +44,7 @@ remain.
 
 | Use | What you need |
 | --- | --- |
-| Programming from the web page, without the cable | BLUETOOTH on, or BT CPS, then the Tools tab |
+| Programming from the web page, without the cable | BLUETOOTH on, or BT CPS, then the Channels tab |
 | Programming with CHIRP, without the cable | BT CPS on the radio and `tools/ble_serial.py` on the PC |
 | The remote control and screen mirror | BT SERIAL, then the web page's Remote tab |
 | Installing and updating apps | BT SERIAL, then the Apps page |

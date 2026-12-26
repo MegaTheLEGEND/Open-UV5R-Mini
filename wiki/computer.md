@@ -24,9 +24,9 @@ radio has and which of them have a newer version. Apps install without flashing:
 [Updates](updates.md).
 
 The page is a list with one line an app; a tap opens the details. **Apps** is every app, **Installed** what the radio
-has, **Updates** what is newer. **Radio** holds the system update, Radio options, app sources and help.
+has, **Updates** what is newer. The system update, the features and app sources are on the **Radio** tab.
 
-**Radio options**, under **Radio** on the Apps page, shows the switches the radio's system was built with, and sends a
+**Features**, on the **Radio** tab, shows the switches the radio's system was built with, and sends a
 change as a system update. The screen language is one of them: English, Spanish, German, Polish, Czech,
 Russian, Italian or French. It changes the radio's own screens, not apps. Screen text sent to the PC or phone follows the same
 language, in UTF-8. The build page has the same Screen language choice.
@@ -37,7 +37,7 @@ are examples.
 
 ## The CPS: channels and zones
 
-The Tools tab has a codeplug programmer for channels, zones, settings, DTMF and the VFOs. Read takes them
+The Channels tab has a codeplug programmer for channels, zones, settings, DTMF and the VFOs. Read takes them
 from the radio, by cable or Bluetooth. Write sends back only what differs, shows it first and reads it
 back. The radio's calibration is never written. It reads and writes CHIRP's CSV and a backup file of its
 own.
@@ -72,7 +72,7 @@ Two more tools help when the radio is somewhere else:
 
 ## Settings from the page
 
-The Tools tab changes the menu settings and the power-on picture without touching the keypad. It writes
+The Radio tab changes the menu settings and the power-on picture without touching the keypad. It writes
 the same bytes the radio's own menu writes, so a setting changed there shows up in the menu at once.
 
 ## Debug builds
