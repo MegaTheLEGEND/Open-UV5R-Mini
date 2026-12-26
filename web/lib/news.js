@@ -2,8 +2,8 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
-  { at: '2026-12-18T12:00:00Z', text: 'Less battery drain: idle CPU rest, dark screen not drawn' },
-  { at: '2026-12-18T12:00:00Z', text: 'Battery percent follows a Li-ion curve' },
+  { at: '2026-12-26T03:50:00Z', text: 'Less battery drain: idle CPU rest, dark screen not drawn' },
+  { at: '2026-12-26T03:50:00Z', text: 'Battery percent follows a Li-ion curve' },
   { at: '2026-12-25T23:30:00Z', text: 'Channels show name and frequency, if you never chose' },
   { at: '2026-12-25T23:00:00Z', text: 'Transmitting with an offset shows that frequency in green' },
   { at: '2026-12-25T22:00:00Z', text: 'Open apps from the Apps page; some have a page of their own' },
