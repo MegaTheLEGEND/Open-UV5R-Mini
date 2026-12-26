@@ -283,7 +283,7 @@ bool AUDIO_On(void);   /* frozen */
 /* ==== app/battery.h ==== */
 uint8_t BATTERY_Raw(void);                 /* the stock 8-bit value, 0 if none */   /* frozen */
 uint16_t BATTERY_Millivolts(void);         /* smoothed, 0 if none */   /* frozen */
-uint8_t BATTERY_Percent(void);            /* 0..100 from the calibrated thresholds (battery.c) */
+uint8_t BATTERY_Percent(void);            /* 0..100 from a Li-ion discharge curve, the learned full voltage as 100 % (battery.c) */
 
 /* ==== app/bcast.h ==== */
 void BCAST_ClockCheck(void);   /* frozen */

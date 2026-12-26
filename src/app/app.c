@@ -4900,6 +4900,24 @@ void APP_Init(void)
 #endif
 }
 
+/* The panel follows the backlight (Sean, 2026-12-18: people say the battery dies fast). With the backlight off nobody sees the
+ * screen, so no bytes go to it (ST7735S_Hold: the draws still run, the remote control's text and picture still see them), and
+ * after DARK_PANEL_MS the panel itself sleeps. When the light comes back the panel wakes (120 ms, only if it slept) and the
+ * screen is drawn whole again. The radio's own sleep mode holds and sleeps the panel too: this only gives it back. */
+#define DARK_PANEL_MS 5000u
+static uint16_t s_dark_ms;
+static bool     s_sleep_warn;      /* the last seconds before sleep: the light blinks, so the panel is not put to sleep */
+
+static void lcd_unhold(void)
+{
+	s_dark_ms = 0;
+	if (ST7735S_Held()) {
+		ST7735S_Hold(false);
+		ST7735S_Sleep(false);            /* wakes it before the light comes */
+		s_redraw = true;
+	}
+}
+
 /* Backlight as the stock setting 0x03: 0 always on, 1-4 = 5/10/15/20 s after the last key, PTT or signal, as stock;
  * 5-8 = 30 s, 1, 2 and 5 min, ours (CHIRP shows those as always on). */
 static void light_wake(void)
@@ -4907,6 +4925,7 @@ static void light_wake(void)
 	s_light_ms = 0;
 	if (!s_light_on) {
 		s_light_on = true;
+		lcd_unhold();
 		BACKLIGHT_Set(true);
 	}
 }
@@ -4921,6 +4940,19 @@ static void light_tick(void)
 		s_light_on = false;
 		BACKLIGHT_FadeOut();
 	}
+}
+
+static void lcd_follow(void)
+{
+	if (!BACKLIGHT_Dark()) {
+		lcd_unhold();
+		return;
+	}
+	ST7735S_Hold(true);
+	if (s_dark_ms < DARK_PANEL_MS)
+		s_dark_ms = (uint16_t)(s_dark_ms + APP_TICK_MS);
+	else if (!s_sleep_warn)
+		ST7735S_Sleep(true);
 }
 
 /* Transmit refusals from the stock settings: busy lockout in VFO mode (0x0F) refuses PTT while a signal is
@@ -5289,13 +5321,26 @@ void APP_Notify(void)
 		s_news = s_bg;
 }
 
+/* Awake, the CPU may stop between two ticks (system.h gSystemRest = 2: the tick stays 2 ms, the time is waited out with the
+ * core's idle instruction and not in a loop). Not while: an idle hook runs between ticks (the FM radio's RDS, broadcast
+ * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), or
+ * Bluetooth is on (its stack runs from interrupts at its own clock). */
+static bool awake_rest_ok(void)
+{
+	return !gSystemIdle && !UPD_Busy() && !RF_SessionActive() && SYSTEM_TicksPerSec() == 375000u && PERF_Level() == 0u
+#if BT_LE_ENABLE
+	       && !BTLE_IsOn()
+#endif
+	       ;
+}
+
 /* busy: something that keeps the radio awake (a key down, PTT, transmit, an open squelch, scanning, typing) */
 static void sleep_tick(bool busy)
 {
 	uint32_t limit = (uint32_t)SLEEP_S[s_sleep_set < SLEEP_N ? s_sleep_set : SLEEP_DEFAULT] * 1000u;
 	uint8_t bs = s_bsave < 4 ? BSAVE_OFF[s_bsave] : 0;
 
-	gSystemRest = false;
+	gSystemRest = awake_rest_ok() ? 2u : 0u;
 	if (busy) {
 		if (s_awake_blink) {
 			s_awake_blink = false;
@@ -5352,8 +5397,10 @@ static void sleep_tick(bool busy)
 		s_idle_sleep_ms += APP_TICK_MS;
 	if (s_by_signal && (!limit || limit > SLEEP_AGAIN_MS))
 		limit = SLEEP_AGAIN_MS;          /* also after SLEEP NOW with SLEEP off */
+	s_sleep_warn = false;
 	if (limit) {
 		if (!s_by_signal && s_idle_sleep_ms + SLEEP_WARN_MS >= limit && s_idle_sleep_ms < limit) {
+			s_sleep_warn = true;
 			/* the last 10 s: the backlight on for 0.5 s every 2 s (as F4HWN) */
 			BACKLIGHT_Set((limit - s_idle_sleep_ms) % 2000u >= 1500u);
 			s_light_on = false;          /* a key then lights it again (light_wake) */
@@ -6222,6 +6269,7 @@ void APP_Tick(void)
 	BACKLIGHT_Refresh(APP_TICK_MS);
 	if (UPD_KeepsLight())
 		light_wake();
+	lcd_follow();
 	if (ptt)
 		SCAN_Stop();
 	else
