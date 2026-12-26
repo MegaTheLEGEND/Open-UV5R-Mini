@@ -785,6 +785,13 @@ system puts them in place for each call, so nothing that runs at other times (Bl
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
 the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [BITCHAT](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/tree/main/bitchat) does all of this.
 
+### Staying open beside other apps
+
+`#define APP_RESIDENT 1` is for an app that must keep running while other apps are opened, such as an audio or serial
+link. Its variables live in a RAM area of its own, up to 12 KB, and another app opening does not end it. It needs a system
+with Bluetooth and one that has this macro (after 1.0.26). It must not use the scratch buffer (`SCRATCH_Get`), which the
+other apps use. Call `APP_Background` from `leave()` as above. Opened again, `enter()` finds the RAM as it was.
+
 ### A mode for MODULATION
 
 An app with `#define APP_MODE 1` is offered in MODULATION after AUTO, FM, AM and USB, under its name. When a side is set to it, the
