@@ -2,7 +2,7 @@
 import { NAMES, EXPERIMENTAL, pageDefault, isApp, firstSentence, renderSwitches } from './lib/switches.js';
 import { KINDS, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
 import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
-import { buildFirmware } from './lib/build.js';
+import { buildFirmware, prefetchToolchain } from './lib/build.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { cfgCode } from './lib/cfg.js';
@@ -662,6 +662,7 @@ function status() {
   meta = await fetch(BASE + 'meta.json').then(r => r.json());
   $('build-id').textContent = meta.build;
   index = await loadIndex(BASE);
+  setTimeout(() => prefetchToolchain(BASE), 3000);   // the page builds: have the compiler ready
   let start = defaultSha(index);
   // the version chosen last time, unless a newer release came out since: then the newest
   try { const [newest, s] = (localStorage.getItem('uv5r-version') || '').split(' '); if (s && newest === start) start = s; } catch { /* */ }

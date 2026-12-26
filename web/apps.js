@@ -4,6 +4,7 @@
 import { hasPage, openOnRadio } from './webapps.js';
 import { buildFirmware } from './lib/build.js';
 import { loadIndex, loadVersion, buildName } from './lib/versions.js';
+import { prefetchToolchain } from './lib/build.js';
 import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
@@ -660,6 +661,7 @@ const ready = (async () => {
   }
   $('a-sysver').value = version?.sha || index?.head || '';
   render();
+  if (index) setTimeout(() => prefetchToolchain(BASE), 3000);   // once the page is up
 })();
 
 export async function connected(l, restarted) {

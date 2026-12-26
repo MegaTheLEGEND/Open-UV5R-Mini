@@ -134,6 +134,9 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - **Our apps that aren't in a build** (`lib/ours.js`): from [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps), in the same list as the others. The site has a copy
   (`apps/`, made by `mksite.py --apps`; the Pages run is repeated daily) and each one built (`market/<sha>/x-*.bin`, `mkmarket.mjs`); what the
   repository has newer is read from GitHub at most once in ten minutes and built on the page. They go into the external flash.
+- **The compiler ahead of time** (`prefetchToolchain`, `lib/build.js`): the Apps and flash pages download it at low
+  priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start on mobile data or with data
+  saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
 - **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
