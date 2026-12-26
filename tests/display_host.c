@@ -47,7 +47,7 @@ int main(void)
             assert(gStock.raw[n ? SET_DISP_B : SET_DISP_A] == stored[k]);
             assert(set_index(&it) == (int)k);
             assert(!strcmp(L_DISP[set_index(&it)], expected[k]));
-            side_view(&u, n, &vf, true, 998, "NORTH COUNTY");
+            side_view(&u, n, &vf, true, 998, "NORTH COUNTY", false);
             assert(u.freq == 44600625u);
             assert(u.name_freq == (k == 3));
             assert(u.channel_name == (k == 0 || k == 3));
@@ -58,36 +58,36 @@ int main(void)
             display_set(n, logical[k]);
             assert(set_index(&it) == (int)k);
         }
-        side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKL");
+        side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKL", false);
         assert(!strcmp(u.big, "ABCDEFGHIJKL"));
         *it.var = 0;
-        side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKL");
+        side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKL", false);
         assert(!strcmp(u.big, "ABCDEFGHIJKL"));
 #if CHANNEL_NAMES16
         for (unsigned mode = 0; mode < 4; mode++) {
             *it.var = mode;
-            side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKLMNOP");
+            side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKLMNOP", false);
             assert(u.channel_name == (mode == 0 || mode == 3));
             if (u.channel_name) assert(!strcmp(u.big, "ABCDEFGHIJKLMNOP"));
         }
 #endif
         *it.var = 3;
         zones[n] = 1;
-        side_view(&u, n, &vf, true, 0, "NORTH COUNTY");
+        side_view(&u, n, &vf, true, 0, "NORTH COUNTY", false);
         assert(u.name_freq && !strcmp(u.big, "NORTH COUNTY") && !strcmp(u.label, "001 LOCAL"));
         assert(u.freq == 44600625u);
         s_active = n; scanning = true;
-        side_view(&u, n, &vf, true, 0, "NORTH COUNTY"); assert(!strcmp(u.label, "LOCAL"));
+        side_view(&u, n, &vf, true, 0, "NORTH COUNTY", false); assert(!strcmp(u.label, "LOCAL"));
         for (unsigned guard = 0; guard < 3; guard++) {
             holding = guard == 0; state = guard == 1 ? RADIO_RX_OPEN : RADIO_RX; s_entry_len = guard == 2;
-            side_view(&u, n, &vf, true, 0, "NORTH COUNTY"); assert(!strcmp(u.label, "001 LOCAL"));
+            side_view(&u, n, &vf, true, 0, "NORTH COUNTY", false); assert(!strcmp(u.label, "001 LOCAL"));
         }
         scanning = holding = false; state = RADIO_RX; s_entry_len = 0;
-        side_view(&u, n, &vf, true, 0, "");
+        side_view(&u, n, &vf, true, 0, "", false);
         assert(u.name_freq && !u.channel_name && !strcmp(u.big, "CH-001"));
-        side_view(&u, n, &vf, false, -1, "");
+        side_view(&u, n, &vf, false, -1, "", false);
         assert(!u.name_freq && !u.channel_name && !u.big[0] && !u.label[0]);
-        side_view(&u, n, &vf, true, -1, "");
+        side_view(&u, n, &vf, true, -1, "", false);
         assert(!u.name_freq && !u.big[0]);
         *it.var = 0xFF;
         assert(set_index(&it) == 0);

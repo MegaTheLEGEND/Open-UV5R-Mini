@@ -302,13 +302,14 @@ static bool display_load(void)
 {
 	uint8_t r[3] = {0};
 	unsigned flags = 0, kept = 0;
-	bool dirty = false;
+	bool dirty = false, chosen;
 
 	if (gAppsFlashOk)
 		EXTFLASH_Read(MODE_REC + 29u, r, sizeof r);
-	if (r[2] == 'D' && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
+	chosen = r[2] == 'D';
+	if (chosen && r[0] <= 3u && (unsigned)(r[0] ^ r[1]) == 255u)
 		flags = r[0];
-	else if (r[2] != 'D')
+	else if (!chosen)
 		flags = 3;                           /* never chosen: NAME + FREQ on both sides */
 	for (unsigned side = 0; side < 2; side++) {
 		uint8_t raw = gStock.raw[side ? SET_DISP_B : SET_DISP_A];
@@ -318,7 +319,7 @@ static bool display_load(void)
 			kept |= 1u << side;
 		dirty = dirty || raw > 2u;
 	}
-	return dirty || kept != flags;
+	return dirty || (chosen && kept != flags);    /* the default is not something to save */
 }
 
 /* a mode app's modes: how many (1 to 4), each name copied to names[i] (13 bytes each) if names */
