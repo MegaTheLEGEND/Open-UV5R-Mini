@@ -398,8 +398,20 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] The voltage it shows against a meter; what it draws while it is dark; the pack's voltage after a night of it
 - [ ] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
 - [ ] Wire rate and battery reading (system update, wire needed): P25 listening for a minute plays the voice without gaps; the battery still reads right during and after
-- [ ] P25 1.5: a real P25 transmission decodes and the voice is heard on the speaker (tried with a test signal from a UV-K5 only, counted, not listened to)
-- [ ] DMR 1.2: a real DMR transmission shows the colour code and caller, and the voice is heard (with a UV-K5 test signal the radio played about half and did not read the caller)
+- [ ] P25 1.6 (wire needed): a real P25 call plays without gaps, with BLUETOOTH ON and OFF; the same with MODULATION P25 (a replayed signal inside the radio was counted, not listened to)
+- [ ] P25 1.6: 3 FOLLOW CALLS: a call is taken at once and plays without a gap each second; back on the control channel a second after it; EXIT and the keys answer meanwhile
+- [ ] DMR 1.6 (wire needed): a real DMR call shows the color code and caller, and the voice plays without gaps, with BLUETOOTH ON and OFF
+- [ ] NXDN 1.6 (wire needed): MODULATION NXDN48 plays a real call (1.5 made no voice as a mode), without gaps, with BLUETOOTH ON and OFF; quiet after the call
+- [ ] NXDN 1.6: a conventional repeater or a radio talking directly is heard (1.5 played only trunked traffic channels)
+- [ ] NXDN 1.6: 3 follows a call at once and without a gap each second; an encrypted call is silent after its first third of a second
+- [ ] NXDN 1.6: MODULATION NXDN96 on a real 12.5 kHz NXDN signal (tested only with frames made on a PC)
+- [ ] DMR 1.6 on a weak signal: a conversation can be followed; the voice is not muffled and does not gargle (new error correction and voice synthesis); quiet and loud callers are about as loud. The same for NXDN and P25 (they share the synthesis)
+- [ ] DMR 1.6: a weak call plays without cutting out, and goes quiet within a second of its end (muted by the voice's own errors now, not only the EMB)
+- [ ] DMR, P25 and NXDN 1.6 on the speaker: the voice is about as loud at the start of a call as later, and a loud word does not turn down the ones after it
+- [ ] DMR 1.6 on a channel that is on the air without anyone talking (a weak one too): silence, no jumble
+- [ ] MODULATION DMR or P25 with BLUETOOTH OFF: the radio does not restart (issue 186); an hour asleep, then a call still plays
+- [ ] BLUETOOTH switched off and on while MODULATION P25 runs: the voice goes on, the phone connects again
+- [ ] The battery with MODULATION P25 or DMR on for an hour, BLUETOOTH OFF: the clock is the fast one meanwhile
 
 ## 6. Computer and phone
 

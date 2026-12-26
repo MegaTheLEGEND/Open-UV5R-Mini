@@ -3240,6 +3240,8 @@ static void bg_swap(void)
 #if !APP_FM_ENABLE
 uint8_t gAppHeapMark;
 void FMGLUE_AppBlocks(uint32_t from, uint32_t to) { (void)from; (void)to; }
+bool APP_WireStart(WireTap_t tap) { return WIRE_Start(tap); }   /* no fast clock either (fmrx.c) */
+void APP_WireStop(void) { WIRE_Stop(); }
 #else
 extern uint8_t gAppHeapMark;
 void FMGLUE_AppBlocks(uint32_t from, uint32_t to);
@@ -5323,11 +5325,11 @@ void APP_Notify(void)
 
 /* Awake, the CPU may stop between two ticks (system.h gSystemRest = 2: the tick stays 2 ms, the time is waited out with the
  * core's idle instruction and not in a loop). Not while: an idle hook runs between ticks (the FM radio's RDS, broadcast
- * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), or
+ * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), the wire runs, or
  * Bluetooth is on (its stack runs from interrupts at its own clock). */
 static bool awake_rest_ok(void)
 {
-	return !gSystemIdle && !UPD_Busy() && !RF_SessionActive() && SYSTEM_TicksPerSec() == 375000u && PERF_Level() == 0u
+	return !gSystemIdle && !UPD_Busy() && !RF_SessionActive() && SYSTEM_TicksPerSec() == 375000u && PERF_Level() == 0u && !WIRE_On()
 #if BT_LE_ENABLE
 	       && !BTLE_IsOn()
 #endif

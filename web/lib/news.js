@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-26T08:00:00Z', text: 'P25, DMR and NXDN voice without gaps when Bluetooth is off, and no samples lost from the receive wire when it is on' },
   { at: '2026-12-26T03:50:00Z', text: 'Less battery drain: idle CPU rest, dark screen not drawn' },
   { at: '2026-12-26T03:50:00Z', text: 'Battery percent follows a Li-ion curve' },
   { at: '2026-12-25T23:30:00Z', text: 'Channels show name and frequency, if you never chose' },
