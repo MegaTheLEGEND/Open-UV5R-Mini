@@ -29,12 +29,12 @@ async function gunzip(bytes) {
 }
 
 // The compiler fetched before it is asked for, at low priority, so that the browser has it when a build needs it. The
-// download is its own speed test: if 1.5 MB have not come in 3 s (4 Mbit/s) it is dropped. Not on mobile data or with
-// data saver on. -> 'ready', 'slow' or 'skipped'
+// download is its own speed test: if 1.5 MB have not come in 3 s (4 Mbit/s) it is dropped. On mobile data too; not
+// with data saver on. -> 'ready', 'slow' or 'skipped'
 let early = null;                        // the one under way: {url, got, bytes, wanted, on}
 export async function prefetchToolchain(base) {
   const net = navigator.connection;
-  if (early || cache[''] || net?.saveData || net?.type === 'cellular') return 'skipped';
+  if (early || cache[''] || net?.saveData) return 'skipped';
   const job = early = { url: base + 'toolchain/llvm.wasm.gz', got: 0, wanted: false, on: null }, stop = new AbortController();
   const timer = setTimeout(() => { if (!job.wanted && job.got < 1.5e6) stop.abort(); }, 3000);
   try {

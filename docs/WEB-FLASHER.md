@@ -135,8 +135,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
   (`apps/`, made by `mksite.py --apps`; the Pages run is repeated daily) and each one built (`market/<sha>/x-*.bin`, `mkmarket.mjs`); what the
   repository has newer is read from GitHub at most once in ten minutes and built on the page. They go into the external flash.
 - **The compiler ahead of time** (`prefetchToolchain`, `lib/build.js`): the Apps and flash pages download it at low
-  priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start on mobile data or with data
-  saver on.
+  priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start with data saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
 - **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
