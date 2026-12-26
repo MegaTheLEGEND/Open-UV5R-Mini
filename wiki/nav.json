@@ -62,7 +62,8 @@
       "name": "Make apps",
       "pages": [
         "make-apps",
-        "app-api"
+        "app-api",
+        "web-apps"
       ]
     },
     {

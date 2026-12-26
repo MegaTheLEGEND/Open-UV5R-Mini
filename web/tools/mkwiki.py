@@ -320,13 +320,13 @@ PAGE = '''<!doctype html>
 
 
 # Pages that are not written in wiki/: they are made from the repository's own files at every build, so they follow them.
-MADE = ('make-apps', 'app-api')
+MADE = ('make-apps', 'app-api', 'web-apps')
 
 # Page and group names, the same in every version, whatever its files call them.
 TITLES = {
     'install': 'Installation', 'screen': 'Main screen', 'keys': 'Key bindings', 'memory-map': 'Flash memory map',
     'menu': 'Menu reference', 'hidden': 'Hidden menu', 'features': 'Feature status', 'computer': 'Web tools and cable',
-    'updates': 'Firmware and app updates', 'make-apps': 'App development', 'app-api': 'App API reference',
+    'updates': 'Firmware and app updates', 'make-apps': 'App development', 'app-api': 'App API reference', 'web-apps': 'Web pages for apps',
     'help': 'Troubleshooting', 'contribute': 'Contributing',
 }
 GROUPS = {'Start here': 'Getting started', 'Using the radio': 'Radio reference', 'Make apps': 'Development',
@@ -413,16 +413,18 @@ def from_docs(name, root, ref):
         with open(os.path.join(root, *p), encoding='utf-8') as f:
             return f.read().replace('\r\n', '\n')
 
-    if name == 'make-apps':                       # docs/MAKE-APPS.md, its links pointed where they go from the site
+    if name in ('make-apps', 'web-apps'):         # a page of docs/, its links pointed where they go from the site
         def link(m):
             href, _, mark = m.group(1).partition('#')
             if not href or '://' in href:
                 return m.group(0)
             if href == 'app_api.h':
                 return '](app-api.md)'
+            if href == 'WEB-APPS.md' and 'web-apps' in read('wiki', 'nav.json'):
+                return '](web-apps.md)'
             path = os.path.normpath(os.path.join('docs', href)).replace(os.sep, '/')
             return '](%s/blob/%s/%s%s)' % (REPO, ref, path, '#' + mark if mark else '')
-        return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md'))
+        return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md' if name == 'make-apps' else 'WEB-APPS.md'))
 
 
 def api_page(root):
@@ -553,11 +555,11 @@ def nav_of(src, root):
     """wiki/nav.json, with the pages this tree can make and the ones it has that an older nav does not list."""
     nav = json.load(open(os.path.join(src, 'nav.json'), encoding='utf-8'))
     listed = {n for g in nav['groups'] for n in g['pages']}
-    have = {'make-apps': 'MAKE-APPS.md', 'app-api': 'app_api.h'}
+    have = {'make-apps': 'MAKE-APPS.md', 'app-api': 'app_api.h', 'web-apps': 'WEB-APPS.md'}
     made = [n for n, f in have.items() if os.path.exists(os.path.join(root, 'docs', f))]
     for g in nav['groups']:
         g['pages'] = [n for n in g['pages'] if n not in MADE or n in made]
-    new = [n for n in made if n not in listed]
+    new = [n for n in made if n not in listed and n != 'web-apps']   # an older version's wiki keeps its own list
     if new:
         nav['groups'].append({'name': 'Make apps', 'pages': new})
     for g in nav['groups']:
