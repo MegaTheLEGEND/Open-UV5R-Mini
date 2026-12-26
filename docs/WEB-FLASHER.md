@@ -38,7 +38,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 | --- | --- |
 | The page (`web/`), and the firmware sources (Makefile, `*.mk`, `src/`) of every tag, every branch's newest commit and the 40 newest commits that changed the build (`versions/`) | ours |
 | `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins. Older compilers kept for rebuilding old radios sit in `toolchain/<id>/` (the same files; `--toolchain-keep`) | Apache-2.0 with LLVM Exceptions |
-| The apps of the newest commit and of each release that has app modules, built from those sources (`market/`) | ours |
+| The apps of the newest commit and of the newest release, built from those sources (`market/`). A radio on any other version has its apps compiled in the browser | ours |
 | The apps' own web pages from UV-5R-Mini-Apps (`webapps/`), made by `web/tools/mkwebapps.mjs` | ours |
 | MM9PDY's to-stock patches (NRF 1.1.0, NRFB 1.0.0), unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
 | JieLi's `cpu.a`, `media.a`, `btctrler.a` with their `LICENSE` | Apache-2.0 ([THIRD-PARTY.md](THIRD-PARTY.md)) |
