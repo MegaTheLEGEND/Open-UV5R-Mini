@@ -18,12 +18,21 @@
 
 static uint8_t flash[0x200000];
 static volatile uint32_t erases, programs, refused, bad_program;
+#if CHANNEL_NAMES16
+static bool fail_tail;
+EXPORT void test_fail_tail(int fail) { fail_tail = fail != 0; }
+#endif
 
 void EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len) { memcpy(buf, flash + addr, len); }
 
+static volatile int fail_erase;          /* tests/program_fail_host.py: the flash does not take an erase */
+EXPORT void test_fail_erase(int fail) { fail_erase = fail; }
+
 int EXTFLASH_Erase4K(uint32_t addr)
 {
-	if ((addr & 0xFFFu) || (addr >= EXTFLASH_WRITE_HI && !(addr >= EXTFLASH_PIC_LO && addr < EXTFLASH_PIC_HI))) {
+	if (fail_erase)
+		return -1;
+	if ((addr & 0xFFFu) || (addr >= EXTFLASH_WRITE_HI && !(addr >= EXTFLASH_PIC_LO && addr < EXTFLASH_PIC_HI) && !(addr >= EXTFLASH_NAMES_LO && addr < EXTFLASH_NAMES_HI))) {
 		refused++;
 		return -1;
 	}
@@ -34,7 +43,10 @@ int EXTFLASH_Erase4K(uint32_t addr)
 
 int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len)
 {
-	if (!len || (addr + len > EXTFLASH_WRITE_HI && !(addr >= EXTFLASH_PIC_LO && addr + len <= EXTFLASH_PIC_HI))) {
+#if CHANNEL_NAMES16
+	if (fail_tail && addr >= EXTFLASH_NAMES_LO && addr < EXTFLASH_NAMES_HI) return -1;
+#endif
+	if (!len || (addr + len > EXTFLASH_WRITE_HI && !(addr >= EXTFLASH_PIC_LO && addr + len <= EXTFLASH_PIC_HI) && !(addr >= EXTFLASH_NAMES_LO && addr + len <= EXTFLASH_NAMES_HI))) {
 		refused++;
 		return -1;
 	}
@@ -61,7 +73,9 @@ static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,
  * moves on, both volatile, so the reader never sees a count ahead of its byte. With q_in[in_w++ % Q] = b the
  * compiler could move the count first, and a download now and then came back with one wrong byte. */
 static volatile uint8_t q_in[Q], q_out[Q];
-static volatile uint32_t in_w, in_r, out_w, out_r;
+/* Atomic indices publish each queued byte before the other host thread reads it,
+ * including on ARM hosts; volatile alone does not provide thread synchronization. */
+static _Atomic uint32_t in_w, in_r, out_w, out_r;
 static void put_out(uint8_t b) { q_out[out_w % Q] = b; out_w = out_w + 1; }
 
 void UART_Init(uint32_t baud) { (void)baud; }
@@ -94,7 +108,9 @@ int UART_Receive(uint8_t *buf, int max, uint32_t timeout_ms)
 	}
 	return n;
 }
-void program_test_screen(const char *what) { (void)what; }
+static const char *volatile shown = "";
+void program_test_screen(const char *what) { shown = what; }
+EXPORT const char *test_screen(void) { return shown; }
 void program_test_wait_ms(uint32_t ms)
 {
 	uint64_t end = now_ms() + ms;
@@ -144,6 +160,11 @@ EXPORT uint32_t test_count(int which)
 /* Start-up state: gStock from the flash, as APP_Init does; with an empty flash, seed both logs first. */
 #include "store/settings.h"
 EXPORT int test_load(void) { return SETTINGS_Load(); }
+EXPORT int test_display_fallback(void)
+{
+	gStock.raw[SET_DISP_A] = gStock.raw[SET_DISP_B] = 0;
+	return SETTINGS_SaveSettings();
+}
 EXPORT int test_seed(void)
 {
 	static const uint8_t vfo[32] = { 1, 4, 6, 5, 2, 0, 0, 0 };     /* 146.52000 MHz, everything else 0 */
@@ -154,3 +175,13 @@ EXPORT int test_seed(void)
 	SETTINGS_Defaults();
 	return SETTINGS_SaveSettings() || SETTINGS_SaveVfoRaw(rec);
 }
+
+#if CHANNEL_NAMES16 && defined(CHIRP_LONG_TEST)
+#include "store/channels.h"
+EXPORT int test_long_seed(uint16_t slot, uint32_t rx, const char *name)
+{
+	Channel_t ch = { .rx = rx, .tx = rx, .scan = true };
+	memcpy(ch.name, name, 12);
+	return CHANNEL_Save(slot, &ch) || CHANNEL_Rename(slot, name);
+}
+#endif

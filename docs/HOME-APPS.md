@@ -26,9 +26,10 @@ The system gets a small amount of new code once. After that each launcher or wid
 | The home app returns `APPS_EXIT` | Open the radio menu. Leaving the menu goes back to the home app. Whether it ever returns it is the app's choice |
 | Another app closes | Open the home app again |
 | The home app is gone, does not load, or needs a newer system | Show the normal home screen |
-| `EXIT` held at power-on | Show the normal home screen for this run |
+| `EXIT` held at power-on | Safe mode: the normal home screen for this run with receive and transmit off (`RADIO_Off()`); settings changes apply at the next normal start |
 
-`EXIT` at power-on already starts the radio with the default colors (`THEME_Init`), so one key covers both ways back.
+`EXIT` at power-on starts safe mode with the default colors (`THEME_Init`), so one key covers both ways back; safe mode also
+skips the home app and the app started at power-on.
 
 A launcher that never returns `APPS_EXIT` (to keep a lent radio to a short list) is left by holding `EXIT` at
 power-on. That guards against accidents, not against someone who knows the key. The web page and CHIRP can change
@@ -36,6 +37,9 @@ settings as before.
 
 `SYS_Feature(SYS_FEATURE_MENU, 1)` (`app/menu.h`) gives an app the menu's settings and the main screen's scan, so a
 launcher can have its own short menu. REGION, TX LOCK and HOME APP are refused to apps.
+
+An app can also ask to start in the background at power-on with `APP_AtBoot`: one app at a time, stored in the home record;
+it waits while another app, including a home app, is open, and a safe start or safe mode skips it.
 
 SIMPLE HOME, in the apps repository, is the first launcher.
 
@@ -53,6 +57,7 @@ The system asks the `SET AS HOME?` question, not the app. An app cannot make its
 | `keylock` | the key lock, as `*` held does it (the padlock shows in the top bar) |
 | `open` | the radio's own menu at a section (by name) and a row: any app: it returns `APPS_EXIT` after calling it, the menu opens there, and for a home app leaving the menu comes back to it. REGION, TX LOCK and HOME APP are refused |
 | `monitor` | the squelch open while the key just pressed stays down. SIMPLE HOME uses it for `=`, with no hold time |
+| `dtmf` | revision 2: the DTMF heard on receive, as the main screen's bottom line shows it, `""` after the hang time. LOCKEE shows a PTT-ID heard with it |
 
 ### What the app does
 

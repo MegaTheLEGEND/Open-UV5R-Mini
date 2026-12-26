@@ -14,7 +14,6 @@
  *   - OS calls (semaphores, mutexes, timeouts, audio streams) the DAC driver makes but our use never needs.
  * Each stand-in is written from what the library does with it (its code, read with llvm-objdump) and JieLi's
  * public headers, not copied from JieLi's sources. */
-#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -109,6 +108,10 @@ static void *heap_alloc(const Heap_t *h, size_t n, uint32_t *used, uint32_t *pea
 {
 	uint8_t *p = h->base;
 
+	if (n > h->size) {                   /* rounding up a huge n would wrap to a small one */
+		(*fails)++;
+		return 0;
+	}
 	n = (n + 7u) & ~(size_t)7u;
 	if (!n)
 		n = 8;
@@ -232,7 +235,7 @@ void *zalloc(size_t n)
 	return p;
 }
 
-void *calloc(size_t a, size_t b) { return zalloc(a * b); }
+void *calloc(size_t a, size_t b) { return zalloc(b && a > (size_t)-1 / b ? (size_t)-1 : a * b); }
 
 #ifndef FMGLUE_HEAP_ONLY                 /* tests/heap_host.c takes only the heap */
 /* ------------------------------------------------------------------------------------------- interrupts */
@@ -256,6 +259,7 @@ void local_irq_enable(void)
 void __local_irq_enable(void) { local_irq_enable(); }
 
 void (*gFmIsr)(void);
+
 
 void request_irq(uint8_t n, uint8_t priority, void (*h)(void), uint8_t cpu)
 {
@@ -438,8 +442,11 @@ void cpu_assert_debug(void) { glue_show(7); gFmAsserts++; }
 void p33_soft_reset(void) { glue_show(8); gFmResets++; }
 void cpu_reset(void) { glue_show(9); gFmResets++; }
 
-/* the FM library asks whether a station scan is running (it then reads cached levels): never, here */
-int get_fm_scan_status(void) { return 0; }
+/* the FM library asks whether a station scan is running: only inside FMRX_Seek. With it, the library keeps its history of
+ * the channels next door and finds stations; never for tuning by hand or for VFO WFM */
+static volatile uint8_t s_fm_scan_status;
+void FMGLUE_ScanStatus(bool active) { s_fm_scan_status = active ? 1u : 0u; }
+uint8_t get_fm_scan_status(void) { return s_fm_scan_status; }
 
 /* ------------------------------------------------------------------------------------------- OS (DAC driver) */
 /* Our use of the DAC driver is single-threaded (init, trim, rate, start, stop, gains): nothing waits. */

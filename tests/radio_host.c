@@ -81,12 +81,17 @@ void BK4819_RxOn(void) { reg30 = 0xBFF1; }
 void BK4819_Sleep(void) { reg30 = 0; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_WaitUs(uint32_t us) { (void)us; }
-uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x63 ? 0 : (uint16_t)(regs[r & 127] | (r == BK4819_REG_0C ? 1u << 9 : 0)); }   /* the PLL locks */
+uint16_t BK4819_ReadRegister(uint8_t r)
+{
+	if (r == BK4819_REG_33) return reg33;
+	if (r == BK4819_REG_36) return reg36;
+	return r == 0x63 ? 0 : (uint16_t)(regs[r & 127] | (r == BK4819_REG_0C ? 1u << 9 : 0));   /* the PLL locks */
+}
 void BK4819_TxOn(void) { reg30 = 0xC1FE; }
-void BK4819_TxPrepare(bool pll_only)
+void BK4819_TxPrepare(bool pulse_cal)
 {
 	BK4819_WriteRegister(BK4819_REG_52, 0x028F);
-	BK4819_WriteRegister(BK4819_REG_30, pll_only ? BK4819_REG30_PLL_VCO : BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
+	BK4819_WriteRegister(BK4819_REG_30, pulse_cal ? BK4819_REG30_TX_PLL_ON : BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
 }
 void BK4819_TxMute(bool on) { BK4819_WriteRegister(BK4819_REG_50, on ? 0xBB20 : 0x3B20); }
 static uint8_t mic_gain = 0xFF;
@@ -549,6 +554,7 @@ int main(void)
 		CHECK(RADIO_DtmfPoll() == 0, "no DTMF while shut");
 		rssi = 200;
 		ticks(5);
+		CHECK(RADIO_DtmfPoll() == 0, "a code from before the squelch opened is dropped");
 		dtmf_code = 14;
 		CHECK(RADIO_DtmfPoll() == '*', "code 14 = *");
 		dtmf_code = 15;
@@ -1263,5 +1269,16 @@ int main(void)
 	}
 
 	printf(fails ? "radio_host (TX %d): %d FAILED\n" : "radio_host (TX %d): all passed\n", RADIO_ENABLE_TX, fails);
+	/* safe mode (EXIT held at power-on): last here, as only a restart ends it */
+	RADIO_Off();
+	rssi = 200;
+	at(14552000u);
+	RADIO_Monitor(true);
+	ticks(10);
+	CHECK(RADIO_IsOff() && RADIO_RxAsleep() && reg30 == 0 && !amp && af == BK4819_AF_MUTE, "safe mode: no receive");
+	CHECK(!RADIO_StartTx() && RADIO_TxRefusal() && RADIO_State() != RADIO_TX, "safe mode: no transmit");
+	CHECK(!RADIO_CwPrepare(), "safe mode: no CW transmit");
+	RADIO_ProbeBegin();
+	CHECK(!RADIO_Probing() && reg30 == 0, "safe mode: no probe");
 	return fails != 0;
 }

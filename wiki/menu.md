@@ -5,11 +5,13 @@ its items, the current value is shown on the right, and the item's number sits i
 Items are numbered on from one section to the next, so a number typed on any page goes straight to that
 item: two digits, or one digit then `MENU`.
 
-> Note: CHANNEL is items 1 to 14, SCAN is 15 to 25 and TRANSMIT is 26 to 37. Everything after them
+> Note: CHANNEL is items 1 to 14, SCAN is 15 to 27 and TRANSMIT is 28 to 39. Everything after them
 > moves as apps are installed, because the APPS and BLUETOOTH sections have one row per app.
 
 A menu left alone closes after the time set in MENU EXIT. Hold the flashlight key on any page to see what
 the menu's keys do; `EXIT` goes back. [Keys and shortcuts](keys.md) has that page for every screen.
+
+The screen language is not a menu item. It is chosen when building or under Features on the web page's Radio tab.
 
 ## CHANNEL
 
@@ -18,7 +20,7 @@ What a channel keeps. SAVE CH writes the current VFO settings into the memory ch
 | Item | Values | What it does |
 | --- | --- | --- |
 | FREQUENCY | a frequency | `UP` and `DOWN` step, or type six digits. `MENU` accepts |
-| CH NAME | text | The channel's name, typed on the keypad. `MENU` saves it to the channel |
+| CH NAME | text | The channel's name, typed on the keypad. `MENU` saves it to the channel. Up to 12 characters, or 16 in a build with 16-character names |
 | RX TONE | OFF, a CTCSS or DCS tone | The tone the receiver opens on |
 | TX TONE | OFF, a CTCSS or DCS tone | The tone sent while transmitting |
 | SHIFT | OFF, +, - | Repeater shift. A receive-only channel shows RX ONLY |
@@ -43,8 +45,10 @@ main screen then shows the stations it hears.
 | A/B | A, B | Which side is selected, and which side the next keys act on |
 | MEMORY | VFO, MEMORY | Switches between the radio's own VFO and its memory channels |
 | WATCH MODE | SINGLE VFO, SINGLE WATCH, DUAL WATCH | SINGLE VFO shows only the selected side. DUAL WATCH also checks the other side while the selected one is quiet |
-| SCAN | | Starts scanning: the VFO over everything it receives, or the channels marked for it |
+| SCAN | | Starts scanning: the VFO over everything it receives (or between SCAN FROM and SCAN TO), or the channels marked for it |
 | SCAN MODE | TIME, CARRIER, SEARCH | How the scan resumes: 5 seconds after a signal, 2 seconds after it goes, or not at all |
+| SCAN FROM | ALL, or a frequency in MHz | The low end of the VFO scan. ALL scans the whole receive range. UP and DOWN change it by 1 MHz, three digits type it, 000 or going past an end of the receiver is ALL |
+| SCAN TO | ALL, or a frequency in MHz | The high end of the VFO scan, the same way |
 | TONE SCAN | | Finds the CTCSS or DCS tone a signal carries |
 | TSCAN SAVE | RX+TX, RX, TX | Where the tone found goes |
 | ZONE | ALL, or a zone's name | UP, DOWN and the channel scan stay in the zone. Each side has its own |
@@ -96,8 +100,8 @@ start. Then the Bluetooth apps. [Bluetooth](bluetooth.md) has the detail.
 | BEEP | ON, OFF | The key beep |
 | BACKLIGHT | ALWAYS, 5S, 10S, 15S, 20S | The first key press only lights the screen. When the time is up, and at switch-off, the light dims out over 3/4 s |
 | BRIGHTNESS | 100 %, 50 %, 25 %, 10 % | How bright the screen's light is. Apps can set their own while they are open |
-| SHOW A AS | NAME, FREQ, NUMBER | What side A shows for a channel |
-| SHOW B AS | NAME, FREQ, NUMBER | The same for side B |
+| SHOW A AS | NAME, CH #, FREQ, NAME + FREQ | What side A shows for a channel. NAME + FREQ (the default) shows the name above its frequency |
+| SHOW B AS | NAME, CH #, FREQ, NAME + FREQ | The same for side B |
 | BATTERY | ICON, PERCENT, VOLTS | What the status bar shows |
 | BAT SAVE | OFF, 1:1, 1:2, 1:4 | After ten seconds idle the receiver listens 100 ms, then rests for n times that |
 | SLEEP | OFF, 1 to 30 min, 1 and 2 hours | Turns the screen and the receiver off when nothing happens |
@@ -111,7 +115,7 @@ start. Then the Bluetooth apps. [Bluetooth](bluetooth.md) has the detail.
 | RADIO NAME | text | The name other radios and phones see |
 | BUTTON MAP | | The page that sets what six key gestures do |
 | TASK MANAGER | | Memory, flash, what is running and the apps |
-| HOME APP | NORMAL or an app | An app that takes the main screen's place, such as SIMPLE HOME. `EXIT` held at power-on starts the normal screen |
+| HOME APP | NORMAL or an app | An app that takes the main screen's place, such as SIMPLE HOME. `EXIT` held at power-on starts safe mode: the normal screen with receive and transmit off |
 
 A sleeping radio flashes the red LED every 5 s.
 

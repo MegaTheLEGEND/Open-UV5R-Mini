@@ -1,5 +1,20 @@
 # Reverse-engineering notes (stock v0.27, `app.bin` at 0x01E00100)
 
+## Display-mode presentation (2026-12-21)
+
+SHOW A/B AS reorder the menu indices only: NAME, CH #, FREQ, NAME + FREQ.
+Stock bytes 0x0D/0x0E still mean NAME=0, FREQ=1, NUMBER=2. The stock-format CPS
+retains those option values too; the separate Open NAME + FREQ flags are unchanged.
+[Scan and display presentation](SCAN-PRESENTATION.md).
+
+## Optional channel-name suffix allocation (2026-12-18)
+
+The stock channel remains 32 bytes and the installed-app `Channel_t` remains 36 bytes. Optional
+characters 13–16 live in two external-flash sectors at `[0xBE000, 0xC0000)`, outside stock resources,
+calibration, fonts, the picture, patch staging and app storage. `extflash_map.h` reserves the range;
+the write fence opens it only with `CHANNEL_NAMES16`. The programming window at `0xD000` is virtual,
+not a write into physical zone-extension space. [Format and limits](CHANNEL-NAMES.md).
+
 ## App storage capacity (2026-12-16)
 
 Storage revision 2 exposes the usable 4076 bytes in each existing 4 KB data
@@ -289,15 +304,28 @@ better CW sending on the NRFB test build. The physical source of the UART bytes 
 
 The key task enters TX at 0x01E5051E: REG_51 = 0, REG_7D tweak, then mode 2.
 
-CW mutes TX audio, disables deviation, and writes REG_52 = 0x028F. NRF prepares with REG_30 = 0x0000 then 0xC1F6.
-NRFB powers the PLL and VCO with 0x01F0, starts calibration with 0x81F0, then switches to 0xC1F6 with the
-calibration bit held high. The programmed waits are 1 ms before calibration, 4 ms for calibration and 3 ms after
-starting the TX circuitry. Both RF paths stay off during these waits. NRFB checks REG_0C bit 9 for lock before
-selecting TX and while keyed. REG_30 = 0xC1FE opens the PA gate for a mark. Between marks the receive overlay
-restores the RX frequency with its 700 Hz offset and selects beat audio (AF BB2), including for an FM VFO.
+CW mutes TX audio and disables deviation. NRF uses its usual TX preset and REG_30 = 0x0000 then 0xC1F6.
+On NRFB, CW sets REG_52 = 0x028F and powers the muted TX blocks with REG_30 = 0x41F6. Both RF paths
+stay off, the PA bias is zero and the PA gate stays closed. After 1 ms the driver raises CAL (0xC1F6)
+and reads REG_0C bit 9 once per ms. A high third sample must be followed by three more locked samples
+1 ms apart. Losing lock during confirmation aborts preparation. Lock checks continue while keyed.
+
+Between attempts CAL stays low for at least 250 us. Attempts two to four can end at 2 ms if both
+samples are low. The fourth keeps its full window if the fifth would no longer fit. The fifth needs
+time for the low interval, 3 ms of acquisition and 3 ms of confirmation. The driver checks the 19 ms
+limit from preparation entry again after the last PA check, before selecting TX on the fifth attempt.
+With all earlier samples low the waits total 7, 10.25, 12.5, 14.75 or 17 ms, excluding register and
+software time. At 40 WPM the gap is 30 ms and key-up through RX settling costs about 11 ms.
+
+REG_30 = 0xC1FE opens the PA gate for a mark. Between marks the receive overlay restores the RX frequency
+with its 700 Hz offset and selects beat audio (AF BB2), including for an FM VFO.
 
 On one NRFB at 144.048 MHz with the PA off, the standard calibration locked in 96 of 120 trials. With the
 synthesizer isolated during calibration, all 120 trials reported sustained lock after the TX circuitry started.
+A later PA-off comparison on this radio found that isolated calibration pulses locked in 40/40 trials at
+144.080 MHz but 0/40 at 145.650 MHz. Pulsing CAL with the muted TX blocks powered locked in 100/100 trials
+at each of those two dial settings. In those 267 attempts all 200 locks at 3 ms were visible by
+2 ms. A slower lock could be missed on a shortened attempt. These observations cover one board.
 
 A trace on that radio recorded a final PA falling step serviced at 4.517 ms. It was due at 4 ms and exceeded the
 old 0.501 ms overrun limit. The ramp uses the elapsed timer count to select the current bias step, allowing
@@ -530,6 +558,32 @@ Ours: `FLASH_DropCache` in `src/driver/flash.c`. Not tried on a radio yet.
 | Clicks | short positive bursts (2-3 samples, +30,000 to +40,000); with `fm_dem` running about 1,000 a second, without it about 8,000 |
 | RF supply (VDC13) | stock's clock start-up (`sub_01E699A6`) sets P33 `P3_ANA_CON6` bits 0-2 (VDC13_VOL_SEL) to 7 = 1.40 V and `P3_ANA_CON9` bits 0-3 (SYSVDD) to 7, later raised with the CPU clock (table at `0x01E69D5E`: 7, 8, 10, 14). The bootloader leaves VDC13 at 3 = 1.20 V (our radio read `P3_ANA_CON6` = 0x0B, `CON9` = 0x19). Setting 1.40 V live: a local station's RSSI -40 → -32, pilot 19 → 24 dB over the floor, clicks halved. `WLDO06_EN` (`P3_ANA_CON1` bit 3, off) made no clear difference |
 | RDS | present on a local station (RSSI -37): a pilot-locked BPSK carrier at 57 kHz with the carrier suppressed (squared-signal lock 0.14-0.23 against 0.02 noise, no tone). Too weak to decode bits in 2.2 s captures (about -5 dB in its band); needs a stronger signal or better antenna. Capture: the 57 kHz band mixed down on the radio (oscillator, CIC2 / 128 to 4.7 kHz complex), decoded on the PC with `tools/rds_decode.py` |
+
+#### NRFB V0.05 HW1.7: FM SEEK (2026-12-25)
+
+Compared the supplied V0.05 app (SHA-256 9fe111ce6b28aec6bad86f8e73b07c261254c0c4a0d92dad82c1ffd64181f4df)
+with BR23 SDK fdc018de81629e21e594d677cf05f87d288be0f0. The V0.05 driver table at 0x01E00674 names
+fm_inside. Its tuning wrapper at 0x01E3DE4C scales 10 kHz to kHz and calls 0x02003950.
+
+- Stock start (0x01E4B718, 0x01E4B932) sets scan state nonzero, calls the equivalent of
+  fm_inside_trim(origin) and schedules the first probe with argument 20. The seek callback at
+  0x01E4C810 increments/decrements 100 kHz in 87.5–108 MHz, sets the scan origin at a band wrap
+  (0x01E4C846/0x01E4C860), stops on a nonzero detector return or a complete loop, and clears scan state.
+- The stock status getter 0x01E3DE3E returns the scan byte from its FM context. The RAM detector
+  calls it at 0x02003C14 and either updates adjacent-channel history or clears it. The SDK
+  fm_scan_channal_cnr has the same structure. Its status also selects cached CNR/RSSI readings.
+- The two IF probes each make ten ADC_CON samples (0x0200398C–0x02003BAC). The power/noise averages
+  discard both extrema; CNR and the average 11-bit counter are checked in both IFs. The configured
+  counter window is 400–600, CNR 2, IF mode 3; 96/108 MHz have special CNR offsets. Scan mode
+  adds comparisons against earlier power/noise and an origin-dependent exception, not just RSSI.
+  Stock and Open use the same four IO-control initialization calls (V0.05 0x01E3D1D8–0x01E3D216).
+- Stock waits via 0x01E3D150 (tick-based) and 0x01E3CD2C (busy loop). SDK fm_scan_channal_cnr
+  has 22 delay_2ms(1) calls across the two IF probes, nominally 44 ms before other overhead;
+  the glue calls SYSTEM_DelayMs. No RF hardware timing measured. The stock scheduling argument
+  20 is not an observed 20 ms pause.
+- Ours (`FMRX_Seek`) sets the scan status only around each probe and saves the origin, without stock's initial AGC trim
+  (the SDK's `fm_init` already calls `fm_agc`). Thresholds and scan range are as before. Reported working on one NRFB
+  V0.05 HW1.7 radio (2026-12-25), where without the status no station was found. Not tried on NRF.
 
 #### FM receiver: what our FM radio is built on (2026-11-24)
 
@@ -935,7 +989,7 @@ Two reads identical. The contents are **not encrypted**.
 | `0x00F000`–`0x00F280` | per-radio calibration (inside the settings range; see "Calibration" in the peripheral sweep) |
 | `0x010000`–`0x08C000` | font and icon bitmaps |
 | `0x0C4000`–`0x0D0000` | RGB565 picture data |
-| `0x100000`–`0x200000` | blank |
+| `0x100000`–`0x200000` | blank (Open's apps go there; on one NRFB radio another firmware had left data there, [PATCH-UPDATE](PATCH-UPDATE.md)) |
 
 The theme record at `0xB000` (`SYS_FEATURE_THEME`, `ui/theme.c`) was outside the write fence until 2026-12-11. It is
 `'T' 'H' 'M' '1'`, then version 3, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
@@ -1084,6 +1138,29 @@ Every build uses it since 1.0.1 (before, only DEBUGGING builds): MENU → ABOUT,
 soft reset. On Sean's radio a first try (debug build) restarted but the PC found nothing; the USB pins are given
 back since. Not yet seen to work, and not tried in a release build.
 
+## NRFB V0.05 loader verification
+
+[Two reports on #85](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/85)
+describe a separate serial problem. On Windows with a PL2303, every pySerial
+timeout assignment reconfigured the port during a transfer. The Python flasher
+opens the port in nonblocking mode and waits against a monotonic deadline.
+A damaged request length of 0x0209 also stalled a CH340 session. Both hosts
+limit incoming request lengths to 256 bytes. This limit only applies to the
+radio-to-host direction.
+
+The recorded V0.05 recovery starts with two 9600-baud greetings and a
+read at offset 0 for 512 bytes. The [optional cable check](NRFB05-RECOVERY.md#optional-cable-check-in-the-browser)
+uses the padded greetings reported by everythingsaspringpod. This version
+uses synthetic padding and one fixed rate. Only the original short greetings
+were captured on our radio.
+
+In the 1.1.2 UART loader model, a payload CRC mismatch at RAM `0xC6F4`
+returns 20, mapped to `0x88` at `0xC74E`. A zero word at entry offset
+14 continues to the next area. The tone header at SoC `0x7BE4C` covers
+data up to `0x939FC` exclusive. A cable update ends at `0x7C000`.
+On one GT-5R Mini, the retained bytes accounted for a CRC mismatch
+measured twice after [recovery](NRFB05-RECOVERY.md).
+
 ## Bootloader: what it checks before it starts the app (2026-11-28)
 
 Stock V0.27's `uboot.boot` (ENC key `0xFFFF`; 16-byte bank header, one bank of 8152 bytes loaded at `0x4000`, data CRC
@@ -1109,3 +1186,7 @@ Descriptions and warnings accept inline `[label](https://example.com/)` links. T
 The software distinguishes RSSI hits, hardware carrier and open audio. The 120 ms FM candidate
 window is promoted to the existing 300 ms window on any carrier observation, retaining the existing
 tone allowance. No new RF register setting or hardware timing fact is inferred. See `SCAN-CANDIDATES.md`.
+
+### NAME + FREQ display
+
+The standard build includes 9x12 channel-name and 6x6 detail fonts. Twelve-character names fit on one line in NAME mode, including RX-only channels. NAME + FREQ uses the same name font above a smaller frequency row. Both optional font slots remain available. The logical fourth choice is stored in MODE_REC bytes 29–31 (0xA91D–0xA91F): A/B flag bits, their complement, and marker D. SET_DISP_A/B remain 0/1/2, with NAME as the NAME + FREQ fallback. Old PR value 3 migrates before the stock log is saved. CHIRP sees NAME and leaves the private record intact; selecting FREQ or NUMBER clears the corresponding override on reload. No new flash allocation. See [NAME-FREQUENCY](NAME-FREQUENCY.md).

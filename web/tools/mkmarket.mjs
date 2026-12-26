@@ -1,5 +1,5 @@
-// The site's ready-built apps: builds each version that has app modules (the newest commit, then the releases) with
-// every app in, and writes market/index.json and market/<sha>/<id>.bin. Then our apps that aren't part of a build (SITE/apps, from
+// The site's ready-built apps: builds the newest commit and the newest release with every app in (a radio on any other
+// version has its apps compiled in the browser, web/lib/ours.js liveVersion), and writes market/index.json and market/<sha>/<id>.bin. Then our apps that aren't part of a build (SITE/apps, from
 // the UV-5R-Mini-Apps repository) for the external flash, market/<sha>/x-<name>.bin, for each version that has one. Run by mksite.py.
 //   node web/tools/mkmarket.mjs SITE
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { systemOf, headOf, modulesOf } from '../lib/patch.js';
 const site = process.argv[2];
 const index = JSON.parse(readFileSync(`${site}/versions/index.json`, 'utf8'));
 const versions = [], ours = existsSync(`${site}/apps/index.json`) ? JSON.parse(readFileSync(`${site}/apps/index.json`, 'utf8')).apps.map(a => entry(codeOf(a), a.path)) : [];
-for (const sha of [...new Set([index.head, ...index.releases.map(r => r.sha)])]) {
+for (const sha of new Set([index.head, ...index.releases.slice(0, 1).map(r => r.sha)])) {
   const v = JSON.parse(readFileSync(`${site}/versions/${sha}.json`, 'utf8'));
   if (!('src/module/map.h' in v.files)) continue;
   // the defaults, with every app

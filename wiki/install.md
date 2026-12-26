@@ -18,12 +18,13 @@ flash, and write them down. Ours replaces the screens that show them.
 | --- | --- | --- | --- |
 | V1.7 | NRF | V0.27 | the kind our firmware is used on every day |
 | V1.7 | NRFB | V0.04 | builds, and has started on one radio |
-| V1.7 | NRFB | V0.05 | builds, never tried on a radio |
+| V1.7 | NRFB | V0.05 | builds; users report it runs. One radio got stuck after flashing 1.0.24 ([issue 51](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/51)), and recovery after a failed flash is in [NRFB05-RECOVERY](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md) |
 | V1.0 | NRF | V0.27 | experimental; owners report that it works ([issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)) |
 | V1.0 | NRF | V0.26 | experimental, never tried on a radio |
 
 NRF and NRFB lay out their flash differently, so a file made for one is refused for the other. A V0.05 radio that is
-sent the V0.04 stock file erases its firmware and does not start. Keep the file that matches your radio.
+sent the V0.04 stock file erases its firmware and does not start. Keep the file that matches your radio. If a V0.05
+flash fails with 0x88, recovery is in [NRFB05-RECOVERY](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/NRFB05-RECOVERY.md).
 
 ## Hardware V1.0 and V1.7
 
@@ -80,6 +81,10 @@ stays dark), and press Flash again. The loader carries on.
 
 The radio reads the settings the stock app left behind: the squelch, the key beep, each side's VFO and
 channel, and our own extra bytes. Without stock settings it starts at 145.520 MHz in VFO mode.
+
+The screen language of the radio's own screens is chosen when building (Screen language) or later in Radio
+options, under Radio on the Apps page. If a start misbehaves, hold `EXIT` while switching on for safe mode: no receive or
+transmit, and settings changed there apply at the next normal start ([If something goes wrong](help.md)).
 
 The menu is in sections and opens on the first page. `MENU` opens it and confirms an item, `EXIT`
 leaves it, and `UP`/`DOWN` move. A number typed on any menu page jumps to that item. [The menu](menu.md)

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui/screen_main.h"
+#include "lang/lang.h"
 #include "radio/radio.h"
 #include "radio/scan.h"
 #include "radio/scanskip.h"
@@ -17,12 +18,14 @@ static uint32_t now;
 static RadioState_t state = RADIO_RX;
 static bool filled[CHANNEL_COUNT], added[CHANNEL_COUNT], member[CHANNEL_COUNT];
 const uint16_t RADIO_Steps[] = {1250};
+uint16_t RADIO_Step(void) { return RADIO_Steps[0]; }
 static unsigned zone_of(unsigned side) { (void)side; return zone; }
 bool CHANNEL_Load(uint16_t n, Channel_t *ch) { flash_reads++; ch->scan = added[n]; return filled[n]; }
 static bool ZONES_Has(unsigned z, unsigned n) { assert(z == 0); flash_reads++; return member[n]; }
 static bool channel_set(int n) { tunes++; s_ch = n; return filled[n]; }
 void RADIO_Beep(uint16_t f, uint16_t ms) { (void)f; (void)ms; beeps++; }
 static bool skipped(uint32_t f) { (void)f; return false; }
+static bool scan_range(uint32_t *lo, uint32_t *hi) { (void)lo; (void)hi; return false; }   /* no limits: the whole range */
 static void vfo_retune(uint32_t f) { gVfo.freq = f; }
 static void copy_text(char *d, const char *s, unsigned n) { snprintf(d, n, "%s", s); }
 uint32_t SYSTEM_Ms(void) { return now; }

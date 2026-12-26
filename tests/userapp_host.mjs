@@ -72,7 +72,7 @@ for (const n of EXTRA) {
 }
 for (const n of EXTRA) {
   const m = manifestOf(n), e = ents.find(x => x.name === m.name);
-  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.author === (m.author || '') && e.cat === (m.mod ? 'Hardware mod' : m.category) && verText(e.ver) === m.version && (m.mod || e.rf ? e.warn.includes(m.warning || '') : e.warn === (m.warning || '')), `${n}: the card is what its manifest says`);
+  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.author === (m.author || '') && e.cat === (m.mod ? 'Hardware mod' : /^[ \t]*#[ \t]*define[ \t]+APP_HOME[ \t]+1/m.test(ex(n)) ? 'Home screens' : m.category) && verText(e.ver) === m.version && (m.mod || e.rf ? e.warn.includes(m.warning || '') : e.warn === (m.warning || '')), `${n}: the card is what its manifest says`);
 }
 check(radio.ext.length === Math.min(EXTRA.length, 32) && new Set(radio.ext.map(m => m.id)).size === radio.ext.length, 'up to 32 of them in one radio: ' + radio.ext.map(m => `${m.id} ${m.name}`).join(', '));
 check(radio.shelf.free === 255 - radio.ext.reduce((a, m) => a + m.sectors, 0), `${radio.shelf.free * 4} KB left`);
@@ -94,6 +94,8 @@ check(st(null).CALC === 'available', 'no radio: there to look at');
 check(st({ ...older, api: 0x10004 }).CALC === 'update move' && st({ ...older, api: 0x10004 }).GLASS === 'available' && st({ ...older, api: 0x10004 }).SAT === 'old', 'a radio: can move, can be installed, needs a newer system');
 check(st({ ...older, shelf: null, api: 0x10004 }).CALC === 'installed' && st({ ...older, shelf: null, api: 0x10004 }).GLASS === 'old', 'a system from before: what it has stays, others need the newer one');
 check(st({ ...radio, api: 0x10004 }).CALC === 'installed', 'installed');
+check(st({ ...older, api: 0x10003 }).GLASS === 'old' && st({ ...older, api: 0x10003, sha: 'abc' }).GLASS === 'available' && st({ ...older, api: 0x10003, sha: 'abc' }).SAT === 'available',
+  'a radio older than every built version: its apps are compiled here');
 check(OURS.name === 'UV-5R-Mini-Apps' && sumOf('a') !== sumOf('b'), 'the repository');
 const slots = siteSlots(files);
 check(slots.length >= 3 && built.hello.m && !built.hello.m.over.length, 'HELLO is in no site app\'s place');

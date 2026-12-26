@@ -443,7 +443,11 @@ void BK4819_DtmfRxOff(void)
  */
 uint16_t BK4819_ToneWord(uint16_t hz)
 {
-	return (uint16_t)(((uint32_t)hz * 1032444u + 50000u) / 100000u);
+	/* Hz x 10.32444 rounded, split so that it fits 32 bits for every hz. The register is 16 bits: above 6347 Hz the
+	 * word stays at its highest. */
+	uint32_t w = (uint32_t)hz * 10u + ((uint32_t)hz * 32444u + 50000u) / 100000u;
+
+	return (uint16_t)(w > 0xFFFFu ? 0xFFFFu : w);
 }
 
 void BK4819_TxTonesOn(bool dual)
@@ -554,9 +558,18 @@ static void tx_start(uint16_t state)
 
 void BK4819_TxOn(void) { tx_start(BK4819_REG30_TX_ON); }
 
-void BK4819_TxPrepare(bool pll_only)
+void BK4819_TxPrepare(bool pulse_cal)
 {
-	tx_start(pll_only ? BK4819_REG30_PLL_VCO : BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
+	if (!pulse_cal) {
+		tx_start(BK4819_REG30_TX_ON & ~BK4819_REG30_PA_GAIN);
+		return;
+	}
+	/* NRFB CW only. Start from idle with the tested CW preset and CAL low.
+	 * The radio layer supplies the calibration edges with the PA gate closed. */
+	BK4819_WriteRegister(BK4819_REG_30, 0);
+	BK4819_WriteRegister(BK4819_REG_37, gVariant.reg37);
+	BK4819_WriteRegister(BK4819_REG_52, 0x028F);
+	BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_PLL_ON);
 }
 
 /* A local tone through the speaker (key beep). The tone generator only runs with the transmit audio path on: with the

@@ -18,6 +18,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 4. **Version, apps and features**: pick a release, a branch's newest commit or a recent commit, or type any commit hash,
    branch or tag. The feature list is that version's own `features.mk` (a switch you set keeps its setting in
    every version that has it). The page shows the same `git checkout` and `make` commands for a PC build.
+   The switches include Screen language (0 to 7) and Classic Bluetooth (off by default; about 25 KB, [BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)).
    The apps (`ENABLE_APP_*`) are cards to pick from; picking a Bluetooth app switches Bluetooth on. A version
    without app modules (before 2026-11-28, so release 1.0.1 too) can't change its apps after flashing, and one from
    before `make nrfb` is not offered for NRFB (the page then goes to the newest commit).
@@ -37,7 +38,8 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
 | --- | --- |
 | The page (`web/`), and the firmware sources (Makefile, `*.mk`, `src/`) of every tag, every branch's newest commit and the 40 newest commits that changed the build (`versions/`) | ours |
 | `llvm.wasm.gz`: pi32v2-llvm's clang, ld.lld and llvm-objcopy as one WebAssembly program, the compiler's C headers and compiler-rt's builtins. Older compilers kept for rebuilding old radios sit in `toolchain/<id>/` (the same files; `--toolchain-keep`) | Apache-2.0 with LLVM Exceptions |
-| The apps of the newest commit and of each release that has app modules, built from those sources (`market/`) | ours |
+| The apps of the newest commit and of the newest release, built from those sources (`market/`). A radio on any other version has its apps compiled in the browser | ours |
+| The apps' own web pages from UV-5R-Mini-Apps (`webapps/`), made by `web/tools/mkwebapps.mjs` | ours |
 | MM9PDY's to-stock patches (NRF 1.1.0, NRFB 1.0.0), unmodified, with his `LICENSE.md` (`web/vendor/mm9pdy/`) | his release-patch terms: redistribute unmodified with the notice |
 | JieLi's `cpu.a`, `media.a`, `btctrler.a` with their `LICENSE` | Apache-2.0 ([THIRD-PARTY.md](THIRD-PARTY.md)) |
 
@@ -64,6 +66,7 @@ image that it asked for. Transmit is limited by the firmware itself (TX LOCK = H
 | The cable update session over Web Serial | `web/lib/flasher.js` (port of `flash_radio` in `tools/uv5r_flasher.py`) |
 | The toolchain as WebAssembly | `web/toolchain/build-wasm.sh`: pi32v2-llvm cross-built with wasi-sdk, with YoWASP's WASI patch and our small fix-ups (`*-fixups.pl`); about an hour on 24 cores |
 | The Apps page: every app, with or without a radio | `web/apps.js`, `lib/appinfo.js` (names, pictures, texts), `lib/market.js` |
+| The Radio tab: a home list and its pages (`#radio/firmware`). A new page is a row in the list, a `<div class="rpage" data-page="…">` and a title | `web/remote.html`, `web/radiopage.js` |
 | The ready-built apps | `web/tools/mkmarket.mjs` (Node, the same toolchain: `nodebuild.mjs`) → `market/index.json`, `market/<sha>/<id>.bin` |
 | The site | `python web/tools/mksite.py` → `build/site/` (needs node for the apps; `--no-market` without) |
 | Publishing | `.github/workflows/pages.yml`: on every push to `main`, every tag, or by hand; needs Settings → Pages → Source = GitHub Actions once. The first run builds `llvm.wasm` (about two hours), later runs take it from the cache |
@@ -96,7 +99,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
   pi32v2-23.1.6-2); the native release you build with may differ.
 - Every build name carries the compiler's id and the settings it was built with: `v1.0.21-web-4f2a9c1d-c5a01` (the
   first 8 hex of `llvm.wasm`'s SHA-256, in `versions/index.json` as `toolchain`; then one bit per switch in
-  `features.mk` order and two for `REGION`, the value the build was given or its default, as hex, `web/lib/cfg.js`). The same compiler and switches always make the
+  `features.mk` order, two for `REGION` and `UI_LANGUAGE_BITS` for `UI_LANGUAGE`, the value the build was given or its default, as hex, `web/lib/cfg.js`). The same compiler and switches always make the
   same bytes from the same sources, so the page can rebuild the image a radio runs and patch it, in any browser.
   Another compiler changes the name, and the checksum with it: a radio built by one the site no longer publishes
   cannot be rebuilt, and the page says which id it is missing instead of building the wrong thing.
@@ -131,9 +134,11 @@ CHIRP, `uv5r_flasher.py`): close it first.
 - **Our apps that aren't in a build** (`lib/ours.js`): from [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps), in the same list as the others. The site has a copy
   (`apps/`, made by `mksite.py --apps`; the Pages run is repeated daily) and each one built (`market/<sha>/x-*.bin`, `mkmarket.mjs`); what the
   repository has newer is read from GitHub at most once in ten minutes and built on the page. They go into the external flash.
+- **The compiler ahead of time** (`prefetchToolchain`, `lib/build.js`): the Apps and flash pages download it at low
+  priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start with data saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
-- **The CPS, in Tools** (`remote.html#tools`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
+- **The CPS, the Channels tab** (`remote.html#channels`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
   the VFOs and files. It uses the page's one connection at the top: for a read or a write it borrows the cable's raw bytes
   (115200, the protocol of `src/app/program.c`), or the Bluetooth link, and gives them back after, and until then nothing else sends: the
   remote's polling, the settings rows, the keys, the apps' buttons and Listen are held off. Files and editing work without a
@@ -148,7 +153,7 @@ CHIRP, `uv5r_flasher.py`): close it first.
   the page's own backup file (the areas, base64) go both ways. `tests/cps_host.mjs` (in `make check`) runs the data and
   the protocol against a fake cable. A write, and a read over
   Bluetooth, have been tried on a radio.
-- **Tools** (`remote.html#tools`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
+- **Radio settings** (`remote.html#radio`, `tools.js`, `lib/settings.js`): the radio's settings and its power-on picture, by cable or
   Bluetooth. The radio lists its own settings (`!set`, `src/app/remset.h`): the page is built from that list, so it has
   what the build and the installed apps have, and a new menu row shows up with no change here. The texts under the
   names are in `tools.js` (`HELP`); a row without one just shows its name.
@@ -159,6 +164,15 @@ CHIRP, `uv5r_flasher.py`): close it first.
   (`lib/buildcache.js`). On connecting to an older build it makes the radio show UPDATE AVAILABLE. By cable the page
   reconnects after the restart. Tested on the PC:
   `tests/updater_host.py` (with node), and in Edge's engine against a made-up radio.
+- **Radio options** (on the Apps page, under System, `web/lib/switches.js`, `lib/cfg.js`): shows the radio's `features.mk`
+  switches as they are, from its build name or this browser's build. If the page cannot tell, it warns and shows the
+  defaults. **Save and send** builds that version with the changes and sends the system patch as Update system does.
+  Apps are added and removed on the Apps page itself. Not yet tried on a radio.
+- **Apps with their own web page** (`webapps.js`, `lib/webapp.js`, `web/tools/mkwebapps.mjs`): an app of UV-5R-Mini-Apps
+  with a `web/` folder gets a page, and an **Open** button appears on its card. Open sends `!open NAME`; the page shows
+  under the link bar while the app is open and closes when it is left. A page fills the window and has a **Full screen**
+  button where the browser has one. DECK is the fuller example and WEB DEMO the test app ([WEB-APPS](WEB-APPS.md)). Not
+  yet tried on a radio.
 
 Used on Sean's radio: the Apps page and the remote control over the cable, the page's updater over Bluetooth from a PC. Not yet: stock or your own file,
-the power-on picture, Tools, Make an app, and anything from a phone.
+the power-on picture, the Radio and Channels tabs, Make an app, the features window, apps with a web page, and anything from a phone.

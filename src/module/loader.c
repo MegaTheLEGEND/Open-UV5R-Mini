@@ -1,7 +1,11 @@
 /* Open-UV5R-Mini: the apps there are. See module/loader.h. */
+#include "lang/lang.h"
 #include "module/loader.h"
 #include "module/modules.h"
 #include "module/shelf.h"
+#if BT_LE_ENABLE
+#include "bt/bt.h"
+#endif
 
 /* shelf: an app of the external flash. def is then its stand-in, and the real one while it is in the run slot */
 static struct { const AppDef_t *def; const ModHead_t *head; const ShelfApp_t *shelf; uint8_t id, flags, use; } s_app[MODULES_MAX];
@@ -31,6 +35,18 @@ static uint32_t foot(const ModHead_t *h)
 }
 
 #ifdef SPLIT_IMAGE
+/* a module's variables: in the modules' RAM, or, for a resident app, in the RAM kept for one (map.h) */
+static bool ram_ok(const ModHead_t *h)
+{
+	if (h->data_end < h->data_start || h->bss_end < h->data_end)
+		return false;
+#if BT_LE_ENABLE
+	if (h->data_start >= MAP_RES_RAM && h->bss_end <= MAP_RES_END)
+		return true;
+#endif
+	return h->data_start >= MOD_RAM && h->bss_end <= MOD_RAM_END;
+}
+
 bool MODULES_Good(const ModHead_t *h)
 {
 	uint32_t at = (uint32_t)(uintptr_t)h;
@@ -40,16 +56,16 @@ bool MODULES_Good(const ModHead_t *h)
 		       && h->size >= sizeof *h && ((at >= MAP_MODULES && at + foot(h) <= MAP_MODULES_END)
 		                                   || (at >= MAP_BIG && at + foot(h) <= MAP_BIG + MAP_BIG_LEN))
 		       && h->def > at && h->def < at + h->size
-		       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
-		       && h->bss_end <= MOD_RAM_END && h->data_load >= at && h->data_load + (h->data_end - h->data_start) <= at + h->size;
+		       && ram_ok(h) && h->data_load >= at && h->data_load <= at + h->size
+		       && h->data_end - h->data_start <= at + h->size - h->data_load;
 	return h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->api_major == API_MAJOR && h->api_count <= API_COUNT
 	       && (h->units == 1u || (h->units && !(h->units & 1u) && !(at & (MAP_SECTOR - 1u))))
 	       && h->size >= sizeof *h && h->size <= h->units * MAP_UNIT
 	       && (at + h->units * MAP_UNIT <= MAP_MODULES_END                 /* or the big run slot's (module/shelf.h) */
 	           || (at == MAP_BIG && (h->flags & MOD_F_RUN) && h->units * MAP_UNIT <= MAP_BIG_LEN))
 	       && h->def > at && h->def < at + h->size
-	       && h->data_start >= MOD_RAM && h->data_end >= h->data_start && h->bss_end >= h->data_end
-	       && h->bss_end <= MOD_RAM_END && h->data_load >= at && h->data_load + (h->data_end - h->data_start) <= at + h->size;
+	       && ram_ok(h) && h->data_load >= at && h->data_load <= at + h->size
+		       && h->data_end - h->data_start <= at + h->size - h->data_load;
 }
 
 static void ram_init(const ModHead_t *h)
@@ -70,10 +86,10 @@ void MODULES_Init(void)
 		const ModHead_t *h = (const ModHead_t *)(uintptr_t)a;
 		if (!MODULES_Good(h))
 			continue;
-		if (h->flags & MOD_F_RUN) {          /* a copy of an app of the shelf: MODULES_Reshelve finds it */
-			a += foot(h) - MAP_UNIT;
+		/* A copy of an app of the shelf: MODULES_Reshelve finds it. Its units are still looked at: an app may have been
+		 * written over part of an old copy, and the copy's header stays good. */
+		if (h->flags & MOD_F_RUN)
 			continue;
-		}
 		add((const AppDef_t *)(uintptr_t)h->def, h, h->id, h->flags);
 		if (!(h->flags & MOD_F_SHARED))
 			ram_init(h);
@@ -84,8 +100,13 @@ void MODULES_Init(void)
 void MODULES_Open(const AppDef_t *def)
 {
 	for (uint8_t i = 0; i < s_n; i++)
-		if (s_app[i].def == def && s_app[i].head && (s_app[i].flags & MOD_F_SHARED))
+		if (s_app[i].def == def && s_app[i].head && (s_app[i].flags & MOD_F_SHARED)) {
+#if BT_LE_ENABLE
+			if (s_app[i].head->data_start == MAP_RES_RAM)
+				BTLE_Reserve();              /* a resident app: that RAM leaves the Bluetooth heap */
+#endif
 			ram_init(s_app[i].head);
+		}
 }
 #else
 /* everything in one image (the Bluetooth edition inside JieLi's SDK) */
@@ -297,6 +318,7 @@ static void match(void)                  /* the copies there are, for the apps o
 			break;
 		if (!(h->flags & MOD_F_RUN) || !MODULES_Good(h))
 			continue;
+		/* only a copy that is whole is skipped over: a newer one may lie in an overwritten one's place */
 		for (uint8_t i = 0; i < s_n; i++)
 			if (s_app[i].shelf && !s_app[i].head && s_app[i].id == h->id && SHELF_Stamped(s_app[i].shelf, c_addr(c), &gen)) {
 				s_app[i].head = h;
@@ -305,9 +327,9 @@ static void match(void)                  /* the copies there are, for the apps o
 					s_gen = gen + 1u;
 					best = c + foot(h) / MAP_SECTOR;
 				}
+				c += foot(h) / MAP_SECTOR - 1u;
 				break;
 			}
-		c += foot(h) / MAP_SECTOR - 1u;
 	}
 	s_next = (uint8_t)(best % C_ALL);
 }
@@ -401,7 +423,7 @@ const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 				only = (int)(r < MAP_BIG ? (r - MAP_MODULES) / MAP_SECTOR : C_MOD + (r - MAP_BIG) / MAP_SECTOR);
 			}
 			if ((c = place(n, only, bg)) < 0) {
-				*why = only >= 0 ? "APP TOO OLD" : "NO ROOM TO RUN";
+				*why = only >= 0 ? TR_APP_TOO_OLD : TR_NO_ROOM_TO_RUN;
 				return 0;
 			}
 			for (uint32_t k = 0; k < n; k++) {
@@ -415,7 +437,7 @@ const AppDef_t *MODULES_Ready(const AppDef_t *def, const char **why)
 			s_next = (uint8_t)(((uint32_t)c + n) % C_ALL);
 			const ModHead_t *h = (const ModHead_t *)(uintptr_t)c_addr((uint32_t)c);
 			if (!MODULES_Good(h) || !(h->flags & MOD_F_RUN)) {
-				*why = "APP IS DAMAGED";
+				*why = TR_APP_IS_DAMAGED;
 				return 0;
 			}
 			s_app[i].head = h;

@@ -20,6 +20,8 @@ bool BCAST_Start(uint32_t freq, uint8_t volume)
 {
 	if (s_on)
 		return true;
+	if (RADIO_IsOff())
+		return false;
 	RADIO_Park(true);                    /* the BK4819 asleep, its audio off */
 	FMRX_SetVolume(volume);
 	if (!FMRX_Open(freq / 100u, FMRX_DAC | FMRX_RX | FMRX_FAST)) {
@@ -71,9 +73,16 @@ void BCAST_Tick(void)
 
 int8_t BCAST_Bars(uint8_t max)
 {
-	int r = s_on ? FMRX_Rssi() : 0;      /* the library's level, about 0-60 (the FM app's scale) */
+	int r, l;
 
-	return (int8_t)(r <= 0 ? 0 : r >= 60 ? max : r * max / 60);
+	if (!s_on)
+		return 0;
+	/* The library's level. On a radio it is negative and dBm-like (strong stations read -40 and -30 on one NRFB,
+	 * 2026-12-15), so the old 0-60 scale left the meter empty: -100 is empty and -20 full, 80 dB as the BK4819's
+	 * meter. A positive reading keeps the 0-60 scale, as the FM RADIO app (fmradio.c, level). */
+	r = FMRX_Rssi();
+	l = r > 0 ? r : r < 0 ? (r + 100) * 60 / 80 : 0;   /* on the 0-60 scale; 0 = no reading (fmrx.c) */
+	return (int8_t)(l <= 0 ? 0 : l >= 60 ? max : l * max / 60);
 }
 
 const char *BCAST_Name(void)

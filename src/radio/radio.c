@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the radio core. See radio/radio.h. */
+#include "lang/lang.h"
 #include "radio/ax25.h"
 #include "radio/radio.h"
 #if APP_FM_ENABLE
@@ -140,6 +141,7 @@ static uint16_t s_cw_sig_ms;             /* left of the time the chip's squelch 
 static void beep_end(void);
 static void roger_tick(void);
 static bool     s_probe;       /* the spectrum has the receiver (RADIO_ProbeBegin) */
+static bool     s_off;         /* safe mode (RADIO_Off) */
 
 static void rx_squelch_reset(void)
 {
@@ -153,7 +155,7 @@ static void rx_squelch_reset(void)
 
 static void audio(bool open)
 {
-	if (s_mute_ms || s_parked)
+	if (s_mute_ms || s_parked || s_off)
 		open = false;
 	BK4819_SetAF(open && !s_cut ?
 		(s_overlay || gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) :
@@ -251,7 +253,7 @@ void RADIO_Apply(void)
 		gVfo.freq = FREQ_MAX;
 	if (!FREQ_OK(gVfo.freq))
 		gVfo.freq = gVfo.freq - FREQ_GAP_LO < FREQ_GAP_HI - gVfo.freq ? FREQ_GAP_LO : FREQ_GAP_HI;
-	if (s_cw_tx.active || s_state == RADIO_TX || s_parked)
+	if (s_cw_tx.active || s_state == RADIO_TX || s_parked || s_off)
 		return;                    /* CW owns its own transitions; parked: gVfo is kept until RADIO_Park(false) */
 	if (s_rx_asleep)
 		s_settle = 4;
@@ -346,6 +348,14 @@ void RADIO_Park(bool on)
 
 bool RADIO_Parked(void) { return s_parked; }
 
+void RADIO_Off(void)
+{
+	RADIO_RxSleep();
+	s_off = true;
+}
+
+bool RADIO_IsOff(void) { return s_off; }
+
 /* The receiver asleep, for the radio's sleep mode: audio off, then the BK4819 off as stock's power saving and
  * F4HWN's sleep do (REG_30 = 0, REG_37 = 0x1D00: BK4819_Sleep). Nothing is heard until RADIO_Apply wakes it. */
 void RADIO_RxSleep(void)
@@ -375,7 +385,7 @@ static uint32_t s_watch_f;                     /* RADIO_ProbeWatch: what it is t
 
 void RADIO_ProbeBegin(void)
 {
-	if (s_state == RADIO_TX)
+	if (s_state == RADIO_TX || s_off)
 		return;
 	if (s_beep_ms)
 		beep_end();
@@ -851,8 +861,13 @@ char RADIO_DtmfPoll(void)
 	static const char MAP[16] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', '*', '#' };
 	int c;
 
-	if (s_state != RADIO_RX_OPEN)
+	if (s_state != RADIO_RX_OPEN) {
+		/* What the chip latched from noise is dropped while there is no carrier, so it does not come out when the squelch
+		 * opens. With a carrier it is kept: a first digit heard while the squelch is still opening. */
+		if (s_state == RADIO_RX && !RADIO_Carrier())
+			(void)BK4819_DtmfTake();
 		return 0;
+	}
 	c = BK4819_DtmfTake();
 	return c < 0 ? 0 : MAP[c & 15];
 }
@@ -872,30 +887,32 @@ static const char *tx_refusal(uint32_t f, bool low, bool narrow, bool cw)
 	const char *why;
 	uint8_t bias;
 
+	if (s_off)
+		return TR_NO_TX_SAFE_MODE;
 	if (!RADIO_ENABLE_TX)
-		return "TX OFF IN BUILD";
+		return TR_TX_OFF_IN_BUILD;
 	if (s_parked)
-		return "NO TX ON BROADCAST";
+		return TR_NO_TX_ON_BROADCAST;
 	if (gVfo.rx_only)
-		return "RX ONLY CHANNEL";
+		return TR_RX_ONLY_CHANNEL;
 	if (!cw && s_overlay)
-		return "NO VOICE TX IN CW";      /* the overlay is a CW receiver: a voice carrier there would be alone */
+		return TR_NO_VOICE_TX_IN_CW;      /* the overlay is a CW receiver: a voice carrier there would be alone */
 	if (!cw && demod_of())              /* a CW carrier is not a voice path: the demodulation does not forbid it */
-		return "NO TX IN AM/USB";
+		return TR_NO_TX_IN_AM_USB;
 	if (f < FREQ_MIN || f > FREQ_GAP_LO)        /* whatever the TX lock says: UNLOCKED too */
-		return "NO TX PATH HERE";
+		return TR_NO_TX_PATH_HERE;
 	if ((why = TXLOCK_Check(f, low, narrow)) != 0)
 		return why;
 	if (b == BAND_AIR || b == BAND_220)
-		return "NO TX PATH HERE";
+		return TR_NO_TX_PATH_HERE;
 	if (!CALIB_Present())
-		return "NO TX: NO CALIB";
+		return TR_NO_TX_NO_CALIB;
 	if ((bias = CALIB_PaBias(f, gVfo.power)) == 0)   /* no calibration for this frequency: no TX */
-		return "NO TX: CALIB 0";
+		return TR_NO_TX_CALIB_0;
 	/* An erased endpoint is not a measured CW power setting (the p3 build's check). Voice admits 0xFF as before: this is
 	 * not a calibration-integrity check. */
 	if (cw && bias == 0xFFu)
-		return "NO CW: CALIB FF";
+		return TR_NO_CW_CALIB_FF;
 	return 0;
 }
 
@@ -961,8 +978,10 @@ bool RADIO_StartTx(void)
 #define CW_RAMP_LATE_STEPS 3u
 #define CW_WAIT_FAILED UINT32_MAX
 #define CW_VCO_POWER_MS 1u
-#define CW_VCO_CAL_MS   4u
-#define CW_TX_ENABLE_MS 3u
+#define CW_CAL_TRIES    5u
+#define CW_FIFTH_LIMIT_MS 19u  /* reserve the rest of a 40 WPM gap for key-up and RX */
+#define CW_CAL_MS       3u
+#define CW_CONFIRM_MS   3u
 #define CW_PLL_LOCK     (1u << 9)       /* FD6818 REG_0C */
 
 #if INPUT_ENABLE
@@ -1066,10 +1085,78 @@ fail:
 	return false;
 }
 
+static bool cw_pa_off(void)
+{
+	return BK4819_ReadRegister(BK4819_REG_36) == 0x007Fu &&
+	       !(BK4819_ReadRegister(BK4819_REG_30) & BK4819_REG30_PA_GAIN) &&
+	       !(BK4819_ReadRegister(BK4819_REG_33) & (BK4819_GPIO_TX_VHF | BK4819_GPIO_TX_UHF));
+}
+
+/* One NRFB failed to lock at 145.650 MHz with the PLL isolated. Keep the muted TX blocks powered and
+ * pulse only CAL. Make room for a fifth attempt by shortening intermediate misses only.
+ * The caller restores receive on any failure. A lock lost during confirmation is never retried. */
+static bool cw_nrfb_prepare(uint32_t tps, uint32_t begin)
+{
+	uint32_t late = cw_ticks(tps, 1u);
+	uint32_t retry_low = (tps + 3999u) / 4000u;   /* at least 250 us */
+	uint32_t limit = cw_ticks(tps, CW_FIFTH_LIMIT_MS);
+	uint32_t latest = limit - retry_low - cw_ticks(tps, CW_CAL_MS) - cw_ticks(tps, CW_CONFIRM_MS);
+	uint32_t start;
+
+	if (!cw_pa_off())
+		return false;
+	BK4819_TxPrepare(true);
+	if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_POWER_MS), late) == CW_WAIT_FAILED)
+		return false;
+	for (unsigned attempt = 1; attempt <= CW_CAL_TRIES; attempt++) {
+		uint16_t status = 0, seen = 0;
+
+		if (attempt > 1) {
+			if (!cw_pa_off())
+				return false;
+			if (attempt == CW_CAL_TRIES && SYSTEM_Raw() - begin > latest)
+				goto unlocked;
+			BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_TX_PLL_ON);
+			if (cw_wait(SYSTEM_Raw(), retry_low, late) == CW_WAIT_FAILED)
+				return false;
+		}
+		BK4819_WriteRegister(BK4819_REG_30, CW_PA_OFF_REG30);
+		start = SYSTEM_Raw();
+		/* In 267 attempts on one NRFB, every lock at 3 ms was visible at 2 ms.
+		 * Two lows can end a miss early. Only the 3 ms sample can start confirmation.
+		 * Keep the full fourth attempt when the fifth no longer fits. */
+		for (unsigned ms = 1; ms <= CW_CAL_MS; ms++) {
+			if (cw_wait(start, cw_ticks(tps, ms), late) == CW_WAIT_FAILED)
+				return false;
+			status = BK4819_ReadRegister(BK4819_REG_0C);
+			seen |= status;
+			if (ms == 2 && !(seen & CW_PLL_LOCK) && attempt > 1 && attempt < CW_CAL_TRIES &&
+			    (attempt < CW_CAL_TRIES - 1u || SYSTEM_Raw() - begin <= latest))
+				break;
+		}
+		if (!(status & CW_PLL_LOCK))
+			continue;
+
+		start = SYSTEM_Raw();
+		for (unsigned ms = 1; ms <= CW_CONFIRM_MS; ms++) {
+			if (cw_wait(start, cw_ticks(tps, ms), late) == CW_WAIT_FAILED)
+				return false;
+			if (!(BK4819_ReadRegister(BK4819_REG_0C) & CW_PLL_LOCK))
+				goto unlocked;
+		}
+		/* Include register and software time in the final check before routing TX. */
+		return cw_pa_off() && (attempt != CW_CAL_TRIES || SYSTEM_Raw() - begin <= limit);
+	}
+unlocked:
+	s_cw_tx.pll_fault = true;
+	return false;
+}
+
 bool RADIO_CwPrepare(void)
 {
 	uint32_t tps = SYSTEM_TicksPerSec();
-	bool isolated = gVariantKind == SYS_KIND_NRFB;
+	bool pulses = gVariantKind == SYS_KIND_NRFB;
+	uint32_t begin = pulses ? SYSTEM_Raw() : 0;
 
 	s_cw_tx.pll_fault = false;
 	if (!s_cw_tx.active) {
@@ -1102,7 +1189,7 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_30, 0);
 	BK4819_SetPa(0, 0);
 	front_end_off();
-	if (!isolated && cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
+	if (!pulses && cw_wait(SYSTEM_Raw(), cw_ticks(tps, 1u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 		goto fail;
 	demod(D_FM);
 	BK4819_DtmfRxOff();
@@ -1113,26 +1200,14 @@ bool RADIO_CwPrepare(void)
 	BK4819_WriteRegister(BK4819_REG_40, (uint16_t)(s_cw_tx.r40 & ~BK4819_REG40_TX_DEVIATION));
 	BK4819_SetFrequency(tx_freq());
 	BK4819_SetFilterBandwidth(gVfo.narrow);
-	BK4819_TxPrepare(isolated);
-	if (isolated) {
-		uint32_t late = cw_ticks(tps, 1u);
-
-		/* On NRFB, calibrate with only the PLL/VCO running. Enabling the TX circuitry can
-		 * briefly drop lock. Keep the calibration bit high and check again before selecting TX. */
-		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_POWER_MS), late) == CW_WAIT_FAILED)
+	if (pulses) {
+		if (!cw_nrfb_prepare(tps, begin))
 			goto fail;
-		BK4819_WriteRegister(BK4819_REG_30, BK4819_REG30_VCO_CAL | BK4819_REG30_PLL_VCO);
-		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_VCO_CAL_MS), late) == CW_WAIT_FAILED)
+	} else {
+		BK4819_TxPrepare(false);
+		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
 			goto fail;
-		if (!RADIO_CwCheckPll())
-			return false;
-		BK4819_WriteRegister(BK4819_REG_30, CW_PA_OFF_REG30);
-		if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, CW_TX_ENABLE_MS), late) == CW_WAIT_FAILED)
-			goto fail;
-		if (!RADIO_CwCheckPll())
-			return false;
-	} else if (cw_wait(SYSTEM_Raw(), cw_ticks(tps, 5u), cw_ticks(tps, 1u)) == CW_WAIT_FAILED)
-		goto fail;
+	}
 	front_end(band_of(tx_freq()), true);
 	s_state = RADIO_TX;
 	return true;
@@ -1463,7 +1538,7 @@ void RADIO_Beep(uint16_t hz, uint16_t ms)
 	}
 	/* not while transmitting; not while the spectrum probes either: each step turns the receive path on again,
 	 * which with the beep's audio routing played receiver noise (radio, 2026-11-24: "white noise" on UP/DOWN) */
-	if (s_state == RADIO_TX || s_overlay)
+	if (s_state == RADIO_TX || s_overlay || s_off)
 		return;
 	if (gRadioBeepHook && gRadioBeepHook(hz, ms))
 		return;                          /* the MCU's DAC played it (app.c): the BK4819 untouched */

@@ -175,6 +175,8 @@ int main(int argc, char **argv)
 	/* saving on a blank log: slot 1 written, header bit 0 cleared (as stock: slot 0 is the blank current one) */
 	SETTINGS_Defaults();
 	gStock.raw[SET_SQUELCH] = 6;
+	gStock.raw[SET_DISP_A] = 3;          /* old PR value must never be written back to the stock log */
+	gStock.raw[SET_DISP_B] = 2;          /* stock's channel-number value must retain its meaning */
 	gStock.ext[0] = 0xA5;                /* our bytes (channel numbers etc.) at slot 0x40 */
 	gStock.ext[2] = 0xE6;
 	gStock.ext[3] = 0x03;
@@ -191,6 +193,7 @@ int main(int argc, char **argv)
 	memset(gStock.ext, 0, sizeof gStock.ext);
 	CHECK(SETTINGS_Load() && gStock.raw[SET_SQUELCH] == 6 && gStock.vfo[0].freq == 14552500u
 	      && gStock.vfo[1].freq == 43562500u && gStock.vfo[1].tx_tone == 106, "saved values read back");
+	CHECK(gStock.raw[SET_DISP_A] == 0 && gStock.raw[SET_DISP_B] == 2, "stock display values remain valid after save/reload");
 	CHECK(gStock.vfo[0].squelch == 2 && gStock.vfo[1].squelch == 8, "each side's squelch reads back");
 	CHECK(gStock.ext[0] == 0xA5 && gStock.ext[2] == 0xE6 && gStock.ext[3] == 0x03 && gStock.ext[15] == 0x5C,
 	      "our bytes read back");
@@ -231,6 +234,34 @@ int main(int argc, char **argv)
 			bad += tail[4 + k] != (k ? 100 + k : 0xF1) || tail[26 + k] != 0xFF;
 		CHECK(!bad, "the newer key kept, the second place free again");
 		CHECK(erases == 3 + 2, "erases: settings every 41 slots, VFOs every 60 (%d)", erases);
+	}
+
+	/* A power cut after the next slot was written and before the header bit was cleared: the next save must not
+	 * program over it. It erases the sector and starts again, and later saves go on. */
+	{
+		unsigned cur = 0;
+
+		memset(flash, 0xFF, sizeof flash);
+		SETTINGS_Defaults();
+		memset(gStock.vfo_raw, 0xFF, sizeof gStock.vfo_raw);
+		set_vfo(0, 14500000, 0, 0, 0, 0, 0);
+		set_vfo(1, 43500000, 0, 0, 0, 0, 0);
+		CHECK(!SETTINGS_SaveSettings() && !SETTINGS_SaveVfos() && !SETTINGS_SaveSettings(), "first saves");
+		while (!(flash[SETTINGS_SET_HDR + (cur >> 3)] >> (cur & 7u) & 1u))
+			cur++;
+		memset(flash + SETTINGS_SET_LOG + (cur + 1u) * SETTINGS_SET_SLOT, 0x00, 7);   /* half a slot */
+		for (uint8_t v = 4; v < 7; v++) {
+			gStock.raw[SET_SQUELCH] = v;
+			CHECK(!SETTINGS_SaveSettings(), "settings: saved after the cut (%u)", v);
+			gStock.raw[SET_SQUELCH] = 0;
+			CHECK(SETTINGS_Load() && gStock.raw[SET_SQUELCH] == v, "settings: read back after the cut (%u)", v);
+		}
+		cur = 0;
+		while (!(flash[SETTINGS_VFO_HDR + (cur >> 3)] >> (cur & 7u) & 1u))
+			cur++;
+		memset(flash + SETTINGS_VFO_LOG + (cur + 1u) * SETTINGS_VFO_SLOT, 0x00, 7);
+		set_vfo(0, 14600000, 0, 0, 0, 0, 0);
+		CHECK(!SETTINGS_SaveVfos() && SETTINGS_Load() && gStock.vfo[0].freq == 14600000, "VFOs: saved after the cut");
 	}
 
 	/* a failed write: reported, and the previous values still read */
@@ -324,6 +355,14 @@ int main(int argc, char **argv)
 			kinds += strcmp(other, gRadioName) != 0;
 		}
 		CHECK(kinds >= 62, "different ones: %u", kinds);
+		/* a rewrite of the sector whose program fails once: tried again from RAM, nothing lost */
+		lo_ok = 0;
+		memset(flash, 0, 0x1000);
+		memset(rec, 7, sizeof rec);
+		fail_next = 1;
+		erases = 0;
+		CHECK(!STORE_Put(64, rec) && erases == 2 && !memcmp(flash + 64, rec, 32) && !flash[0] && !flash[0xFFF],
+		      "a failed sector program is tried again");
 		memset(rec, 7, sizeof rec);
 		CHECK(STORE_Put(0xA800 - 32, rec) && STORE_Put(0xB000, rec) && STORE_Put(0x8000, rec) && STORE_Put(0x9000, rec) && STORE_Put(0xA801, rec)
 		      && STORE_Put(0xF000, rec) && STORE_Put(0xFFFFFFE0u, rec) && !STORE_Put(0xAFE0, rec), "a record: only in our part");

@@ -15,6 +15,7 @@ Everything that runs on the radio is under `src/`. Everything else is a tool, a 
 | `src/radio/` | Radio behaviour with no screen: the radio core (`radio.c`: tune, squelch, TX), tones, scan, dual watch, VOX, DTMF sequences |
 | `src/store/` | Data kept in the radio's flash, read the stock way: calibration, channels, settings |
 | `src/app/` | The application: `app.c` (keys, screens, the main loop), `keys.h`, the key test, battery; the apps (`apps.h`, one file each, each behind an `ENABLE_APP_*` switch) |
+| `src/lang/` | The words on the screens, one header a language ([LANGUAGES](LANGUAGES.md)) |
 | `src/ui/` | Drawing: font, text and icon helpers, colours (`theme.h`), one file per screen (`screen_main.c`), and the generated `icons.c` / `icons.h` |
 | `src/core/` | What runs first at power-on and is never patched: the update mode's start, the patch copier's use, the hand-over to the system (linked alone, `core.ld`) |
 | `src/module/` | The parts of the image (`map.h`), the app modules' loader, and the interface between system and apps: `modules.def` makes `api.S`, `api.ld`, `vars.ld`, `sysapi.ld`, `modules.mk`, `image.ld`, `modules.h` (`python tools/mkapi.py`; never edit those) |
@@ -98,8 +99,14 @@ python tests/ui_preview.py          # draws the main screen on the PC into build
 `make check` runs `tools/mkassets.py --check` and fails if the generated files are out of date. Never edit
 `src/ui/icons.c` or `icons.h` by hand.
 
+### Fonts
+
+Font pixel art is text under `assets/fonts/` (`latin-5x7.txt`, `ui-plus-6x6.txt`, `ui-plus-9x12.txt`), with generated
+C under `src/ui/` (`fontlatin.inc`, `font6x6.inc`, `font9x12.inc`). `python tools/mkfont9x12.py --check` checks the
+9x12 table.
+
 ### Later
 
 Other asset kinds follow the same pattern: a text or image source under `assets/<kind>/`, a generator in `tools/`,
-generated C under `src/`. Likely next: the font (`assets/fonts/`), and voice prompts if they are ever played
-(those would be our own recordings: the stock prompts are Baofeng's and stay out of the repo).
+generated C under `src/`. Likely next: voice prompts if they are ever played (those would be our own recordings: the
+stock prompts are Baofeng's and stay out of the repo).

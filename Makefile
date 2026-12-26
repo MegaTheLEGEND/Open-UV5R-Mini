@@ -49,6 +49,8 @@ CFLAGS := $(BASE_CFLAGS) $(FEATURE_FLAGS)
 # the core is the same in every build: no feature switch reaches it
 CORE_CFLAGS := $(BASE_CFLAGS) -DCORE_BUILD=1
 LDFLAGS := -T src/firmware.ld --gc-sections --wrap=clk_set_default_osc_cap --wrap=ccm_memory_v2
+# the size of each of classic Bluetooth's two ACL pools (src/firmware.ld): none without classic
+LDFLAGS += --defsym=__bt_pool=0
 # The debug build is the tightest one: fold identical code there only.
 ifeq ($(ENABLE_DEBUGGING),1)
 LDFLAGS += --icf=all
@@ -68,15 +70,15 @@ NRFB_CORE_OBJ := $(subst src/variant/nrf.o,src/variant/nrfb.o,$(CORE_OBJ))
 all: $(TARGET).bin
 
 # The switches' values as a short hex code, in the build name so a page can rebuild this exact system anywhere
-# (docs/PATCH-UPDATE.md): one bit per switch in features.mk order, two for REGION. The value is the one the build was
+# (docs/PATCH-UPDATE.md): one bit per switch in features.mk order, two for REGION, UI_LANGUAGE_BITS for UI_LANGUAGE. The value is the one the build was
 # given (what `make ENABLE_X=...` passed, from MAKEOVERRIDES), else features.mk's default: features.mk may force a switch off afterwards
 # (FM transmit and Bluetooth need the FM radio), and that must not change the code. web/lib/cfg.js is the page's copy
 # of this; tests/web_make_host.py checks the two agree.
-CFG_NAMES := $(shell sed -n 's/^\([A-Z][A-Z_]*\)[[:space:]]*?=.*/\1/p' features.mk)
-CFG_DEFS := $(shell sed -n 's/^\([A-Z][A-Z_]*\)[[:space:]]*?=[[:space:]]*\([0-9]*\).*/\1=\2/p' features.mk)
+CFG_NAMES := $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)[[:space:]]*?=.*/\1/p' features.mk)
+CFG_DEFS := $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)[[:space:]]*?=[[:space:]]*\([0-9]*\).*/\1=\2/p' features.mk)
 cfgdef = $(patsubst $(1)=%,%,$(filter $(1)=%,$(CFG_DEFS)))
 cfgval = $(if $(filter $(1)=%,$(MAKEOVERRIDES)),$(patsubst $(1)=%,%,$(filter $(1)=%,$(MAKEOVERRIDES))),$(call cfgdef,$(1)))
-CFG_BITS := $(foreach n,$(CFG_NAMES),$(if $(filter REGION,$(n)),$(if $(filter 2 3,$(call cfgval,$(n))),1,0) $(if $(filter 1 3,$(call cfgval,$(n))),1,0),$(if $(filter 1,$(call cfgval,$(n))),1,0)))
+CFG_BITS := $(foreach n,$(CFG_NAMES),$(if $(filter UI_LANGUAGE,$(n)),$(if $(filter 8 9 10 11 12 13 14 15,$(call cfgval,$(n))),1,0) $(if $(filter 4 5 6 7 12 13 14 15,$(call cfgval,$(n))),1,0) $(if $(filter 2 3 6 7 10 11 14 15,$(call cfgval,$(n))),1,0) $(if $(filter 1 3 5 7 9 11 13 15,$(call cfgval,$(n))),1,0),$(if $(filter REGION,$(n)),$(if $(filter 2 3,$(call cfgval,$(n))),1,0) $(if $(filter 1 3,$(call cfgval,$(n))),1,0),$(if $(filter 1,$(call cfgval,$(n))),1,0))))
 CFG_HEX := $(if $(CFG_BITS),$(shell v=0; for b in $(CFG_BITS); do v=$$((v*2+b)); done; printf '%x' $$v))
 
 # The build id in MENU -> ABOUT: the git commit, "-dirty" with uncommitted changes, the switches' code. version.o is
@@ -94,7 +96,7 @@ SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/mon
   module/loader.o module/shelf.o app/apps.o app/bcast.o app/flat.o app/fmradio.o app/monpic.o app/textcore.o store/settings.o ui/screen_apps.o \
   bt/le_adv.o driver/crash.o driver/aes.o radio/aprs.o radio/ax25.o radio/dtmfseq.o radio/dualwatch.o radio/scan.o radio/scanskip.o radio/txlock.o \
   radio/txt.o radio/txtaes.o platform/jl_sdk/bt_glue.o platform/jl_sdk/fm_glue.o \
-  platform/jl_sdk/bt_le.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o)
+  platform/jl_sdk/bt_le.o platform/jl_sdk/bt_ctl.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o)
 $(SMALL): CFLAGS += -Oz
 # The screen's colors (ui/theme.c): the system's own units draw with the table it keeps, so COLOR_* read gTheme. A
 # module is linked on its own and cannot reach it, so it stays with the constants of ui/theme.h.
@@ -260,12 +262,25 @@ flashimg: ufw
 
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
 check:
+	$(PYTHON) tests/display_host.py
+	$(PYTHON) tests/display_host.py --names16
+	$(PYTHON) tools/mkfont9x12.py --check
+	$(PYTHON) tools/mklang.py --check
+	$(PYTHON) tests/latin_host.py
+	$(PYTHON) tests/lang_host.py
 	$(PYTHON) tests/battery_full_host.py
+	$(PYTHON) tests/vox_host.py
+	$(PYTHON) tests/app_keys_host.py
+	$(PYTHON) tests/shelf_host.py
+	$(PYTHON) tests/pcm_host.py
+	$(PYTHON) tests/program_fail_host.py
+	$(PYTHON) tests/toneword_host.py
 	$(PYTHON) tests/scan_candidate_host.py
 	$(PYTHON) tests/scanskip_host.py
 	$(PYTHON) tools/mkassets.py --check
 	$(PYTHON) tools/mkapi.py --check
 	$(PYTHON) tests/help_host.py
+	$(PYTHON) tests/fm_seek_host.py
 	$(PYTHON) tests/api_baseline_host.py
 	$(PYTHON) tests/abi_host.py
 	$(PYTHON) tests/stamp_host.py
@@ -288,6 +303,10 @@ check:
 	$(PYTHON) tests/cw_app_host.py
 	node tests/rf_example_host.mjs
 	node tests/pin_example_host.mjs
+	$(PYTHON) tests/channel_names_features_host.py
+	$(PYTHON) tools/mkfont9x12.py --check
+	$(PYTHON) tools/mklang.py --check
+	$(PYTHON) tests/channel_names_host.py
 	node tests/cps_host.mjs
 	node tests/fontpack_host.mjs
 	$(PYTHON) tests/fontpack_c_host.py
@@ -298,7 +317,11 @@ check:
 	$(PYTHON) tests/scan_view_host.py
 	$(PYTHON) tests/ui_preview.py
 	$(PYTHON) tests/flasher_guard.py
+	$(PYTHON) tests/flasher_serial.py
 	$(PYTHON) tests/extflash_fence_host.py
+	$(PYTHON) tests/extflash_map_host.py
+	$(PYTHON) tests/channel_names_program_host.py
+	$(PYTHON) tests/ui_preview.py --names16
 	$(PYTHON) tests/zones_host.py
 	$(PYTHON) tests/theme_host.py
 	$(PYTHON) tests/userfont_host.py

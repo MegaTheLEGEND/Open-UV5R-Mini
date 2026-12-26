@@ -109,14 +109,14 @@ The rest still asks. Deleting an app is always asked for, and every update over 
 The cable update mode, and the core it writes, are not reachable this way.
 
 Only the radio's own keys change PC INSTALL. A key sent over the cable or Bluetooth is ignored and the
-radio beeps. It is not in the web page's Tools tab either. The value is kept across a power-off.
+radio beeps. It is not in the web page's Radio tab either. The value is kept across a power-off.
 
 > Warning: with APPS, any program on a PC with the cable in can put an app on the radio, and an app runs with
 > the firmware's access to the flash and the radio. Set it back to ASK when the install is done.
 
 ## From the web page
 
-While the hidden menu is open, the web page's Tools tab lists REGION and TX LOCK and can change them over
+While the hidden menu is open, the web page's Radio tab lists REGION and TX LOCK and can change them over
 the cable or the Bluetooth serial link. PC INSTALL is never listed there. The menu on the radio does the
 same, and the setting is saved the same way.
 

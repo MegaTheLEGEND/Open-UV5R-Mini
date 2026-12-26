@@ -66,6 +66,28 @@ bool MON_OnBt(void) { return s_on_bt; }
 void MON_Line(const char *s)
 {
 	unsigned n = 0;
+#if UI_LANGUAGE == 5
+	/* The link is UTF-8: the Russian build's one-byte Cyrillic (lang/ru.h) is spelled out. What already is UTF-8 (a
+	 * channel's name) goes as it is. */
+	char u[220];
+	unsigned at = 0;
+
+	while (*s && at < sizeof u - 4u) {
+		unsigned char c = (unsigned char)*s++;
+
+		if (c >= 0x80 && c < 0xA0) {
+			u[at++] = (char)0xD0;
+			u[at++] = (char)(c + 0x10);
+			continue;
+		}
+		u[at++] = (char)c;
+		if (c >= 0xC2)
+			while (((unsigned char)*s & 0xC0) == 0x80 && at < sizeof u - 1u)
+				u[at++] = *s++;
+	}
+	u[at] = 0;
+	s = u;
+#endif
 	while (s[n])
 		n++;
 	if (s_out_i < s_out_n && way() == (s_on_bt ? 2u : 1u)) {   /* not into the middle of the picture's or the sound's line */
@@ -373,6 +395,9 @@ static bool run(const char *s)
 			}
 		return false;
 	}
+	if (is(s, "open")) {                 /* !open NAME: an installed app, as MENU, APPS would */
+		return APP_MonOpen(after(s));
+	}
 	if (is(s, "app")) {
 		return gMonApp && gMonApp(after(s));   /* no app listening: @err */
 	}
@@ -397,7 +422,7 @@ static void feed(Link_t *k, bool bt, const uint8_t *in, int got)
 					MON_Line(b);
 				} else
 					MON_Line(ok ? "@ok" : DEBUGGING ? "@err ? (ping state screen pic r w rb bk bkdump key app events up set boot)"
-				                                : "@err ? (ping state screen pic bk bkdump key app events up set boot)");
+				                                : "@err ? (ping state screen pic bk bkdump key app open events up set boot)");
 				s_on_bt = false;
 			}
 			k->n = 0;

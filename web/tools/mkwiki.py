@@ -128,6 +128,20 @@ def list_html(nodes):
 BLOCK_START = re.compile(r'^(:::|#{2,4}\s|\s*[-*]\s|\s*\d+\.\s|>\s?|\||\s*```|---+\s*$|!\[[^\]]*\]\([^)]+\)\s*$)')
 
 
+ADD_BUTTON = '''<div class="gen" id="gen" hidden>
+<label for="gen-repo">Your repository</label>
+<input id="gen-repo" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="you/radio-apps">
+<p class="gen-msg" id="gen-msg" aria-live="polite"></p>
+<div id="gen-out" hidden>
+<p><a id="gen-try" target="_blank" rel="noopener"><img id="gen-pic" alt="Add app repository to Open UV-5R Mini" width="270" height="66"></a></p>
+<label for="gen-code">Put this in your README.md</label>
+<textarea id="gen-code" readonly rows="7" spellcheck="false"></textarea>
+<button type="button" id="gen-copy">Copy</button>
+</div>
+</div>
+<noscript><p>The button maker needs scripts.</p></noscript>'''
+
+
 def convert(text):
     """Markdown to (title, body html, [h2 headings])."""
     lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
@@ -138,6 +152,11 @@ def convert(text):
         s = line.strip()
 
         if not s:
+            i += 1
+            continue
+
+        if s == '<!-- add-button -->':            # docs/MAKE-APPS.md: the maker of a README button (wiki.js)
+            body.append(ADD_BUTTON)
             i += 1
             continue
 
@@ -283,7 +302,10 @@ PAGE = '''<!doctype html>
   <nav class="site" aria-label="The project">
     <a href="{up}index.html">About</a>
     <a href="{up}flash.html">Build and flash</a>
+    <a href="{up}remote.html#remote">Remote</a>
     <a href="{up}remote.html#apps">Apps</a>
+    <a href="{up}remote.html#channels">Channels</a>
+    <a href="{up}remote.html#radio">Radio</a>
     <a href="{repo}">GitHub</a>
   </nav>
 </header>
@@ -291,6 +313,7 @@ PAGE = '''<!doctype html>
   <aside class="side">
     <div class="find"><label for="q">Find a page</label>
       <input id="q" type="search" placeholder="keys, menu, apps" autocomplete="off" spellcheck="false"></div>
+    <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">All pages</label>
     <nav class="nav" aria-label="Wiki pages">
 {nav}
     </nav>
@@ -316,13 +339,13 @@ PAGE = '''<!doctype html>
 
 
 # Pages that are not written in wiki/: they are made from the repository's own files at every build, so they follow them.
-MADE = ('make-apps', 'app-api')
+MADE = ('make-apps', 'app-api', 'web-apps')
 
 # Page and group names, the same in every version, whatever its files call them.
 TITLES = {
     'install': 'Installation', 'screen': 'Main screen', 'keys': 'Key bindings', 'memory-map': 'Flash memory map',
     'menu': 'Menu reference', 'hidden': 'Hidden menu', 'features': 'Feature status', 'computer': 'Web tools and cable',
-    'updates': 'Firmware and app updates', 'make-apps': 'App development', 'app-api': 'App API reference',
+    'updates': 'Firmware and app updates', 'make-apps': 'App development', 'app-api': 'App API reference', 'web-apps': 'Web pages for apps',
     'help': 'Troubleshooting', 'contribute': 'Contributing',
 }
 GROUPS = {'Start here': 'Getting started', 'Using the radio': 'Radio reference', 'Make apps': 'Development',
@@ -409,16 +432,18 @@ def from_docs(name, root, ref):
         with open(os.path.join(root, *p), encoding='utf-8') as f:
             return f.read().replace('\r\n', '\n')
 
-    if name == 'make-apps':                       # docs/MAKE-APPS.md, its links pointed where they go from the site
+    if name in ('make-apps', 'web-apps'):         # a page of docs/, its links pointed where they go from the site
         def link(m):
             href, _, mark = m.group(1).partition('#')
             if not href or '://' in href:
                 return m.group(0)
             if href == 'app_api.h':
                 return '](app-api.md)'
+            if href == 'WEB-APPS.md' and 'web-apps' in read('wiki', 'nav.json'):
+                return '](web-apps.md)'
             path = os.path.normpath(os.path.join('docs', href)).replace(os.sep, '/')
             return '](%s/blob/%s/%s%s)' % (REPO, ref, path, '#' + mark if mark else '')
-        return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md'))
+        return re.sub(r'\]\(([^)\s]*)\)', link, read('docs', 'MAKE-APPS.md' if name == 'make-apps' else 'WEB-APPS.md'))
 
 
 def api_page(root):
@@ -549,11 +574,11 @@ def nav_of(src, root):
     """wiki/nav.json, with the pages this tree can make and the ones it has that an older nav does not list."""
     nav = json.load(open(os.path.join(src, 'nav.json'), encoding='utf-8'))
     listed = {n for g in nav['groups'] for n in g['pages']}
-    have = {'make-apps': 'MAKE-APPS.md', 'app-api': 'app_api.h'}
+    have = {'make-apps': 'MAKE-APPS.md', 'app-api': 'app_api.h', 'web-apps': 'WEB-APPS.md'}
     made = [n for n, f in have.items() if os.path.exists(os.path.join(root, 'docs', f))]
     for g in nav['groups']:
         g['pages'] = [n for n in g['pages'] if n not in MADE or n in made]
-    new = [n for n in made if n not in listed]
+    new = [n for n in made if n not in listed and n != 'web-apps']   # an older version's wiki keeps its own list
     if new:
         nav['groups'].append({'name': 'Make apps', 'pages': new})
     for g in nav['groups']:

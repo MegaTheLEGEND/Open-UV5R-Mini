@@ -1,0 +1,61 @@
+# Screen languages
+
+The firmware's screens can be built in English, Spanish, German, Polish, Czech, Russian, Italian or French. One image holds one language.
+
+| Value | Language |
+| --- | --- |
+| `UI_LANGUAGE=0` | English (the default) |
+| `UI_LANGUAGE=1` | Spanish |
+| `UI_LANGUAGE=2` | German |
+| `UI_LANGUAGE=3` | Polish |
+| `UI_LANGUAGE=4` | Czech |
+| `UI_LANGUAGE=5` | Russian |
+| `UI_LANGUAGE=6` | Italian |
+| `UI_LANGUAGE=7` | French |
+
+Choose it on the web page ("Screen language", also in Radio options) or with `make UI_LANGUAGE=1`.
+
+The Spanish, German, Polish, Czech, Russian, Italian and French words are machine written. A Czech speaker has read the Czech ones; a speaker of
+each of the others should check them.
+
+## What is translated
+
+The menu, the main screen's messages, the help pages and the firmware's own screens (system info, task manager, FM
+radio, update and so on).
+
+Not translated: the core image (update mode), apps from the apps repository, preset text messages and Morse sent over
+the air, key names (MENU, EXIT, PTT), and the monitor's own reply lines (`@ok`, `@err`, `screen ...`).
+
+## Fixing a word
+
+Edit its line in `src/lang/es.h`, `de.h`, `pl.h`, `cs.h`, `it.h`, `fr.h` or `ru.txt` (then `python tools/mklang.py`), and run `python tests/lang_host.py`.
+
+## Adding a word to a screen
+
+1. Add it to `src/lang/en.h`, with the most columns a translation may take.
+2. Use its name (`TR_...`) in the code, and include `lang/lang.h`.
+3. Add it to the other language files. A word a file does not have shows in English.
+
+## Adding a language
+
+Add `src/lang/xx.h`, a branch for it in `src/lang/lang.h`, and its name in `web/lib/features.js` and
+`web/tools/mksite.py`. `UI_LANGUAGE` takes the number of bits in `UI_LANGUAGE_BITS` in `features.mk` (4 now) in the
+build-settings code (`web/lib/cfg.js`, `Makefile`): values 0 to 15 fit, so 8 to 15 are free (an older version used 3
+bits). One image holds one language.
+
+## Limits
+
+- One line is 21 columns. A translated line may also be at most 21 bytes, and an accented letter is two.
+- The fonts have the accented letters of Western Europe, of Polish and of Czech, and the Russian capitals, in every build. They have no inverted question or exclamation marks.
+- Where code writes digits into a word, it must take the place from the word's length (`sizeof`), not a fixed number.
+- The Russian words are stored one byte a letter, so a line holds 21 of them. `ru.h` is made from `ru.txt`.
+- In the Russian build the second side is shown as the Cyrillic Be (`Б`) in the side badge, the A/B value and `SHOW B AS`, and the menu title is `МЕНЮ`; side A looks the same as in English.
+- Screen text sent to the PC or phone over the link is UTF-8 in every language. The Russian build converts its one-byte Cyrillic before it sends.
+
+## Screens
+
+In the emulator: the button help, the menu, a menu section and the About page.
+
+| Spanish | German | Polish | Czech | Russian | Italian | French |
+| --- | --- | --- | --- | --- | --- | --- |
+| ![Spanish](screenshots/lang-es.png) | ![German](screenshots/lang-de.png) | ![Polish](screenshots/lang-pl.png) | ![Czech](screenshots/lang-cs.png) | ![Russian](screenshots/lang-ru.png) | ![Italian](screenshots/lang-it.png) | ![French](screenshots/lang-fr.png) |
