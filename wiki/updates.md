@@ -16,7 +16,7 @@ An app can also be deleted on the radio: hold `EXIT` on it in the APPS or BLUETO
 `DELETE?` shows, then press `MENU`. A deleted built-in app comes back with a full cable update, or with
 Install on the Apps page when that version carries it as an app.
 
-**Radio options** on the Apps page shows the switches the radio's system was built with. Change one, choose
+**Radio options**, under **Radio** on the Apps page, shows the switches the radio's system was built with. Change one, choose
 **Save and send**, and confirm with `MENU` on the radio: it restarts with the new system. **Open** on an
 installed app starts it on the radio; if the app has a web page of its own, DECK and WEB DEMO in
 UV-5R-Mini-Apps do, its page opens on the web page and closes when the app is left.

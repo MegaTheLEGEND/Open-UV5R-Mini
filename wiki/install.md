@@ -83,7 +83,7 @@ The radio reads the settings the stock app left behind: the squelch, the key bee
 channel, and our own extra bytes. Without stock settings it starts at 145.520 MHz in VFO mode.
 
 The screen language of the radio's own screens is chosen when building (Screen language) or later in Radio
-options on the Apps page. If a start misbehaves, hold `EXIT` while switching on for safe mode: no receive or
+options, under Radio on the Apps page. If a start misbehaves, hold `EXIT` while switching on for safe mode: no receive or
 transmit, and settings changed there apply at the next normal start ([If something goes wrong](help.md)).
 
 The menu is in sections and opens on the first page. `MENU` opens it and confirms an item, `EXIT`
