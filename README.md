@@ -26,7 +26,7 @@ reference for how the hardware works; none of it is in this repo or in our build
 
 **The firmware is made for radios whose MENU › Radio Info says `Hardware:V1.7`.** A `V1.0` radio that shipped with
 stock NRF `V0.26` has its own build (`nrfhw10`, `make ufw-nrfhw10 ENABLE_SWAP_PTT=1`, or V1.0 and V0.26 on the web
-page). **Nobody has run it on a radio yet, so flash it at your own risk.** What differs on such a radio
+page). **People report successful flashes of V0.26 radios, but we have not tried it and cannot guarantee it will work the first time, so flash it at your own risk.** What differs on such a radio
 ([issue 43](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/43), [issue 62](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/62)):
 
 - Its app slot is 128 bytes shorter than V0.27's. The build keeps the voice and tone files where V0.26 has them. A
@@ -63,7 +63,7 @@ The web flasher (both kinds) and `tools/setup.py` accept only the stock file who
 The stock files are unofficial copies shared by a third party, the same ones
 [Codeplug Studio](https://codeplug.mm9pdy.net) links to. This repo only links to them.
 
-## What 1.0.26 has
+## What it has
 
 | Part | State |
 | --- | --- |
@@ -80,22 +80,29 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Scan through the whole receive range, UP/DOWN to change direction | since 1.0.26; **works on a radio** |
 | Home apps (SIMPLE HOME): an app as the home screen, settings and scan for apps | since 1.0.26; **works on a radio** (the `=` monitor key too) |
 | Screen colors and uploaded fonts (THEME) | since 1.0.25; tried through the cable monitor only |
+| Screen languages: Spanish, German, Polish, Czech, Russian, Italian and French | one language per image, chosen on the web page or with `UI_LANGUAGE`; PC and emulator tested, not on a radio ([docs/LANGUAGES.md](docs/LANGUAGES.md)) |
+| Accented letters in all screen text | the built-in fonts have Western European, Polish, Czech and Russian letters; PC-tested only |
 | Crash handling: watchdog restart, a note on what crashed, a safe start after early restarts in a row | PC-checked only |
+| Safe mode (hold EXIT while switching on) | lets you change settings when an app's mode restarts the radio; receive and transmit stay off until the next normal start. Emulator-tested only |
 | Cable update mode (PTT-A + `=` at power-on), so the radio can be flashed again | **works on one radio at 9600** (2026-11-22), ours in and stock back, both ways |
 | Web builder and flasher (build in the browser, flash over Web Serial) | **flashed one radio from stock to ours** (2026-11-27) |
 | CHIRP programming, over the cable or Bluetooth | CHIRP's own UV-5R Mini driver works against ours on the PC (`tests/chirp_host.py`); not yet on a radio |
 | Apps: spectrum, signal meter, channel book, snake; system info | **work on a radio** (2026-11-24) |
-| FM broadcast radio app, with RDS | **plays on a radio** (2026-11-26); RDS decodes, weakly |
+| FM broadcast radio app, with RDS | **plays on a radio** (2026-11-26); RDS decodes, weakly; the SEEK fix is reported working on one NRFB V0.05 radio (2026-12-25), not yet tried on NRF |
 | APRS (beacon out, packets in); sub-GHz remotes (receive only) | written, PC-tested; the sub-GHz receiver saw a remote on a radio but couldn't decode it |
 | Text messages to other radios (TEXT); an AES research mode with servers and channels, for a dummy load only | written, PC and emulator tested; not on a radio |
 | Bluetooth (BLE): scanner, beacon, info | **work on a radio** (2026-11-27) |
 | Bluetooth (BLE): serial link, CHIRP over Bluetooth, pairing | pairing by code, the remote control and reconnecting **work on a radio** with a PC (2026-11-30), not yet tried with a phone. CHIRP over Bluetooth: PC- and emulator-tested only |
+| Classic Bluetooth (headphones, speakers, a serial port), off by default | a small base behind `ENABLE_BT_CLASSIC` (a switch on the web builder): seen by the assistant with a PC and an ESP32 speaker, no person confirmed it, not with a phone ([docs/BLUETOOTH-CLASSIC.md](docs/BLUETOOTH-CLASSIC.md)) |
 | Updates in parts into a running radio (single apps, system patches) by cable or Bluetooth; task manager ([docs](docs/PATCH-UPDATE.md)) | **used on a radio** |
 | Apps added later kept in the external flash | since 1.0.8; PC- and emulator-tested only |
+| Apps with their own web page | an Open button and `!open` command, full screen pages; DECK and WEB DEMO in the apps repository. PC and emulator tested only ([docs/WEB-APPS.md](docs/WEB-APPS.md)) |
+| Features on the web page's Radio tab | changes the `features.mk` switches of the radio's system and sends the patch; emulator and browser tested, not on a radio |
+| An app started at power-on (`APP_AtBoot`) | one app starts in the background at power-on; written, not tried on a radio |
 | Apps up to 48 KB, and apps that play sound (decoded P25 and NXDN voice) | since 1.0.10; PC- and emulator-tested only |
 | Modes from apps: MODULATION can be P25, NXDN48 or NXDN96, decoded on the main screen | since 1.0.11; emulator-tested only |
 | MODULATION can be APRS: stations and messages on the main screen, the beacon from there | new in 1.0.12; emulator-tested only |
-| Settings and power-on picture from the web page (Tools tab) | written, tested in the emulator and the browser only |
+| Settings and power-on picture from the web page (Radio tab) | written, tested in the emulator and the browser only |
 | Remote control from a PC over the cable or Bluetooth, also as MCP tools | **works on a radio**; not tried with a phone |
 | Clock on the screen, digital voice | to do |
 
@@ -107,9 +114,8 @@ What was tried on a radio was tried on one radio, by one person. Details and the
 | Menu | What |
 | --- | --- |
 | CHANNEL, SCAN, TRANSMIT, SYSTEM | the radio's settings, as stock's, numbered on across the sections |
-| APPS | FM RADIO, SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, MORSE, FREQ COPY, WEATHER, HEARD, WATERFALL, FREQ LIST, MARINE, TIMER, HAM REF, TEXT ([docs/TEXT.md](docs/TEXT.md)) |
-| Apps to add | BITCHAT, BREAKOUT, CW BEACON, ANTENNA, DODGE, REFLEX, GLASS, LEVEL, SAT, MDC ID, TONECALL, P25 and NXDN (voice on the speaker; they need a wire inside the radio, [RX-WIRE](docs/RX-WIRE.md)), CALC, METRONOME, MINES, AES TEXT (research only, for a dummy load): put into the external flash from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps), source in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps) |
-| BLUETOOTH | BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB (experimental, off by default, [docs/FINDHUB.md](docs/FINDHUB.md)) |
+| APPS | Built in: FM RADIO, WEATHER, HEARD. Installed from the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps): SPECTRUM, SIGNAL METER, CHANNELS, APRS, SUB-GHZ, SNAKE, MORSE, FREQ COPY, WATERFALL, FREQ LIST, MARINE, TIMER, HAM REF, TEXT ([docs/TEXT.md](docs/TEXT.md)), BITCHAT, BREAKOUT, CW BEACON, ANTENNA, DODGE, REFLEX, GLASS, LEVEL, SAT, MDC ID, TONECALL, CALC, METRONOME, MINES, P25 and NXDN (voice on the speaker; they need a wire inside the radio, [RX-WIRE](docs/RX-WIRE.md)), AES TEXT (research only, for a dummy load). Source in [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps) |
+| BLUETOOTH | BLUETOOTH ON/OFF, and from the Apps page: BLE SCAN, BT BEACON, BT SERIAL, BT CHIRP, BT INFO ([docs/BLUETOOTH.md](docs/BLUETOOTH.md)), FIND HUB (experimental, off by default, [docs/FINDHUB.md](docs/FINDHUB.md)) |
 | ABOUT | name, version, build, radio kind; **1** opens SYSTEM INFO |
 
 Bandwidth (MENU › BANDWIDTH or the BW key) is WIDE, NARROW, or BROADCAST between 64 and 108 MHz. Text (channel
@@ -189,8 +195,15 @@ Folder rules, naming and how assets are stored: **[docs/LAYOUT.md](docs/LAYOUT.m
 | [BUILDING](docs/BUILDING.md) | Building the firmware and putting it on a radio: tools, commands, feature switches |
 | [WEB-FLASHER](docs/WEB-FLASHER.md) | The web builder and flasher: use, what the site holds, tests |
 | [MAKE-APPS](docs/MAKE-APPS.md) | Make your own app on the web page and install it |
+| [LANGUAGES](docs/LANGUAGES.md) | Screen languages: UI_LANGUAGE, what is translated, adding a language |
+| [WEB-APPS](docs/WEB-APPS.md) | Apps with a web page: the Open button, !open, pages, limits |
+| [CHANNEL-NAMES](docs/CHANNEL-NAMES.md) | Optional 16-character channel names: storage, compatibility, scrolling |
+| [NAME-FREQUENCY](docs/NAME-FREQUENCY.md) | Single-line channel names and the NAME + FREQ display |
+| [SCAN-PRESENTATION](docs/SCAN-PRESENTATION.md) | Scan display and display-mode ordering |
 | [BLUETOOTH](docs/BLUETOOTH.md) | Bluetooth: the apps, CHIRP over Bluetooth, pairing, how the BLE backend works |
+| [BLUETOOTH-CLASSIC](docs/BLUETOOTH-CLASSIC.md), [BT-BASEBAND](docs/BT-BASEBAND.md) | Classic Bluetooth: the small base behind ENABLE_BT_CLASSIC, apps, limits |
 | [PATCH-UPDATE](docs/PATCH-UPDATE.md) | Apps and system updates in a running radio, and where they sit in the flash |
+| [NRFB05-RECOVERY](docs/NRFB05-RECOVERY.md) | Recovery after 0x88 on NRFB V0.05 |
 | [BITCHAT](docs/BITCHAT.md), [TEXT](docs/TEXT.md), [FINDHUB](docs/FINDHUB.md) | Those apps |
 | [LAYOUT](docs/LAYOUT.md) | Where code goes, naming, and how icons and other assets are stored |
 | [MATCHING](docs/MATCHING.md) | The byte-for-byte stock rebuild |

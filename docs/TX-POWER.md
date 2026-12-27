@@ -93,6 +93,8 @@ Select a slot, press 5, then choose 1 for bias, 2 for Gain 1 or 3 for Gain 2. UP
 
 ## Selection and recall
 
+- Holding a key queues channel edits until release or a channel change. Repeated power changes use the last choice. A pending squelch or step edit is saved with it.
+
 - [TXPOWER_Defaults()](../src/radio/txpower.h) holds the two sets of drive codes. [power_levels()](../src/app/app.c) reads optional overrides on selection. [APPDATA_TxLevels()](../src/app/appdata.c) checks the tag, record length and CRC independently of the app name. Corrupt records or competing editors prevent selection.
 - [channels.c](../src/store/channels.c) uses the upper nibble of byte 18 of the checksummed Open extension. Codes 9 to 11 select user slots, 12 selects P and 13 to 15 select built-in L, M or H. This keeps older user selections distinct. The lower nibble holds squelch. The web channel editor keeps a selection on unrelated edits and clears it when RX, TX or ordinary power changes.
 - The VFO caches the drive. PTT checks calibration and TX restrictions at the actual transmit frequency without reading app storage. A stored user slot that cannot be loaded shows ! and blocks TX. Restore the editor data or explicitly select another level. A manual override shows C and is tied to one TX point.

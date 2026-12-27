@@ -1,4 +1,4 @@
-// The Tools tab of remote.html: the connected radio's settings and its power-on picture. The rows come from the radio
+// The Radio tab of remote.html: the connected radio's settings, its power-on picture and fonts. The rows come from the radio
 // (lib/settings.js); the texts here only explain the ones we know. remote.js owns the link and calls connected(),
 // disconnected() and shown().
 import { readConf, readSection, readOptions, putSetting, readBoot, writeBoot, readFonts, writeFont, useFont, readFontSlot, NoSettings } from './lib/settings.js';
@@ -80,14 +80,40 @@ function rowEl(sec, r) {
   return d;
 }
 
-function renderSection(sec) {
-  let g = $('sec-' + sec.id);
-  if (!g) { g = el('section', 'set-group'); g.id = 'sec-' + sec.id; $('s-rows').append(g); }
-  const focus = document.activeElement?.id;
-  g.textContent = '';
-  g.append(el('h3', 'sub-h', sec.name === 'APPS' ? 'Apps' : pretty(sec.name)));
-  for (const r of sec.rows) g.append(rowEl(sec, r));
-  g.hidden = !sec.rows.length;
+// The groups the page shows: the radio's own menus, with its long SYSTEM one split by what a setting is for. A row not
+// named here (a new one, or a build in another language) stays in the radio's own menu.
+const MOVE = {
+  'SCREEN AND SOUND': ['VOLUME', 'BEEP', 'BACKLIGHT', 'BRIGHTNESS', 'SHOW A AS', 'SHOW B AS', 'BATTERY', 'AM FIX', 'RADIO NAME'],
+  'KEYS AND LOCK': ['AUTO LOCK', 'LOCK PTT', 'MENU EXIT', '= PRESS', '= DOUBLE', '= HOLD', 'LAMP PRESS', 'A/B HOLD', 'V/M HOLD', 'MENU HOLD', 'BUTTON MAP', 'HOME APP'],
+  'BATTERY AND SLEEP': ['BAT SAVE', 'SLEEP', 'CHG SLEEP', 'AWAKE LED', 'SLEEP NOW', 'TASK MANAGER'],
+  'TRANSMIT': ['MIC GAIN', 'MIC METER', 'SIDETONE'],
+};
+const ORDER = ['CHANNEL', 'TRANSMIT', 'SCAN', 'SCREEN AND SOUND', 'KEYS AND LOCK', 'BATTERY AND SLEEP'];
+const TITLE = { TRANSMIT: 'Transmit and audio in', SCAN: 'Scan and watch', APPS: 'Apps' };
+const slug = n => n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-');
+
+function groups() {
+  const out = new Map();
+  for (const sec of conf?.sections || []) for (const r of sec.rows) {
+    const name = Object.keys(MOVE).find(k => MOVE[k].includes(r.name)) || sec.name;
+    if (!out.has(name)) out.set(name, { name, key: slug(name), rows: [] });
+    out.get(name).rows.push([sec, r]);
+  }
+  const at = g => (ORDER.indexOf(g.name) + 1) || ORDER.length + 1;
+  return [...out.values()].sort((a, b) => at(a) - at(b)).map(g => ({
+    ...g, title: g.name === 'SYSTEM' && out.has('SCREEN AND SOUND') ? 'Other system settings' : TITLE[g.name] || pretty(g.name) }));
+}
+
+function renderSettings() {
+  const focus = document.activeElement?.id, all = groups();
+  $('s-rows').textContent = '';
+  for (const g of all) {
+    const s = el('section', 'set-group'); s.id = 'sec-' + g.key;
+    s.append(el('h3', 'sub-h', g.title), ...g.rows.map(([sec, r]) => rowEl(sec, r)));
+    $('s-rows').append(s);
+  }
+  // the Radio tab's list of groups and its search (radiopage.js)
+  document.dispatchEvent(new CustomEvent('settings', { detail: all.map(g => ({ key: g.key, title: g.title, names: g.rows.map(([, r]) => pretty(r.name)) })) }));
   if (focus?.startsWith('set-')) $(focus)?.focus({ preventScroll: true });
 }
 
@@ -100,7 +126,7 @@ async function fillOptions(l) {
       if (link !== l || !conf) return;
       opts.set(r.name + r.a, o); got = true;
     }
-    if (got && !$('sec-' + sec.id)?.contains(document.activeElement)) renderSection(sec);
+    if (got && !$('s-rows').contains(document.activeElement)) renderSettings();
     else if (got) for (const r of sec.rows) {   // in use: only the lists that were waiting
       const s = $('set-' + r.id), o = opts.get(r.name + r.a);
       if (s?.disabled && o) { s.textContent = ''; o.forEach((t, i) => s.append(new Option(t, i))); s.value = r.b; s.disabled = false; }
@@ -122,8 +148,7 @@ async function load() {
       if (link !== l) throw new Error('the link was closed');
     }
     conf = c;
-    $('s-rows').textContent = '';
-    for (const s of c.sections) renderSection(s);
+    renderSettings();
     $('s-nosave').hidden = c.save;
     $('boot').hidden = !c.boot;
     $('fonts').hidden = !(c.font > 0);
@@ -150,15 +175,15 @@ async function reread(l, secs) {
     if (!c.sections.some(x => x.id === s.id)) s.rows = [];
     else s.rows = await readSection(l, s.id);
     if (link !== l) return;
-    renderSection(s);
   }
+  renderSettings();
   await fillOptions(l);
 }
 
 async function put(sec, r, value) {
   const l = link;
   if (!l || !conf) return;
-  if (updating() || job) { renderSection(sec); return msg('Wait for the transfer.', 'bad'); }
+  if (updating() || job) { renderSettings(); return msg('Wait for the transfer.', 'bad'); }
   try {
     const now = await putSetting(l, r.id, value);
     msg(`${pretty(r.name)}: ${now?.value ?? 'changed'}`, 'good');
@@ -168,7 +193,7 @@ async function put(sec, r, value) {
   } catch (e) {
     if (link !== l) return;
     msg(`${pretty(r.name)} not changed: ${e.message}`, 'bad');
-    renderSection(sec);
+    renderSettings();
   }
 }
 
@@ -535,7 +560,7 @@ export function connected(l) { link = l; conf = null; load(); }
 export function disconnected() {
   link = conf = null;
   opts.clear();
-  $('s-rows').textContent = '';
+  renderSettings();
   $('boot').hidden = $('fonts').hidden = $('fh').hidden = $('s-old').hidden = $('s-nosave').hidden = true;
   ftData = ftFont = null;
   $('ft-editor').hidden = true;

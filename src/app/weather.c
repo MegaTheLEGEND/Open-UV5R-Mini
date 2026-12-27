@@ -4,6 +4,7 @@
  *
  * Keys: 1-7 a channel, UP / DOWN the next one, * the strongest again, EXIT back. PTT leaves and transmits on the
  * selected side as ever. */
+#include "lang/lang.h"
 #include "app/apps.h"
 #if APP_WEATHER_ENABLE
 #include "app/app.h"
@@ -29,9 +30,9 @@ static void draw(bool full)
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar("WEATHER", "RX ONLY");
-		UI_PrintString("1-7 UP DN   CHANNEL", 2, 104, COLOR_DIM, COLOR_BG, 1);
-		UI_PrintString("* STRONGEST  EXIT", 2, 116, COLOR_DIM, COLOR_BG, 1);
+		UI_TitleBar(TR_WEATHER, TR_RX_ONLY);
+		UI_PrintString(TR_1_7_UP_DN_CHANNEL, 2, 104, COLOR_DIM, COLOR_BG, 1);
+		UI_PrintString(TR_STRONGEST_EXIT, 2, 116, COLOR_DIM, COLOR_BG, 1);
 	}
 	b[0] = 'W';
 	b[1] = 'X';
@@ -127,5 +128,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_WEATHER = { "WEATHER", enter, key, tick, leave, false, false,
-	"NOAA / CANADA WEATHER\n1-7     CHANNEL\nUP/DN   NEXT ONE\n*       STRONGEST\nEXIT    LEAVE", 0 };
+	TR_NOAA_CANADA_WEATHER_1_7_CHAN, 0 };
 #endif

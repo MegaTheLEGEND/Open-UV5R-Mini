@@ -16,6 +16,7 @@
   "shortcuts": [
     { "name": "Remote control", "url": "remote.html?app=1#remote" },
     { "name": "Apps", "url": "remote.html?app=1#apps" },
-    { "name": "Tools", "url": "remote.html?app=1#tools" }
+    { "name": "Channels", "url": "remote.html?app=1#channels" },
+    { "name": "Radio", "url": "remote.html?app=1#radio" }
   ]
 }

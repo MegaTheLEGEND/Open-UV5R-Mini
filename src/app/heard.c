@@ -2,6 +2,7 @@
  * how long ago (app.c keeps the list; lost at power-off, as there is no clock). MENU tunes to one, 0 clears the list.
  *
  * Keys: UP / DOWN choose, MENU tune there, 0 clear, EXIT back. */
+#include "lang/lang.h"
 #include "app/apps.h"
 #if APP_HEARD_ENABLE
 #include "app/app.h"
@@ -27,13 +28,13 @@ static void draw(bool full)
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar("HEARD", "");
-		UI_PrintString("MENU TUNE   0 CLEAR", 2, 118, COLOR_DIM, COLOR_BG, 1);
+		UI_TitleBar(TR_HEARD, "");
+		UI_PrintString(TR_MENU_TUNE_0_CLEAR, 2, 118, COLOR_DIM, COLOR_BG, 1);
 	}
 	for (int i = 0; i < HEARD_MAX; i++) {
 		uint8_t y = (uint8_t)(15 + 12 * i);
 		if (!APP_Heard(i, &h)) {
-			UI_PrintPadded(i ? "" : "NOBODY YET", 2, y, COLOR_DIM, COLOR_BG, 21);
+			UI_PrintPadded(i ? "" : TR_NOBODY_YET, 2, y, COLOR_DIM, COLOR_BG, 21);
 			continue;
 		}
 		/* "A 462.563 12S   3M AGO"; channels "A CH-005" */
@@ -56,7 +57,7 @@ static void draw(bool full)
 		*o = 0;
 		UI_PrintPadded(b, 2, y, i == s_sel ? COLOR_WARN : COLOR_TEXT, COLOR_BG, 21);
 	}
-	UI_PrintPadded("WHERE, HOW LONG, AGO", 2, 106, COLOR_DIM, COLOR_BG, 21);
+	UI_PrintPadded(TR_WHERE_HOW_LONG_AGO, 2, 106, COLOR_DIM, COLOR_BG, 21);
 }
 
 static void enter(void)
@@ -102,6 +103,6 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_HEARD = { "HEARD", enter, key, tick, leave, false, false,
-	"WHO WAS HEARD, NEWEST\nFIRST: HOW LONG, AND\nHOW LONG AGO\nUP/DN   CHOOSE\nMENU    TUNE THERE\n"
-	"0       CLEAR\nEXIT    LEAVE", 0 };
+	TR_WHO_WAS_HEARD_NEWEST_FIRST_H
+	TR_0_CLEAR_EXIT_LEAVE, 0 };
 #endif

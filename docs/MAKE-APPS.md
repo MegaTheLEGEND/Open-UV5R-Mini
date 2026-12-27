@@ -131,6 +131,11 @@ file in [`src/`](../src). Anything else gives "apps can't use this one". These w
 | `UI_PrintString(text, x, y, color, background, size)` | text anywhere, size 1 to 4 | `UI_PrintString("HI", 4, 30, COLOR_TEXT, COLOR_BG, 2);` |
 | `UI_TitleRight(text, color)` | changes the text at the right of the title bar | `UI_TitleRight("12:00", COLOR_DIM);` |
 
+Write text as usual, in UTF-8: every text function reads it. Small letters are drawn as capitals. The fonts have ASCII
+the accented letters of Western Europe (Latin-1), the Polish and Czech letters, and the Russian ones; anything else shows as `?`. An accented letter is two bytes in a
+buffer and one column on the screen. To centre text, count its columns with
+`FONT_Length()` (`ui/font.h`), not its bytes. A system from before this shows `?` for them.
+
 Colours: `COLOR_TEXT`, `COLOR_DIM`, `COLOR_ACCENT`, `COLOR_INFO`, `COLOR_RX` (green), `COLOR_TX` (red), `COLOR_WARN` (yellow),
 `COLOR_FAINT`, `COLOR_BG`, or your own with `RGB565(red, green, blue)`, 0 to 255 each.
 
@@ -255,8 +260,15 @@ round those checks, so don't. You are the one who is on the air.
 | `SCRATCH_Get(&len)` | the 16 KB scratch buffer and its length, from `app/scratch.h`; another app that asks ends a background app | `uint32_t len; uint8_t *buf = SCRATCH_Get(&len);` |
 | `SYS_Feature(id, rev)` | the feature table for `id`, or 0; its members are in the table below | `const InputFeature_t *in = (const InputFeature_t *)SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV);` |
 | `BT_AclSend(data, len, first)` | one Bluetooth ACL packet of up to 27 bytes (`#include "bt/bt.h"`): 1 on its way, 0 no room, -1 no link | `BT_AclSend((const uint8_t *)buf, 20, true);` |
+| `BT_HciSend(type, packet, len)` | a standard HCI packet to the Bluetooth controller (`#include "bt/bt.h"`): type 1 a command, 2 ACL data; 0 taken, -1 no. For classic Bluetooth, with `BT_Raw(true)` and `gBtRaw.evt`/`gBtRaw.acl` for what comes back; only in a system built with `ENABLE_BT_CLASSIC` (`BT_Caps() & BT_CAP_CLASSIC`; docs/BLUETOOTH-CLASSIC.md) | `BT_HciSend(1, cmd, 4);` |
+| `BT_ClassicLink(port, pump)` | an app's classic serial link for `BT_Send` and the programming over it, and a function the system's main loop calls on every pass (`bt/bt.h`); `BT_ClassicLink(0, 0)` ends it. Only in a system built with `ENABLE_BT_CLASSIC` | `BT_ClassicLink(0, pump);` |
+| `APP_AtBoot(set)` | start this app in the background at power-on (one app at a time): 1 on, 0 off, -1 only ask. Returns bit 0: on for this app; bit 1: this is that start, with no screen (`app/apps.h`). Waits while another app, including a home app, is open; a safe start or safe mode skips it |
+| `FMRX_Mirror(f)` | a copy of the sound the radio makes, for an app that sends it elsewhere (`platform/jl_sdk/fmrx.h`): the function gets `src`, `x` and `n`: the FM radio's sound as `n` left and right pairs at 37 500 a second (`FMRX_MIRROR_FM`, in the FM interrupt) and the key beeps as `n` samples at 48 000 a second (`FMRX_MIRROR_BEEP`, from the main loop). `FMRX_Mirror(0)` ends it, and an app must do that when it leaves | `FMRX_Mirror(mirror_cb);` |
 | `malloc(n)` | a block from the app's own heap (`APP_Malloc`), given back when the app closes; the declaration is in `bt/bt.h` | `char *p = malloc(64);` |
 | `free(p)` | gives it back | `if (p) free(p);` |
+
+An app of the apps repository can also have a web page of its own ([WEB-APPS](WEB-APPS.md)); pages are only for apps in
+that repository.
 
 ### The feature tables, member by member
 
@@ -615,7 +627,7 @@ and writes them.
 
 The colors and the two font slots are kept in the radio's external flash and survive a restart. An app that was built into the system, or
 installed from the page, keeps the colors it was written with: its own `COLOR_*` are the defaults, not the radio's.
-Holding EXIT at power-on starts with the defaults and leaves the record alone.
+Holding EXIT at power-on starts safe mode with the default colors and leaves the record alone.
 
 ### The home screen, and the settings
 
@@ -623,12 +635,11 @@ Holding EXIT at power-on starts with the defaults and leaves the record alone.
 phone, and gives it the settings and the scan to build a short menu of its own. SIMPLE HOME, in the apps repository,
 is the example (`simplehome/simplehome.c`). [docs/HOME-APPS.md](HOME-APPS.md) has the design.
 
-- **Becoming the home app.** `#define APP_HOME 1` in the source marks the app. When it is opened and is not the home app,
+- **Becoming the home app.** `#define APP_HOME 1` in the source marks the app. On the Apps page such an app is listed in the section **Home screens**, whatever its category says. When it is opened and is not the home app,
   the system asks `SET AS HOME?`; MENU says yes and EXIT no. The app cannot set itself. MENU, SYSTEM, `HOME APP` changes
   it later, or goes back to `NORMAL`.
 - **As the home screen.** It opens at power-on, and closing another app returns to it. If it returns `APPS_EXIT`,
-  the radio's menu opens, and leaving the menu returns to the app. If the app is deleted or needs a newer system, the
-  normal screen is back. `EXIT` held at power-on starts the normal screen for that run, whatever the app does.
+  the radio's menu opens, and leaving the menu returns to the app. If the app is deleted or needs a newer system, the normal screen is back. `EXIT` held at power-on starts safe mode (normal screen, receive and transmit off) for that run, whatever the app does.
 - **The settings.** A setting is found by its name: walk `sections()` and `row(sec, r)`, read each with `get(id, &row)`,
   and keep the ids of the names the app wants. The ids do not change between versions. `put` is the same write the web
   page's settings tab does, so a value is checked and saved the same way.
@@ -733,17 +744,30 @@ the main flash.
 Put the `.c` (or `.cpp`) file in a public GitHub repository. Others paste its link on the [Apps page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#apps)
 under *Apps from other people*, and get a card for each app, with Install, Update, Delete and the code.
 
-- Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
+- Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files (our own apps repository has no limit), GitHub only.
 - An app of several files is a folder with a `manifest.json` that lists them, the one with `USER_APP` first: `"sources": ["big.cpp", "part.cpp", "part.hpp"]`.
 - A folder of its own with a `manifest.json` next to the source works too: name, title, version, author, category, description and the like
   are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`
-- **Raise `APP_VERSION` with every change.** Sync offers an update when the repository's version is higher than the one in the radio.
-- A name one of the site's apps has can't be installed. Two repositories with the same name: the one added first counts.
-- A link that fills in the box: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps#apps`.
+- **Raise `APP_VERSION` with every change.** The page offers an update when the repository's version is higher than the one in the radio.
+- On the Apps page your apps are listed under **<your name>'s apps**, and in their category when the person picks one.
+- There is one card for each name. If your app has the name of one of the site's apps, that app's card gets a **Source**
+  list on the Apps page, where the person can pick yours. A built-in app's name can't be used. Two repositories with the same
+  name share one card with the same list.
+- A link that asks to add the repository: `https://megathelegend.github.io/Open-UV5R-Mini/remote.html?add=you/apps`.
 
-The page reads GitHub straight from the browser and keeps what it found there. It looks again once a day, or when you press Sync.
+## A button for your README
+
+A button in your README that opens the web page and asks whether to add your repository, showing its apps. Nothing is added
+until the person presses Add.
+
+Type your repository in the box below and copy the result into `README.md`. The box is on the
+[wiki](https://megathelegend.github.io/Open-UV5R-Mini/wiki/make-apps.html#a-button-for-your-readme), not in the file on GitHub.
+
+<!-- add-button -->
+
+The page reads GitHub straight from the browser and keeps what it found there. It looks again by itself while it is open, at most every ten minutes.
 GitHub allows 60 such requests an hour for one address; a repository takes two.
 
 ## Into the project
@@ -773,6 +797,13 @@ tick, and `tick(false)` once when the app has to let go of Bluetooth; `tick(true
 system puts them in place for each call, so nothing that runs at other times (Bluetooth's callbacks) may use the app's variables: they find theirs
 through `gBtRaw.own`. Another app that calls `SCRATCH_Get` ends it; it is started again (`enter`, `leave`) once no app is open. Opened again, `enter()` finds
 the RAM as it was. One app at a time; it returns false if it can't. `APP_Notify()` from there also shows the envelope. [BITCHAT](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps/tree/main/bitchat) does all of this.
+
+### Staying open beside other apps
+
+`#define APP_RESIDENT 1` is for an app that must keep running while other apps are opened, such as an audio or serial
+link. Its variables live in a RAM area of its own, up to 12 KB, and another app opening does not end it. It needs a system
+with Bluetooth and one that has this macro (after 1.0.26). It must not use the scratch buffer (`SCRATCH_Get`), which the
+other apps use. Call `APP_Background` from `leave()` as above. Opened again, `enter()` finds the RAM as it was.
 
 ### A mode for MODULATION
 
@@ -817,7 +848,7 @@ The jump table is append-only. To add one:
 ## Frozen calls
 
 These can be used by any app. What they do not have is a promise: their arguments or behaviour may change in a
-later major version of the interface. The 179 names below are frozen; the other 33 exports, named above, are kept
+later major version of the interface. The 180 names below are frozen; the other 37 exports, named above, are kept
 as they are. No function is removed, and API_MAJOR is still 1.
 
 - `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`
@@ -841,7 +872,7 @@ as they are. No function is removed, and API_MAJOR is still 1.
 - `APP_TimerSet`, `APP_TimerGet`, `EXTFLASH_Read`, `BK4819_TakeFlags`, `NAME_Set`, `STORE_Put`, `ll_hci_create_conn`
 - `ll_hci_create_conn_cancel`, `ll_hci_disconnect`, `BT_Raw`, `CRYPT_Sha256`, `CRYPT_Hmac`, `CRYPT_EdKey`
 - `CRYPT_EdSign`, `CRYPT_EdCheck`, `CRYPT_X25519`, `CRYPT_Seal`, `CRYPT_Open`, `FMRX_Open`
-- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`
+- `FMRX_Close`, `FMRX_Tune`, `FMRX_Rssi`, `FMRX_SetVolume`, `FMRX_BeepPrepare`, `FMRX_Tap`, `FMRX_Seek`
 - `WIRE_Stop`, `WIRE_On`, `WIRE_Count`, `WIRE_Filled`, `FMRX_PcmStart`, `FMRX_PcmPut`
 - `FMRX_PcmQueued`, `FMRX_PcmStop`, `AUDIO_Start`, `AUDIO_Stop`, `AUDIO_On`, `MODULES_Head`
 - `MODULES_Row`, `SCAN_Active`, `SHELF_Free`, `TASKS_Mem`, `TASKS_Go`, `APP_FmKhz`

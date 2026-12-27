@@ -8,6 +8,7 @@ the apps) is our own.
 | Build | Bluetooth |
 | --- | --- |
 | `ENABLE_BT_LE` and `build/sdk/` | BLE: scanner, beacon, the serial link, remote control, CHIRP, BITCHAT, FIND HUB |
+| `ENABLE_BT_CLASSIC=1` (default 0) | classic Bluetooth base for headphones, speakers and serial-port apps, with our own controller (`src/platform/jl_sdk/bt_ctl.c`) and standard HCI to apps; about 25 KB ([BLUETOOTH-CLASSIC.md](BLUETOOTH-CLASSIC.md), [BT-BASEBAND.md](BT-BASEBAND.md)) |
 | without `build/sdk/` | none (`src/bt/bt_none.c`); the Bluetooth apps say so |
 
 **On the radio:** MENU → BLUETOOTH has BLUETOOTH ON/OFF ([below](#bluetooth-on-the-link-that-stays)), BLE SCAN, BT BEACON, BT SERIAL,
@@ -21,8 +22,10 @@ when FIND HUB has a key ([FINDHUB.md](FINDHUB.md)).
 | BITCHAT, the public chat | used with Sean's phone (2026-11-29, [BITCHAT.md](BITCHAT.md)) |
 | BT CHIRP, FIND HUB | PC and emulator only |
 
-There was also a try at building our radio code into JieLi's whole SDK, for classic Bluetooth (SPP). It links but was never made into an image
-or run, and BLE does what it was for; [tools/sdk/README.md](../tools/sdk/README.md) says how far it got.
+Classic Bluetooth for headphones, speakers and serial-port apps is a small base behind `ENABLE_BT_CLASSIC` (default 0),
+with our own controller (`src/platform/jl_sdk/bt_ctl.c`, [BT-BASEBAND.md](BT-BASEBAND.md)); apps drive it with standard
+HCI. It was seen working with a PC and an ESP32 sink by the assistant, no person confirmed it, and it was not tried with a
+phone ([BLUETOOTH-CLASSIC.md](BLUETOOTH-CLASSIC.md)).
 
 ## Stock's Wireless CPS, read from its code (2026-11-26)
 
@@ -210,7 +213,7 @@ adverts the PC's dongle got stuck after a few reconnects, so it is 100 ms. Not t
 
 | Part | How |
 | --- | --- |
-| The switch | MENU → BLUETOOTH → BLUETOOTH (`s_bt_on`, bit 6 of `EXT_BATT`), also on the page's Tools tab; BT SERIAL's 9 is the same switch. On at the next power-on too (not after two early crashes). Off while the FM radio plays: one radio block |
+| The switch | MENU → BLUETOOTH → BLUETOOTH (`s_bt_on`, bit 6 of `EXT_BATT`), also on the page's Radio tab; BT SERIAL's 9 is the same switch. On at the next power-on too (not after two early crashes). Off while the FM radio plays: one radio block |
 | Pairing | switched on, the radio can be paired for 2 minutes: name and its own (static random) address in the air, `CODE 123456` on the main screen. Only with the code (`SMP_NeedKey`). After that nothing more to do; off and on again pairs another phone |
 | Who may use it | only an encrypted link (`BT_Private` → `GATT_Secure`): a phone without the key gets "insufficient authentication" and has to go after 20 s. The radio sends a Security Request, so a paired phone encrypts by itself |
 | What is in the air | flags, and the serial service's UUID when asked; no name. Every 100 ms, under a resolvable private address that changes every 15 minutes (`air_new`). Paired phones have the radio's identity key (IRK, made from ER like the other keys, nothing stored) and know it under all of them |
@@ -285,4 +288,6 @@ random, so Windows got as far as the code and failed. Now it is told public.
 
 **Not yet:** a phone on the serial link, the web page's own Bluetooth, the live picture and a system update over Bluetooth, BT CHIRP
 over Bluetooth (the CHIRP protocol is tested on the PC, `tests/chirp_host.py`), pairing with a phone. The BLE remote (HID over GATT) is the next one the
-same GATT server could carry; classic device discovery stays off (classic is switched off to save 260 KB).
+same GATT server could carry. Classic Bluetooth is a separate base, off by default (`ENABLE_BT_CLASSIC`, about 25 KB;
+[BLUETOOTH-CLASSIC.md](BLUETOOTH-CLASSIC.md)); it was tried with a PC and an ESP32 speaker by the assistant, not with a
+person or a phone.

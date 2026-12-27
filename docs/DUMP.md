@@ -111,7 +111,7 @@ from the **same radio**: another radio's calibration would be wrong for yours.
 Not a full dump, but worth having:
 
 - **CHIRP** (Download from radio) saves your channels and settings, with stock firmware or ours.
-- With our firmware, the [Tools page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#tools) reads the power-on
+- With our firmware, the [Radio tab](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#radio) reads the power-on
   picture.
 
 Neither keeps the stock firmware or the voice prompts.

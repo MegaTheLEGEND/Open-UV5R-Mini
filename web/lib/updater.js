@@ -160,6 +160,14 @@ export function inTheWay(have, mods, removes = []) {
     : m.at < x.at + roomOf(x.size) && x.at < m.at + (m.room || roomOf(m.size))));
 }
 
+// A system from before this time (99236d6, "shelf: keep an app's data on update") erases an app's saved data when it
+// writes a newer copy over it. With a system update, such updates wait for the new system: they go after the restart.
+const KEEPS_DATA = 1798152088;          // seconds; h: the radio's commit in the site's index, null if it does not know it
+export function holdBack(have, mods, h) {
+  const held = h && h.time >= KEEPS_DATA ? [] : mods.filter(m => m.ext && have.ext.some(x => x.id === m.id));
+  return { now: mods.filter(m => !held.includes(m)), held };
+}
+
 // After MENU: the system (a patch against old's bytes if they are what the radio runs) and these modules, then a restart.
 export async function install(link, have, c, o) {
   try { return await put(link, have, c, o); } catch (e) {
@@ -197,6 +205,41 @@ async function put(link, have, c, { system, mods, removes = [], old = null, log 
       log(`${m.name} goes in after the restart`);   // a radio from before it could take the two together
     }
   }
+  await cmd(link, 'done');
+}
+
+// The apps area of the external flash when it isn't Open's ("memory in use": module/shelf.h). -> {ours: true}, or
+// {ours: false, used, sectors: [addresses in use]}. Read only. A radio from before it: Refused.
+export const APPS_LO = 0x100000, AREA = 0x100000, SECTOR = 0x1000;
+export async function scanArea(link) {
+  const out = await cmd(link, 'xscan', 30000);
+  if (out.includes('xscan ours')) return { ours: true };
+  const used = parseInt(out.find(l => l.startsWith('xscan used=')).slice(11), 16);
+  const map = out.find(l => l.startsWith('xmap ')).slice(5), sectors = [];
+  for (let i = 0; i < 256; i++) if (parseInt(map.slice(2 * (i >> 3), 2 * (i >> 3) + 2), 16) & (0x80 >> (i & 7))) sectors.push(APPS_LO + i * SECTOR);
+  return { ours: false, used, sectors };
+}
+
+// A copy of the area: the sectors in use read from the radio, the rest 0xFF (1 MB, offset 0 = flash 0x100000). Read only.
+export async function readArea(link, sectors, progress = () => {}) {
+  const img = new Uint8Array(AREA).fill(0xFF), LINES = 16, LINE = 96;
+  for (let k = 0; k < sectors.length; k++) {
+    for (let a = sectors[k]; a < sectors[k] + SECTOR; a += LINES * LINE)
+      for (const l of await cmd(link, `xread ${hex(a)} ${hex(LINES)}`, 10000)) {
+        if (!l.startsWith('xr ')) continue;
+        const [at, data] = l.slice(3).split(' '), o = parseInt(at, 16) - APPS_LO;
+        const b = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+        img.set(b.subarray(0, Math.max(0, AREA - o)), o);
+      }
+    progress(k + 1, sectors.length);
+  }
+  return img;
+}
+
+// After MENU on the radio's ERASE screen (askRadio with the label 'ERASE APPS AREA'): erases the sectors in use, used of
+// them as the scan said (the radio looks again and refuses if that changed), then the mark.
+export async function clearArea(link, used) {
+  await cmd(link, 'xclear ' + hex(used), 60000);
   await cmd(link, 'done');
 }
 

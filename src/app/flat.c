@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: the battery is empty. See flat.h. */
+#include "lang/lang.h"
 #include "app/flat.h"
 #include "board.h"
 #include "bsp/ac695n.h"
@@ -49,14 +50,14 @@ static void show(uint16_t mv)
 	char b[22];
 
 	ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-	UI_PrintString("BATTERY", 22, 24, COLOR_TX, COLOR_BG, 2);
-	UI_PrintString("EMPTY", 34, 44, COLOR_TX, COLOR_BG, 2);
-	volts(put(b, "NOW     "), mv);
+	UI_PrintString(TR_BATTERY, 22, 24, COLOR_TX, COLOR_BG, 2);
+	UI_PrintString(TR_EMPTY, 34, 44, COLOR_TX, COLOR_BG, 2);
+	volts(put(b, TR_NOW), mv);
 	UI_PrintString(b, 22, 72, COLOR_TEXT, COLOR_BG, 1);
-	volts(put(b, "ON FROM "), FLAT_BACK_MV);
+	volts(put(b, TR_ON_FROM), FLAT_BACK_MV);
 	UI_PrintString(b, 22, 84, COLOR_TEXT, COLOR_BG, 1);
-	UI_PrintString("CHARGE IT, OR SWITCH", 2, 104, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString("IT OFF", 2, 115, COLOR_DIM, COLOR_BG, 1);
+	UI_PrintString(TR_CHARGE_IT_OR_SWITCH, 2, 104, COLOR_DIM, COLOR_BG, 1);
+	UI_PrintString(TR_IT_OFF, 2, 115, COLOR_DIM, COLOR_BG, 1);
 }
 
 void FLAT_Run(void)

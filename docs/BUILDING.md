@@ -96,12 +96,18 @@ kinds; `tools/uv5r_flasher.py` takes the kind from the stock file you give it. N
 `firmware/stock-nrfb-v0.05-hw1.7.ufw` and `firmware/uv5rmini-fw-to-stock-nrfb-v0.05-hw1.7-1.1.2.patch.json` (a copy is in
 `web/vendor/mm9pdy/`), and writes `build/open-uv5r-mini-nrfb-v0.05.ufw`. Flash it with
 `tools/uv5r_flasher.py --stock firmware/stock-nrfb-v0.05-hw1.7.ufw`. A V0.05 radio must never get the V0.04 file: it then
-does not start. Not tried on a radio.
+does not start. Users report it runs; one radio got stuck after flashing 1.0.24 (issue 51), and recovery is in
+[NRFB05-RECOVERY](NRFB05-RECOVERY.md).
 
 ## 5. Choose features (optional)
 
 `features.mk` switches features on (1) or off (0), as in egzumer's UV-K5 firmware. Edit it and build again;
 everything that uses a changed switch is rebuilt.
+
+In current `features.mk`, all app switches except `ENABLE_APP_SYSINFO`, `ENABLE_APP_WEATHER`, `ENABLE_APP_HEARD` and
+`ENABLE_APP_FM` are forced to 0: those apps come from [UV-5R-Mini-Apps](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps)
+and the Apps page. The app switches below are still listed from older builds; the apps themselves are installed from
+the Apps page.
 
 | Switch | Default | What it does |
 | --- | --- | --- |
@@ -111,6 +117,9 @@ everything that uses a changed switch is rebuilt.
 | `ENABLE_REGIONS` | 1 | region-specific transmit modes: the hidden REGION item (US, EU/UK, AU) and the TX LOCK modes that depend on it (GMRS, PMR446, UHF CB, each region's amateur band edges); 0 = nothing region specific, TX LOCK has only LOCKED, HAM (144–146, 430–440 MHz) and UNLOCKED |
 | `REGION` | 0 | lock the image to one region: 0 = chosen in the menu; 1 US, 2 EU/UK, 3 AU (needs `ENABLE_REGIONS=1`) |
 | `ENABLE_TX_UNLOCK` | 1 | the UNLOCKED TX LOCK mode; 0 = the image can't transmit outside the other modes' bands |
+| `ENABLE_BT_CLASSIC` | 0 | classic Bluetooth base for headphones, speakers and serial-port apps, about 25 KB of system room; needs `ENABLE_BT_LE` ([BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)) |
+| `ENABLE_CHANNEL_NAMES16` | 0 | optional 16-character channel names with single-line 9x12 scrolling ([CHANNEL-NAMES](CHANNEL-NAMES.md)) |
+| `UI_LANGUAGE` | 0 | language of the radio's own screens: 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian, 6 Italian, 7 French ([LANGUAGES](LANGUAGES.md)) |
 | `ENABLE_KEYTEST` | 0 (1 until 1.0.4; out for room) | the key test (menu item KEY TEST; VM, A/B or flashlight key held at power-on) |
 | `ENABLE_APP_SPECTRUM` | 1 | MENU → APPS → SPECTRUM (`src/app/spectrum.c`) |
 | `ENABLE_APP_METER` | 1 | MENU → APPS → SIGNAL METER, for fox hunting (`src/app/meter.c`) |
@@ -152,6 +161,10 @@ For one build without editing the file, put the switch on the command line:
 ```powershell
 make ufw TOOLCHAIN=E:/toolchains/pi32v2-llvm/bin ENABLE_CHIRP=0
 ```
+
+### Screen language
+
+`make UI_LANGUAGE=1` builds Spanish screens, `UI_LANGUAGE=2` German ones, `UI_LANGUAGE=3` Polish ones, `UI_LANGUAGE=4` Czech ones, `UI_LANGUAGE=5` Russian ones, `UI_LANGUAGE=6` Italian ones, `UI_LANGUAGE=7` French ones. See [LANGUAGES](LANGUAGES.md).
 
 ## 6. Put it on the radio
 

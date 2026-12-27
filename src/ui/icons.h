@@ -20,6 +20,7 @@ extern const Icon_t ICON_SHIFT_MINUS;   /* 7x9: "-" tag */
 extern const Icon_t ICON_SHIFT_PLUS;   /* 7x9: "+" tag */
 extern const Icon_t ICON_SIDE_A;   /* 9x9: side A badge */
 extern const Icon_t ICON_SIDE_B;   /* 9x9: side B badge */
+extern const Icon_t ICON_SIDE_BE;   /* 9x9: side B badge of a Russian build: the Cyrillic Be */
 extern const Icon_t ICON_STATE_RX;   /* 9x9: speaker with sound: receiving */
 extern const Icon_t ICON_STATE_TX;   /* 9x9: antenna with waves: transmitting */
 extern const Icon_t ICON_STATUS_BATTERY;   /* 17x9: battery frame; the level is drawn inside by code */
@@ -29,6 +30,7 @@ extern const Icon_t ICON_STATUS_DUALWATCH;   /* 13x9: "DW" tag */
 extern const Icon_t ICON_STATUS_LAMP;   /* 9x9: light bulb (flashlight on) */
 extern const Icon_t ICON_STATUS_LOCK;   /* 7x9: padlock (keys locked) */
 extern const Icon_t ICON_STATUS_NEWS;   /* 9x9: an envelope (a message in an app) */
+extern const Icon_t ICON_STATUS_PHONES;   /* 9x9: headphones with Bluetooth's sign: a headset on classic Bluetooth */
 extern const Icon_t ICON_STATUS_SCAN;   /* 9x9: magnifier (scanning) */
 extern const Icon_t ICON_STATUS_SQUELCH;   /* 13x9: "SQ" tag */
 extern const Icon_t ICON_STATUS_VOLUME;   /* 8x9: speaker (volume level follows as a number) */
