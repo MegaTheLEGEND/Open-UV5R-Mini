@@ -116,7 +116,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 6.5 | AirCopy: radio-to-radio over the air, and cable copy | todo | BK4819 FSK; both radios run ours |
 | 6.6 | BEAM: send a channel to another radio | todo | as AirCopy |
 | 6.7 | KISS TNC over the cable (APRSdroid) | todo | needs the AFSK modem (7.x) |
-| 6.8 | Bluetooth | n/a for them | ours has it ([BLUETOOTH.md](BLUETOOTH.md)) |
+| 6.8 | Bluetooth | n/a for them | ours has BLE and a small classic base behind `ENABLE_BT_CLASSIC` ([BLUETOOTH.md](BLUETOOTH.md), [BLUETOOTH-CLASSIC.md](BLUETOOTH-CLASSIC.md)) |
 
 ## Apps (overlay apps in Fusion)
 

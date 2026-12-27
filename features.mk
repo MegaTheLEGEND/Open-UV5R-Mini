@@ -95,6 +95,10 @@ ENABLE_BT_LE        ?= 1
 # an unpaired one is refused and has to pair, which works only in pairing mode (5 in those apps) until a phone has
 # paired. 0 = pairing is offered but not needed.
 ENABLE_BT_PAIRED_ONLY ?= 1
+# Classic Bluetooth, for apps that use headphones, speakers (AUDIO LINK) or a serial port: the controller and a way for
+# apps to send it standard HCI (BT_HciSend). About 25 KB of the system's room. It starts only when an app asks for it
+# (docs/BLUETOOTH-CLASSIC.md). Needs ENABLE_BT_LE.
+ENABLE_BT_CLASSIC   ?= 0
 ifeq ($(ENABLE_BT_LE),1)
 ifneq ($(ENABLE_APP_FM),1)
 $(warning ENABLE_BT_LE needs ENABLE_APP_FM (its glue and libraries); Bluetooth is left out)
@@ -103,6 +107,9 @@ else ifeq ($(wildcard build/sdk/btctrler.a),)
 $(warning ENABLE_BT_LE: build/sdk/btctrler.a not found (tools/sdk/fm_libs.sh); Bluetooth is left out)
 override ENABLE_BT_LE := 0
 endif
+endif
+ifneq ($(ENABLE_BT_LE),1)
+override ENABLE_BT_CLASSIC := 0
 endif
 
 # Debugging aids for bring-up: the FM app's debug lines (step trace, heartbeat, live counters), the FM cable monitor
@@ -125,11 +132,21 @@ ENABLE_FAST_SCAN    ?= 1
 # SYS_Feature stays in the image, answering NULL, so an app that uses it still installs and works with key() only.
 ENABLE_INPUT        ?= 1
 
+# Optional 16-character channel names with single-line 9x12 scrolling. Uses the built-in 9x12 font;
+# a selected 9x12 NAME slot takes priority. Existing apps and CHIRP retain their 12-character interface.
+ENABLE_CHANNEL_NAMES16 ?= 0
+
 # PTT-A and PTT-B read from each other's pins, for a radio wired the other way round (hardware V1.0 came out so,
 # issue 62). The update mode is not changed: it keeps reading PA4.
 ENABLE_SWAP_PTT     ?= 0
 
-FEATURE_FLAGS := -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
+# The language of the radio's own screens (src/lang/): 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian, 6 Italian, 7 French. Apps are not translated by it. Not called
+# LANGUAGE, which many Linux systems set in the environment.
+UI_LANGUAGE         ?= 0
+# The bits UI_LANGUAGE takes in the build-settings code (web/lib/cfg.js reads this from the version it rebuilds).
+UI_LANGUAGE_BITS    := 4
+
+FEATURE_FLAGS := -DUI_LANGUAGE=$(UI_LANGUAGE) -DCHANNEL_NAMES16=$(ENABLE_CHANNEL_NAMES16) -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
                  -DSETTINGS_ENABLE_SAVE=$(ENABLE_SAVE) -DRADIO_ENABLE_TX=$(ENABLE_TX) -DLCD_HW_SPI=$(ENABLE_LCD_SPI) \
                  -DTXLOCK_REGIONS=$(ENABLE_REGIONS) -DTXLOCK_REGION=$(REGION) -DTXLOCK_UNLOCK=$(ENABLE_TX_UNLOCK) \
                  -DKEYTEST_ENABLE=$(ENABLE_KEYTEST) \
@@ -141,7 +158,7 @@ FEATURE_FLAGS := -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP)
                  -DAPP_TIMER_ENABLE=$(ENABLE_APP_TIMER) -DAPP_HAMREF_ENABLE=$(ENABLE_APP_HAMREF) \
                  -DAPP_BTSCAN_ENABLE=$(ENABLE_APP_BTSCAN) -DAPP_BTINFO_ENABLE=$(ENABLE_APP_BTINFO) \
                  -DAPP_BTBEACON_ENABLE=$(ENABLE_APP_BTBEACON) -DAPP_FINDHUB_ENABLE=$(ENABLE_APP_FINDHUB) -DAPP_TEXT_ENABLE=$(ENABLE_APP_TEXT) -DAPP_BTSERIAL_ENABLE=$(ENABLE_APP_BTSERIAL) \
-                 -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
+                 -DAPP_BTCHIRP_ENABLE=$(ENABLE_APP_BTCHIRP) -DBT_LE_ENABLE=$(ENABLE_BT_LE) -DBT_CLASSIC_ENABLE=$(ENABLE_BT_CLASSIC) -DBT_PAIRED_ONLY=$(ENABLE_BT_PAIRED_ONLY) \
                  -DDEBUGGING=$(ENABLE_DEBUGGING) -DRX_PRIORITY=$(ENABLE_RX_PRIORITY) -DCW_DECODE=$(ENABLE_CW_DECODE) -DFAST_SCAN=$(ENABLE_FAST_SCAN) -DREMOTE_ENABLE=$(ENABLE_REMOTE) -DSWAP_PTT=$(ENABLE_SWAP_PTT)
 # CHIRP over the BLE serial link (the BT CHIRP app of the apps repo): the BLE backend and CHIRP programming
 ifeq ($(ENABLE_BT_LE)$(ENABLE_CHIRP),11)

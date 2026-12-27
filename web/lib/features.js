@@ -5,7 +5,7 @@ export function parseFeatures(text) {
   const out = [];
   let comment = [];
   for (const line of (text || '').replace(/\r\n?/g, '\n').split('\n')) {
-    const m = line.match(/^([A-Z_]+)\s*\?=\s*(\d+)/);
+    const m = line.match(/^([A-Z_][A-Z0-9_]*)\s*\?=\s*(\d+)/);
     if (m) {
       if (comment.length && comment[0].startsWith('Apps (MENU')) {   // the Apps section's intro, not this switch's
         const end = comment.findIndex(c => c.includes('section itself goes'));
@@ -13,7 +13,12 @@ export function parseFeatures(text) {
       }
       const item = { name: m[1], default: +m[2], help: comment.join(' ') };
       if (item.name === 'REGION') item.values = { 0: 'chosen in the menu', 1: 'US', 2: 'EU/UK', 3: 'AU' };
+      if (item.name === 'UI_LANGUAGE') item.values = { 0: 'English', 1: 'Español', 2: 'Deutsch', 3: 'Polski', 4: 'Čeština', 5: 'Русский', 6: 'Italiano', 7: 'Français' };
       out.push(item);
+      comment = [];
+    } else if (/^[A-Z_][A-Z0-9_]*_BITS\s*:=\s*\d+/.test(line)) {
+      const [, name, n] = line.match(/^([A-Z_][A-Z0-9_]*)_BITS\s*:=\s*(\d+)/), of = out.find(f => f.name === name);
+      if (of) of.bits = +n;
       comment = [];
     } else if (line.startsWith('#')) {
       const t = line.replace(/^#+/, '').trim();

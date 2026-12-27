@@ -13,6 +13,8 @@ Descriptions are on [Receiver apps](apps-listen.md), [Utility apps](apps-tools.m
 - **Some need the receive-audio wire.** P25, NXDN, DMR, pager and the DMR and NXDN modes read the receiver's audio from a wire inside the radio; without it they say so.
 - **Some transmit.** APRS, text, Bitchat, MDC and tonecall go through the normal transmit checks, so the band lock still decides.
 - **Apps are modules.** Each app sits in the external flash and runs from a slot of the main flash, so one can be added, updated or deleted on its own. The task manager lists what is installed. An app can be up to 48 KB.
+- **Start at power-on.** An app can ask to start in the background at power-on, one app at a time. A safe start or safe mode skips it.
+- **Some have a web page.** An app from UV-5R-Mini-Apps can have its own page on the project web page while it is open on the radio. **Open** on the Apps page starts it; leaving the app closes the page. DECK and WEB DEMO are examples.
 - **Keys are on the radio.** The pages here say what an app does; the app's own help page lists its keys. Hold the flashlight key with the app open and `KEYS` and the app's name appear, with the lines the app supplies (up to 21 characters a line). The same hold in the menu or on the main screen shows that screen's keys. [Key bindings](keys.md) describes it.
 
 ## Home apps
@@ -22,8 +24,9 @@ says no. MENU, SYSTEM, `HOME APP` lists `NORMAL` and every installed app that ca
 
 - With a home app set, it opens at power-on, and closing another app returns to it.
 - Deleting the home app gives back the normal home screen.
-- `EXIT` held at power-on starts the normal home screen for that run, whatever the home app is. That is the way out of a
-  home app that has no way out of its own.
+- `EXIT` held at power-on starts safe mode: the normal home screen for that run with receive and transmit off, whatever
+  the home app is. That is the way out of a home app that has no way out of its own; settings changed there apply at the
+  next normal start.
 - A home app has only what it draws. Dual watch, the A and B view and the key shortcuts of the normal screen do not come with it.
 
 **SIMPLE HOME** is the first one: the channel's name large, the receive and transmit state under it, and a short menu.

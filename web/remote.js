@@ -3,9 +3,11 @@ import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { Player } from './lib/audio.js';
 import { connected, disconnected, updating } from './apps.js';
 import * as tools from './tools.js';
+import * as radiopage from './radiopage.js';
 import * as cps from './cps.js';
 import * as make from './make.js';
 import * as sources from './sources.js';
+import * as webapps from './webapps.js';
 import { asApp, phone } from './lib/pwa.js';
 
 const $ = id => document.getElementById(id);
@@ -163,6 +165,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     poll();
     connected(l, restarted).finally(() => { make.linkChanged(); sources.render(); });
     tools.connected(l);
+    webapps.connected(l, () => updating() || !!cpsRaw);
     cps.linkChanged();
   } catch (e) {
     if (l) await l.close();
@@ -213,6 +216,11 @@ const narrow = matchMedia('(max-width: 44rem)'), adv = $('adv');
 const setAdv = () => { adv.open = !narrow.matches; };
 setAdv();
 narrow.addEventListener?.('change', setAdv);
+// on a phone Listen sits in the top bar, not in a row of its own
+const placeListen = () => (narrow.matches ? $('b-one').parentElement : $('link-row'))
+  .insertBefore($('b-listen'), narrow.matches ? $('b-one') : null);
+placeListen();
+narrow.addEventListener?.('change', placeListen);
 
 // the radio restarts after a change: by cable, the same port again once it answers
 async function restarted(system) {
@@ -237,6 +245,7 @@ async function disconnect(gone) {
   make.linkChanged();
   sources.render();
   tools.disconnected();
+  webapps.disconnected();
   cps.linkChanged();
   if (gone !== true) { want = null; wake?.(); }
   if (l) await l.close();
@@ -325,53 +334,45 @@ if (!navigator.serial || phone) {       // a phone: Bluetooth first
   $('b-ble').after($('b-cable'));
 }
 
-// the tabs, by the address: remote.html#apps (the default, #remote on a phone), #remote, #tools and #make
+// the tabs, by the address: remote.html#apps (the default, #remote on a phone), #remote, #channels, #radio (and its pages,
+// #radio/firmware) and #make, which is reached from Radio. #tools is the old name of #channels.
 const FIRST = asApp() || phone ? 'remote' : 'apps';   // a phone is for the remote control
-const TABS = { apps: 'Apps', remote: 'Remote control', tools: 'Tools', make: 'Make an app' };
+const TABS = { apps: 'Apps', remote: 'Remote control', channels: 'Channels', radio: 'Radio', make: 'Make an app' };
+const PANEL = { apps: 'p-apps', remote: 'p-remote', channels: 'p-tools', radio: 'p-radio', make: 'p-make' };
 function tab() {
-  const now = TABS[location.hash.slice(1)] ? location.hash.slice(1) : FIRST;
-  for (const id in TABS) {
-    $('p-' + id).hidden = id !== now;
-    $('t-' + id).setAttribute('aria-selected', id === now);
-    id === now ? $('n-' + id).setAttribute('aria-current', 'page') : $('n-' + id).removeAttribute('aria-current');
-  }
-  for (const id in TABS) {
-    const nb = $('nb-' + id);
-    if (nb) id === now ? nb.setAttribute('aria-current', 'page') : nb.removeAttribute('aria-current');
-  }
-  $('nb-more').classList.toggle('on', now === 'make');     // Make is behind More
+  let [now, sub] = location.hash.slice(1).split('/');
+  if (now === 'tools') now = 'channels';
+  if (!TABS[now]) { now = FIRST; sub = ''; }
+  const bar = now === 'make' ? 'radio' : now;          // Make is behind Radio
+  for (const id in TABS) $(PANEL[id]).hidden = id !== now;
+  for (const id of ['apps', 'remote', 'channels', 'radio'])
+    for (const a of [$('n-' + id), $('nb-' + id)])
+      id === bar ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   document.body.classList.toggle('view-remote', now === 'remote');   // a phone: the remote control fills the window
   window.scrollTo(0, 0);
   $('page-h').textContent = TABS[now];
-  document.querySelector('main')?.classList.toggle('wide', now === 'tools');   // the CPS needs the width
-  tools.shown(now === 'tools');
-  cps.shown(now === 'tools');
+  document.querySelector('main')?.classList.toggle('wide', now === 'channels');   // the CPS needs the width
+  tools.shown(now === 'radio');
+  radiopage.show(now === 'radio' ? sub || '' : '');
+  cps.shown(now === 'channels');
   make.shown(now === 'make');
   if (now === 'remote') poll();
 }
-for (const id in TABS) $('t-' + id).addEventListener('click', () => { location.hash = '#' + id; });
 // the top bar's links too: "remote.html#apps" from "remote.html?app=1" (the installed app) loaded the page again and lost
 // the Bluetooth link (Sean); in place they only change the tab
-for (const id in TABS) $('n-' + id)?.addEventListener('click', e => { e.preventDefault(); location.hash = '#' + id; });
+for (const id of ['apps', 'remote', 'channels', 'radio'])
+  $('n-' + id).addEventListener('click', e => { e.preventDefault(); location.hash = '#' + id; });
 window.addEventListener('hashchange', tab);
 tab();
 connBar();
 
-// More: Make, Wiki, Build and flash, About and GitHub, so the bar itself holds four things
-const more = $('nb-more'), sheet = $('more-sheet');
+// a tap outside the open Advanced sheet closes it (a phone)
 const back = $('sheet-back');
-const showBack = () => { back.hidden = !(!sheet.hidden || (adv.open && narrow.matches)); };
-const closeMore = () => { sheet.hidden = true; more.setAttribute('aria-expanded', 'false'); showBack(); };
-more.addEventListener('click', () => {
-  const open = sheet.hidden;
-  sheet.hidden = !open;
-  more.setAttribute('aria-expanded', String(open));
-  showBack();
-});
-// a tap anywhere outside the open sheet closes it
-back.addEventListener('click', () => { closeMore(); if (narrow.matches) adv.open = false; showBack(); });
+const showBack = () => { back.hidden = !(adv.open && narrow.matches); };
+const closeAdv = () => { if (narrow.matches) adv.open = false; showBack(); };
+back.addEventListener('click', closeAdv);
 adv.addEventListener('toggle', showBack);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMore(); if (narrow.matches) adv.open = false; showBack(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAdv(); });
 
 // Full screen: the radio's screen and keys alone. The browser's own full screen where there is one, else the page's.
 const leaveFocus = () => {
@@ -380,14 +381,11 @@ const leaveFocus = () => {
 };
 $('focus-btn').addEventListener('click', async () => {
   document.body.classList.add('focus');
-  closeMore();
   try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* the page's own full screen stays */ }
 });
 $('focus-exit').addEventListener('click', leaveFocus);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('focus'); });
 window.addEventListener('hashchange', leaveFocus);
-sheet.addEventListener('click', e => { if (e.target.closest('a')) closeMore(); });
-window.addEventListener('hashchange', closeMore);
 
 // After a refresh: the radio from last time again, without asking, unless Disconnect was pressed. Cables are remembered by every
 // browser that has them; Bluetooth radios only by some.

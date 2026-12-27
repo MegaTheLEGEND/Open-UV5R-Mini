@@ -4,6 +4,14 @@ The firmware is young, and the worst failures cost a case opening. Read this pag
 after. The long version, with the recovery steps in order, is
 [TESTING.md](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md).
 
+## Safe mode
+
+Hold `EXIT` while switching on. The radio starts in safe mode: receive and transmit are off (both sides say
+`SAFE MODE` and PTT says `NO TX: SAFE MODE`), the FM radio and the home or boot app do not start, and an app
+mode (MODULATION) is off. Use it to change a setting when the normal start fails or restarts, for example
+MODULATION back to FM. Settings and BLUETOOTH changes are kept and apply at the next normal start. Safe mode
+uses the default colors.
+
 ## The radio restarted by itself
 
 The watchdog restarts the radio when the app stops answering, and the screen says what crashed before it

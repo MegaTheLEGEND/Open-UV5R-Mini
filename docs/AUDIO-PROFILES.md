@@ -22,7 +22,7 @@ are unchanged until an editor has a saved selection. Existing 1.0 records work t
    An unsaved preview ends on EXIT. **1 ORIGINAL → MENU → EXIT** disables that profile.
 4. To start once without loading the profiles, hold EXIT at power-on.
 
-On unmodified Open 1.0.26, the editors remember settings for their next launch.
+On unmodified Open 1.0.26 and 1.0.27, the editors remember settings for their next launch.
 MIC EQ and RX TUNER preview while open. RX EQ can keep running if the background
 slot is free. Persistent operation and the fade delay need the firmware in this branch.
 Older EQ editors show EXIT KEEP or EXIT OFF. With this firmware the saved selection

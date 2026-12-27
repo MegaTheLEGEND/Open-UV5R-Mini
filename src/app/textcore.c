@@ -5,6 +5,7 @@
  * is quiet. Two radios of the same kind hear each other with the receiver some 500 Hz low (found by the mod the packets
  * come from), so it listens there and tries other offsets with every try; the one that worked is kept.
  * The transmitter is keyed only through RADIO_StartTx (every transmit check applies) and the microphone is off. */
+#include "lang/lang.h"
 #include "app/textcore.h"
 #if APP_TEXT_ENABLE
 
@@ -169,7 +170,7 @@ static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 	gVfo.power = power;
 	if (!ok) {
 		why = RADIO_TxRefusal();
-		return why ? why : "TX REFUSED";
+		return why ? why : TR_TX_REFUSED;
 	}
 	BK4819_WriteRegister(BK4819_REG_7D, (uint16_t)(BK4819_ReadRegister(BK4819_REG_7D) & ~0x1Fu));   /* the microphone off */
 	r40 = BK4819_ReadRegister(REG_40);
@@ -190,7 +191,7 @@ static const char *transmit(TextCore_t *t, const uint8_t *p, unsigned n)
 			BK4819_WriteRegister(BK4819_REG_5F, (uint16_t)(p[1] << 8 | p[0]));
 		BK4819_WriteRegister(BK4819_REG_59, (uint16_t)(m->tx_on | m->r59_tx));
 		if (!tx_wait())
-			why = "NO ANSWER: THE CHIP";
+			why = TR_NO_ANSWER_THE_CHIP;
 		BK4819_WriteRegister(BK4819_REG_59, m->r59_tx);
 		BK4819_WriteRegister(BK4819_REG_02, 0);
 		SYSTEM_DelayMs(20);
@@ -303,7 +304,7 @@ static void send_now(TextCore_t *t)
 	int off = t->learned + STEP[t->tries % TRIES];
 
 	t->offset = (int16_t)(off > OFF_MAX ? OFF_MAX : off < -OFF_MAX ? -OFF_MAX : off);
-	TC_Line(ROWS, "SENDING...", COLOR_TX);
+	TC_Line(ROWS, TR_SENDING, COLOR_TX);
 	why = transmit(t, &t->pkt[0][0], t->parts);
 	t->redraw = true;
 	if (why) {
@@ -326,7 +327,7 @@ static void call(TextCore_t *t)
 
 	if (t->quiet || (t->near && gAppsUptimeMs - t->near < 60000u))
 		return;
-	TC_Line(ROWS, "CALLING...", COLOR_TX);
+	TC_Line(ROWS, TR_CALLING, COLOR_TX);
 	modem_off();
 	APP_OwnSide();
 	if (!RADIO_StartTx())                /* refused: transmit says why */
@@ -363,7 +364,7 @@ static void send(TextCore_t *t, const char *text)
 			n++;
 	}
 	if (t->waiting) {
-		TC_Say(t, "STILL SENDING");
+		TC_Say(t, TR_STILL_SENDING);
 		return;
 	}
 	if (!p->chars) {                     /* UV-K5: the text as it is, 72 bytes */
@@ -372,7 +373,7 @@ static void send(TextCore_t *t, const char *text)
 		call(t);
 		__builtin_memset(b, 0, 72);
 		__builtin_memcpy(b, text, n);
-		TC_Line(ROWS, "SENDING...", COLOR_TX);
+		TC_Line(ROWS, TR_SENDING, COLOR_TX);
 		why = transmit(t, b, 1);
 		add(t, why ? TC_FAILED : TC_SENT, 0, text);
 #if MON_ENABLE
@@ -515,7 +516,7 @@ void TC_Tick(TextCore_t *t)
 		t->wait_ms = (uint16_t)(t->wait_ms - APP_TICK_MS);
 	else if (t->tries >= TRIES) {
 		settle(t, TC_FAILED);
-		TC_Say(t, "NO ANSWER");
+		TC_Say(t, TR_NO_ANSWER);
 	} else if (busy_air() && t->busy_ms < BUSY_MAX)
 		t->busy_ms = (uint16_t)(t->busy_ms + APP_TICK_MS);
 	else
@@ -564,29 +565,29 @@ static void draw_list(TextCore_t *t)
 				b[k++] = *s++;
 			b[k] = 0;
 		} else if (!i)
-			put(b, "NO MESSAGES YET");
+			put(b, TR_NO_MESSAGES_YET);
 		TC_Line(i, b, i < t->n ? i == t->sel ? COLOR_ACCENT : color_of(&t->msg[i]) : COLOR_DIM);
 	}
-	o = put(b, "SYNC ");
+	o = put(b, TR_SYNC);
 	o = APPS_PutInt(o, t->syncs);
-	o = put(o, " OK ");
+	o = put(o, TR_OK_2);
 	o = APPS_PutInt(o, t->good);
-	o = put(o, " BAD ");
+	o = put(o, TR_BAD);
 	APPS_PutInt(o, t->bad);
 	TC_Line(TC_MSGS, b, COLOR_DIM);
 	TC_Line(TC_MSGS + 1u, "", COLOR_DIM);
 	if (t->waiting) {
-		o = put(b, "TRY ");
+		o = put(b, TR_TRY);
 		o = APPS_PutInt(o, t->tries);
-		put(o, "  EXIT STOPS");
+		put(o, TR_EXIT_STOPS);
 		bottom(t, b);
 	} else
-		bottom(t, "1 WRITE   2 QUICK");
+		bottom(t, TR_1_WRITE_2_QUICK);
 }
 
 void TC_Draw(TextCore_t *t, bool full)
 {
-	static const char *const STATE[] = { "RECEIVED", "SENDING", "SENT", "DELIVERED", "NOT DELIVERED" };
+	static const char *const STATE[] = { TR_RECEIVED, TR_SENDING_2, TR_SENT, TR_DELIVERED, TR_NOT_DELIVERED };
 	char b[12];
 
 	if (!full && !t->redraw)
@@ -607,17 +608,17 @@ void TC_Draw(TextCore_t *t, bool full)
 		m->fresh = false;
 		TC_Line(0, STATE[m->state], color_of(m));
 		lines(2, m->text, 3, COLOR_TEXT);
-		bottom(t, m->state == TC_IN ? "1 ANSWER   EXIT BACK" : "EXIT BACK");
+		bottom(t, m->state == TC_IN ? TR_1_ANSWER_EXIT_BACK : TR_EXIT_BACK_3);
 	} else if (t->view == V_TYPE) {
 		char c[TXT_MAX + 2u];
 		TEXT_Line(&t->te, c, TXT_MAX);
 		TC_Line(0, TEXT_ModeName(&t->te), COLOR_INFO);
 		lines(2, c, 3, COLOR_WARN);
-		bottom(t, "MENU SEND * DEL F 123");
+		bottom(t, TR_MENU_SEND_DEL_F_123);
 	} else {
 		for (uint8_t i = 0; i < QUICKS && i < ROWS; i++)
 			TC_Line(i, QUICK[(t->quick >= ROWS ? t->quick - ROWS + 1u : 0) + i], (t->quick >= ROWS ? t->quick - ROWS + 1u : 0) + i == t->quick ? COLOR_ACCENT : COLOR_TEXT);
-		bottom(t, "MENU SEND  EXIT BACK");
+		bottom(t, TR_MENU_SEND_EXIT_BACK);
 	}
 }
 
@@ -658,7 +659,7 @@ AppsResult_t TC_Key(TextCore_t *t, KEY_Code_t k)
 			go(t, V_LIST);
 		else if (t->waiting) {           /* stops sending it */
 			settle(t, TC_FAILED);
-			TC_Say(t, "STOPPED");
+			TC_Say(t, TR_STOPPED);
 		} else
 			return APPS_EXIT;
 	} else if (k == KEY_ACT_UP && t->sel) {

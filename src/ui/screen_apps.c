@@ -1,17 +1,11 @@
 /* Open-UV5R-Mini: the apps' screens. See ui/screen_apps.h. */
+#include "lang/lang.h"
+#include "ui/font.h"
 #include "ui/screen_apps.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
 #include "ui/theme.h"
 #include "ui/status.h"
-
-static unsigned text_len(const char *s)
-{
-	unsigned n = 0;
-	while (s && s[n])
-		n++;
-	return n;
-}
 
 /* F, the title, the app's own text and the battery, as on every screen (ui/status.h) */
 static void title_bar(const char *title, const char *right)
@@ -23,11 +17,11 @@ static void title_bar(const char *title, const char *right)
 void UI_SpectrumFrame(const char *step, const char *left, const char *centre, const char *right)
 {
 	ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-	title_bar("SPECTRUM", step);
+	title_bar(TR_SPECTRUM, step);
 	ST7735S_FillRect(0, (uint8_t)(UI_SPECTRUM_TOP + UI_SPECTRUM_H), LCD_WIDTH, 1, COLOR_DIM);
 	UI_PrintString(left, 0, 99, COLOR_DIM, COLOR_BG, 1);
-	UI_PrintString(centre, (uint8_t)(64 - 3 * text_len(centre)), 99, COLOR_TEXT, COLOR_BG, 1);
-	UI_PrintString(right, (uint8_t)(128 - 6 * text_len(right)), 99, COLOR_DIM, COLOR_BG, 1);
+	UI_PrintString(centre, (uint8_t)(64 - 3 * FONT_Length(centre)), 99, COLOR_TEXT, COLOR_BG, 1);
+	UI_PrintString(right, (uint8_t)(128 - 6 * FONT_Length(right)), 99, COLOR_DIM, COLOR_BG, 1);
 	for (uint8_t i = 0; i < UI_SPECTRUM_N; i++)
 		UI_SpectrumBar(i, 0, false);
 }
@@ -128,7 +122,7 @@ void UI_MeterDraw(const UiMeter_t *m, bool full)
 			UI_PrintPadded(m->bottom, 2, 116, COLOR_WARN, COLOR_BG, 21);
 	} else if (full || o->bottom[0] || m->peak_dbm != o->peak_dbm || m->tick_sound != o->tick_sound) {
 		char t[22], *p = t;
-		const char *q = "PEAK ";
+		const char *q = TR_PEAK;
 		int v = m->peak_dbm < 0 ? -m->peak_dbm : m->peak_dbm;
 		while (*q)
 			*p++ = *q++;
@@ -138,7 +132,7 @@ void UI_MeterDraw(const UiMeter_t *m, bool full)
 			*p++ = (char)('0' + v / 100);
 		*p++ = (char)('0' + v / 10 % 10);
 		*p++ = (char)('0' + v % 10);
-		q = m->tick_sound ? "  TICK ON" : "  TICK OFF";
+		q = m->tick_sound ? TR_TICK_ON : TR_TICK_OFF;
 		while (*q)
 			*p++ = *q++;
 		*p = 0;
@@ -217,9 +211,9 @@ void UI_FmDraw(const UiFm_t *f, bool full)
 		ST7735S_FillRect(0, 112, LCD_WIDTH, 1, COLOR_BAR);
 	}
 	if (full || f->stereo != o->stereo)
-		title_bar("FM RADIO", f->stereo ? "STEREO" : "MONO");
+		title_bar(TR_FM_RADIO, f->stereo ? TR_STEREO : TR_MONO);
 	if (full || differ(f->freq, o->freq)) {
-		unsigned n = text_len(f->freq);
+		unsigned n = FONT_Length(f->freq);
 		ST7735S_FillRect(0, 16, LCD_WIDTH, 24, COLOR_BG);
 		UI_PrintString(f->freq, (uint8_t)(n * 18u < 100u ? (100u - n * 18u) / 2u : 0u), 16, COLOR_TEXT, COLOR_BG, 3);
 		UI_PrintString("MHZ", 104, 30, COLOR_DIM, COLOR_BG, 1);
@@ -231,7 +225,7 @@ void UI_FmDraw(const UiFm_t *f, bool full)
 			ST7735S_FillRect(4, 46, w, 8, COLOR_RX);
 	}
 	if (full || f->vol != o->vol) {
-		char b[8] = "VOL ";
+		char b[8] = TR_VOL;
 		b[4] = (char)('0' + f->vol / 10u);
 		b[5] = (char)('0' + f->vol % 10u);
 		b[6] = 0;
@@ -242,7 +236,7 @@ void UI_FmDraw(const UiFm_t *f, bool full)
 			UI_PrintPadded(f->diag[i], 2, (uint8_t)(74 + 11 * i), COLOR_DIM, COLOR_BG, 21);
 	if (!f->diag[0][0] && !f->diag[1][0] && !f->diag[2][0]) {   /* RDS where the diagnostics would be */
 		if (full || differ(f->ps, o->ps)) {
-			unsigned n = text_len(f->ps);
+			unsigned n = FONT_Length(f->ps);
 			while (n && f->ps[n - 1u] == ' ')   /* centred on the name, not its padding */
 				n--;
 			ST7735S_FillRect(0, 72, LCD_WIDTH, 18, COLOR_BG);

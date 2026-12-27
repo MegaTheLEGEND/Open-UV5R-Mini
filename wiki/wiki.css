@@ -2,20 +2,20 @@
    top bar back into the project site. No webfonts and nothing from other sites. */
 
 :root {
-  --bg: #0e1211;
-  --panel: #151a18;
-  --panel-2: #1b211e;
-  --line: #27302b;
-  --line-2: #33403a;
+  --bg: #0f1211;
+  --panel: #1a1f1d;
+  --panel-2: #272e2b;
+  --line: #272e2b;
+  --line-2: #3a433f;
   --ink: #e4eae6;
   --muted: #9aa79f;
   --dim: #78857e;
-  --green: #8fd3a4;
-  --green-dim: #3f7351;
-  --blue: #8ec6e8;
+  --green: #8cc4ea;
+  --green-dim: #95a19b;
+  --blue: #8cc4ea;
   --amber: #e0b268;
   --red: #ef8d82;
-  --f-label: "Bahnschrift SemiCondensed", Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", sans-serif;
+  --f-label: var(--f-body);
   --f-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --f-mono: "Cascadia Mono", ui-monospace, "SF Mono", Consolas, monospace;
   color-scheme: dark;
@@ -187,3 +187,60 @@ table.api { width: 100%; }
 table.api td { vertical-align: top; }
 table.api td:first-child { width: 46%; }
 table.api td:first-child code { white-space: normal; overflow-wrap: anywhere; }
+
+/* Soft groups, as the rest of the site (web/style.css): flat tonal blocks, no outlines, sentence case. */
+.brand, .site a, .find label, .nav .group, .crumb, thead th, .b, .page-toc p, .pager a span { text-transform: none; letter-spacing: 0; }
+.site a { font-size: .85rem; }
+.find label, .nav .group, .crumb, .page-toc p, .pager a span, thead th { font-size: .8rem; }
+.bar { background: var(--bg); border-bottom: 0; }
+code { border: 0; border-radius: 6px; }
+pre { border: 0; border-radius: 14px; }
+.find input { border: 0; background: var(--panel-2); border-radius: 10px; padding: .6rem .9rem; font-size: 16px; }
+.nav a { border-left: 0; border-radius: 8px; }
+.nav a.on { color: var(--ink); background: var(--panel-2); }
+.tw { border: 0; border-radius: 14px; background: var(--panel); }
+tbody tr:nth-child(even) { background: none; }
+thead th { background: none; }
+blockquote { border-left: 0; border-radius: 14px; }
+blockquote.note { background: #2b2414; }
+figure img { border: 0; border-radius: 10px; }
+kbd { border: 0; border-radius: 6px; }
+.b { border: 0; border-radius: 5px; }
+.page-toc { border: 0; border-radius: 14px; }
+.pager a { border: 0; border-radius: 14px; }
+.pager a:hover { background: var(--panel-2); }
+h2 { border-top-color: var(--line); }
+.side, .foot { border-color: var(--line); }
+.bar #ver { border: 0; border-radius: 8px; background: var(--panel-2); padding: .35rem .6rem; }
+.tab-bar { gap: 2px; padding: 3px; background: var(--panel); border-radius: 10px; width: fit-content; max-width: 100%; }
+.tab-bar button { border: 0; border-radius: 7px; opacity: .65; }
+.tab-bar button[aria-pressed="true"] { background: var(--panel-2); }
+
+/* a phone: the list of pages is behind "All pages" (or a search), and the links on top are one row */
+.navt { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.navl { display: none; }
+@media (max-width: 52rem) {
+  .bar { gap: .5rem; }
+  .site { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .site a { flex: none; padding-block: .3rem; }
+  .side { padding-top: .5rem; border-bottom: 0; }
+  .find label { position: absolute; left: -999px; }
+  .navl { display: block; margin-top: .2rem; padding: .6rem .9rem; border-radius: 10px; background: var(--panel); cursor: pointer; font-weight: 600; }
+  .navl::after { content: "\203A"; float: right; color: var(--muted); }
+  .navt:checked + .navl::after { rotate: 90deg; }
+  .navt:focus-visible + .navl { outline: 2px solid var(--green); }
+  .side .nav { display: none; }
+  .navt:checked ~ .nav, .side:has(#q:not(:placeholder-shown)) .nav { display: grid; }
+}
+
+/* the README button maker (make-apps) */
+.gen { background: var(--panel); border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+.gen[hidden], .gen [hidden] { display: none; }
+.gen label { display: block; font-weight: 600; margin-bottom: .4rem; }
+.gen input, .gen textarea { width: 100%; box-sizing: border-box; background: var(--panel-2); color: var(--ink); border: 0; border-radius: 8px;
+  padding: .65rem .8rem; font: .9rem/1.5 var(--f-mono); }
+.gen textarea { resize: vertical; white-space: pre; overflow-x: auto; }
+.gen img { max-width: 100%; height: auto; }
+.gen button { margin-top: .6rem; min-height: 2.6rem; padding: 0 1.4rem; border: 0; border-radius: 8px; background: var(--blue); color: #0c1a24;
+  font: 600 .95rem var(--f-body); cursor: pointer; }
+.gen-msg { color: var(--amber); min-height: 1.6em; margin: .3rem 0; }

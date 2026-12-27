@@ -88,11 +88,13 @@ static void full_watch(uint32_t sum32)
 /* a step under what was read counts as full too, so it reads 100 % through the usual ripple */
 static int32_t full_acc(void) { return ((int32_t)BATTERY_Full() - 1) * 16; }
 
-/* Percent. With the radio's calibration: from its battery thresholds, so it agrees with the bars. The first
- * threshold is 0 % and the fifth 100 % (stock counts 5 passed as full, 4 bars; the sixth, 8.9 V on Sean's radio, is
- * only reached on the charger), 25 % between each, straight lines in 1/16 steps. On a radio (2026-11-24) the
- * thresholds were 6.09 / 6.31 / 6.74 / 7.18 / 7.96 / 8.92 V: a two-cell pack, so a one-cell table showed 100 % at
- * 6.2 V. Without calibration: a typical Li-ion curve per cell, two cells above 5 V. */
+/* Percent, from a typical Li-ion discharge curve a cell (resting voltage: about 4.15 V full, 3.78 V half, 3.6 V a tenth, 3.3 V
+ * empty), two cells in series, stretched so the learned full voltage reads as 100 % (the voltage the ADC reads is not the
+ * cell's: the divider's calibration is not known to better than some percent). Until 2026-12-18 it ran straight lines between
+ * the radio's own bar thresholds (6.09 / 6.31 / 6.74 / 7.18 / 7.96 V on Sean's radio), which are the stock bars' and not a
+ * measure of charge: 3.37 V a cell read 50 % while the cell was nearly flat, so the gauge stayed high and then fell fast, and
+ * people took it for a battery that dies. The bars on the screen and BATTERY_Level (the low and flat tests) are unchanged. A
+ * reading under load (the backlight, a signal) is a little lower than the resting one. */
 uint8_t BATTERY_Percent(void)
 {
 	static const uint16_t MV[] = { 4150, 4050, 3950, 3850, 3780, 3720, 3680, 3600, 3450, 3300 };
@@ -101,23 +103,6 @@ uint8_t BATTERY_Percent(void)
 
 	if (!s_raw)
 		return 0;
-	if (BATTERY_Level() != 0xFF) {
-		int32_t t[5];
-		for (uint16_t i = 0; i < 5; i++)
-			t[i] = (int32_t)CALIB_Byte((uint16_t)(0x200 + i)) * 16;
-		if (full_acc() > t[0] && t[4] > t[0]) {    /* the steps between move with the full one */
-			int32_t f = full_acc(), was = t[4] - t[0];
-
-			for (uint16_t i = 1; i < 5; i++)
-				t[i] = t[0] + (t[i] - t[0]) * (f - t[0]) / was;
-		}
-		if (s_acc <= t[0])
-			return 0;
-		for (unsigned i = 1; i < 5; i++)
-			if (t[i] > t[i - 1] && s_acc < t[i])
-				return (uint8_t)(25 * (i - 1) + (s_acc - t[i - 1]) * 25 / (t[i] - t[i - 1]));
-		return 100;
-	}
 	/* the curve stretched: full reads as MV[0] a cell */
 	mv = (uint16_t)((uint32_t)mv * (2u * MV[0]) / ((uint32_t)full_acc() * 435u / 160u));
 	if (mv > 5000u)
@@ -151,7 +136,9 @@ bool BATTERY_Charging(void) { return s_charging; }
  * the same place in every build. */
 #define KEPT 0x43484721u
 static volatile struct { uint32_t magic; int32_t mv; uint32_t check; } s_kept __attribute__((section(".keepram"), used));
-static bool s_started;
+static uint8_t s_started;                /* 0: no reading yet; STARTED; TRENDED: the trend test has run since */
+#define STARTED 1u
+#define TRENDED 2u
 
 static void keep(int16_t mv)
 {
@@ -163,7 +150,7 @@ static void keep(int16_t mv)
 /* the first reading after power-on: still about as high, it still charges. Without the charger it is 50 to 65 lower, with the light on 20 */
 static void start(int16_t mv)
 {
-	s_started = true;
+	s_started = STARTED;
 	if (s_kept.magic == KEPT && s_kept.check == ~(KEPT ^ (uint32_t)s_kept.mv) && mv > s_kept.mv - 30 && mv < s_kept.mv + 60)
 		s_charging = true;
 }
@@ -196,7 +183,9 @@ void BATTERY_Watch(uint32_t sum32, uint32_t load)
 		s_still++;
 	if (s_still < 4)                     /* it has only just changed */
 		return;
-	if (s_rest || s_charging)            /* the charger holds the voltage up: learn the battery's own */
+	/* The charger holds the voltage up: learn the battery's own. Just after power-on the charger is not known yet, so
+	 * nothing is learned until the three minute trend test has run once. */
+	if (s_rest || s_charging || s_started < TRENDED)
 		s_full_candidate = 0;
 	else
 		full_watch(sum32);
@@ -229,6 +218,7 @@ void BATTERY_Watch(uint32_t sum32, uint32_t load)
 	}
 	push(s_long, &s_longs, 7, mv);
 	if (s_longs == 7) {
+		s_started = TRENDED;
 		if (s_long[0] - s_long[6] >= TREND && s_long[3] > s_long[6] && s_long[0] > s_long[3])
 			s_charging = true;
 		else if (s_long[6] - s_long[0] >= FALL)

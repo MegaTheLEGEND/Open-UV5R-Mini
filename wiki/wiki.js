@@ -60,3 +60,41 @@ for (const box of document.querySelectorAll('.tabs')) {
   try { kept = localStorage.getItem('wikiTab'); } catch {}
   show(parts.some(p => p.dataset.tab === kept) ? kept : parts[0].dataset.tab);
 }
+
+// The maker of a README button (make-apps): a repository in, the HTML for the README out.
+const gen = document.getElementById('gen');
+if (gen) {
+  const SITE = 'https://megathelegend.github.io/Open-UV5R-Mini/';
+  const get = id => document.getElementById(id);
+  // "owner/repo" or a GitHub link, also to one folder of one branch -> what remote.html?add= takes, or ''
+  const repoOf = text => {
+    const t = text.trim().replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+    const m = /^([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([\w.-]{1,100}?)(?:\.git)?((?:\/tree\/[\w.-]+(?:\/[\w.-]+)*)?)$/.exec(t);
+    if (!m || /^\.\.?$/.test(m[2]) || m[3].split('/').includes('..')) return '';
+    return `${m[1]}/${m[2]}${m[3]}`;
+  };
+  const make = () => {
+    const text = get('gen-repo').value, repo = repoOf(text);
+    get('gen-out').hidden = !repo;
+    get('gen-msg').textContent = !repo && text.trim() ? 'Type it as owner/repository, or paste its GitHub link.' : '';
+    get('gen-copy').textContent = 'Copy';
+    if (!repo) return;
+    const link = `${SITE}remote.html?add=${repo}`;
+    get('gen-try').href = link;
+    get('gen-pic').src = `${SITE}img/add-apps-dark.svg`;
+    get('gen-code').value = [
+      `<a href="${link}">`,
+      '  <picture>',
+      `    <source media="(prefers-color-scheme: dark)" srcset="${SITE}img/add-apps-dark.svg">`,
+      `    <img alt="Add app repository to Open UV-5R Mini" src="${SITE}img/add-apps-light.svg" width="270" height="66">`,
+      '  </picture>',
+      '</a>'].join('\n');
+  };
+  get('gen-repo').addEventListener('input', make);
+  get('gen-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(get('gen-code').value); get('gen-copy').textContent = 'Copied'; }
+    catch { get('gen-code').select(); }
+  });
+  gen.hidden = false;
+  make();
+}

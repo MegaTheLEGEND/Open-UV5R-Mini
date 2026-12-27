@@ -1,7 +1,7 @@
 // The window that stays over the page while the radio is being written to (firmware, apps, channels, the power-on
 // picture), and the percentage beside every progress bar. One for all the pages: the page says what it is doing
 // (say, line, progress) and ends it. It cannot be closed meanwhile, and leaving the page asks first.
-//   working.begin('Updating the radio'); working.say('Sending'); working.progress(5, 10); working.line('...');
+//   working.begin('Updating the radio'); working.say('Sending'); working.progress(5, 10); working.wait(); working.line('...');
 //   working.end('Done', 'good')
 
 const ID = 'working-pop';
@@ -24,11 +24,14 @@ function dialog() {
   close.type = 'button';
   close.hidden = true;
   close.addEventListener('click', () => pop.close());
-  acts.append(close);
+  const stop = make('button', '', 'Cancel cable check');
+  stop.type = 'button';
+  stop.hidden = true;
+  acts.append(close, stop);
   pop.append(h, msg, bar, log, warn, acts);
   pop.addEventListener('cancel', e => { if (busy) e.preventDefault(); });      // Esc does not close it while work is going on
   document.body.append(pop);
-  pop.parts = { h, msg, bar, log, warn, close };
+  pop.parts = { h, msg, bar, log, warn, close, stop };
   watch(bar);
   return pop;
 }
@@ -51,21 +54,54 @@ export const working = {
     const p = pop.parts;
     p.msg.textContent = text; p.msg.className = 'pop-msg ' + kind;
   },
+  cancelCheck(cancel) {
+    const stop = pop.parts.stop;
+    stop.hidden = !cancel;
+    stop.onclick = cancel || null;
+  },
   line(text) { if (busy) pop.parts.log.textContent = text; },
   progress(value, max = 1) {
     if (!busy) return;
     const b = pop.parts.bar;
     b.hidden = false; b.max = max; b.value = value;
   },
+  // work that can't be measured: the bar moves to and fro, without a percentage
+  wait() {
+    if (!busy) return;
+    const b = pop.parts.bar;
+    b.removeAttribute('value'); b.hidden = false;
+  },
   // the work is over: the last words stay, and it can be closed
-  end(text, kind = '') {
+  end(text, kind = '', next = null) {
     if (!busy) return;
     const p = pop.parts;
     busy = false;
+    this.cancelCheck(null);
     removeEventListener('beforeunload', stay);
     if (text != null) { p.msg.textContent = text; p.msg.className = 'pop-msg ' + kind; }
-    p.h.textContent = 'Finished';
+    p.h.textContent = next?.title || 'Finished';
     p.warn.hidden = true; p.bar.hidden = true; p.close.hidden = false;
+    if (next) {
+      p.log.textContent = next.detail;
+      const option = make('label', 'ack'), input = make('input');
+      input.type = 'checkbox';
+      if (next.option) {
+        option.append(input, ' ' + next.option);
+        p.log.after(option);
+      }
+      const button = make('button', 'primary', next.label);
+      button.type = 'button';
+      const clear = () => {
+        pop.removeEventListener('close', clear);
+        button.remove();
+        option.remove();
+        next.dispose?.();
+      };
+      pop.addEventListener('close', clear);
+      button.addEventListener('click', () => { clear(); next.run(input.checked); }, { once: true });
+      p.close.after(button);
+    }
+    // Enter must never accept another write by default.
     p.close.focus();
   },
 };

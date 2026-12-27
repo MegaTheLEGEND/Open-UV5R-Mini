@@ -581,6 +581,7 @@ int main(void)
 		CHECK(RADIO_DtmfPoll() == 0, "no DTMF while shut");
 		rssi = 200;
 		ticks(5);
+		CHECK(RADIO_DtmfPoll() == 0, "a code from before the squelch opened is dropped");
 		dtmf_code = 14;
 		CHECK(RADIO_DtmfPoll() == '*', "code 14 = *");
 		dtmf_code = 15;
@@ -1295,5 +1296,16 @@ int main(void)
 	}
 
 	printf(fails ? "radio_host (TX %d): %d FAILED\n" : "radio_host (TX %d): all passed\n", RADIO_ENABLE_TX, fails);
+	/* safe mode (EXIT held at power-on): last here, as only a restart ends it */
+	RADIO_Off();
+	rssi = 200;
+	at(14552000u);
+	RADIO_Monitor(true);
+	ticks(10);
+	CHECK(RADIO_IsOff() && RADIO_RxAsleep() && reg30 == 0 && !amp && af == BK4819_AF_MUTE, "safe mode: no receive");
+	CHECK(!RADIO_StartTx() && RADIO_TxRefusal() && RADIO_State() != RADIO_TX, "safe mode: no transmit");
+	CHECK(!RADIO_CwPrepare(), "safe mode: no CW transmit");
+	RADIO_ProbeBegin();
+	CHECK(!RADIO_Probing() && reg30 == 0, "safe mode: no probe");
 	return fails != 0;
 }

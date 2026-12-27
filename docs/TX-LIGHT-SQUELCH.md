@@ -52,8 +52,9 @@ previews its own trim while open.
 - `src/app/app.c` holds the settings and defers the save while editing. The 32-byte
   record for SQL LEVELS at external `0xA960` has the bytes S, Q and version 1, nine indices, a gap
   index and the complements of the ten indices. Invalid data keeps the defaults.
-  TX LIGHT uses bytes 29 and 30 of MODE_REC at `0xA900`. The original calibration and channel
-  formats stay as they were.
+  In MODE_REC at `0xA900`, byte 29 holds NAME + FREQ in bits 0 and 1 and TX LIGHT
+  in bits 2 to 4. Byte 30 holds its complement and byte 31 the D marker. Earlier
+  records marked L are read on startup.
 - `src/driver/backlight.c` caps the requested PWM level. `src/radio/radio.c` uses the
   same underlying RSSI pair for register 0x78 and the software comparisons.
   `src/radio/voice.c` skips the saved SQL TRIM for manual thresholds.

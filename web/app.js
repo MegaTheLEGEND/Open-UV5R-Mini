@@ -1,7 +1,8 @@
 // The page: pick the radio and files, the switches, build, check, flash. See docs/WEB-FLASHER.md.
+import { NAMES, EXPERIMENTAL, pageDefault, isApp, firstSentence, renderSwitches } from './lib/switches.js';
 import { KINDS, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
 import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
-import { buildFirmware } from './lib/build.js';
+import { buildFirmware, prefetchToolchain } from './lib/build.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { cfgCode } from './lib/cfg.js';
@@ -9,6 +10,7 @@ import { remember } from './lib/buildcache.js';
 import { roomOfVersion, appBySwitch, appPicture, appText, modulesOfVersion } from './lib/appinfo.js';
 import { working } from './lib/working.js';
 import { flashRadio, WebSerialLink, APP_BAUD } from './lib/flasher.js';
+import { makeRecovery } from './lib/recovery.js';
 
 const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
@@ -103,14 +105,14 @@ function clearVariant() {
 function setVariant(v) {
   if (state.variant !== v) dropKind(v);
   const k = kind();
-  msg($('variant-msg'), { nrf: 'NRF (V0.27): the kind our firmware runs on.',
-    nrfb: 'NRFB (V0.04): our firmware has been run on this kind by a few people. Only for a radio that shipped with V0.04: a V0.05 radio would not start.',
-    nrfb05: 'NRFB (V0.05): nobody has run our firmware on a V0.05 radio.',
-    nrfhw10: 'NRF (V0.26, hardware V1.0): nobody has tried this build on one.' }[v],
+  msg($('variant-msg'), { nrf: 'NRF (V0.27): the kind our firmware runs on. Many people have flashed it successfully, but we cannot guarantee it will work perfectly the first time.',
+    nrfb: 'NRFB (V0.04): our firmware has been run on this kind by a few people. Only for a radio that shipped with V0.04: a V0.05 radio would not start. We cannot guarantee it will work perfectly the first time.',
+    nrfb05: 'NRFB (V0.05): several people have flashed a V0.05 radio successfully, but some radios failed. We cannot guarantee it will work perfectly the first time.',
+    nrfhw10: 'NRF (V0.26, hardware V1.0): people report successful flashes of V0.26 radios, but we cannot guarantee it will work perfectly the first time.' }[v],
     v === 'nrf' ? 'good' : 'warn');
   const v10 = picked('hw') === 'other';   // a V1.0 radio gets its own words, not V1.7's
   if (v10) msg($('variant-msg'), k.v026
-    ? 'V1.0 with V0.26: nobody has flashed this build on a radio yet. It uses the V0.26 file, and PTT-A and PTT-B are swapped. '
+    ? 'V1.0 with V0.26: people report successful flashes, but we have not tried it ourselves and cannot guarantee it will work perfectly the first time. It uses the V0.26 file, and PTT-A and PTT-B are swapped. '
       + 'Going back to stock writes a V0.26 file we assembled from another radio\'s flash dump. If what you flash '
       + 'does not start, the cable may not bring the radio back: you would have to open it and use USB rescue mode.'
     : 'V1.0 with V0.27: others report that it flashes; we have not tried it. Swap PTT-A and PTT-B is ticked under Features: an owner '
@@ -239,43 +241,11 @@ const DEPS = {     // shown as hints; the Makefile's own overrides apply in the 
   ENABLE_BT_LE: [['ENABLE_APP_FM', 1]],
   ENABLE_APP_BTCHIRP: [['ENABLE_CHIRP', 1], ['ENABLE_BT_LE', 1]],
   ENABLE_BT_PAIRED_ONLY: [['ENABLE_BT_LE', 1]],
+  ENABLE_BT_CLASSIC: [['ENABLE_BT_LE', 1]],
   REGION: [['ENABLE_REGIONS', 1]],
 };
-// Off on this page unless ticked, and marked experimental (not yet working reliably on a radio), whatever
-// features.mk says; the build then passes them as =0, as the shown make command does.
-const EXPERIMENTAL = new Set(['ENABLE_APP_BTSCAN', 'ENABLE_APP_BTINFO',
-  'ENABLE_APP_BTBEACON', 'ENABLE_APP_FINDHUB', 'ENABLE_APP_BTSERIAL', 'ENABLE_APP_BTCHIRP', 'ENABLE_APP_SUBGHZ', 'ENABLE_APP_APRS',
-  'ENABLE_APP_TEXT']);
-const pageDefault = f => (EXPERIMENTAL.has(f.name) ? 0 : f.default);
 const STORE = 'uv5r-features-3';   // new key: defaults changed (Bluetooth and paired-only are on), so older saved settings are not reused
 // Plain names and groups for the switches; anything new in features.mk lands in "Other" with its own name.
-const NAMES = {
-  ENABLE_TX: 'Transmit', ENABLE_REGIONS: 'Region transmit modes', REGION: 'Region', ENABLE_TX_UNLOCK: 'UNLOCKED transmit mode',
-  ENABLE_CHIRP: 'CHIRP over the cable', ENABLE_SAVE: 'Save channels and settings', ENABLE_SCREEN_TEST: 'Cable set-up test at start-up',
-  ENABLE_APP_SPECTRUM: 'Spectrum', ENABLE_APP_METER: 'Signal meter', ENABLE_APP_CHANNELS: 'Channel book',
-  ENABLE_APP_SYSINFO: 'System info', ENABLE_APP_APRS: 'APRS', ENABLE_APP_SUBGHZ: 'Sub-GHz receive (315/433 MHz)',
-  ENABLE_APP_FM: 'FM broadcast radio', ENABLE_APP_SNAKE: 'Snake', ENABLE_APP_FMTX: 'FM broadcast transmit',
-  ENABLE_REMOTE: 'Remote control and updates', ENABLE_RX_PRIORITY: 'Calls come before apps', ENABLE_CW_DECODE: 'Morse on the main screen',
-  ENABLE_FAST_SCAN: 'Fast scanning',
-  ENABLE_BT_LE: 'Bluetooth LE', ENABLE_BT_PAIRED_ONLY: 'Paired devices only', ENABLE_APP_BTSCAN: 'BLE scan',
-  ENABLE_APP_BTINFO: 'BT info', ENABLE_APP_BTBEACON: 'BT beacon', ENABLE_APP_FINDHUB: 'Find Hub tracker', ENABLE_APP_TEXT: 'Text messages', ENABLE_APP_BTSERIAL: 'BT serial terminal',
-  ENABLE_APP_BTCHIRP: 'CHIRP over Bluetooth',
-  ENABLE_SWAP_PTT: 'Swap PTT-A and PTT-B', ENABLE_LCD_SPI: 'Fast screen and flash (SPI1 hardware)', ENABLE_KEYTEST: 'Key test', ENABLE_DEBUGGING: 'Debug output',
-};
-const GROUPS = [
-  ['Transmit', ['ENABLE_TX', 'ENABLE_REGIONS', 'REGION', 'ENABLE_TX_UNLOCK']],
-  ['Programming and memory', ['ENABLE_CHIRP', 'ENABLE_SAVE', 'ENABLE_SCREEN_TEST']],
-  ['Receive', ['ENABLE_RX_PRIORITY', 'ENABLE_FAST_SCAN', 'ENABLE_CW_DECODE']],
-  ['Remote and Bluetooth', ['ENABLE_REMOTE', 'ENABLE_BT_LE', 'ENABLE_BT_PAIRED_ONLY']],
-  ['Hardware and debugging', ['ENABLE_SWAP_PTT', 'ENABLE_LCD_SPI', 'ENABLE_KEYTEST', 'ENABLE_DEBUGGING']],
-];
-// one line of help: drop a leading "Name: " and the source file references, keep the first sentence
-function firstSentence(t) {
-  t = t.replace(/^[A-Za-z][\w -]{0,24}: /, '').replace(/\s*\((src|tools)\/[^)]*\)/g, '');
-  const m = t.match(/^.*?\.(\s|$)/);
-  const one = (m ? m[0] : t).trim();
-  return one.charAt(0).toUpperCase() + one.slice(1);
-}
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function cardText(cls, text) { const p = el('p', cls); p.append(...appText(text)); return p; }
 function features() {
@@ -293,40 +263,9 @@ function renderFeatures() {
   const saved = savedFeatures();
   const byName = Object.fromEntries(feats.map(f => [f.name, f]));
   renderApps(saved, byName);
-  const known = new Set([...GROUPS.flatMap(g => g[1]), ...feats.filter(isApp).map(f => f.name)]);
-  const groups = [...GROUPS, ['Other', feats.map(f => f.name).filter(n => !known.has(n))]];
-  const box = $('features'); box.textContent = '';
-  for (const [title, names] of groups) {
-    const items = names.filter(n => byName[n]);
-    if (!items.length) continue;
-    const g = el('div', 'group'); g.append(el('h3', null, title));
-    for (const n of items) {
-      const f = byName[n];
-      const v = n in saved ? saved[n] : pageDefault(f);
-      const row = el('div', 'feat' + (f.values ? ' select' : '')); row.id = 'fd-' + n;
-      const lab = el('label'); lab.htmlFor = 'ft-' + n;
-      lab.append(el('span', 'name', NAMES[n] || n), el('span', 'sw', n));
-      if (EXPERIMENTAL.has(n)) lab.append(el('span', 'exp', 'experimental'));
-      if (f.values) {
-        const sel = el('select'); sel.id = 'ft-' + n;
-        for (const [k, t] of Object.entries(f.values)) sel.add(new Option(t, k));
-        sel.value = String(v);
-        const ctl = el('div', 'ctl'); ctl.append(lab, document.createTextNode(' '), sel);
-        row.append(ctl);
-      } else {
-        const c = el('input', 'toggle'); c.type = 'checkbox'; c.id = 'ft-' + n; c.checked = !!+v;
-        const ctl = el('div', 'ctl'); ctl.append(c);
-        row.append(ctl, lab);
-      }
-      const help = el('div', 'help', firstSentence(f.help)); help.title = f.help;
-      row.append(help, el('div', 'needs'));
-      g.append(row);
-    }
-    box.append(g);
-  }
+  renderSwitches($('features'), feats, f => (f.name in saved ? saved[f.name] : pageDefault(f)), 'f');
 }
 // the apps: cards to pick from, in the order of the Apps page
-const isApp = f => /^ENABLE_APP_/.test(f.name) && f.name !== 'ENABLE_APP_FMTX' && !f.values;
 function renderApps(saved, byName) {
   const box = $('app-picker'); box.textContent = '';
   const mods = version ? modulesOfVersion(version.files) : {};
@@ -520,33 +459,110 @@ $('ack-nrfb').addEventListener('change', refresh);
 $('ack').addEventListener('change', refresh);
 $('confirm').addEventListener('change', refresh);
 
-$('b-flash').addEventListener('click', async () => {
+function canRecover() {
+  return picked('hw') === '17' && state.variant === 'nrfb05' && state.source !== 'stock' && needsRescueWarning(state.checks || []);
+}
+$('b-flash').addEventListener('click', () => startFlash(false));
+$('b-recovery').addEventListener('click', () => startFlash(true));
+$('ack-recovery').addEventListener('change', refresh);
+// Only offer a second write for the exact session that just failed verification.
+// Validate the recovery image before offering it. The original download stays intact.
+async function recoveryOffer(link, original) {
+  const { img, stock, patch, source } = original;
+  const matches = () => !original.disconnected && canRecover() &&
+    state.img === img && state.stock === stock && state.patch === patch && state.source === source;
+  if (!matches()) return null;
+  const image = await makeRecovery(stock, patch, img);
+  if (!matches()) return null;
+  return {
+    title: 'NRFB V0.05 · Verification failed (0x88)',
+    detail: 'Keep this radio powered and connected. Only continue for original NRFB V0.05 on hardware V1.7. ' +
+      'One experimental retry rewrites the firmware using the same files and port. The loader checks the application ' +
+      'but skips the last 436 bytes sent and the retained resources. Recovery can fail.',
+    label: 'Retry with recovery',
+    option: 'Check the cable first (optional, 2–5 min). A failed check stops recovery.',
+    run(checkCable) {
+      if (!matches() || !flashAllowed()) {
+        working.begin('Recovery');
+        working.end('The connection or selection changed. Nothing sent. Save the log and check the radio.', 'bad');
+        return;
+      }
+      startFlash(true, { port: link.port, signals: link.signals, image, checkCable });
+    },
+  };
+}
+async function startFlash(recovery, retry = null) {
   if (!flashAllowed()) return;
+  if (recovery && !retry && (!canRecover() || !$('ack-recovery').checked ||
+      !confirm('Experimental recovery writes firmware. Confirm original NRFB V0.05 HW V1.7, a previous full 960-block failure with 0x88, and a waiting loader. Continue?'))) return;
+  const checkCable = recovery && (retry ? retry.checkCable : $('check-cable').checked);
+  $('check-cable').checked = false;
+  const {img, stock, patch} = state;
+  const original = { img, stock, patch, source: state.source, disconnected: false };
+  const onDisconnect = () => { original.disconnected = true; };
+  $('ack-recovery').checked = false;
   const log = logTo($('flash-log'));
-  $('flash-log').textContent = '';
-  state.trace = []; state.cancel = false; state.flashing = true; refresh();
-  working.begin('Flashing the radio', 'Starting. Keep the radio connected and switched on.');
+  if (retry) {
+    const marker = '--- Confirmed recovery attempt on the same port ---';
+    log(marker);
+    state.trace.push(marker);
+  } else {
+    $('flash-log').textContent = '';
+    state.trace = [];
+  }
+  state.cancel = false; state.flashing = true; refresh();
+  working.begin(recovery ? 'Experimental recovery' : 'Flashing the radio', 'Starting. Keep the radio connected and switched on.');
   const log0 = log, show = t => { log0(t); working.line(t); };
-  let link, last = ['Stopped.', 'bad'];
+  let link, last = ['Stopped.', 'bad'], offer = null, failedVerification = false;
   try {
-    const port = await navigator.serial.requestPort();
+    const port = retry ? retry.port : await navigator.serial.requestPort();
+    if (retry && !(await navigator.serial.getPorts()).includes(port))
+      throw Error('The previous cable port is no longer available. Nothing sent.');
+    const image = retry ? retry.image : recovery ? await makeRecovery(stock, patch, img) : img;
+    if (recovery) state.trace.push('Experimental NRFB V0.05 recovery · SHA-256 ' + await sha256(image));
     link = new WebSerialLink(port);
+    if (retry) link.signals = retry.signals;
+    if (!recovery) port.addEventListener('disconnect', onDisconnect);
+    link.recovery = recovery;
+    if (recovery) link.report = line => state.trace.push(line);
     await link.open(APP_BAUD);
-    const [ok, text] = await flashRadio(link, state.img, {
+    if (checkCable) {
+      working.say('Checking the cable at 9600 baud. Keep this tab visible. Recovery starts if the check passes.');
+      working.cancelCheck(() => { state.cancel = true; });
+    }
+    const [ok, text, fullVerificationFailure] = await flashRadio(link, image, {
+      recovery, checkCable,
+      checked: () => { working.cancelCheck(null); working.say('Cable check passed. Starting recovery.'); },
       log: show, progress: p => { $('progress').value = p; working.progress(p, 1); }, cancelled: () => state.cancel,
       trace: l => state.trace.push(l),
+      updateKey: document.querySelector('input[name=hw]:checked')?.value === 'other' ? 'PTT-B' : 'PTT-A',
     });
     log((ok ? 'OK: ' : 'NOT DONE: ') + text);
+    failedVerification = fullVerificationFailure;
+    if (recovery || failedVerification) state.trace.push(text);
     last = [(ok ? 'OK: ' : 'NOT DONE: ') + text, ok ? 'good' : 'bad'];
   } catch (e) {
     log('Stopped: ' + e.message);
     last = ['Stopped: ' + e.message, 'bad'];
-    if (/open/i.test(e.message)) log('Another program probably has the cable port open (CHIRP, a serial monitor, another flasher, or this page in a second tab). Close it and press Flash again.');
+    if (recovery) state.trace.push(last[0]);
+    if (/open.*port|port.*open/i.test(e.message)) log('Close other programs using the cable port before trying to open it again.');
   }
   if (link) await link.close();
-  working.end(...last);
+  if (failedVerification && !recovery && !state.cancel) {
+    try {
+      offer = await recoveryOffer(link, original);
+      if (offer) last[0] = 'All 960 blocks were sent. The loader could not verify the update.';
+    } catch (e) {
+      last[0] += ' Recovery unavailable. ' + e.message;
+      log(last[0]);
+    }
+  }
+  const unwatch = () => link?.port.removeEventListener('disconnect', onDisconnect);
+  if (offer) offer.dispose = unwatch;
+  else unwatch();
+  working.end(...last, offer);
   state.flashing = false; refresh();
-});
+}
 $('b-cancel').addEventListener('click', () => { state.cancel = true; });
 $('b-dl-trace').addEventListener('click', () => download(state.trace.join('\n') + '\n', 'flash-log.txt', 'text/plain'));
 
@@ -604,7 +620,16 @@ function refresh() {
   $('ver').disabled = state.building;
   $('b-dl-bin').disabled = !state.bin;
   $('b-dl-ufw').disabled = !state.img || state.source !== 'build';
-  $('b-flash').disabled = !flashAllowed();
+  $('recovery').hidden = state.variant !== 'nrfb05';
+  if (!canRecover() || !state.img || state.img !== state.confirmedImage) {
+    $('ack-recovery').checked = false;
+    $('check-cable').checked = false;
+  }
+  $('check-cable').disabled = state.flashing || !$('ack-recovery').checked;
+  if ($('check-cable').disabled) $('check-cable').checked = false;
+  state.confirmedImage = state.img;
+  $('b-flash').disabled = !flashAllowed() || $('ack-recovery').checked;
+  $('b-recovery').disabled = !flashAllowed() || !canRecover() || !$('ack-recovery').checked;
   $('b-cancel').disabled = !state.flashing;
   $('b-dl-trace').disabled = !state.trace.length;
   const s = $('serial-msg');
@@ -637,6 +662,7 @@ function status() {
   meta = await fetch(BASE + 'meta.json').then(r => r.json());
   $('build-id').textContent = meta.build;
   index = await loadIndex(BASE);
+  setTimeout(() => prefetchToolchain(BASE), 3000);   // the page builds: have the compiler ready
   let start = defaultSha(index);
   // the version chosen last time, unless a newer release came out since: then the newest
   try { const [newest, s] = (localStorage.getItem('uv5r-version') || '').split(' '); if (s && newest === start) start = s; } catch { /* */ }

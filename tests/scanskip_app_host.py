@@ -18,8 +18,8 @@ def function(name):
 
 # Menu wiring and stable action IDs. Exercise the extracted real action dispatcher below.
 assert 'KA_TEMP_SKIP = 18' in app and 'KA_APP0 = 23' in app
-assert '"SESSION", "5 MIN", "10 MIN", "15 MIN"' in app
-assert re.search(r'CHOICES\("SKIP TIME",\s*&s_skip_time,\s*4, L_SKIP_TIME\)', app)
+assert 'TR_SESSION, TR_5_MIN, TR_10_MIN, TR_15_MIN' in app
+assert re.search(r'CHOICES\(TR_SKIP_TIME,\s*&s_skip_time,\s*4, L_SKIP_TIME\)', app)
 assert re.search(r'SEC_SCAN\[\].*SI\(34\)', app)
 assert re.search(r'else if \(k == KEY_0\).*?temp_skip\(\);', app, re.S)
 assert 'case KA_TEMP_SKIP: temp_skip(); break;' in app
@@ -29,7 +29,7 @@ assert 's_skip.map[n >> 3]' in function('scan_next')
 start = app.index('enum { KA_NONE')
 end = app.index('static const char *const L_BATT', start)
 key_defs = app[start:end]
-parts = [key_defs] + [function(n) for n in ('mode_save', 'keys_load', 'mode_load', 'skip_clear', 'skipped', 'skip_this', 'temp_skip', 'key_action', 'key_do', 'eq_tick')]
+parts = [key_defs] + [function(n) for n in ('display_set', 'display_load', 'mode_save', 'keys_load', 'mode_load', 'skip_clear', 'skipped', 'skip_this', 'temp_skip', 'key_action', 'key_do', 'eq_tick')]
 (OUT / 'app_scanskip.inc').write_text('\n'.join(parts))
 exe = OUT / ('scanskip_app.exe' if os.name == 'nt' else 'scanskip_app')
 flags = ['-fsanitize=address,undefined'] if '--sanitize' in sys.argv else []

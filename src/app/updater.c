@@ -1,4 +1,5 @@
 /* Open-UV5R-Mini: updates while the radio runs. See app/updater.h. */
+#include "lang/lang.h"
 #include "app/updater.h"
 #include "app/app.h"
 #include "app/battery.h"
@@ -197,7 +198,7 @@ static void info(void)
 {
 	const SysHead_t *sys = (const SysHead_t *)(uintptr_t)MAP_SYSTEM;
 	const ModHead_t *h;
-	char b[132], *o;
+	char b[160], *o;                     /* the @sys line: up to 98 characters and a build name of up to 39 */
 
 	o = phex(put(b, "@sys kind="), sys->kind, 2);
 	o = phex(put(o, " layout="), MAP_LAYOUT, 2);
@@ -218,7 +219,10 @@ static void info(void)
 		*o++ = ' ';
 		o = phex(o, PATCH_Crc32(0, (const uint8_t *)h, h->size), 8);
 		*o++ = ' ';
-		put(o, MODULES_Name(h));
+		const char *name = MODULES_Name(h);
+		for (unsigned k = 0; k < 16u && name[k]; k++)   /* a damaged module's name may not end */
+			*o++ = name[k];
+		*o = 0;
 		MON_Line(b);
 		o = phex(put(b, "@ver "), h->id, 2);    /* a line of its own: older pages take all of @mod's end as the name */
 		*o++ = ' ';
@@ -560,14 +564,14 @@ const char *UPD_Delete(const AppDef_t *app)
 	const char *why;
 
 	if (!MODULES_RowOf(app, &r))
-		return "PART OF THE SYSTEM";
+		return TR_PART_OF_THE_SYSTEM;
 	if (UPD_Busy() || s_open)
-		return "UPDATE UNDER WAY";
+		return TR_UPDATE_UNDER_WAY;
 	if (BATTERY_Raw() && BATTERY_Percent() < 20u)
-		return "BATTERY LOW";
+		return TR_BATTERY_LOW;
 	if (r.shelf) {
 		why = SHELF_Remove(r.id);
-		return why ? "MEMORY ERROR" : 0;
+		return why ? TR_MEMORY_ERROR : 0;
 	}
 	return mod_room(at, 1) && take_out(at) ? 0 : s_fl;
 }
@@ -580,7 +584,7 @@ static bool stage_erase(uint32_t len)
 	(void)len;                           /* this build writes nothing to the external flash */
 	return false;
 #else
-	static const uint8_t MARK[16] = "UV5R-MINI PATCH1";
+	static const uint8_t MARK[16] = { 'U', 'V', '5', 'R', '-', 'M', 'I', 'N', 'I', ' ', 'P', 'A', 'T', 'C', 'H', '1' };   /* no NUL: 16 bytes exactly */
 	uint8_t b[16];
 	bool mine = true, blank = true;
 
@@ -745,6 +749,70 @@ static bool allowed(void)
 }
 
 static bool deleting(void);
+static bool erasing(void);
+
+/* ------------------------------------------------------------------ an apps area that isn't ours (module/shelf.h) */
+static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/* @xscan ours, or @xscan used=N and @xmap with one bit a sector: read only, no question asked */
+static bool xscan(void)
+{
+	uint8_t map[SHELF_MAP];
+	char b[80], *o;
+	uint32_t n;
+
+	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+		return fail("no memory");
+	if (SHELF_Ours()) {
+		MON_Line("@xscan ours");
+		return true;
+	}
+	n = SHELF_Foreign(map);
+	phex(put(b, "@xscan used="), n, 3);
+	MON_Line(b);
+	o = put(b, "@xmap ");
+	for (unsigned i = 0; i < SHELF_MAP; i++)
+		o = phex(o, map[i], 2);
+	MON_Line(b);
+	return true;
+}
+
+/* @xr ADDR base64, 96 bytes a line, lines of them from ADDR: inside the apps area only, read only, so a copy can be kept
+ * before it is erased */
+#define XREAD_LINE 96u
+static bool xread(const char *s)
+{
+	uint32_t a, lines = 1;
+	uint8_t d[XREAD_LINE];
+	char b[12 + XREAD_LINE / 3u * 4u], *o;
+
+	if (!hex(&s, &a))
+		return false;
+	(void)hex(&s, &lines);
+	if (!lines || lines > 16u)
+		lines = lines ? 16u : 1u;
+	if (a < EXTFLASH_APPS_LO || a >= EXTFLASH_APPS_HI)
+		return fail("not in the apps area");
+	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+		return fail("no memory");
+	for (; lines && a < EXTFLASH_APPS_HI; lines--, a += XREAD_LINE) {
+		uint32_t n = EXTFLASH_APPS_HI - a < XREAD_LINE ? EXTFLASH_APPS_HI - a : XREAD_LINE;
+		EXTFLASH_Read(a, d, n);
+		o = phex(put(b, "@xr "), a, 6);
+		*o++ = ' ';
+		for (uint32_t i = 0; i < n; i += 3u) {
+			uint32_t v = (uint32_t)d[i] << 16 | (i + 1u < n ? (uint32_t)d[i + 1u] << 8 : 0) | (i + 2u < n ? d[i + 2u] : 0u);
+			*o++ = B64[v >> 18];
+			*o++ = B64[v >> 12 & 63u];
+			*o++ = i + 1u < n ? B64[v >> 6 & 63u] : '=';
+			*o++ = i + 2u < n ? B64[v & 63u] : '=';
+		}
+		*o = 0;
+		MON_Line(b);
+		SYSTEM_WatchdogClear();
+	}
+	return true;
+}
 
 /* what PC INSTALL lets in without a key: the answer to `ask` was a key's, or this is the cable and
  * an app of the external flash (1), or also the system and apps of the chip (2). Never a deletion. */
@@ -776,6 +844,10 @@ bool UPD_Command(const char *s)
 		look();
 		return true;
 	}
+	if (is(s, "xscan"))
+		return xscan();
+	if (is(s, "xread"))
+		return xread(s + 5);
 	if (is(s, "state")) {
 		MON_Line(UPD_Busy() ? "@up busy" : s_state == ASK || (s_auto && s_state == GO && !s_open) ? "@up ask" : s_state == GO ? "@up go" : s_state == NO ? "@up no" : "@up idle");
 		return true;
@@ -791,13 +863,15 @@ bool UPD_Command(const char *s)
 		s_label[n] = 0;
 		s_want_sys = (uint8_t)v[0];
 		s_want_mods = (uint8_t)v[1];
-		if (s_state == GO && !s_auto && gAppsUptimeMs - s_go_ms <= CONSENT_MS && s_open)
-			return true;                 /* already yes */
+		if (s_state == GO && !s_auto && gAppsUptimeMs - s_go_ms <= CONSENT_MS && s_open && !erasing())
+			return true;                 /* already yes; never for an erase: that is asked on its own screen */
 		s_state = ASK;
 		s_msg = 0;
 		s_notes = s_note_top = 0;
 		s_show = true;
-		s_auto = gUpdAuto && !MON_OnBt() && (!s_want_sys || gUpdAuto >= 2u) && !deleting();
+		if (s_open)                      /* a new question on a screen still up (after FAILED): drawn whole, title too */
+			APP_MonRedraw();
+		s_auto = gUpdAuto && !MON_OnBt() && (!s_want_sys || gUpdAuto >= 2u) && !deleting() && !erasing();
 		if (s_auto) {
 			s_state = GO;
 			s_go_ms = gAppsUptimeMs;
@@ -824,7 +898,7 @@ bool UPD_Command(const char *s)
 				if (!page(MAP_FL(MAP_JOURNAL), h))
 					return fail("flash");
 			}
-			s_msg = "RESTARTING...";
+			s_msg = TR_RESTARTING;
 			s_restart_ms = gAppsUptimeMs ? gAppsUptimeMs : 1u;
 		} else {
 			s_state = IDLE;
@@ -835,7 +909,7 @@ bool UPD_Command(const char *s)
 	if (!allowed())
 		return false;
 	if (!auto_ok(s))
-		return fail("press MENU");
+		return fail(TR_PRESS_MENU_2);
 	if (is(s, "try")) {
 		try_write();
 		return true;
@@ -860,7 +934,7 @@ bool UPD_Command(const char *s)
 		s_len = v[0];
 		s_off = 0;
 		s_kind = T_SYS;
-		s_msg = "SYSTEM";
+		s_msg = TR_SYSTEM;
 		return true;
 	}
 	if (is(s, "mod")) {
@@ -900,7 +974,7 @@ bool UPD_Command(const char *s)
 			return false;
 		s_changed = true;
 		why = SHELF_Remove((uint8_t)v[0]);
-		s_msg = why ? "FAILED" : "DELETED";
+		s_msg = why ? TR_FAILED : TR_DELETED;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -910,7 +984,18 @@ bool UPD_Command(const char *s)
 		why = s_kind == T_SYS ? sys_ready() : s_kind == T_SHELF ? shelf_write() : s_kind == T_XBIG ? xbig_write() : mod_write();
 		s_kind = T_NONE;
 		s_last_ms = gAppsUptimeMs;
-		s_msg = why ? "FAILED" : "OK";
+		s_msg = why ? TR_FAILED : TR_OK;
+		s_reason = why;
+		return why ? fail(why) : true;
+	}
+	if (is(s, "xclear")) {               /* only after MENU on the ERASE screen, never by PC INSTALL */
+		s += 6;
+		if (!hex(&s, &v[0]))
+			return false;
+		if (!erasing() || s_auto)
+			return fail("ask first");
+		why = SHELF_Clear(v[0]);
+		s_msg = why ? TR_FAILED : TR_ERASED;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -920,7 +1005,7 @@ bool UPD_Command(const char *s)
 			return fail("no app there");
 		s_changed = true;
 		why = take_out(v[0]) ? 0 : s_fl;
-		s_msg = why ? "FAILED" : "DELETED";
+		s_msg = why ? TR_FAILED : TR_DELETED;
 		s_reason = why;
 		return why ? fail(why) : true;
 	}
@@ -942,7 +1027,7 @@ static void restart(void)
 #endif
 #else
 bool UPD_Command(const char *s) { (void)s; return false; }
-const char *UPD_Delete(const AppDef_t *app) { (void)app; return "NOT IN THIS BUILD"; }
+const char *UPD_Delete(const AppDef_t *app) { (void)app; return TR_NOT_IN_THIS_BUILD; }
 #define restart() ((void)0)
 #define drop()    (s_kind = T_NONE)
 #endif
@@ -953,7 +1038,18 @@ const char *UPD_Delete(const AppDef_t *app) { (void)app; return "NOT IN THIS BUI
 /* the PC wants to take apps out, and nothing else: its label says so ("DELETE SNAKE", "DELETE APPS") */
 static bool deleting(void)
 {
-	const char *d = "DELETE ", *l = s_label;
+	const char *d = "DELETE ", *l = s_label;    /* the PC's words, not the screen's */
+
+	while (*d)
+		if (*d++ != *l++)
+			return false;
+	return true;
+}
+
+/* the PC wants to erase the apps area: "ERASE APPS AREA" */
+static bool erasing(void)
+{
+	const char *d = "ERASE ", *l = s_label;
 
 	while (*d)
 		if (*d++ != *l++)
@@ -964,14 +1060,14 @@ static bool deleting(void)
 static void draw(bool full)
 {
 	char b[24], *o;
-	bool del = deleting();
+	bool del = deleting(), era = erasing();
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar(del ? "DELETE" : "UPDATE", "");
+		UI_TitleBar(del ? TR_DELETE_2 : era ? TR_ERASE_2 : TR_UPDATE, "");
 	}
 	if (UPD_Busy() || s_msg) {
-		UI_PrintPadded(s_kind ? "RECEIVING" : "", 2, 24, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(s_kind ? TR_RECEIVING : "", 2, 24, COLOR_TEXT, COLOR_BG, 21);
 		UI_PrintPadded(s_msg ? s_msg : "", 2, 38, COLOR_INFO, COLOR_BG, 21);
 		if (s_kind && s_len) {
 			uint32_t pc = s_off * 100u / s_len;
@@ -984,33 +1080,45 @@ static void draw(bool full)
 		}
 		if (s_reason && !s_kind)
 			UI_PrintPadded(s_reason, 2, 80, COLOR_WARN, COLOR_BG, 21);
-		UI_PrintPadded("KEEP THE LINK AND", 2, 96, COLOR_DIM, COLOR_BG, 21);
-		UI_PrintPadded("THE RADIO ON", 2, 106, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded(TR_KEEP_THE_LINK_AND, 2, 96, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded(TR_THE_RADIO_ON, 2, 106, COLOR_DIM, COLOR_BG, 21);
 		return;
 	}
 	if (s_state == GO) {
-		UI_PrintPadded("WAITING FOR THE PC", 2, 24, COLOR_TEXT, COLOR_BG, 21);
-		UI_PrintPadded("EXIT   CANCEL", 2, 118, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded(TR_WAITING_FOR_THE_PC, 2, 24, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(TR_EXIT_CANCEL, 2, 118, COLOR_DIM, COLOR_BG, 21);
 		return;
 	}
-	UI_PrintPadded(!del ? "UPDATE AVAILABLE" : s_want_mods > 1u ? "DELETE THESE APPS?" : "DELETE THIS APP?", 2, 15, COLOR_WARN, COLOR_BG, 21);
+	if (era) {                               /* the warning is the radio's own, whatever the PC says under it */
+		UI_PrintPadded(TR_ERASE_OLD_DATA_FROM, 2, 15, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded(TR_ANOTHER_FIRMWARE, 2, 26, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded(TR_IT_IS_GONE_FOR_GOOD, 2, 36, COLOR_TEXT, COLOR_BG, 21);
+		for (unsigned r = 0; r < NOTE_SHOWN; r++)
+			UI_PrintPadded(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2, (uint8_t)(49u + 10u * r), COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded(TR_MENU_ERASE, 2, 107, COLOR_WARN, COLOR_BG, 14);
+		UI_PrintPadded(TR_EXIT_KEEP, 2, 117, COLOR_TEXT, COLOR_BG, 14);
+		UI_PrintPadded(s_note_top ? TR_UP : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
+		UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? TR_DOWN : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
+		return;
+	}
+	UI_PrintPadded(!del ? TR_UPDATE_AVAILABLE : s_want_mods > 1u ? TR_DELETE_THESE_APPS : TR_DELETE_THIS_APP, 2, 15, COLOR_WARN, COLOR_BG, 21);
 	UI_PrintPadded(del ? s_label + 7 : s_label, 2, 26, COLOR_TEXT, COLOR_BG, 21);
 	o = b;
-	for (const char *q = s_want_sys ? s_want_mods ? "SYSTEM + " : "SYSTEM" : ""; *q; )
+	for (const char *q = s_want_sys ? s_want_mods ? TR_SYSTEM_2 : TR_SYSTEM : ""; *q; )
 		*o++ = *q++;
 	if (s_want_mods && (!del || s_want_mods > 1u)) {
 		o = APPS_PutInt(o, s_want_mods);
-		for (const char *q = s_want_mods == 1u ? " APP" : " APPS"; *q; )
+		for (const char *q = s_want_mods == 1u ? TR_APP : TR_APPS_2; *q; )
 			*o++ = *q++;
 	}
 	*o = 0;
 	UI_PrintPadded(b, 2, 36, COLOR_INFO, COLOR_BG, 21);
 	for (unsigned r = 0; r < NOTE_SHOWN; r++)
 		UI_PrintPadded(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2, (uint8_t)(49u + 10u * r), COLOR_TEXT, COLOR_BG, 21);
-	UI_PrintPadded(del ? "MENU DELETE" : "MENU INSTALL", 2, 107, COLOR_TEXT, COLOR_BG, 14);
-	UI_PrintPadded(del ? "EXIT KEEP" : "EXIT LATER", 2, 117, COLOR_TEXT, COLOR_BG, 14);
-	UI_PrintPadded(s_note_top ? "UP" : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
-	UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? "DOWN" : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
+	UI_PrintPadded(del ? TR_MENU_DELETE : TR_MENU_INSTALL, 2, 107, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(del ? TR_EXIT_KEEP : TR_EXIT_LATER, 2, 117, COLOR_TEXT, COLOR_BG, 14);
+	UI_PrintPadded(s_note_top ? TR_UP : "", 98, 107, COLOR_DIM, COLOR_BG, 5);
+	UI_PrintPadded(s_notes > s_note_top + NOTE_SHOWN ? TR_DOWN : "", 98, 117, COLOR_DIM, COLOR_BG, 5);
 }
 
 static void enter(void)
@@ -1064,7 +1172,7 @@ static AppsResult_t tick(bool full)
 	}
 	if (s_kind != T_NONE && gAppsUptimeMs - s_last_ms > SILENT_MS) {
 		drop();
-		s_msg = "LINK LOST";
+		s_msg = TR_LINK_LOST;
 	}
 	if (!s_show || (s_state != ASK && !s_restart_ms && gAppsUptimeMs - s_last_ms > 120000u))
 		return APPS_EXIT;
@@ -1076,4 +1184,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
-	"MENU    YES\nEXIT    LATER\nUP/DOWN WHAT IS NEW\nTHE PC OR PHONE SENDS\nTHE UPDATE; THE RADIO\nRESTARTS AT THE END.", 0 };
+	TR_MENU_YES_EXIT_LATER_UP_DOWN, 0 };

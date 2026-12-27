@@ -17,6 +17,13 @@
 #define COL_OFFSET 32 /* MADCTL 0xA8 puts the 128 visible columns at 32..159 */
 #define BUF_LEN    512u
 
+#ifndef CORE_BUILD
+static bool s_hold, s_sleeping;          /* no bytes to the panel: held (backlight off) or in sleep mode */
+#define MUTE (s_hold || s_sleeping)
+#else
+#define MUTE 0                           /* the core's screen is always sent */
+#endif
+
 static uint8_t  s_buf[2][BUF_LEN] __attribute__((aligned(4)));
 static uint8_t  s_cur;                   /* the buffer being filled */
 static uint16_t s_n;                     /* bytes in it */
@@ -79,6 +86,8 @@ static void LCD_Command(uint8_t cmd)
 {
 	static uint8_t c;
 
+	if (MUTE)
+		return;
 	drain();
 	GPIO_ClearBit(PIN_LCD_CS);
 	LCD_SetDC(false);
@@ -90,6 +99,8 @@ static void LCD_Command(uint8_t cmd)
 
 static void LCD_Data(const uint8_t *data, uint8_t len)
 {
+	if (MUTE)
+		return;
 	drain();
 	GPIO_ClearBit(PIN_LCD_CS);
 	LCD_SetDC(true);
@@ -116,6 +127,13 @@ void ST7735S_KeepDark(bool on)
  * which needs 120 ms before the next command (ST7735S datasheet), then DISPON. */
 void ST7735S_Sleep(bool on)
 {
+#ifndef CORE_BUILD
+	bool hold = s_hold;
+
+	if (on == s_sleeping)
+		return;
+	s_hold = s_sleeping = false;             /* these commands must reach the panel */
+#endif
 	if (on) {
 		LCD_Command(0x28);                              /* DISPOFF */
 		LCD_Command(0x10);                              /* SLPIN */
@@ -124,7 +142,25 @@ void ST7735S_Sleep(bool on)
 		SYSTEM_DelayMs(120);
 		LCD_Command(0x29);                              /* DISPON */
 	}
+#ifndef CORE_BUILD
+	s_hold = hold;
+	s_sleeping = on;
+#endif
 }
+
+#ifndef CORE_BUILD
+void ST7735S_Hold(bool on)
+{
+	if (on == s_hold)
+		return;
+	if (on)
+		drain();                             /* what is being sent goes out first */
+	s_hold = on;
+	s_n = 0;
+}
+
+bool ST7735S_Held(void) { return MUTE; }
+#endif
 
 void ST7735S_Init(void)
 {
@@ -186,6 +222,10 @@ void ST7735S_SetWindow(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 	if (gPicOn)
 		PIC_Window(x, y, w, h);
 #endif
+	if (MUTE) {
+		s_n = 0;
+		return;
+	}
 	caset[0] = 0; caset[1] = (uint8_t)(COL_OFFSET + x); caset[2] = 0; caset[3] = (uint8_t)(COL_OFFSET + x + w - 1);
 	raset[0] = 0; raset[1] = y; raset[2] = 0; raset[3] = (uint8_t)(y + h - 1);
 	LCD_Command(0x2A);
@@ -206,6 +246,8 @@ void ST7735S_PushPixel(uint16_t color)
 	if (gPicOn)
 		PIC_Push(color);
 #endif
+	if (MUTE)
+		return;
 	b[s_n++] = (uint8_t)(color >> 8);
 	b[s_n++] = (uint8_t)color;
 	if (s_n >= BUF_LEN)
@@ -214,6 +256,8 @@ void ST7735S_PushPixel(uint16_t color)
 
 void ST7735S_End(void)
 {
+	if (MUTE)
+		return;
 	drain();
 	GPIO_SetBit(PIN_LCD_CS);
 }
@@ -230,6 +274,8 @@ void ST7735S_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color
 #endif
 
 	ST7735S_SetWindow(x, y, w, h);
+	if (MUTE)
+		return;
 	SPI1_Wait();                             /* the buffer below may still be going out */
 	b = s_buf[s_cur];
 	for (uint32_t i = 0; i < BUF_LEN && i < n; i += 2) {
