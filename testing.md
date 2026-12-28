@@ -1043,6 +1043,8 @@ transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.m
 - [ ] Compare the [RX TUNER](docs/AUDIO-PROFILES.md) presets on a weak FM signal and near a strong adjacent signal. Check narrow and wide, SQL 0, both bands, dual watch and return from AM. Record intelligibility or SINAD at the same input level.
 - [ ] Try fixed gain and AFC in CUSTOM. Save, exit, change channel and restart. Verify the saved selection and verify that an unsaved preview is discarded.
 - [ ] Check that another app can run in the background. Restore each profile with 1 and MENU. Check the original sound after restart.
+- [ ] With an RX EQ and RX TUNER profile saved, set MODULATION to DMR or P25: it decodes as well as without the profiles. Back on FM the profile is heard again.
+- [ ] TX LIGHT OFF, transmit for 10 s and let go: the screen comes back with the picture on it, without a white flash.
 
 ## Update window (web pages)
 

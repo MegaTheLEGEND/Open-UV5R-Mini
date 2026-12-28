@@ -1233,10 +1233,10 @@ static const SetItem_t SET_ITEMS[] = {
 	CHOICES(TR_AWAKE_LED,  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
 	CHOICES(TR_SKIP_TIME,  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
 	CHOICES(TR_BRIGHTNESS, &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
-	CHOICES("TX LIGHT",   &s_tx_light,        BACKLIGHT_LEVELS + 1, L_TX_LIGHT),
+	CHOICES(TR_TX_LIGHT,   &s_tx_light,        BACKLIGHT_LEVELS + 1, L_TX_LIGHT),
 	SQL_ROW(1), SQL_ROW(2), SQL_ROW(3), SQL_ROW(4), SQL_ROW(5),
 	SQL_ROW(6), SQL_ROW(7), SQL_ROW(8), SQL_ROW(9),
-	NUMBER("SQL GAP", &gSqlLevels.gap, SQL_GAPS, 1, 0, " DB", SET_GAP),
+	NUMBER(TR_SQL_GAP, &gSqlLevels.gap, SQL_GAPS, 1, 0, " DB", SET_GAP),
 };
 #undef SQL_ROW
 #undef NUMBER
@@ -1320,7 +1320,7 @@ static const Section_t SECTIONS[] = {
 	{ TR_BLUETOOTH, 0, 0, 1 },
 	{ TR_SYSTEM,   SEC_SYS,  sizeof SEC_SYS, 0 },     /* the hidden items are at its end */
 	{ TR_BUTTON_MAP, SEC_KEYS, sizeof SEC_KEYS, 0 },  /* a page of SYSTEM's, not on the first one */
-	{ "SQL LEVELS", SEC_SQL, sizeof SEC_SQL, 0 },   /* a page of CHANNEL */
+	{ TR_SQL_LEVELS, SEC_SQL, sizeof SEC_SQL, 0 },   /* a page of CHANNEL */
 };
 #define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
 #define SEC_CHANNEL 0
@@ -1397,7 +1397,7 @@ static const char *menu_name(int i)
 	case M_ABOUT:   return TR_ABOUT;
 	case M_TASKS:   return TR_TASK_MANAGER;
 	case M_BTNMAP:  return TR_BUTTON_MAP;
-	case M_LEVELS:  return "SQL LEVELS";
+	case M_LEVELS:  return TR_SQL_LEVELS;
 	case M_REGION:  return TR_REGION;
 	case M_TXLOCK:  return TR_TX_LOCK;
 	case M_PCINST:  return TR_PC_INSTALL;
@@ -1538,7 +1538,7 @@ static const char *set_label(const SetItem_t *it, uint8_t v, char *b)
 		p = b;
 		if (it->style == SET_SQL) {
 			if (!v)
-				return "AUTO";
+				return TR_AUTO;
 			*p++ = '-';
 			half = 320u - (SQL_MIN_RAW + v - 1u);
 		}
@@ -2179,7 +2179,7 @@ static void draw_menu(void)
 {
 	UiMenu_t m;
 	char b[14];
-	char detail[20];
+	char detail[24];
 	char rng[SEC_TOP][8];                /* 48 bytes on the stack, once per draw: .data and .bss fill the RAM region to its end (__bss_end = 0x22000) */
 	char *p;
 
@@ -2217,7 +2217,7 @@ static void draw_menu(void)
 	} else {
 		const Section_t *sec = &SECTIONS[s_menu_sec];
 		int first = sec_first_num(s_menu_sec);
-		m.title = s_menu_sec == SEC_LEVELS ? "SQL" : sec->name;
+		m.title = s_menu_sec == SEC_LEVELS ? TR_SQL : sec->name;
 		m.count = (uint8_t)sec_len(s_menu_sec);
 		m.sel = (uint8_t)sec_row(s_menu_sec, s_menu_sel);
 		m.top = UI_MenuTop(m.sel);
@@ -2229,10 +2229,13 @@ static void draw_menu(void)
 		}
 		m.value = menu_value(s_menu_sel, b);
 		if (s_menu_sec == SEC_LEVELS)
-			m.note = s_menu_sel == M_SQL_GAP ? "MANUAL LEVELS ONLY" : s_menu_edit ? "0 AUTO  1-3 PRESETS" : "ALL CHANNELS";
+			m.note = s_menu_sel == M_SQL_GAP ? TR_MANUAL_LEVELS_ONLY : s_menu_edit ? TR_SQL_PRESETS : TR_ALL_CHANNELS;
 		if (s_menu_sel == M_SQL && SQL_Manual(gVfo.squelch)) {
-			copy_text(detail, "CUSTOM ", 8);
-			set_value(&SET_ITEMS[M_SQL_FIRST - M_SET0 + gVfo.squelch - 1], detail + 7);
+			p = detail;
+			for (const char *q = TR_CUSTOM; *q && p < detail + 9; )
+				*p++ = *q++;
+			*p++ = ' ';
+			set_value(&SET_ITEMS[M_SQL_FIRST - M_SET0 + gVfo.squelch - 1], p);
 			m.note = detail;
 		}
 		if (s_menu_sel >= M_APP0 && menu_app(s_menu_sel)) {   /* the version, small */
@@ -3593,6 +3596,8 @@ static void mode_stop(void)
 		APP_BackgroundEnd();
 	if (s_bg_mode)
 		s_bg_again = 0;                  /* not started again as an app */
+	if (s_bg_mode && VOICE_Hold(false) && !s_app)
+		RADIO_Apply();                   /* the RX EQ and RX TUNER profiles again (nothing while transmitting; an app has the receiver) */
 	s_bg_mode = false;
 	s_mode_run = 0;
 }
@@ -3647,6 +3652,7 @@ static void mode_tick(void)
 	gAppMode = gVfo.freq;
 	gAppModeIdx = want >> 8;
 	s_bg_mode = true;
+	VOICE_Hold(true);
 	MODULES_Open(a);
 	APPDATA_Open(a);                     /* its settings (app/appdata.h) */
 	a->enter();
@@ -3657,6 +3663,8 @@ static void mode_tick(void)
 		s_mode_freq = gVfo.freq;
 		s_mode_why = 0;
 	} else {
+		if (VOICE_Hold(false))
+			RADIO_Apply();
 		s_bg_mode = false;
 		mode_why(TR_MODE_DID_NOT_START);
 	}

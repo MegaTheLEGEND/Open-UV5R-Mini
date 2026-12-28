@@ -22,7 +22,7 @@ static const uint16_t treble[] = {0xFA02,0xF50B,0xE61C,0xDF22,0xD42D,0xCC35};
 
 static VoiceProfiles profiles;
 static TuneUndo tuning;
-static bool tuned;
+static bool tuned, held;
 static struct { uint16_t prior, mask; uint8_t reg; } undo[8];
 static unsigned used;
 
@@ -89,6 +89,14 @@ void VOICE_Off(void)
 	tuned = false;
 }
 
+bool VOICE_Hold(bool on)
+{
+	if (on && !held && (tuned || used))
+		VOICE_Off();
+	held = on;
+	return profiles.rx.preset || profiles.tuner.preset;
+}
+
 static bool trim(bool tx, int delta, uint16_t chip)
 {
 	if (!delta)
@@ -140,7 +148,7 @@ static bool known(uint16_t chip) { return chip == 0x4819 || chip == 0x4829; }
 
 void VOICE_Receive(void)
 {
-	if (!profiles.rx.preset && !profiles.tuner.preset)
+	if (held || (!profiles.rx.preset && !profiles.tuner.preset))
 		return;
 	uint16_t chip = BK4819_ReadRegister(0);
 	if (!known(chip))

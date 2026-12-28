@@ -145,7 +145,11 @@ void BACKLIGHT_FadeOut(void)
 }
 
 bool BACKLIGHT_Fading(void) { return s_fade != 0u; }
-bool BACKLIGHT_Dark(void) { return s_fade == 0u && !lit(); }
+/* Blanked by TX LIGHT only is not dark: the panel stays awake and drawn, so it is right when PTT is let go. */
+bool BACKLIGHT_Dark(void)
+{
+	return s_fade == 0u && !lit() && !(s_requested && s_tx_limit == BACKLIGHT_LEVELS);
+}
 
 void BACKLIGHT_Refresh(uint16_t ms)
 {

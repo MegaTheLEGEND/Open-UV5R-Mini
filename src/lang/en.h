@@ -1451,3 +1451,30 @@
 #ifndef TR_PRESS_MENU_2
 #define TR_PRESS_MENU_2 "press MENU" /* max 21 */
 #endif
+#ifndef TR_TX_LIGHT
+#define TR_TX_LIGHT "TX LIGHT" /* max 17 */
+#endif
+#ifndef TR_SQL_LEVELS
+#define TR_SQL_LEVELS "SQL LEVELS" /* max 17 */
+#endif
+#ifndef TR_SQL_GAP
+#define TR_SQL_GAP "SQL GAP" /* max 17 */
+#endif
+#ifndef TR_SQL
+#define TR_SQL "SQL" /* max 9 */
+#endif
+#ifndef TR_AUTO
+#define TR_AUTO "AUTO" /* max 9 */
+#endif
+#ifndef TR_CUSTOM
+#define TR_CUSTOM "CUSTOM" /* max 9 */
+#endif
+#ifndef TR_MANUAL_LEVELS_ONLY
+#define TR_MANUAL_LEVELS_ONLY "MANUAL LEVELS ONLY" /* max 21 */
+#endif
+#ifndef TR_SQL_PRESETS
+#define TR_SQL_PRESETS "0 AUTO  1-3 PRESETS" /* max 21 */
+#endif
+#ifndef TR_ALL_CHANNELS
+#define TR_ALL_CHANNELS "ALL CHANNELS" /* max 21 */
+#endif

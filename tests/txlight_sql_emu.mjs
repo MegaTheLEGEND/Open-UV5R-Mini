@@ -23,6 +23,7 @@ class Radio extends LineLink {
     createInterface({ input: this.p.stdout }).on('line', l => {
       assert(!l.includes('EXT WRITE OUTSIDE'), l);
       if (l.startsWith('#voice ')) this.sent = true;
+      if (l.startsWith('#panel ')) this.slept = Number(l.slice(7));
       if (l.startsWith('#ptt-light ')) this.held = l.split(' ').slice(1).map(x => parseInt(x, 16));
       if (l.startsWith('#lcd ') && !l.endsWith(' same')) this.pic = l.split(' ')[2];
       if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
@@ -136,6 +137,10 @@ try {
     await r.set('TX LIGHT', k);
     await r.transmit('a', pct, 100);
   }
+  // TX LIGHT OFF is not a dark screen: the panel stays awake, or it would light up asleep when PTT is let go (needs --lcd).
+  const slept = r.slept;
+  await r.transmit('a', 0, 100, 6500);
+  assert.equal(r.slept, slept, 'the panel was put to sleep while transmitting');
   await r.set('TX LIGHT', 1);
   await r.set('BRIGHTNESS', 3);
   await r.transmit('b', 10, 10);

@@ -897,7 +897,8 @@ for closing. A count is nominally 0.5 dB from -160 dBm. At -118.5 dBm and a 3 dB
 is `534D`. The radio applies RX TUNER's SQL TRIM only to automatic levels during normal FM
 reception. The table lives at external `0xA960` in Open's settings area. Bytes 29 and 30 of
 `0xA900` store the TX light limit and its marker. The backlight uses PB7 for full or off
-and Timer 0 for dimming. The LCD continues drawing while blanked.
+and Timer 0 for dimming. The LCD continues drawing while blanked for TX, and
+the panel is not put to sleep.
 
 **Receive and transmit set-up** (emulated on three radios' calibration and made-up calibration; the stock V0.04 app
 against V0.27 after the init). NRFB writes V0.04's, NRF keeps V0.27's:

@@ -183,6 +183,8 @@ def main():
                 # Last sample with PTT still held. UART is unavailable during TX.
                 regs = (0x1E5040, 0x1E0400, 0x1E040C, 0x1E511C)
                 print('#ptt-light ' + ' '.join('%x' % p.regs.get(addr, 0) for addr in regs), flush=True)
+                if a.lcd:                        # how often the panel was put to sleep (SLPIN) so far
+                    print('#panel %d' % m.lcd.cmds['10'], flush=True)
             ptt[0] = ptt[1] = 0
         return ptt[0]
     p.read_hooks[0x1E5004] = lambda base: 0xFFFF & ~ptt_now()

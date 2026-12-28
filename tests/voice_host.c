@@ -73,6 +73,18 @@ int main(void)
 		assert(rf[0x28] == 0x0B40 && rf[0x29] == 0x6A00 && rf[0x31] == 0x010A);
 		restored();
 	}
+	/* a mode of an app has the received audio: nothing on the receiver, the microphone's profile as ever */
+	VOICE_Receive();
+	assert(VOICE_Hold(true) && !memcmp(rf, base, sizeof rf));
+	VOICE_Receive();
+	assert(!memcmp(rf, base, sizeof rf) && VOICE_FadeTicks() == 10);
+	VOICE_Transmit();
+	assert(rf[0x7D] == 0xE914);
+	restored();
+	assert(VOICE_Hold(false));
+	VOICE_Receive();
+	assert(rf[0x48] == 0xB15F);
+	restored();
 	gSqlLevels.open[0] = 17;
 	VOICE_Receive();
 	uint8_t open = 76, close = 70;

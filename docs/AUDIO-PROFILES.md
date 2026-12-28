@@ -115,6 +115,9 @@ and `RX TUNER`. A renamed editor is ignored. Any app with a matching name is tre
 as that editor. Two matches disable that profile. The record key, length, CRC, preset
 and parameter ranges must still pass validation.
 
+While an app runs as a mode from MODULATION (DMR, P25, APRS and the like), RX EQ and RX TUNER are off, because the app
+reads the received audio. They return when the mode ends. MIC EQ is not affected.
+
 The system loads the records into RAM at startup and when an editor opens or closes.
 The radio needs these values after the editor exits, including on retune and at the
 start of voice TX. This leaves the background app slot free and avoids reading flash
