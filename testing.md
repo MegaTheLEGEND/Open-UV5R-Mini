@@ -1044,6 +1044,7 @@ transmitter. Try with a second radio listening. Emulator: `node tests/tone_emu.m
 - [ ] Try fixed gain and AFC in CUSTOM. Save, exit, change channel and restart. Verify the saved selection and verify that an unsaved preview is discarded.
 - [ ] Check that another app can run in the background. Restore each profile with 1 and MENU. Check the original sound after restart.
 - [ ] With an RX EQ and RX TUNER profile saved, set MODULATION to DMR or P25: it decodes as well as without the profiles. Back on FM the profile is heard again.
+- [ ] Without any profile: listen to an FM station, set MODULATION to DMR for a while, back to FM: it sounds the same as before.
 - [ ] TX LIGHT OFF, transmit for 10 s and let go: the screen comes back with the picture on it, without a white flash.
 
 ## Update window (web pages)

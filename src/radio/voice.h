@@ -17,7 +17,7 @@ typedef struct { MicRecord mic; RxRecord rx; TuneRecord tuner; } VoiceProfiles;
 void VOICE_Load(const VoiceProfiles *p);
 void VOICE_Off(void);
 /* A mode of an app (MODULATION: DMR, APRS, ...) reads the received audio: no RX profile while it runs. True: one is set,
- * so RADIO_Apply() is needed when the mode ends. */
+ * so RADIO_Apply() is needed when the mode ends. The receive filters (REG_2B bits 8-10) are put back as they were. */
 bool VOICE_Hold(bool on);
 void VOICE_Receive(void);
 void VOICE_Transmit(void);

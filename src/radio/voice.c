@@ -91,8 +91,16 @@ void VOICE_Off(void)
 
 bool VOICE_Hold(bool on)
 {
-	if (on && !held && (tuned || used))
+	static uint16_t filters;
+
+	if (on && !held) {
 		VOICE_Off();
+		filters = BK4819_ReadRegister(0x2B) & 0x0700u;
+	} else if (!on && held) {            /* the voice modes leave the receive filters off, and RADIO_Apply does not set them */
+		uint16_t r = BK4819_ReadRegister(0x2B);
+		if ((r & 0x0700u) != filters)
+			BK4819_WriteRegister(0x2B, (uint16_t)((r & ~0x0700u) | filters));
+	}
 	held = on;
 	return profiles.rx.preset || profiles.tuner.preset;
 }

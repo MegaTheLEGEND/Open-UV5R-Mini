@@ -81,7 +81,12 @@ int main(void)
 	VOICE_Transmit();
 	assert(rf[0x7D] == 0xE914);
 	restored();
+	rf[0x2B] ^= 0x0201;                  /* the mode turned a receive filter off; bit 0 is transmit's, not touched */
+	base[0x2B] ^= 1;
 	assert(VOICE_Hold(false));
+	assert(rf[0x2B] == base[0x2B]);
+	rf[0x2B] ^= 1;
+	base[0x2B] ^= 1;
 	VOICE_Receive();
 	assert(rf[0x48] == 0xB15F);
 	restored();
