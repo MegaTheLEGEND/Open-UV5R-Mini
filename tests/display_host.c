@@ -13,6 +13,7 @@
 
 StockSettings_t gStock;
 static uint8_t s_entry_len, s_display[2];
+static bool s_sql_dirty;
 static bool scanning, holding;
 static RadioState_t state = RADIO_RX;
 static bool SCAN_Active(void) { return scanning; }

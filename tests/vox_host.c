@@ -25,7 +25,7 @@ static bool s_vox_tx;                    /* app.c keeps it in .ram2 */
 
 static bool SCAN_Active(void) { return scanning; }
 static RadioState_t RADIO_State(void) { return state; }
-static bool RADIO_StartTx(void) { if (state == RADIO_TX) return false; state = RADIO_TX; starts++; return true; }
+static bool RADIO_StartVoice(void) { if (state == RADIO_TX) return false; state = RADIO_TX; starts++; return true; }
 static void RADIO_EndTx(void) { if (state == RADIO_TX) ends++; state = RADIO_RX; }
 static uint16_t ADC_Read(int ch, int n) { (void)ch; (void)n; return (uint16_t)(mic << 2); }
 static bool UPD_Busy(void) { return false; }

@@ -2,6 +2,8 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-28T10:20:00Z', text: 'Keep MIC EQ, RX EQ and RX TUNER settings after restart' },
+  { at: '2026-12-28T10:20:00Z', text: 'TX LIGHT and custom thresholds for squelch levels 1 to 9' },
   { at: '2026-12-28T09:40:00Z', text: 'Channels page: set DMR, P25 and other app modes' },
   { at: '2026-12-28T09:30:00Z', text: 'Turkish screens: Screen language in Radio options' },
   { at: '2026-12-28T06:53:00Z', text: 'SINGLE VFO: both PTTs transmit on the side you see' },
