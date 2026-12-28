@@ -128,9 +128,9 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 
 /* build output */
 .slot { margin: .4rem 0 .8rem; }
-.slot-bar { height: .5rem; background: var(--rule); border-radius: 2px; overflow: hidden; max-width: 28rem; }
-.slot-bar span { display: block; height: 100%; background: var(--accent); width: 0; }
-.slot p { margin: .3rem 0 0; font-variant-numeric: tabular-nums; }
+.slot-bar { height: .5rem; background: var(--rule); border-radius: 2px; overflow: hidden; max-width: 12rem; }
+.slot-bar span { display: block; height: 100%; background: var(--muted); width: 0; }   /* not the accent: it is no progress bar */
+.slot p { margin: 0 0 .3rem; font-variant-numeric: tabular-nums; }
 details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
 .log { background: var(--surface); border: 1px solid var(--rule); border-radius: 3px; padding: .6rem .7rem;
   max-height: 15rem; overflow: auto; white-space: pre-wrap; font-size: .78rem; line-height: 1.45; margin: .5rem 0; }

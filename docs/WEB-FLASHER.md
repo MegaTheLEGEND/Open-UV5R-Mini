@@ -138,6 +138,10 @@ CHIRP, `uv5r_flasher.py`): close it first.
   priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start with data saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
+- **Modes of apps in the CPS** (`lib/modes.js`): Modulation/Mode offers the modes of the apps in the connected radio. A channel
+  holds an app's number, which differs from radio to radio, so a backup also names the modes (`modes`) and the page turns
+  them into this radio's numbers. A mode whose app is missing stays on the channel under the number the installer
+  (`shelfId` in `lib/userapp.js`) will give that app; until then the channel plays FM.
 - **The CPS, the Channels tab** (`remote.html#channels`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
   the VFOs and files. It uses the page's one connection at the top: for a read or a write it borrows the cable's raw bytes
   (115200, the protocol of `src/app/program.c`), or the Bluetooth link, and gives them back after, and until then nothing else sends: the

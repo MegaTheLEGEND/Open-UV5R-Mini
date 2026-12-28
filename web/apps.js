@@ -8,13 +8,14 @@ import { prefetchToolchain } from './lib/build.js';
 import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
-import { roomOf, verText, systemOf, sectorSum, headOf } from './lib/patch.js';
+import { roomOf, verText, systemOf, sectorSum, headOf, modulesOf } from './lib/patch.js';
 import { loadOurs, newerOurs, ourRows, withSource, entry, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
 import { buildOwn, withApp } from './lib/ownbuild.js';
 import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { working } from './lib/working.js';
+import { idOf, modeOf, modesOf } from './lib/userapp.js';
 import { isApp, renderSwitches } from './lib/switches.js';
 import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, holdBack, install, commitOf, scanArea, clearArea } from './lib/updater.js';
 
@@ -49,6 +50,19 @@ export const updating = () => busy;
 document.addEventListener('repos-changed', () => render());
 export const radioApps = () => have?.all || null;
 export const radioHave = () => have;
+// every app the page knows that offers modes for MODULATION (the CPS, lib/modes.js): ours, then the added repositories'
+let modeList = null, modeFrom = '';
+export const modeApps = () => { const last = kept('uv5r-mode-ids'); return appModes().map(k => ({ ...k, last: last[k.app] || 0 })); };
+function appModes() {
+  const all = [...ours, ...added().map(a => (a.all.find(o => o.key === chosenSource(a.name)) || a.all[0]).app)];
+  const from = all.map(a => a.name + (a.sum || a.code.length)).join();
+  if (modeList && from === modeFrom) return modeList;
+  modeFrom = from; modeList = [];
+  for (const a of all) try {
+    if (modeOf(a.code) && !modeList.some(m => m.app === a.name)) modeList.push({ app: a.name, modes: modesOf(a.code) || [a.name.slice(0, 12)], own: idOf(a.code) });
+  } catch { /* its APP_MODES is wrong: it would not build either */ }
+  return modeList;
+}
 export const ourNames = () => ours.map(a => a.name);
 export const marketVersion = () => {       // the newest of the site's that the connected radio can run apps of
   const fits = v => !have || (v.api >>> 16 === have.api >>> 16 && (v.api & 0xFFFF) <= (have.api & 0xFFFF));
@@ -100,7 +114,7 @@ async function getApps(list, gone = []) {
   if (now.shelf) now.shelf = { ...now.shelf, free: now.shelf.of - now.ext.reduce((a, m) => a + m.sectors, 0) };
   const out = [];
   for (const x of list) {
-    if (!x.ours) { out.push(await fetchApp(BASE, version.sha, x.app)); continue; }
+    if (!x.ours) { out.push(x.app.id === 0 && await fmTx() ? modulesOf(await buildSystem(version.sha)).find(m => m.id === 0) : await fetchApp(BASE, version.sha, x.app)); continue; }
     const v = shelfVersion(market, have);
     let m = x.theirs ? null : await fetchOurs(BASE, v, x, now);   // someone else's is always built here
     if (!m) {
@@ -112,6 +126,8 @@ async function getApps(list, gone = []) {
   }
   return out;
 }
+// FM RADIO of a system built with FM transmit: the site's copy has none (issue 259), so it is built here
+async function fmTx() { return !own && !!+((await radioSwitches(await loadVersion(BASE, index, version.sha, log))).sw.ENABLE_APP_FMTX || 0); }
 const sentKey = x => `${x.app.id}:${x.app.crc}`;
 const sentBefore = () => { try { return JSON.parse(localStorage.getItem('uv5r-sent') || '[]'); } catch { return []; } };
 let held = new Set();                    // app ids that wait for the restart (holdBack): not sent yet
@@ -637,9 +653,12 @@ const updateSystem = (chosen = null) => run(async () => {
   const image = await buildSystem(undefined, chosen), c = compare(have, image), p = pending();
   const site = !own && version?.sha === p.sha;          // the apps come as the site has them, so nothing is left to update after
   const ups = site ? apps().filter(x => x.mod && (x.state === 'update' || (x.state === 'old' && !x.ours))) : [];
-  const n = site ? ups.length : c.changed.length;
+  // FM RADIO comes from the image when transmit is in it or goes out of it (Radio options): its version is the same then
+  const fm = site && c.changed.find(m => m.id === 0), tx = fm && (await fmTx() || !!+(chosen?.ENABLE_APP_FMTX || 0));
+  if (tx) ups.splice(0, ups.length, ...ups.filter(x => x.app.id !== 0));
+  const n = site ? ups.length + (tx ? 1 : 0) : c.changed.length;
   if (!c.system && !n) { msg('The radio has exactly this already.', 'good'); return; }
-  const mods = site ? await getApps(ups) : null;
+  const mods = site ? [...await getApps(ups), ...(tx ? [fm] : [])] : null;
   await menu(c.system, n, c.head.build.slice(0, 20), own ? [] : newsOf({ ...p, system: c.system, ups }));
   await sendSystem(image, mods);
   remember1(ups);
@@ -772,6 +791,9 @@ export async function connected(l, restarted) {
   }
   if (link !== l) return;
   have.sha = here()?.sha;                 // for a version the market has no built apps of
+  // the numbers apps with modes have here: one deleted and installed again gets its own back, and channels keep their mode
+  have.last = kept('uv5r-mode-ids');
+  for (const m of have.ext) if (have.last[m.name] !== m.id && appModes().some(k => k.app === m.name)) keep('uv5r-mode-ids', m.name, have.last[m.name] = m.id);
   if (have.layout < GOOD_LAYOUT) {
     have = null;
     msg('This build writes apps to the wrong place. Flash the newest build by cable once.', 'bad');

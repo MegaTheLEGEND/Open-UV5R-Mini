@@ -49,10 +49,14 @@ static struct { uint32_t f; const int16_t *x; uint32_t n; } sig[8];
 static WireTap_t wtap; uint32_t pcm_samples; char rows[10][48];
 void MON_Line(const char *s) { puts(s); }
 void RADIO_ProbeBegin(void) {} void RADIO_ProbeEnd(void) { tuned = 0; } void RADIO_Apply(void) {}
-void RADIO_ProbeListen(uint32_t f) { tuned = f; }
+void RADIO_ProbeListen(uint32_t f) { if (f) tuned = f; }
 static int here(void) { for (unsigned i = 0; i < nsig; i++) if (sig[i].f == tuned) return (int)i; return -1; }
 uint16_t BK4819_ReadRegister(uint8_t r) { if (r == 0x67) return here() >= 0 ? 160 : 40; return regs[r & 127]; }
 void BK4819_WriteRegister(uint8_t r, uint16_t v) { regs[r & 127] = v; }
+bool WIRE_On(void) { return true; }
+RadioState_t RADIO_State(void) { return RADIO_RX; }
+const void *SYS_Feature(uint16_t id, uint16_t rev) { (void)id; (void)rev; return 0; }
+void EXTFLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { (void)a; memset(b, 0xFF, n); }
 bool WIRE_Start(WireTap_t t) { wtap = t; return true; } void WIRE_Stop(void) { wtap = 0; }
 uint32_t SYSTEM_Raw(void) { return T; } uint32_t SYSTEM_TicksPerSec(void) { return 24000; } void SYSTEM_WatchdogClear(void) {}
 bool FMRX_PcmStart(void) { return true; } uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n) { (void)x; pcm_samples += n; return n; }
@@ -87,7 +91,7 @@ EXPORT const char *sim_row(int r) { return rows[r]; }
 ''')
 env = dict(os.environ, PATH=os.environ['PATH'] + os.pathsep + r'C:\msys64\mingw64\bin')
 dll = os.path.join(OUT, 'dmr_app.dll')
-files = [os.path.join(D, f) for f in ('dmrrx.c', 'dmrdata.c', 'avoice.c', 'mbe_mbelib.c', 'mbe_ambe3600x2450.c', 'mbe_ecc.c')]
+files = [os.path.join(D, f) for f in ('dmrrx.c', 'dmrdata.c', 'amend.c', 'avoice.c', 'mbe_mbelib.c', 'mbe_ambe3600x2450.c')]
 subprocess.run(['gcc', '-std=gnu11', '-O2', '-w', '-shared', '-fPIC', '-I', D, '-I', os.path.join(ROOT, 'src'), '-o', dll, stub] + files, check=True, env=env)
 if os.name == 'nt' and os.path.isdir('C:/msys64/mingw64/bin'):
     os.add_dll_directory('C:/msys64/mingw64/bin')
@@ -172,6 +176,9 @@ back = [e for e in log if e[2] == 0 and e[0] > 1.2]
 check(len(calls) >= 2 and all(e[1] == VOICE for e in calls) and back and back[-1][1] == CTRL and st[1] == 0 and st[2] == 2 and st[4] > 30000 and st[5] == 1,
       'Tier III: found on the memory channels, followed %d times, %d sound samples, back on the control channel; second time %.2f s after its grant' %
       (st[2], st[4], (calls[1][0] - 10.0) if len(calls) > 1 else -1), log)
+rows = [L.sim_row(r).decode().strip() for r in range(10)]     # slot 1: the other channel's call, slot 2: the followed one
+age = [int(r.split()[0]) for r in rows if r.endswith(' SEC AGO')]
+check('TG 91 FROM 3141593' in rows and 'TG 7 FROM 5' in rows and len(age) == 2 and age[0] in (13, 14) and age[1] in (1, 2, 3), 'the last call: ' + ' | '.join(rows), log)
 print('      screen in a call: ' + ' | '.join(run.screen))
 L.sim_close()
 

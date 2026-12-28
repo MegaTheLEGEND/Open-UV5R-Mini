@@ -161,8 +161,10 @@ int main(void)
 	CHECK(APRS_Describe("W1AW>APRS:>on the air", "", &h) && !strcmp(h.kind, "STATUS") && !strcmp(h.text, "on the air"),
 	      "status");
 	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :ack07", "KJ7ABC-7", &h) && !strcmp(h.kind, "ACK") && !strcmp(h.seq, "07"), "ack");
+	CHECK(APRS_Describe("N0CALL>APRS::N0CALL-1 :ackAB}07", "N0CALL-1", &h) && !strcmp(h.kind, "ACK") && !strcmp(h.seq, "AB"), "reply-ack ack keeps the MM prefix");
 	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :acknowledged, thanks", "KJ7ABC-7", &h) && !strcmp(h.kind, "MSG ME"), "a text that starts with ack");
-	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :hi{AB}07", "KJ7ABC-7", &h) && !strcmp(h.seq, "AB"), "reply-ack");
+	CHECK(APRS_Describe("N0CALL>APRS::N0CALL-1 :hi{AB}07", "N0CALL-1", &h) && !strcmp(h.text, "hi") && !strcmp(h.seq, "AB}07"), "reply-ack message keeps the whole number");
+	CHECK(APRS_Describe("N0CALL>APRS::N0CALL-1 :hi{AB}", "N0CALL-1", &h) && !strcmp(h.seq, "AB}"), "reply-ack capable number");
 	CHECK(APRS_Describe("W1AW>APRS::OTHER    :hi{01", "KJ7ABC-7", &h) && !strcmp(h.kind, "MSG"), "to someone else");
 	CHECK(APRS_Describe("W1AW>APRS::KJ7ABC-7 :no number", "KJ7ABC-7", &h) && !h.seq[0] && !strcmp(h.text, "no number"), "no number");
 	{

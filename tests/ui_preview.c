@@ -633,9 +633,7 @@ int main(int argc, char **argv)
 		strcpy(fm.bottom, "=SEEK A/B RDS * F+UP");
 		gUiStatus.fkey = UI_F_KEY;
 		UI_FmDraw(&fm, true);
-		gUiStatus.fkey = UI_F_NONE;
-		snprintf(path, sizeof path, "%s/app_fm.ppm", dir);
-		dump(path);
+		gUiStatus.fkey = UI_F_NONE;             /* what FM RADIO before 2.4 draws; the pictures of the app: tests/fmradio_host.c */
 
 		/* a call over an app's bar, answering it, and the app's own bar after it, changed meanwhile */
 		{
@@ -679,8 +677,6 @@ int main(int argc, char **argv)
 		strcpy(fm.ps, "WOPN    ");
 		strcpy(fm.rt, "NOW PLAYING: SOME SON");
 		UI_FmDraw(&fm, true);
-		snprintf(path, sizeof path, "%s/app_fm_rds.ppm", dir);
-		dump(path);
 
 		/* the RDS page (A/B), as the FM app fills it */
 		static UiRds_t rp;

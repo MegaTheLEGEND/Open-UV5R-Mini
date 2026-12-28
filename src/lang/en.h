@@ -458,6 +458,9 @@
 #ifndef TR_SKIPPED_1_UNDOES
 #define TR_SKIPPED_1_UNDOES "SKIPPED (1 UNDOES)" /* max 21 */
 #endif
+#ifndef TR_AIR_CH
+#define TR_AIR_CH "CHANNEL " /* max 14 */
+#endif
 #ifndef TR_KEYS_LOCKED
 #define TR_KEYS_LOCKED "KEYS LOCKED" /* max 21 */
 #endif
@@ -595,6 +598,9 @@
 #endif
 #ifndef TR_4_FCOPY
 #define TR_4_FCOPY "4  FCOPY\n" /* max 21 */
+#endif
+#ifndef TR_4_SIG_METER
+#define TR_4_SIG_METER "4  SIG METER\n" /* max 21 */
 #endif
 #ifndef TR_5_SPECTRUM
 #define TR_5_SPECTRUM "5  SPECTRUM\n" /* max 21 */
@@ -821,8 +827,29 @@
 #ifndef TR_SEARCHING
 #define TR_SEARCHING "SEARCHING..." /* max 21 */
 #endif
-#ifndef TR_SEEK_A_B_RDS_F_UP
-#define TR_SEEK_A_B_RDS_F_UP "=SEEK A/B RDS * F+UP" /* max 21 */
+#ifndef TR_FM_HINT
+#define TR_FM_HINT "MENU PRESETS  = SEEK" /* max 21 */
+#endif
+#ifndef TR_PRESETS
+#define TR_PRESETS "PRESETS" /* max 11 */
+#endif
+#ifndef TR_PRESET_KEYS
+#define TR_PRESET_KEYS "MENU PLAY =SAVE 0 DEL" /* max 21 */
+#endif
+#ifndef TR_PRESET_EMPTY
+#define TR_PRESET_EMPTY "MENU OR = SAVES HERE" /* max 21 */
+#endif
+#ifndef TR_PRESET_SAVED
+#define TR_PRESET_SAVED "SAVED AS " /* max 12 */
+#endif
+#ifndef TR_PRESET_NONE
+#define TR_PRESET_NONE "NO PRESETS YET" /* max 21 */
+#endif
+#ifndef TR_PRESET_CLEAR
+#define TR_PRESET_CLEAR "0 AGAIN: DELETE" /* max 21 */
+#endif
+#ifndef TR_FM_HELP_PRESETS
+#define TR_FM_HELP_PRESETS "MENU    PRESETS\nV/M     NEXT PRESET\n" /* max 21 */
 #endif
 #ifndef TR_TUNE
 #define TR_TUNE "TUNE " /* max 8 */

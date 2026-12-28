@@ -78,7 +78,9 @@ void BK4819_DtmfRxOn(void) { dtmf_on = 1; }
 void BK4819_DtmfRxOff(void) { dtmf_on = 0; }
 int BK4819_DtmfTake(void) { int c = dtmf_code; dtmf_code = -1; return c; }
 bool BK4819_CssHeard(BK4819_Tone_t k) { return (css_heard_mask >> k) & 1u; }
-void BK4819_RxOn(void) { reg30 = 0xBFF1; }
+static int rx_on, rx_retune, rx_retune_off;
+void BK4819_RxOn(void) { reg30 = 0xBFF1; rx_on++; }
+void BK4819_RxRetune(void) { rx_retune++; rx_retune_off += reg30 != 0xBFF1; reg30 = 0xBFF1; }
 void BK4819_Sleep(void) { reg30 = 0; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_WaitUs(uint32_t us) { (void)us; }
@@ -941,6 +943,22 @@ int main(void)
 		}
 		CHECK(!k, "watch: clicks are no call (%d)", k);
 		noise = true;
+		rssi = 20;
+		rx_on = rx_retune = 0;
+		for (n = 0; n < 150; n++) {              /* dual watch: the other side every 150 ms (issue 245: each was a pop) */
+			gVfo.freq = n / 15 & 1 ? 44600625u : 14610000u;
+			RADIO_ProbeWatch();
+		}
+		CHECK(!rx_on && rx_retune == 9 && !rx_retune_off, "watch: the sides by turns, the audio output never off (%d, %d, %d)", rx_on, rx_retune, rx_retune_off);
+		gVfo.freq = 14610000u;
+		for (n = 0; n < 200; n++)
+			RADIO_ProbeWatch();
+		noise = false;
+		rssi = 300;
+		for (n = 0; n < 50 && !RADIO_ProbeWatch(); n++)
+			;
+		CHECK(n < 12, "watch: and a signal is still a call after %d0 ms", n + 1);
+		noise = true;
 		gVfo.squelch = 0;
 		noise = false;
 		rssi = 300;
@@ -978,6 +996,26 @@ int main(void)
 		CHECK(!regs[0x43] || regs[0x43] != 0x3658, "FM: no narrow filter");
 		gVfo.step = 4;
 		CHECK(RADIO_Step() == 1250u, "FM step");
+		CHECK(RADIO_StepTo(14427100u, 1) == 14427500u && RADIO_StepTo(14427100u, -1) == 14426250u
+		      && RADIO_StepTo(14427500u, -1) == 14426250u, "a 12.5 kHz step is on its grid");
+		/* 8.33 kHz: the airband's own channels, every third one on 25 kHz, up and down again without a drift */
+		gVfo.step = 9;
+		CHECK(RADIO_StepCount == 10u && RADIO_Step() == 833u, "8.33 kHz is there");
+		{
+			uint32_t f = 11800000u, n = 0, off = 0;
+			for (; f < 13700000u; n++) {
+				off += f != (11800000u * 3u + n * 2500u + 1u) / 3u;
+				f = RADIO_StepTo(f, 1);
+			}
+			CHECK(!off && n == 2280u && f == 13700000u, "118 to 137 MHz: %u channels, %u off, ends %u", (unsigned)n, (unsigned)off, (unsigned)f);
+			for (n = 0; f > 11800000u; n++)
+				f = RADIO_StepTo(f, -1);
+			CHECK(n == 2280u && f == 11800000u, "and back");
+			CHECK(RADIO_StepTo(11800000u, 1) == 11800833u && RADIO_StepTo(11800833u, 1) == 11801667u, "118.00833, 118.01667");
+			CHECK(RADIO_StepTo(11801000u, 1) == 11801667u && RADIO_StepTo(11801000u, -1) == 11800833u, "from between two");
+			CHECK(RADIO_StepTo(130000000u, -1) == 129999167u, "1300 MHz does not run over");
+		}
+		gVfo.step = 4;
 		gVfo.mod = MOD_USB;
 		RADIO_Apply();
 		CHECK(af == BK4819_AF_BB2 && regs[0x3D] == 0 && (regs[0x73] & 0x10u) && regs[0x43] == 0x3658, "USB set up");

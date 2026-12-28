@@ -11,6 +11,8 @@ import subprocess
 import sys
 import zlib
 
+import fmradio_host
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
 NAMES16 = '--names16' in sys.argv[1:]
@@ -50,6 +52,7 @@ def main():
                     os.path.join(SRC, 'ui', 'font6x6.c'), os.path.join(SRC, 'ui', 'font9x12.c'),
                     '-o', exe] + (['-DCHANNEL_NAMES16=1'] if NAMES16 else []), check=True)
     r = subprocess.run([exe, OUT])
+    r.returncode |= fmradio_host.run(OUT)            # FM RADIO draws its own screens
     for fn in sorted(os.listdir(OUT)):
         if fn.endswith('.ppm'):
             ppm_to_png(os.path.join(OUT, fn), os.path.join(OUT, fn[:-4] + '.png'))

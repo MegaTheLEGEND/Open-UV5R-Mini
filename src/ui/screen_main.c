@@ -460,7 +460,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			draw_no_tx((uint8_t)(y + big + 1));   /* the middle of the 14-pixel line */
 		unsigned len = length(t);
 #if CHANNEL_NAMES16
-		if (s->channel_name && s->big[0]) {
+		if (s->channel_name && s->big[0] && (len > 9 || UFONT_Ready())) {
 			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
 			draw_name(t, bx, (uint8_t)(y + big + (14u - name_height()) / 2u), freq_color(s, active), active);
 		} else {
@@ -473,12 +473,14 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
 			UFONT_Print(t, bx, (uint8_t)(y + big + (14u - UFONT_Height()) / 2u), freq_color(s, active), COLOR_BG,
 			            (uint8_t)len);
-		} else if (s->channel_name) {
+		} else if (s->channel_name && len > 9) {
 			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
 			UI_PrintWindow9x12(t, bx, (uint8_t)(y + big + 1u), (uint8_t)(LCD_WIDTH - bx), 0, freq_color(s, active), COLOR_BG);
 		} else if (len <= 9) {                  /* large, 9 characters */
 			char p[10];
 			unsigned i = 0;
+			if (!full && s->channel_name)        /* a longer name before went further right */
+				ST7735S_FillRect((uint8_t)(bx + 108u), (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx - 108u), 14, COLOR_BG);
 			for (; i < 9 && t[i]; i++)
 				p[i] = t[i];
 			for (; i < 9; i++)

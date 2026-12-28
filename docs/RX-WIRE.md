@@ -45,10 +45,19 @@ Open **P25**, press **MENU**: it listens on the side's frequency. With the cable
 `tools/radiomon.py` shows the counters. Without the wire, nothing is ever found. With it, the receiver's noise reaches the
 processor: the P25 LIVE test app (`tests/p25live_app.c`, `c 24000`) shows readings that swing around 470 of 1023.
 
+## The wire's volume
+
+The wire and the speaker hear the same output of the radio chip. In the digital voice apps (P25, DMR, NXDN, YSF, D-STAR, DPMR, M17) key
+**7** turns it down and **8** up, from 1 to 9 (`WIRE` on the screen). 5 is the usual level. Lower leaves less of the signal's own noise
+under the voice; too low, and the calls are not read any more. Each app keeps its own level when you leave it. The app's mode on the main
+screen uses it too.
+
 ## What changes
 
 - The system keeps PC6 an input without pulls from the start, so the wire's audio is never driven.
 - The speaker and the earphone jack are as before.
+- The wire is before the speaker's amplifier, so it hears the receiver with the speaker off. The DMR, NXDN and P25 apps turn the
+  speaker on only for a decoded voice.
 - A radio without the wire behaves as before; the apps that need it find nothing.
 
 The facts behind this, with the measurements, are in [RE-NOTES](RE-NOTES.md) (the row "A receive-audio wire to PC6").

@@ -22,11 +22,28 @@
 Vfo_t gVfo;
 SqlLevels_t gSqlLevels = { .gap = 5 };  /* 3 dB */
 
-const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000 };
+const uint16_t RADIO_Steps[] = { 250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000, 833 };   /* new ones at the end: the settings keep the index */
 const uint8_t  RADIO_StepCount = sizeof RADIO_Steps / sizeof RADIO_Steps[0];
 uint16_t RADIO_StepAt(uint8_t i) { return RADIO_Steps[i < RADIO_StepCount ? i : 0]; }
 uint16_t RADIO_Step(void) { return gVfo.mod == MOD_USB ? (uint16_t)(RADIO_Steps[gVfo.step] / 25u) : RADIO_Steps[gVfo.step]; }
 uint8_t  RADIO_StepN(void) { return RADIO_StepCount; }
+
+/* 8.33 kHz is a third of 25 kHz: its channels are n * 25 / 3 kHz to the nearest 10 Hz, so adding 833 would drift off them. */
+uint32_t RADIO_StepTo(uint32_t f, int dir)
+{
+	uint32_t st = RADIO_Step(), n;
+
+	if (st != 833u) {
+		n = f - f % st;
+		return dir > 0 ? n + st : n == f ? n - st : n;
+	}
+	n = (3u * f + 1u) / 2500u;               /* the channel at or below f */
+	if (dir > 0)
+		n++;
+	else if ((n * 2500u + 1u) / 3u == f)
+		n--;
+	return (n * 2500u + 1u) / 3u;
+}
 
 static RadioState_t s_state;
 static uint16_t s_rssi;
@@ -623,7 +640,10 @@ bool RADIO_ProbeWatch(void)
 		BK4819_SetFrequency(gVfo.freq);
 		BK4819_SetFilterBandwidth(gVfo.narrow || RADIO_IsAm());
 		css_set(tone);
-		BK4819_RxOn();
+		if (s_watch_f && !s_rx_asleep)
+			BK4819_RxRetune();           /* FM RADIO is on the speaker: no pop at each turn of dual watch */
+		else
+			BK4819_RxOn();
 		s_rx_asleep = false;
 		squelch_levels();
 		s_watch_wait = s_watch_f ? WATCH_SETTLE : WATCH_START;

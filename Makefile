@@ -281,6 +281,10 @@ check:
 	$(PYTHON) tools/mkapi.py --check
 	$(PYTHON) tests/help_host.py
 	$(PYTHON) tests/fm_seek_host.py
+	$(PYTHON) tools/mkfmdigits.py --check
+	$(PYTHON) tests/fmradio_host.py
+	$(PYTHON) tests/heard_host.py
+	$(PYTHON) tests/fmweak_host.py
 	$(PYTHON) tests/api_baseline_host.py
 	$(PYTHON) tests/abi_host.py
 	$(PYTHON) tests/stamp_host.py

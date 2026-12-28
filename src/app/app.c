@@ -711,8 +711,8 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	ToneKind_t rk = TONE_Kind(vf->rx_tone), tk = TONE_Kind(vf->tx_tone);
 	uint8_t dm = s_display[n];   /* saved: 0 name, 1 frequency, 2 number, 3 name + freq */
 
-	/* a memory channel that sends somewhere else: while it sends, the screen shows where (green) */
-	u->tx_shown = sending && mr && vf->tx_freq && vf->tx_freq != vf->freq;
+	/* a channel or a VFO that sends somewhere else: while it sends, the screen shows where (green; issues 237, 246) */
+	u->tx_shown = sending && vf->tx_freq && vf->tx_freq != vf->freq;
 	u->freq = u->tx_shown ? vf->tx_freq : vf->freq;
 	u->label[0] = u->big[0] = 0;
 	u->channel_name = mr && ch >= 0 && (dm == 0 || dm == 3) && name[0];
@@ -1159,12 +1159,12 @@ static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30
  * are SPECTRUM, SIG METER, FREQ COPY and WEATHER from before any app could be picked (start_from_stock). MONITOR on a key
  * that is held: open while it is; else on until pressed again. While transmitting, = held always sends 1750 Hz. */
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SQL_UP = 12, KA_SQL_DOWN,
-       KA_REVERSE = 15, KA_TOVFO, KA_TEMP_SKIP = 18, KA_APP0 = 23, KA_MAX = 63 };
+       KA_REVERSE = 15, KA_TOVFO, KA_TEMP_SKIP = 18, KA_TSCAN, KA_APP0 = 23, KA_MAX = 63 };
 static const char *const L_KEYACT[] = { TR_NONE, TR_MONITOR, TR_SCAN, "A/B", TR_VFO_MR, "W/N", TR_POWER,
                                         TR_LAMP, TR_WATCH_MODE, TR_KEY_LOCK,
-                                        TR_SQUELCH_PLUS, TR_SQUELCH_MINUS, TR_REVERSE, TR_CH_TO_VFO, TR_TEMP_SKIP };
+                                        TR_SQUELCH_PLUS, TR_SQUELCH_MINUS, TR_REVERSE, TR_CH_TO_VFO, TR_TEMP_SKIP, TR_TONE_SCAN };
 static const uint8_t KA_IDS[] = { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK,
-                                  KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO, KA_TEMP_SKIP };   /* as L_KEYACT */
+                                  KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO, KA_TEMP_SKIP, KA_TSCAN };   /* as L_KEYACT */
 #define KA_N ((int)sizeof KA_IDS)
 enum { K_EQ, K_EQ2, K_EQHOLD, K_LAMP, K_AB, K_VM, K_MENU, K_COUNT };
 static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAMP };
@@ -2023,8 +2023,7 @@ static void menu_change(int i, int dir)
 		s_name_cur = (int8_t)(s_name_te.len < s_name_te.max ? s_name_te.len : s_name_te.max - 1);
 		return;
 	case M_FREQ: {                       /* one step, on the step grid */
-		uint32_t st = RADIO_Step(), f = gVfo.freq - gVfo.freq % st;
-		f = dir > 0 ? f + st : f - st;
+		uint32_t f = RADIO_StepTo(gVfo.freq, dir);
 		s_freq_n = 0;
 		if (f >= FREQ_MIN && f <= FREQ_MAX)
 			vfo_retune(f);
@@ -2317,13 +2316,8 @@ static void go(Screen_t s)
 
 static void freq_step(int dir)
 {
-	uint32_t st = RADIO_Step();
-	uint32_t f = gVfo.freq - gVfo.freq % st;
+	uint32_t f = RADIO_StepTo(gVfo.freq, dir);
 
-	if (dir > 0)
-		f += st;
-	else if (f == gVfo.freq)
-		f -= st;
 	if (f > FREQ_GAP_LO && f < FREQ_GAP_HI)
 		f = dir > 0 ? FREQ_GAP_HI : FREQ_GAP_LO;
 	if (f < FREQ_MIN || f > FREQ_MAX) {
@@ -2453,6 +2447,15 @@ static void entry_finish(void)
 	for (int i = 0; i < (s_entry_dot ? s_entry_dot : 3) + 5; i++)
 		f = f * 10 + (uint32_t)(i < s_entry_len ? s_entry[i] - '0' : 0);
 	s_entry_len = 0;
+	/* An 8.33 kHz channel of the airband is called by a name that is not its frequency: 127.105 is 127.100, 127.110 is
+	 * 127.10833, 127.115 is 127.11667 (issue 253). No carrier is on the names, so a typed one is always the channel. */
+	if (f >= 11800000u && f < 13700000u && f % 2500u % 500u == 0 && f % 2500u && f % 2500u <= 1500u) {
+		static char t[sizeof TR_AIR_CH + 8u] = TR_AIR_CH;
+		char b[12];
+		copy_text(t + sizeof TR_AIR_CH - 1u, UI_FormatFreq(b, f), 8);
+		note(t, COLOR_INFO);
+		f = f / 2500u * 2500u + (f % 2500u == 500u ? 0u : f % 2500u == 1000u ? 833u : 1667u);
+	}
 	if (!FREQ_OK(f)) {
 		RADIO_Beep(400, 120);
 		changed();
@@ -2634,6 +2637,8 @@ static void scan_map(void)
 {
 	unsigned z = zone_of(s_active);
 	s_scan_fallback = false;
+	/* 999 channels in 1000 bits: the last bit is no channel, and .ram2 is not cleared at power-on (issue 264: one too many) */
+	s_scan_map[sizeof s_scan_map - 1u] = s_scan_zone[sizeof s_scan_zone - 1u] = 0;
 	for (unsigned n = 0; n < CHANNEL_COUNT; n++) {
 		Channel_t ch;
 		uint8_t bit = (uint8_t)(1u << (n & 7u));
@@ -2696,16 +2701,16 @@ static bool scan_next(void)
 	}
 	/* The whole receive range, one end to the other and round again, stepping over the gap (Sean, 2026-12-16: a VFO
 	 * scan is not held in a part of it), or between SCAN FROM and SCAN TO when they are set (issue 137). */
-	uint32_t slo = 0, shi = 0, st = RADIO_Step(), f = gVfo.freq - gVfo.freq % st;
+	uint32_t slo = 0, shi = 0, f = gVfo.freq;
 	bool ranged = scan_range(&slo, &shi);
+	bool outside = ranged && (f < slo || f > shi);
 
-	if (ranged && (gVfo.freq < slo || gVfo.freq > shi))
-		f = SCAN_Dir() > 0 ? slo - st : shi + st;      /* from outside: in at the near end */
 	for (unsigned i = 0; i <= SKIP_F; i++) {
-		if (SCAN_Dir() > 0)
-			f += st;
+		if (outside)                     /* in at the near end */
+			f = SCAN_Dir() > 0 ? slo : shi;
 		else
-			f = f > FREQ_MIN ? f - st : 0u;
+			f = RADIO_StepTo(f, SCAN_Dir());
+		outside = false;
 		if (ranged) {
 			if (f < slo || f > shi)
 				f = SCAN_Dir() > 0 ? slo : shi;
@@ -3192,7 +3197,7 @@ bool APP_CopySave(uint32_t f, uint16_t tone, int ch)
 	gVfo.rx_tone = gVfo.tx_tone = tone;
 	if (ch < 0) {
 		s_ch = -1;
-		if (f % RADIO_Steps[gVfo.step])
+		if (RADIO_StepTo(RADIO_StepTo(f, +1), -1) != f)
 			gVfo.step = f % 250u ? 2 : 0;    /* 6.25 or 2.5 kHz */
 		return true;
 	}
@@ -3258,12 +3263,42 @@ static uint32_t since_heard(uint32_t freq, int ch)
 	return end;
 }
 
+/* The last HEARD_MAX with how long they were; after those the other channels and frequencies of s_since, the newest first, each
+ * once: when, but not how long (len_ms 0) */
 bool APP_Heard(int i, Reception_t *h)
 {
-	if (i < 0 || i >= s_heard.n)
+	uint64_t seen = 0;
+
+	if (i < 0)
 		return false;
-	*h = s_heard.h[i];
-	return true;
+	if (i < s_heard.n) {
+		*h = s_heard.h[i];
+		return true;
+	}
+	for (int n = i - s_heard.n;; n--) {
+		int at = -1;
+
+		for (unsigned k = 0; k < SINCE_MAX; k++) {
+			const Since_t *e = &s_since[k];
+			bool in = !e->end || (seen >> k & 1u);
+
+			for (unsigned j = 0; j < s_heard.n && !in; j++)
+				in = s_heard.h[j].freq == e->freq && s_heard.h[j].ch == e->ch;
+			if (!in && (at < 0 || e->end > s_since[at].end))
+				at = (int)k;
+		}
+		if (at < 0)
+			return false;
+		seen |= 1ull << at;
+		if (!n) {
+			h->freq = s_since[at].freq;
+			h->end = s_since[at].end;
+			h->ch = s_since[at].ch;
+			h->len_ms = 0;
+			h->side = 0;
+			return true;
+		}
+	}
 }
 
 static void heard_tick(void)
@@ -3336,6 +3371,8 @@ static void bg_swap(void)
 #if !APP_FM_ENABLE
 uint8_t gAppHeapMark;
 void FMGLUE_AppBlocks(uint32_t from, uint32_t to) { (void)from; (void)to; }
+bool APP_WireStart(WireTap_t tap) { return WIRE_Start(tap); }   /* no fast clock either (fmrx.c) */
+void APP_WireStop(void) { WIRE_Stop(); }
 #else
 extern uint8_t gAppHeapMark;
 void FMGLUE_AppBlocks(uint32_t from, uint32_t to);
@@ -3595,7 +3632,7 @@ static void mode_tick(void)
 	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
 		return;
 	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;
-	if (!(a = MODULES_Find((uint8_t)want))) {
+	if (mode_index(want) < 0 || !(a = MODULES_Find((uint8_t)want))) {   /* not there, or its number is another app's */
 		mode_why(TR_MODE_APP_NOT_THERE);
 		return;
 	}
@@ -3611,6 +3648,7 @@ static void mode_tick(void)
 	gAppModeIdx = want >> 8;
 	s_bg_mode = true;
 	MODULES_Open(a);
+	APPDATA_Open(a);                     /* its settings (app/appdata.h) */
 	a->enter();
 	app_leave(a);
 	gAppMode = 0;
@@ -4267,6 +4305,8 @@ static KEY_Code_t s_key_held = KEY_INVALID;
 static struct { KEY_Code_t k; uint16_t ms; } s_mon_keys[MON_KEYS];
 static uint8_t s_mon_w, s_mon_r;         /* counts of keys put in and done with */
 static uint16_t s_mon_gap;
+static bool     s_mon_last;              /* the last key was one from the PC or the remote: it acts also with the light off */
+#define KEY_FAR s_mon_last
 
 void APP_MonKey(KEY_Code_t k, uint16_t ms)
 {
@@ -4286,8 +4326,12 @@ static KEY_Code_t mon_key(KEY_Code_t raw)
 		s_mon_gap = s_mon_gap > APP_TICK_MS ? (uint16_t)(s_mon_gap - APP_TICK_MS) : 0;
 		return raw;
 	}
-	if (s_mon_r == s_mon_w)
+	if (s_mon_r == s_mon_w) {
+		if (raw != KEY_INVALID)
+			s_mon_last = false;
 		return raw;
+	}
+	s_mon_last = true;
 	raw = s_mon_keys[s_mon_r % MON_KEYS].k;
 	if (*ms > APP_TICK_MS)
 		*ms = (uint16_t)(*ms - APP_TICK_MS);
@@ -4297,6 +4341,8 @@ static KEY_Code_t mon_key(KEY_Code_t raw)
 	}
 	return raw;
 }
+#else
+#define KEY_FAR false
 #endif
 static bool       s_wait_release;
 
@@ -4408,7 +4454,11 @@ static const char HELP_MAIN[] =
 	TR_1_STEP
 	"2  A/B\n"
 	TR_3_VFO_MR
+#if APP_FCOPY_ENABLE
 	TR_4_FCOPY
+#else
+	TR_4_SIG_METER                       /* key_hold: the same choice */
+#endif
 	TR_5_SPECTRUM
 	TR_6_POWER
 	TR_7_VOX_HOLD
@@ -5151,6 +5201,12 @@ static void key_action(uint8_t a)
 	switch (a) {
 	case KA_MONITOR: RADIO_Monitor(!RADIO_MonitorOn()); break;
 	case KA_TEMP_SKIP: temp_skip(); break;
+	case KA_TSCAN:                       /* CTCSS and DCS, as the menu's; again: stop */
+		if (s_tscan)
+			tscan_stop();
+		else
+			tscan_start();
+		break;
 	case KA_SCAN:
 		if (SCAN_Active())
 			SCAN_Stop();
@@ -5496,11 +5552,11 @@ void APP_Notify(void)
 
 /* Awake, the CPU may stop between two ticks (system.h gSystemRest = 2: the tick stays 2 ms, the time is waited out with the
  * core's idle instruction and not in a loop). Not while: an idle hook runs between ticks (the FM radio's RDS, broadcast
- * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), or
+ * FM), an update, a real-time RF session, the timer runs at another clock (the FM radio, an app's fast clock), the wire runs, or
  * Bluetooth is on (its stack runs from interrupts at its own clock). */
 static bool awake_rest_ok(void)
 {
-	return !gSystemIdle && !UPD_Busy() && !RF_SessionActive() && SYSTEM_TicksPerSec() == 375000u && PERF_Level() == 0u
+	return !gSystemIdle && !UPD_Busy() && !RF_SessionActive() && SYSTEM_TicksPerSec() == 375000u && PERF_Level() == 0u && !WIRE_On()
 #if BT_LE_ENABLE
 	       && !BTLE_IsOn()
 #endif
@@ -6304,7 +6360,7 @@ void APP_Tick(void)
 		/* each PTT transmits on its own side (A wins if both), without changing the selection: the other side is
 		 * swapped in for the transmission and swapped back when it ends (s_tx_swapped). Only A/B changes the
 		 * selected side (Sean, 2026-11-24: PTT-B used to make B the selected side, and PTT-A sent on B then). */
-		uint8_t want = s_ptt_here ? s_active : ptt_a ? 0u : 1u;
+		uint8_t want = s_ptt_here || watch_mode() == 0u ? s_active : ptt_a ? 0u : 1u;   /* SINGLE VFO: never on the side not shown (issues 57, 244) */
 		if (s_active != want) {
 			side_switch();
 			s_tx_swapped = !s_tx_swapped;
@@ -6500,6 +6556,11 @@ void APP_Tick(void)
 #endif
 	if (s_asleep && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
 		sleep_wake();                      /* the key that wakes the radio does nothing else */
+		k = KEY_INVALID;
+		s_wait_release = true;
+	}
+	if (!s_light_on && !KEY_FAR && RADIO_State() != RADIO_TX && (k != KEY_INVALID || s_key_held != KEY_INVALID)) {
+		light_wake();                      /* the first key in the dark only lights the screen (issue 162); PTT still transmits */
 		k = KEY_INVALID;
 		s_wait_release = true;
 	}

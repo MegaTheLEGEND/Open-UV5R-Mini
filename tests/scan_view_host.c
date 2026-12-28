@@ -18,14 +18,15 @@ static uint32_t now;
 static RadioState_t state = RADIO_RX;
 static bool filled[CHANNEL_COUNT], added[CHANNEL_COUNT], member[CHANNEL_COUNT];
 const uint16_t RADIO_Steps[] = {1250};
-uint16_t RADIO_Step(void) { return RADIO_Steps[0]; }
+uint32_t RADIO_StepTo(uint32_t f, int dir) { return dir > 0 ? f - f % 1250u + 1250u : (f - 1u) / 1250u * 1250u; }
 static unsigned zone_of(unsigned side) { (void)side; return zone; }
 bool CHANNEL_Load(uint16_t n, Channel_t *ch) { flash_reads++; ch->scan = added[n]; return filled[n]; }
 static bool ZONES_Has(unsigned z, unsigned n) { assert(z == 0); flash_reads++; return member[n]; }
 static bool channel_set(int n) { tunes++; s_ch = n; return filled[n]; }
 void RADIO_Beep(uint16_t f, uint16_t ms) { (void)f; (void)ms; beeps++; }
 static bool skipped(uint32_t f) { (void)f; return false; }
-static bool scan_range(uint32_t *lo, uint32_t *hi) { (void)lo; (void)hi; return false; }   /* no limits: the whole range */
+static uint32_t range_lo, range_hi;     /* 0: no limits, the whole range */
+static bool scan_range(uint32_t *lo, uint32_t *hi) { *lo = range_lo; *hi = range_hi; return range_hi != 0; }
 static void vfo_retune(uint32_t f) { gVfo.freq = f; }
 static void copy_text(char *d, const char *s, unsigned n) { snprintf(d, n, "%s", s); }
 uint32_t SYSTEM_Ms(void) { return now; }
@@ -57,7 +58,28 @@ static void progress(void) {
     assert(s_view.scan_total == total && s_view.scan_pos == pos);
     assert(flash_reads == reads);
 }
+static void ranged(void)
+{
+	bool mr = s_mr;
+
+	s_mr = false;
+	range_lo = 11800100u; range_hi = 11804000u;      /* ends that are not on the grid */
+	SCAN_Start(1, SCAN_RESUME_CARRIER, 10);
+	gVfo.freq = 14500000u;
+	assert(scan_next() && gVfo.freq == 11800100u);   /* from outside: in at the near end */
+	assert(scan_next() && gVfo.freq == 11801250u);
+	assert(scan_next() && scan_next() && gVfo.freq == 11803750u);
+	assert(scan_next() && gVfo.freq == 11800100u);   /* and round */
+	SCAN_SetDir(-1);
+	assert(scan_next() && gVfo.freq == 11804000u);
+	assert(scan_next() && gVfo.freq == 11803750u);
+	SCAN_Stop();
+	range_lo = range_hi = 0;
+	s_mr = mr;
+}
+
 int main(void) {
+    ranged();
     /* Sparse/all lists, holes, boundary slots, zone exclusion, either direction and skips. */
     for (unsigned dense = 0; dense < 2; dense++) for (zone = 0; zone < 2; zone++) {
         SCANSKIP_Clear(&s_skip, 0);
@@ -95,7 +117,9 @@ int main(void) {
     assert(scan_next() && s_ch == 210); progress();
     memset(filled, 0, sizeof filled); scan_map(); assert(!scan_next());
     /* 999/999 and singleton, then VFO with no invented channel total. */
-    zone = 0; memset(filled, 1, sizeof filled); memset(added, 1, sizeof added); scan_map();
+    zone = 0; memset(filled, 1, sizeof filled); memset(added, 1, sizeof added);
+    memset(s_scan_map, 0xFF, sizeof s_scan_map);   /* what power-on leaves in .ram2: the bit after channel 999 (issue 264) */
+    memset(s_scan_zone, 0xFF, sizeof s_scan_zone); scan_map();
     s_ch = 998; progress(); assert(s_view.scan_total == 999 && s_view.scan_pos == 999);
     s_mr = false; gVfo.freq = FREQ_MAX; SCAN_Start(1, SCAN_RESUME_CARRIER, 10);
     assert(scan_next() && gVfo.freq == FREQ_MIN);

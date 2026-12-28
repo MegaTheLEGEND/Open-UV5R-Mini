@@ -6,7 +6,8 @@
  * the interrupt: (reading - 512) * 16, so the wire's rest (about 470) is a little below 0. A radio without the wire gives the pin's
  * drift: nothing a decoder will find.
  *
- * ADC_Sum (the battery, VOX) pauses it for its own reading and puts the last sample in place of those missed, so the timing stays. */
+ * ADC_Sum (the battery, VOX) pauses it for its own reading and puts the last sample in place of those missed, so the timing stays.
+ * So does the interrupt itself when something held it off for longer than a sample (Bluetooth's advertising). */
 #ifndef DRIVER_WIRE_H
 #define DRIVER_WIRE_H
 
@@ -20,9 +21,10 @@ typedef void (*WireTap_t)(const int16_t *x, uint32_t n);
 
 bool     WIRE_Start(WireTap_t tap);      /* false: it already runs for another */
 void     WIRE_Stop(void);
+void     WIRE_Irq(void);                 /* its interrupt on again, if it runs: the DAC opening or closing puts every interrupt off (fmrx.c) */
 bool     WIRE_On(void);
 uint32_t WIRE_Count(void);               /* samples since WIRE_Start (missed ones counted, filled in) */
-uint32_t WIRE_Filled(void);              /* of those, the ones filled in for ADC_Sum */
+uint32_t WIRE_Filled(void);              /* of those, the ones filled in: for ADC_Sum, or the interrupt came late */
 extern void (*volatile gWireAfter)(void);   /* the system's: called in the interrupt after each block (the DAC's feed, fmrx.c) */
 
 /* driver/adc.c's */

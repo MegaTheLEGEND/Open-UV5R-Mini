@@ -426,7 +426,7 @@ bool     WIRE_Start(WireTap_t tap);      /* false: it already runs for another *
 void     WIRE_Stop(void);   /* frozen */
 bool     WIRE_On(void);   /* frozen */
 uint32_t WIRE_Count(void);               /* samples since WIRE_Start (missed ones counted, filled in) */   /* frozen */
-uint32_t WIRE_Filled(void);              /* of those, the ones filled in for ADC_Sum */   /* frozen */
+uint32_t WIRE_Filled(void);              /* of those, the ones filled in: for ADC_Sum, or the interrupt came late */   /* frozen */
 
 /* ==== module/feature.h ==== */
 /* The table for id, or NULL: no such feature, or its revision is older than min_rev. */

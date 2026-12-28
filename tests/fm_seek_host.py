@@ -43,6 +43,7 @@ static uint16_t s_seek_left;
 static void save_scan_freq_org(uint32_t f) { saved = f; }
 static uint8_t fm_inside_freq_set(uint32_t f) { assert(get_fm_scan_status()); calls++; return f == station; }
 static void RDS_Reset(int n) { (void)n; }
+static void FMWEAK_Reset(void) {}
 static void freq_text(void) {}
 static void hint(void) {}
 static void draw(bool full) { (void)full; }

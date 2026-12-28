@@ -18,7 +18,8 @@ open(stub, 'w').write('''#include "c4fm.h"
 #include "tsbk.h"
 uint32_t gNow = 1000;
 void C4FM_Tsbk(const uint8_t *m) { P25_Tsbk(m, gNow); }
-void C4FM_Voice(const uint8_t *m) { (void)m; }
+uint8_t gVo[4096][18]; uint32_t gNvo;
+void C4FM_Voice(const uint8_t *m) { if (gNvo < 4096u) for (int i = 0; i < 18; i++) gVo[gNvo][i] = m[i]; gNvo++; }
 void C4FM_Lc(const uint8_t *m) { (void)m; }
 void C4FM_Es(const uint8_t *m) { (void)m; }
 ''')
@@ -27,13 +28,13 @@ subprocess.run(['gcc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-s
 if os.name == 'nt' and os.path.isdir('C:/msys64/mingw64/bin'):
     os.add_dll_directory('C:/msys64/mingw64/bin')
 L = ctypes.CDLL(dll)
-ROOM = (ctypes.c_uint64 * 800)()
+ROOM = (ctypes.c_uint64 * 1000)()
 bad = 0
 
 
 class Call(ctypes.Structure):
     _fields_ = [('tg', ctypes.c_uint16), ('opts', ctypes.c_uint8), ('known', ctypes.c_bool), ('src', ctypes.c_uint32), ('freq', ctypes.c_uint32),
-                ('at', ctypes.c_uint32)]
+                ('at', ctypes.c_uint32), ('slots', ctypes.c_uint8), ('slot', ctypes.c_uint8)]
 
 
 class P25(ctypes.Structure):
@@ -124,6 +125,43 @@ OTHER = tsbk(0x3C, [1, 2, 3, 4, 5, 6, 7, 8], 1)
 LEVEL = {1: 3, 0: 1, 2: -1, 3: -3}
 
 
+def golay23(d):
+    r = d << 11
+    for i in range(22, 10, -1):
+        if r >> i & 1:
+            r ^= 0xC75 << (i - 11)
+    return d << 11 | r
+
+
+HAM15 = (1, 2, 4, 8, 3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15)           # what each bit adds to the check, bit 0 first
+RUNS = (((0, 23, 1),), ((69, 1, 0), (0, 22, 0)), ((66, 2, 0), (1, 21, 1)), ((64, 3, 0), (1, 20, 0)), ((61, 4, 0), (2, 11, 1)),
+        ((35, 13, 0), (2, 2, 0)), ((8, 15, 0),), ((53, 7, 1),))
+
+
+def voice_frame(rng):
+    """the 144 bits of a voice frame, its 88 at random: four Golay words, three Hamming, 7 plain bits; mixed and laid out as sent"""
+    c = [golay23(int(x)) for x in rng.integers(0, 4096, 4)]
+    for x in rng.integers(0, 2048, 3):
+        w, s = int(x) << 4, 0
+        for i in range(4, 15):
+            s ^= HAM15[i] * (w >> i & 1)
+        c.append(w | s)
+    c.append(int(rng.integers(0, 128)))
+    n, p, out = (23, 23, 23, 23, 15, 15, 15, 7), 16 * (c[0] >> 11), [0] * 144
+    for w in range(1, 7):
+        for j in range(n[w] - 1, -1, -1):
+            p = (173 * p + 13849) & 0xFFFF
+            c[w] ^= (p >> 15) << j
+    for w in range(8):
+        j = n[w]
+        for a, m, hi in RUNS[w]:
+            for _ in range(m):
+                j -= 1
+                out[2 * a + (not hi)] = c[w] >> j & 1
+                a, hi = a + 3, not hi
+    return out
+
+
 def wire(sym, snr, rng, drop=0.0, inv=False, run=3, amp=120):
     """the receive-audio wire as the system reads it: 24 000 a second, 5 a symbol, DC 470 counts, x16; drop: the share of samples
     filled in (runs of `run`) while the ADC reads something else (driver/wire.h)"""
@@ -172,5 +210,27 @@ for snr, drop, inv, least, amp in ((40, 0, False, 90, 120), (20, 0, False, 88, 1
         snr, amp, ', %d %% of samples filled in' % round(drop * 100) if drop else '', ', upside down' if inv else '', S.tsbk_ok))
 run(np.random.default_rng(3).standard_normal(24000 * 20).astype(np.float32).__mul__(1500).astype(np.int16))
 check(G.msgs == 0 and G.grants == 0, 'nothing out of 20 s of noise (%d syncs)' % S.syncs)
+
+# a call in noise: its voice words read by how sure each symbol is, and carried over headers that cannot be read
+VOICE = (112, 256, 440, 624, 808, 992, 1176, 1360, 1536)
+NVO, VO = ctypes.c_uint32.in_dll(L, 'gNvo'), (ctypes.c_uint8 * 18 * 4096).in_dll(L, 'gVo')
+rng = np.random.default_rng(6)
+sym, sent = [int(x) for x in rng.integers(0, 4, 200)], []
+for k in range(40):
+    bits = [0] * 1680
+    for v in VOICE:
+        f = voice_frame(rng)
+        bits[v:v + 144] = f
+        sent.append(bytes(int(''.join(map(str, f[i:i + 8])), 2) for i in range(0, 144, 8)))
+    sym += frame(0x2A5, 10 if k % 2 else 5, [bits[i] << 1 | bits[i + 1] for i in range(112, 1680, 2)])
+sym += frame(0x2A5, 3, [])
+PROTECTED = np.ones(144, bool)
+PROTECTED[[2 * (53 + 3 * i) + i % 2 for i in range(7)]] = False        # the seven plain bits
+for snr, least in ((20, 360), (8, 300), (6, 150)):
+    NVO.value = 0
+    run(wire(sym, snr, np.random.default_rng(2)))
+    got = {np.unpackbits(np.array(VO[i], np.uint8))[PROTECTED].tobytes() for i in range(min(NVO.value, 4096))}
+    n = sum(np.unpackbits(np.frombuffer(f, np.uint8))[PROTECTED].tobytes() in got for f in sent)
+    check(n >= least and NVO.value <= 360, 'voice, SNR %d dB a sample: %d of 360 frames with every protected bit right, %d given, %d headers not read' % (snr, n, NVO.value, S.nid_bad))
 print('p25_host: ' + ('all passed' if not bad else '%d failed' % bad))
 sys.exit(bool(bad))

@@ -13,7 +13,7 @@
  * VFO record: 0-7 frequency, one decimal digit a byte (MMM.MMMMM); 8-9 RX tone, 10-11 TX tone (radio/tones.h);
  * 14 bits 6:5 shift (1 +, 2 -); 16 power (0 High, 1 Low); 17 bit 6 narrow; 18 not traced (4 on every airband slot
  * in one radio's log, 0 on all others); 19 step index (the stock steps, RADIO_Steps; 0 = 2.5 kHz,
- * while on airband the stock app moved in 8.33 kHz steps); 20-26 offset, one digit a byte (MMM.MMMM); 31 ours: that
+ * while on airband the stock app moved in 8.33 kHz steps); 20-26 offset, one digit a byte (MMM.MMMM); 30 ours: 0xA9 = the 8.33 kHz step; 31 ours: that
  * side's squelch as 0xA0 + level (0-9). Stock wrote 0xFF at 29-31 in every slot of one radio's log (2026-11-21
  * dump) and CHIRP's driver names them unknown6, so any other value means "not set" (the shared squelch byte then).
  *
@@ -67,6 +67,7 @@ typedef struct {
 } StockVfo_t;
 
 #define SETTINGS_NO_SQUELCH 0xFFu
+#define SETTINGS_STEP_833   0xA9u   /* VFO record byte 30: the step is 8.33 kHz (index 9), and byte 19 is 0 for stock */
 
 typedef struct {
 	uint8_t    raw[64];      /* the setting bytes as stock keeps them */

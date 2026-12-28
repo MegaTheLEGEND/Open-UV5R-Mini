@@ -54,7 +54,7 @@ def main():
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
     ap.add_argument('--lcd', action='store_true', help='with --serve: the display is drawn, and LCD prints the screen')
     ap.add_argument('--voice-chip', choices=['4819', '4829'], help='with --serve: model the chip ID across reset and trace audio fields at TX start')
-    ap.add_argument('--tones', action='store_true', help='with --serve: the BK4819 tone registers (0x30, 0x70-0x72) and the DAC sidetone (FMRX_Tone2, answered as played) as event lines')
+    ap.add_argument('--tones', action='store_true', help='with --serve: the BK4819 tone registers (0x30, 0x70-0x72), sub-audio (0x51) and frequency (0x38, 0x39) and the DAC sidetone (FMRX_Tone2, answered as played) as event lines')
     ap.add_argument('--pins', action='store_true', help='with --serve: changes of the lamp/backlight/LED pins and the P33 red LED, as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--add', action='append', default=[], metavar='ADDR=FILE', help='a module put into the flash at an address')
@@ -468,7 +468,7 @@ def main():
             if a.voice_chip and r == 0x30 and v == 0xC1FE:
                 fields = (0x13, 0x28, 0x29, 0x2B, 0x31, 0x43, 0x44, 0x45, 0x74, 0x7D, 0x7E)
                 print('#voice ' + ' '.join('%02x=%04x' % (reg, bk.get(reg, 0)) for reg in fields), flush=True)
-            if a.tones and r in (0x30, 0x70, 0x71, 0x72):
+            if a.tones and r in (0x30, 0x38, 0x39, 0x51, 0x70, 0x71, 0x72):
                 print('#tone %d %02X %04X' % (clock[0], r, v), flush=True)
             if r == 0x59 and v & 0x8000:
                 air.clear()

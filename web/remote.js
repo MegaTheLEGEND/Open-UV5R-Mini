@@ -1,7 +1,7 @@
 // remote.html: the link to the radio, the Apps tab (apps.js) and the remote control. lib/remote.js does the protocol.
 import { SerialRemote, BleRemote, parseScreen, Picture } from './lib/remote.js';
 import { Player } from './lib/audio.js';
-import { connected, disconnected, updating } from './apps.js';
+import { connected, disconnected, updating, radioHave, modeApps } from './apps.js';
 import * as tools from './tools.js';
 import * as radiopage from './radiopage.js';
 import * as cps from './cps.js';
@@ -131,7 +131,8 @@ async function cpsRelease() {
   if (link && !timer) { timer = setInterval(poll, link.ble ? 1000 : 200); poll(); }
 }
 // what cps.js asks of the page; it has no link of its own
-cps.usePort({ state: () => (!link ? 'none' : link instanceof SerialRemote ? 'cable' : 'bluetooth'), borrow: cpsBorrow, release: cpsRelease });
+cps.usePort({ state: () => (!link ? 'none' : link instanceof SerialRemote ? 'cable' : 'bluetooth'), borrow: cpsBorrow, release: cpsRelease,
+  modes: () => ({ apps: radioHave()?.all.map(({ id, name }) => ({ id, name })) || null, known: modeApps() }) });
 
 async function connect(kind, port = null) {       // port: one this page had open before, or its Bluetooth radio (no picker, no complaints)
   if (connecting) return false;               // a second click while the first still waits for the radio
@@ -163,7 +164,7 @@ async function connect(kind, port = null) {       // port: one this page had ope
     pic = null; noPic = noStream = stream = false; stateAt = 0;
     timer = setInterval(poll, kind === 'ble' ? 1000 : 200);
     poll();
-    connected(l, restarted).finally(() => { make.linkChanged(); sources.render(); });
+    connected(l, restarted).finally(() => { make.linkChanged(); sources.render(); cps.appsChanged(); });
     tools.connected(l);
     webapps.connected(l, () => updating() || !!cpsRaw);
     cps.linkChanged();

@@ -426,8 +426,10 @@ function showChecks() {
     const slot = state.slot, n = state.bin.length;
     $('slot-fill').style.width = slot ? (100 * n / slot).toFixed(1) + '%' : '0';
     $('slot-text').textContent = slot
-      ? `firmware.bin ${n.toLocaleString('en')} B of the ${slot.toLocaleString('en')} B app slot (${(100 * n / slot).toFixed(0)} %)`
-      : `firmware.bin ${n.toLocaleString('en')} B. Load your stock file to see how much of the app slot it fills.`;
+      ? `Radio storage: ${(100 * n / slot).toFixed(0)}% full`
+      : 'Load your stock file to see how full the radio\'s storage is.';
+    $('slot').title = `firmware.bin: ${n.toLocaleString('en')}${slot ? ' of ' + slot.toLocaleString('en') : ''} bytes`;
+    $('slot-bar').hidden = !slot;
   }
   if (!state.checks) { $('rescue').hidden = true; return; }
   const rows = [...state.crcs.res.map(([w, ok]) => [w, ok, '']), ...state.checks];
