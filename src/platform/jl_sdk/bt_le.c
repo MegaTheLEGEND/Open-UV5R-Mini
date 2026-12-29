@@ -55,7 +55,7 @@ extern void ll_hci_adv_set_params(uint16_t min, uint16_t max, uint32_t type, uin
 extern void ll_hci_adv_set_data(uint8_t len, const uint8_t *data);
 extern int  ll_hci_adv_enable(uint8_t enable);
 extern void ll_hci_adv_scan_response_set_data(uint8_t len, const uint8_t *data);
-extern int config_btctler_le_roles, config_btctler_le_hw_nums;
+extern int config_btctler_le_roles, config_btctler_le_hw_nums, config_btctler_le_rx_nums;
 extern void ll_hci_private_free_dma_rx(const uint8_t *packet);
 extern int  ll_hci_long_term_key_request_reply(uint16_t handle, const uint8_t *ltk);
 extern int  ll_hci_long_term_key_request_nagative_reply(uint16_t handle);
@@ -649,6 +649,7 @@ static bool start(void)
 	/* an app with links of its own connects to others too (LE_INIT, LE_MASTER), and may come at any time */
 	config_btctler_le_roles = 0x1F;
 	config_btctler_le_hw_nums = 4;
+	config_btctler_le_rx_nums = s_res ? 10 : 48;   /* beside an app with RAM of its own: else this took 19 KB of the FM heap, and no digital voice fitted */
 	gBtLe.step = 3;
 	btctrler_task_init(hci_transport_h4_controller_instance(), 0);  /* records the transport; no task is made */
 	gBtLe.step = 4;
@@ -1015,6 +1016,7 @@ static int classic_cmd(const uint8_t *p, uint16_t len)
 
 	              	for (int i = 0; i < 6; i++)
 	              		ba[i] = R.addr[5 - i];          /* this radio's own address, the same every start (least significant byte first) */
+	              	ba[5] ^= 0xC0u;                         /* but not the BLE one: a phone paired with that took both for one device and offered no sound (Sean, 2026-12-28) */
 	              	BTCTL_Start(ba, s_cod);
 	              }
 	              BTCTL_ScanEnable(v[0]);
@@ -1093,7 +1095,7 @@ void BT_Init(BT_ReceiveHandler_t on_receive)
 	}
 	s_rx = on_receive;
 	if (on_receive) {
-		if (s_ser || !start())
+		if ((s_ser && s_on) || !start())   /* off though it is wanted: BTLE_Reserve stopped it for an app that then did not use it */
 			return;
 		s_ser = 1;
 		s_conn = 0;

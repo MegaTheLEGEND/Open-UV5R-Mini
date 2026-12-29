@@ -66,6 +66,7 @@ RadioState_t RADIO_State(void);
 uint16_t     RADIO_Rssi(void);             /* last raw RSSI (dBm = raw / 2 - 160) */
 bool         RADIO_IsAm(void);
 uint16_t     RADIO_Step(void);              /* gVfo's tuning step, 10 Hz units: a 25th of its step in USB */
+uint32_t     RADIO_StepTo(uint32_t f, int dir);   /* the next frequency on the step's grid above (dir > 0) or below f */
 extern bool  gRadioAmFix;                   /* AM FIX: the gain held where the AM demodulator isn't overloaded (app.c) */
 extern uint8_t gRadioMicTrim;                /* MIC GAIN: 0..30, 15 = as calibrated; each notch moves the chip's gain one step, 0.5 dB (radio.c) */
 bool         RADIO_TxAllowed(void);
@@ -106,6 +107,7 @@ void         RADIO_RxSleep(void);           /* the receiver (BK4819) asleep unti
 bool         RADIO_RxAsleep(void);
 /* Spectrum: audio off, the squelch idle; RADIO_ProbeRssi(f) tunes to f, waits settle_us and reads the raw RSSI;
  * RADIO_ProbeEnd tunes back to gVfo (RADIO_Apply). */
+extern bool  gRadioNoSpeaker;               /* a decoder has the internal input (driver/wire.h): the squelch leaves the speaker off */
 void         RADIO_ProbeBegin(void);
 uint16_t     RADIO_ProbeRssi(uint32_t freq, uint16_t settle_us);
 void         RADIO_ProbeEnd(void);

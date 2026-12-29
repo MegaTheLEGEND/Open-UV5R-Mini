@@ -1,6 +1,9 @@
 /* Open-UV5R-Mini: FM broadcast receiver. See platform/jl_sdk/fmrx.h. */
 #include "app/audiolink.h"
+#include "app/rxinput.h"
 #include "platform/jl_sdk/fmrx.h"
+#include "platform/jl_sdk/bt_ctl.h"
+#include "bt/bt.h"
 #include "app/apps.h"
 #include "bsp/ac695n.h"
 #include "driver/io.h"
@@ -8,6 +11,7 @@
 #include "driver/system.h"
 #include "driver/uart.h"
 #include "driver/wire.h"
+#include "radio/fmweak.h"
 #include "radio/radio.h"
 #include "radio/rds.h"
 
@@ -473,7 +477,8 @@ static bool dac_open(void)
 #define CLK_SYS_DIV REG32(0x001E0008u)
 #define CLK_CON2    REG32(0x001E0014u)
 static uint32_t s_old_div, s_old_con2;
-static bool     s_fast;
+static uint8_t  s_fast;                  /* the clock is the fast one: 1, and FAST_WIRE while an app decodes from the wire */
+#define FAST_WIRE 2u
 
 uint32_t FMRX_SysMHz(void)
 {
@@ -554,20 +559,20 @@ static void clock_fast(void)
 	 * and FM ran with about 35% left for the main loop. Stock runs FM at 120 MHz, with no RDS. */
 	clock_set((s_old_div & ~(7u << 8 | 7u << 12)) | 3u << 8, (s_old_con2 & ~0x3Fu) | 3u | 1u << 2,
 	          (s_old_sfc_con & ~(0xFu << 20)) | SFC_FAST_RDLY << 20, SFC_FAST_BAUD);
-	s_fast = true;
+	s_fast |= 1u;
 }
 
 static void clock_back(void)
 {
-	if (!s_fast)
+	if (!(s_fast & 1u))
 		return;
 	clock_set(s_old_div, s_old_con2, s_old_sfc_con, s_old_sfc_baud);
-	s_fast = false;
+	s_fast &= (uint8_t)~1u;
 }
 
-void FMRX_ClockFast(void) { if (!s_fast) clock_fast(); }
-bool FMRX_ClockIsFast(void) { return s_fast; }
-void FMRX_ClockBack(void) { clock_back(); }
+void FMRX_ClockFast(void) { if (!(s_fast & 1u)) clock_fast(); }
+bool FMRX_ClockIsFast(void) { return s_fast & 1u; }
+void FMRX_ClockBack(void) { if (!(s_fast & FAST_WIRE)) clock_back(); }   /* Bluetooth goes off under a decoder: it keeps the clock */
 
 /* The real FM interrupt period, with the interrupt off: wait for its pending flag (HF_CON1 bit 7, seen set in the
  * log), clear it as JieLi's interrupt does (|= 0x40), 9 times; also counts the half-buffer bit's toggles between
@@ -736,7 +741,9 @@ __attribute__((section(".ramfunc.fm"))) static IRQ_HANDLER void fm_isr_rds(void)
 		}
 		if (!s_mirror)                       /* an app that streams the sound needs the time more than the station's name */
 			RDS_FeBlock((const volatile int32_t *)(uintptr_t)in, 512u);
+		FMWEAK_In((int32_t *)(uintptr_t)in);
 		fm_dem((void *)(uintptr_t)in, (void *)(uintptr_t)st, (void *)(uintptr_t)s_fi_out);
+		FMWEAK_Out((int16_t *)(uintptr_t)s_fi_out);
 	}
 	if (*(volatile uint8_t *)(uintptr_t)(s_fi_base + 28u) == 0) {
 		for (uint32_t i = 0; i < 128u; i++)
@@ -744,6 +751,7 @@ __attribute__((section(".ramfunc.fm"))) static IRQ_HANDLER void fm_isr_rds(void)
 	}
 	if (s_mirror)
 		s_mirror(FMRX_MIRROR_FM, (const int16_t *)(uintptr_t)s_fi_out, 32u);
+	AUDIO_Fm((const int16_t *)(uintptr_t)s_fi_out);   /* Listen on the Remote page */
 	fm_sample_output_handler((int16_t *)(uintptr_t)s_fi_out, 128);
 }
 
@@ -1090,9 +1098,12 @@ static void rate_fix(void)
 }
 
 static bool s_beep;                      /* the DAC is open for key beeps only (FMRX_Beep) */
+static uint32_t s_rx_drive;              /* saved right output enables, bit 0 marks an active tap */
 
 bool FMRX_Open(uint32_t khz, uint32_t mode)
 {
+	if (s_rx_drive)
+		return false;
 	if (s_open && s_beep && mode != FMRX_DAC)
 		FMRX_Close();                    /* the FM radio takes the DAC from the beeps */
 	if (s_open)
@@ -1209,6 +1220,8 @@ void FMRX_Mirror(FmrxMirror_t f) { s_mirror = f; }
 
 void FMRX_Close(void)
 {
+	if (s_rx_drive)
+		return;
 	s_tap = 0;
 	if (!s_open)
 		return;
@@ -1234,6 +1247,7 @@ void FMRX_Close(void)
 	s_st.step = 0;
 	if (bt_on())
 		IRQ_GlobalOn();                  /* off since above: left off, Bluetooth hears nothing from here on */
+	WIRE_Irq();                          /* the radio asleep with an app's mode on: its wire goes on */
 	crumb(0);                            /* closed cleanly */
 }
 
@@ -1290,6 +1304,9 @@ bool FMRX_BeepPrepare(void)
 	s_bms = 0;
 	IO_Amp(AUDIO_FM, false);             /* the amp only while a beep plays */
 	beep_fill();
+	WIRE_Irq();
+	if (s_fast & FAST_WIRE)              /* closed and opened again while an app decodes */
+		FMRX_ClockFast();
 	return true;
 }
 
@@ -1301,11 +1318,69 @@ void FMRX_BeepOff(void)
 		FMRX_Close();
 }
 
+/* An app's WIRE_Start and WIRE_Stop (module/modules.def). What it reads there is a digital voice to decode and make into
+ * sound, more than 48 MHz can do: with Bluetooth off the DMR app never caught up with the samples and the watchdog restarted
+ * the radio (issue 186; one NRF radio, 2026-12-25), so the clock is the fast one meanwhile, as with Bluetooth on. The timers count
+ * the crystal: uptime ran right at both. The DAC opens first: its trim ends at 48 MHz only, and opening it without
+ * Bluetooth puts every interrupt off, the wire's too. */
+static bool decoder_start(WireTap_t tap, bool selectable)
+{
+	if (WIRE_On() || !tap)
+		return false;
+	if (selectable)
+		RXIN_Need();                     /* a mode of the main screen: no app was opened that looked */
+	if (FMRX_BeepPrepare()) {
+		s_fast |= FAST_WIRE;
+		FMRX_ClockFast();
+	}
+	if (selectable ? WIRE_StartRx(tap) : WIRE_Start(tap)) {
+		gRadioNoSpeaker = WIRE_OnInternal();
+		if (gRadioNoSpeaker)
+			IO_Amp(AUDIO_RX, false);         /* no voice can come: no raw data on the speaker either (radio.c keeps it off) */
+		return true;
+	}
+	APP_WireStop();
+	return false;
+}
+
+/* The old app slot always reads PC6. The optional RX AUDIO feature chooses
+ * the input. Both decoders release the clock through the same WIRE_Stop slot. */
+bool APP_WireStart(WireTap_t tap)   { return decoder_start(tap, false); }
+bool APP_WireStartRx(WireTap_t tap) { return decoder_start(tap, true); }
+
+void APP_WireStop(void)
+{
+	gRadioNoSpeaker = false;
+	WIRE_Stop();
+	if (!(s_fast & FAST_WIRE))
+		return;
+	s_fast &= (uint8_t)~FAST_WIRE;
+	if (!bt_on() && (!s_open || s_beep))
+		clock_back();
+}
+
 /* An app's sound at 8 kHz (fmrx.h), six times over into the 48 kHz DAC, a straight line between two samples */
 #define PCM_LEN 512u                         /* a power of two; 64 ms (the system is short of RAM: the app keeps more) */
 static int16_t           s_pcm[PCM_LEN];
 static volatile uint32_t s_pin, s_pout;
-static volatile bool     s_pcm_on;
+/* The internal RX AUDIO input has the DAC, so there is no voice on the speaker; with Listen on (AUDIO_On) an app's voice goes to
+ * the phone alone. Nothing plays s_pcm then: what would have been played by now is counted by the clock, 8 a millisecond. */
+static bool              s_pcm_phone;
+static uint32_t          s_phone_ms;
+
+static uint32_t phone_queued(void)
+{
+	uint32_t irq = IRQ_Save();               /* an app asks from its main loop and from the sampler's interrupt */
+	uint32_t t = SYSTEM_Ms(), n = (t - s_phone_ms) * 8u;
+
+	s_phone_ms = t;
+	n = s_pin - s_pout > n ? s_pin - s_pout - n : 0;
+	s_pout = s_pin - n;
+	IRQ_Restore(irq);
+	return n;
+}
+enum { PCM_PUT = 1, PCM_SOURCE };       /* what plays: FMRX_PcmPut's ring, FMRX_Source's function */
+static volatile uint8_t  s_pcm_on;
 static int16_t           s_pprev;
 
 static uint32_t beep_step(uint16_t hz)
@@ -1313,9 +1388,37 @@ static uint32_t beep_step(uint16_t hz)
 	return (uint32_t)hz * 89478u + (uint32_t)hz * 485u / 1000u;   /* hz * 2^32 / 48000 */
 }
 
+/* Bandit SOUND PINS measurements by cvhviz (docs/RX-WIRE.md). The receiver and
+ * the right output share an analog node. Closing the DAC would lose the bias.
+ * Only borrow the DAC already opened at boot, never run trim under Bluetooth. */
+#define DAC_DRV      REG32(0x001E19C4u)
+#define DAC_RX_MASK  ((1u << 21) | (1u << 25))
+bool FMRX_RxTap(bool enable)
+{
+	if (enable) {
+		if (!s_open || !s_beep || s_pcm_on || s_rx_drive)
+			return false;
+		FMRX_BeepCancel();
+	} else if (!s_rx_drive)
+		return true;
+
+	uint32_t irq = IRQ_Save();
+	if (enable) {
+		s_rx_drive = (DAC_DRV & DAC_RX_MASK) | 1u;
+		DAC_DRV &= ~DAC_RX_MASK;
+		FMGLUE_RxMux(true);
+	} else {
+		FMGLUE_RxMux(false);
+		DAC_DRV = (DAC_DRV & ~DAC_RX_MASK) | (s_rx_drive & DAC_RX_MASK);
+		s_rx_drive = 0;
+	}
+	IRQ_Restore(irq);
+	return true;
+}
+
 static bool beep_start(uint16_t hz, uint16_t hz2, uint16_t ms)
 {
-	if (s_pcm_on)
+	if (s_pcm_on || s_rx_drive)
 		return true;                     /* an app's sound plays: no key beeps over it */
 	if (s_open && !s_beep)
 		return false;                    /* the FM radio has the DAC */
@@ -1346,6 +1449,8 @@ bool FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms)
 	}
 	return beep_start(hz1, hz2, ms);
 }
+
+FmSource_t volatile gFmSource __attribute__((section(".ram2.pcm")));   /* an app's sound (FMRX_Source) */
 
 void FMRX_BeepTick(uint16_t dt_ms)
 {
@@ -1385,7 +1490,11 @@ __attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
 	if (!s_pcm_on || !s_open || !s_beep || s_pumping)
 		return;
 	s_pumping = true;
-	while ((DAC_SWN & 0xFFFFu) >= 48u) {
+	while (s_pcm_on == PCM_SOURCE && gFmSource && (DAC_SWN & 0xFFFFu) >= 48u) {
+		gFmSource(b, 48);
+		dac_put(b, 48);
+	}
+	while (s_pcm_on == PCM_PUT && (DAC_SWN & 0xFFFFu) >= 48u) {
 		for (unsigned k = 0; k < 8u; k++) {          /* 8 samples in, 48 out */
 			int32_t a = s_pprev, z = s_pin != s_pout ? s_pcm[s_pout++ & (PCM_LEN - 1u)] : 0;
 			for (unsigned j = 0; j < 6u; j++)
@@ -1399,7 +1508,14 @@ __attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
 
 bool FMRX_PcmStart(void)
 {
-	if (s_open && !s_beep)
+	s_pcm_phone = false;
+	if (s_rx_drive && (AUDIO_On() || s_mirror)) {
+		s_pin = s_pout = 0;
+		s_phone_ms = SYSTEM_Ms();
+		s_pcm_phone = true;
+		return true;
+	}
+	if (s_rx_drive || (s_open && !s_beep))
 		return false;                        /* the FM radio has the DAC */
 	if (!FMRX_BeepPrepare())
 		return false;
@@ -1407,10 +1523,47 @@ bool FMRX_PcmStart(void)
 	s_pprev = 0;
 	s_bleft = 0;
 	s_pumping = false;
-	s_pcm_on = true;
+	s_pcm_on = PCM_PUT;
 	gWireAfter = FMRX_PcmPump;           /* fed from the wire's interrupt too, while that runs */
 	IO_Amp(AUDIO_PCM, true);
 	FMRX_PcmPump();
+	return true;
+}
+
+/* the voice to a Bluetooth speaker: to an app that said it takes it (AUDIO LINK 2.7), an older one would play it as a beep */
+static void pcm_mirror(const int16_t *x, uint32_t n)
+{
+	FmrxMirror_t m = s_mirror;
+
+	if (m && n && gBtRaw.spare[1])
+		m(FMRX_MIRROR_PCM, x, n);
+}
+
+/* An app's sound of full quality: f fills out n mono samples, in an interrupt or the main loop. dac: they play on the speaker at
+ * 48 000 a second. Without it they wait for the FM transmitter, which asks at its own rate (FMTX_SetAudio(FMTX_APP, 0)). f 0: the end. */
+bool FMRX_Source(FmSource_t f, bool dac)
+{
+	if (s_pcm_on == PCM_SOURCE) {
+#if BT_CLASSIC_ENABLE
+		gBtAfter = 0;
+#endif
+		s_pcm_on = 0;
+		IO_Amp(AUDIO_PCM, false);
+	}
+	gFmSource = f;
+	if (!f || !dac)
+		return true;
+	if (s_rx_drive || s_pcm_on || (s_open && !s_beep) || !FMRX_BeepPrepare()) {
+		gFmSource = 0;
+		return false;                    /* the DAC is in use */
+	}
+	s_bleft = 0;
+	s_pumping = false;
+	s_pcm_on = PCM_SOURCE;
+	IO_Amp(AUDIO_PCM, true);
+#if BT_CLASSIC_ENABLE
+	gBtAfter = FMRX_PcmPump;             /* the DAC holds 21 ms: a turn of the main loop can take longer */
+#endif
 	return true;
 }
 
@@ -1418,23 +1571,35 @@ uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n)
 {
 	uint32_t k = 0;
 
-	if (!s_pcm_on)
+	if (s_pcm_phone) {
+		k = PCM_LEN - phone_queued();
+		k = k < n ? k : n;
+		pcm_mirror(x, k);
+		AUDIO_Pcm8k(x, k);
+		s_pin += k;
+		return k;
+	}
+	if (s_pcm_on != PCM_PUT)
 		return 0;
 	AUDIO_Pcm8k(x, n);                   /* the voice to the phone too, while AUDIO LINK is on (app/audiolink.h) */
 	while (k < n && s_pin - s_pout < PCM_LEN) {
 		s_pcm[s_pin & (PCM_LEN - 1u)] = x[k++];
 		s_pin++;
 	}
+	pcm_mirror(x, k);
 	return k;
 }
 
-uint32_t FMRX_PcmQueued(void) { return s_pin - s_pout; }
+uint32_t FMRX_PcmQueued(void) { return s_pcm_phone ? phone_queued() : s_pin - s_pout; }
 
 void FMRX_PcmStop(void)
 {
-	if (!s_pcm_on)
+	if (s_pcm_phone)
+		s_pin = s_pout = 0;
+	s_pcm_phone = false;
+	if (s_pcm_on != PCM_PUT)
 		return;
-	s_pcm_on = false;
+	s_pcm_on = 0;
 	gWireAfter = 0;
 	s_pin = s_pout = 0;
 	IO_Amp(AUDIO_PCM, false);
@@ -1470,6 +1635,7 @@ bool FMRX_Tune(uint32_t khz)
 		return false;
 	bool found = fm_inside_freq_set(khz) != 0;
 
+	FMWEAK_Reset();
 	RDS_Reset(0);                        /* a new station: decode from scratch */
 	return found;
 }
@@ -1485,6 +1651,7 @@ bool FMRX_Seek(uint32_t khz, uint32_t origin)
 	FMGLUE_ScanStatus(true);
 	bool found = fm_inside_freq_set(khz) != 0;
 	FMGLUE_ScanStatus(false);
+	FMWEAK_Reset();
 	RDS_Reset(0);
 	return found;
 }

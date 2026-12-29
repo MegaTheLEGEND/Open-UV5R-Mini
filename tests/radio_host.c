@@ -44,12 +44,19 @@ static int gain_db(uint16_t r)           /* as the chip's gain bits are describe
 static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
 uint16_t BK4819_GetRSSI(void) { return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
+static uint8_t fm_noise;                 /* REG_65 */
+uint8_t BK4819_GetNoise(void) { return fm_noise; }
+static int sq_late;                      /* the chip's squelch still says open for so many reads */
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
 static bool chip_sq;
 static bool noise;                       /* loud, but the chip's squelch hears no signal */
 bool BK4819_SquelchOpen(void)
 {
+	if (sq_late > 0) {
+		sq_late--;
+		return chip_sq = true;
+	}
 	if (noise)
 		return chip_sq = false;
 	if (chip_sq ? rssi < (reg78 & 0xFFu) : rssi >= (reg78 >> 8))
@@ -78,7 +85,9 @@ void BK4819_DtmfRxOn(void) { dtmf_on = 1; }
 void BK4819_DtmfRxOff(void) { dtmf_on = 0; }
 int BK4819_DtmfTake(void) { int c = dtmf_code; dtmf_code = -1; return c; }
 bool BK4819_CssHeard(BK4819_Tone_t k) { return (css_heard_mask >> k) & 1u; }
-void BK4819_RxOn(void) { reg30 = 0xBFF1; }
+static int rx_on, rx_retune, rx_retune_off;
+void BK4819_RxOn(void) { reg30 = 0xBFF1; rx_on++; }
+void BK4819_RxRetune(void) { rx_retune++; rx_retune_off += reg30 != 0xBFF1; reg30 = 0xBFF1; }
 void BK4819_Sleep(void) { reg30 = 0; }
 void SYSTEM_DelayUs(uint32_t us) { (void)us; }
 void SYSTEM_WaitUs(uint32_t us) { (void)us; }
@@ -445,6 +454,37 @@ int main(void)
 		ticks(30);
 		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM,
 		      "a steady signal a step under the open level is heard (the two are not one scale)");
+
+		/* the FM noise says it first: numbers of a radio (2026-12-28, tests/tail_app.c) */
+		unsigned open_raw = reg78 >> 8;
+		rssi = 20; ticks(20);
+		rssi = (uint16_t)(open_raw + 32u); fm_noise = 16;
+		ticks(20);
+		CHECK(af == BK4819_AF_FM, "a station is heard");
+		rssi = (uint16_t)(open_raw + 4u); fm_noise = 66; sq_late = 6; noise = true;   /* gone, and the empty channel over the open level */
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "one tick of noise is a crackle");
+		ticks(1);
+		CHECK(af == BK4819_AF_MUTE && RADIO_State() == RADIO_RX_OPEN, "gone: muted in 20 ms, the chip's squelch still open");
+		ticks(30);
+		CHECK(RADIO_State() == RADIO_RX, "and the squelch closes");
+		noise = false; fm_noise = 16; rssi = (uint16_t)(open_raw + 32u);
+		ticks(20);
+		fm_noise = 60;
+		ticks(50);
+		CHECK(af == BK4819_AF_FM, "a loud voice raises the noise, not the level: heard");
+		rssi = 20; ticks(20);
+		rssi = (uint16_t)(open_raw + 2u); fm_noise = 47;
+		ticks(20);
+		for (int i = 0; i < 200; i++) {                 /* a weak station: noisy, and the level goes up and down */
+			fm_noise = (uint8_t)(44 + i * 7 % 13);
+			rssi = (uint16_t)(open_raw + 2u - i % 3);
+			ticks(1);
+			if (af != BK4819_AF_FM)
+				break;
+		}
+		CHECK(af == BK4819_AF_FM && RADIO_State() == RADIO_RX_OPEN, "a weak, noisy station is not chopped");
+		fm_noise = 0;
 		rssi = 20;
 		ticks(20);
 	}
@@ -1047,6 +1087,22 @@ int main(void)
 		}
 		CHECK(!k, "watch: clicks are no call (%d)", k);
 		noise = true;
+		rssi = 20;
+		rx_on = rx_retune = 0;
+		for (n = 0; n < 150; n++) {              /* dual watch: the other side every 150 ms (issue 245: each was a pop) */
+			gVfo.freq = n / 15 & 1 ? 44600625u : 14610000u;
+			RADIO_ProbeWatch();
+		}
+		CHECK(!rx_on && rx_retune == 9 && !rx_retune_off, "watch: the sides by turns, the audio output never off (%d, %d, %d)", rx_on, rx_retune, rx_retune_off);
+		gVfo.freq = 14610000u;
+		for (n = 0; n < 200; n++)
+			RADIO_ProbeWatch();
+		noise = false;
+		rssi = 300;
+		for (n = 0; n < 50 && !RADIO_ProbeWatch(); n++)
+			;
+		CHECK(n < 12, "watch: and a signal is still a call after %d0 ms", n + 1);
+		noise = true;
 		gVfo.squelch = 0;
 		noise = false;
 		rssi = 300;
@@ -1084,6 +1140,26 @@ int main(void)
 		CHECK(!regs[0x43] || regs[0x43] != 0x3658, "FM: no narrow filter");
 		gVfo.step = 4;
 		CHECK(RADIO_Step() == 1250u, "FM step");
+		CHECK(RADIO_StepTo(14427100u, 1) == 14427500u && RADIO_StepTo(14427100u, -1) == 14426250u
+		      && RADIO_StepTo(14427500u, -1) == 14426250u, "a 12.5 kHz step is on its grid");
+		/* 8.33 kHz: the airband's own channels, every third one on 25 kHz, up and down again without a drift */
+		gVfo.step = 9;
+		CHECK(RADIO_StepCount == 10u && RADIO_Step() == 833u, "8.33 kHz is there");
+		{
+			uint32_t f = 11800000u, n = 0, off = 0;
+			for (; f < 13700000u; n++) {
+				off += f != (11800000u * 3u + n * 2500u + 1u) / 3u;
+				f = RADIO_StepTo(f, 1);
+			}
+			CHECK(!off && n == 2280u && f == 13700000u, "118 to 137 MHz: %u channels, %u off, ends %u", (unsigned)n, (unsigned)off, (unsigned)f);
+			for (n = 0; f > 11800000u; n++)
+				f = RADIO_StepTo(f, -1);
+			CHECK(n == 2280u && f == 11800000u, "and back");
+			CHECK(RADIO_StepTo(11800000u, 1) == 11800833u && RADIO_StepTo(11800833u, 1) == 11801667u, "118.00833, 118.01667");
+			CHECK(RADIO_StepTo(11801000u, 1) == 11801667u && RADIO_StepTo(11801000u, -1) == 11800833u, "from between two");
+			CHECK(RADIO_StepTo(130000000u, -1) == 129999167u, "1300 MHz does not run over");
+		}
+		gVfo.step = 4;
 		gVfo.mod = MOD_USB;
 		RADIO_Apply();
 		CHECK(af == BK4819_AF_BB2 && regs[0x3D] == 0 && (regs[0x73] & 0x10u) && regs[0x43] == 0x3658, "USB set up");

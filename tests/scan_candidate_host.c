@@ -9,6 +9,9 @@
 Vfo_t gVfo;
 static bool s_sweep, carrier, overlay, broadcast, probe_hit, have_next;
 static uint16_t s_scan_wait;
+static uint16_t s_mode_run;              /* the mode of the channel it stopped on (issue 278): ended before the next */
+static uint32_t s_mode_try;
+static void mode_stop(void) { s_mode_run = 0; }
 static unsigned hops, probes, applies, carrier_reads;
 static RadioState_t state;
 

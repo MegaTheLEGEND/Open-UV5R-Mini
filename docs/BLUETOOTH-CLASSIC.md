@@ -216,6 +216,17 @@ seconds at DISCOVER first: the FiiO asks for the radio's service record with a 4
 with 80 bytes, and the FiiO dropped that and waited 30 seconds. The answer now keeps to both and continues (SDP continuation state);
 picking the FiiO then reached STREAMING in 3.4 seconds (seen by the assistant).
 
+## A speaker that pairs before the link is ready (2026-12-28)
+
+A speaker (BTS220) stayed at CONNECTING. The trace (`gCtlTrace`) of an NRF radio without the wire showed:
+
+| What | Finding and change |
+| --- | --- |
+| Security mode 3 | The speaker asks for pairing (SSP, then the PIN way) before the link's set-up is complete. `btc.c` answered only once the link was reported, so it refused, and the speaker hung up. It now answers the device it called (AUDIO LINK 2.2). After that the PIN pairing went through and the speaker checked our key |
+| Check after a PIN pairing | The speaker then waits for our check of it. `bt_ctl.c` did that after SSP only; it now does it after both, in the transaction of the side that started. **Not yet tried on a radio** |
+| Encryption asked by the slave | As the master the radio now goes on with the key size and the start. Not yet tried on a radio |
+| Calling again | The app called again after 8 s, into the middle of a pairing. A pairing event now starts that time anew, and a new device that does not connect after 5 calls is shown as NOT PAIRED |
+
 ## An ESP32 as a test sink (2026-12-23)
 
 An ESP32 (Bluedroid, the stack Android phones use) with a PlatformIO/ESP-IDF build of the A2DP sink example stood in for a phone and
@@ -248,3 +259,81 @@ connection (it only calls out). A phone that stays connected afterwards is not s
 FM in the RADIO source (BT AUDIO key 6 opens the receiver at 99.9 MHz without the speaker): against the ESP32 the FM sound arrives (noise, up to full scale with no station on that frequency; it is mixed at half level). While the receiver runs the stream's rate dropped to about half (the FM interrupt takes most of the CPU), so the sound would break up. Not heard by a person.
 
 Rates (ESP32 sink, assistant, 2026-12-23): the app hands the controller about 326 frames a second (real time is 344.5) and an SBC frame takes 0.74 ms to encode, 1.2 ms while the FM receiver runs. The ESP32 decodes about 120 000 to 130 000 bytes a second of PCM (real time is 176 400) and logs "Pkt dropped" about 12 times a second (one packet is 5 frames, 640 samples: 12 of them are about 7 700 samples a second). So most of the missing audio is the test sink's decoder queue overflowing, not loss on the air; it happened with the sink's speaker output switched off too. What a real headset does with the same stream is not known. With the FM receiver running the radio itself sends only about half of real time, which is a real shortfall.
+
+Rates (BTS220 speaker, NRF radio without the wire, counters in the app, 2026-12-28). Real time is 344.5 frames a second, 8 frames a packet at 96 kbit/s.
+
+| Case | Before | After |
+| --- | --- | --- |
+| Quiet channel | 344 | 344 |
+| After a stall (the queue stays full) | 144 to 240 until the app's clock was restarted | 344 within 2 seconds |
+| Channel open | 344, 144 after a stall | 344, no samples lost |
+| FM RADIO app | 344 to 352, 100 to 400 samples of 37,500 lost a second (measured with half of the fix) | 344 to 352, no samples lost once open |
+| 118 kbit/s, quiet channel | not measured | 270 to 318: more than packets of 1 slot carry |
+
+Two causes: `tx_fill` left the chip's second transmit buffer empty while the first waited, so a full queue moved at half speed, and the app sent its whole backlog instead of going on from now.
+
+### Bigger packets, and decoded voice (2026-12-28, the same radio and speaker)
+
+- As the master the radio asks for packets of 3 slots (`LMP_max_slot_req`) once the link is up, and sends DH3 (183 bytes) when the other side accepts; the BTS220 does. It receives packets of 1 slot only and refuses longer ones. At 229 kbit/s the link carried 31,000 bytes a second in about 460 exchanges.
+- The app got its 4 packet credits back once a pass of the main loop: 4 packets a pass were all it could send in a long one. It now collects them when a send is refused.
+- The controller's 48 LE receive buffers (14 KB) fell into the FM heap beside AUDIO LINK. It has 10 there now, so P25, NXDN and DMR find room for their voice.
+- `FMRX_PcmPut` hands an app's voice (8 kHz) to the app that mirrors the sound, when that one sets `gBtRaw.spare[1]`.
+
+| 229 kbit/s, frames a second (344.5 is real time) | Sent | Samples lost |
+| --- | --- | --- |
+| Quiet channel, channel open | 344 to 348 | none |
+| FM RADIO app | 340 to 356 | about 1,000 in 14 seconds |
+| P25, a replayed call, internal input | keeps up, no send refused | none, all 50 voice frames a second decoded |
+| NXDN48, the same | keeps up, no send refused | none, the same |
+
+On an NRF radio with the wire (the same day, the same speaker, 229 kbit/s): the replayed P25 call went to the radio's own speaker and to the Bluetooth one at once, all 50 voice frames a second decoded, no send refused but one and no sample lost, main loop passes up to 181 ms. An open channel 344 to 348 frames a second; the FM RADIO app 344 to 376, 292 in one second of 13. Counters only.
+
+### A weak link (2026-12-28)
+
+Sean heard drop-outs when the radio with the wire was moved, and once the speaker disconnected. The transmit power is at its top already: `bt_max_pwr_set(7, ...)` is cut to step 4 of 0 to 4, and the live frame carries `TXSET` `0x00FFFFC2`, all 8 output bits on. JieLi's test tables (fcc, dut, pro) do not go higher.
+
+- The system says in `gBtRaw.spare[2]` how much waits to be sent (in 16 bytes). AUDIO LINK 2.7 lowers the bitpool at once when that grows, down to 80 kbit/s, and raises it slowly.
+- A link that drops is called again after 1.5 s, before after 8 s.
+
+A weak link is made on the bench by writing fewer output bits into the live frame (word 116). Set to 229 kbit/s, frames a second of 344.5:
+
+| `TXSET` | Before | After |
+| --- | --- | --- |
+| `00FFFFC2` (normal) | 336 to 348 | 342 to 350 |
+| `00F03FC2` | not measured | 343 to 348 |
+| `00F01FC2` | not measured | 344 |
+| `00F00FC2` | 28 to 264 | 160 to 224: too weak for 80 kbit/s |
+
+The frequency error against the speaker was about 11 kHz (`0x1CFC18`, low 16 bits). Correcting it as the library does (`PLL_COMP`) changed nothing in these numbers, so it is left out. Packets with error correction (DM3, 121 bytes) carried no more on a weak link than DH3 did, nor did packets of 1 slot (DH1).
+
+### FM transmit beside Bluetooth (2026-12-28)
+
+`make ENABLE_BT_CLASSIC=1 ENABLE_APP_FMTX=1` links: the system image is 269,916 bytes of 311,296 (NRF debug build). `FMTX_Close` took the chip back to its slow clock also while Bluetooth was on, which drops its links; it leaves the clock alone now. On the NRF radio with the wire, FM RADIO transmitted a 1 kHz tone on 97.3 MHz at power 0 for 9 s, twice, with AUDIO LINK streaming at up to 229 kbit/s: 340 to 352 frames a second, no send refused, no sample lost, and the speaker was still connected afterwards. The transmitter asked for 41,700 frames a second, as in November. An RTL-SDR on the PC did not hear the tone, so a signal on the air is not confirmed for this build.
+
+Not tried: a real call, another speaker or headphones.
+
+## The radio as a Bluetooth speaker (BT SPEAKER 0.1, 2026-12-28)
+
+The other direction of AUDIO LINK: a phone or PC finds the radio as a loudspeaker (class of device 0x240414, service 0x110B), connects and
+sends SBC. The app plays it on the radio's speaker, which works without the receive wire too, or on the FM broadcast band
+(`ENABLE_APP_FMTX=1`).
+
+- **Receiving.** The controller now takes packets of 3 slots in both roles (up to 183 bytes; before, 27). It tells the other side with
+  LMP_max_slot (45) and accepts its request (46) up to 3 slots. Received packets wait in a ring: 256 bytes when the radio called, 2048 bytes, half of
+  the send ring, when it was called. When the ring is full the packet stays in the chip's buffer, so the other side sends again and
+  nothing is lost. An acknowledged packet was dropped there before.
+- **The app.** `sink.c`: SDP, L2CAP and AVDTP as the side that is called. It offers SBC at 44.1 and 48 kHz, all channel modes, 8 subbands, bitpool up
+  to 35. AVRCP (play and pause keys) is refused. `sbcdec.c`: the decoder, both channels mixed to one before the filter.
+- **Clocks.** The phone's clock, the converter's and the FM transmitter's (about 41.7 kHz, not in the library's documents) differ. The app measures what it
+  is asked for, and plays up to 1 % faster or slower to keep about 170 ms waiting.
+- **Tested on the PC:** `tests/sink_host.py`, a pretend phone, and the decoder against ffmpeg's (71 dB apart). On a radio with the wire, a test copy of the app fed itself
+  encoded sound: 344 frames a second on the speaker (8 s) and on 93.9 MHz (13 s), none bad, no gaps, 27 % of the processor, the transmitter
+  asking for 41 700 samples a second. AUDIO LINK still sent 343 to 353 frames a second to its speaker with the new receiver. Sean's Android phone
+  then connected and played, also out on 93.9 MHz.
+- **Two devices to the phone.** The classic side had the BLE identity's address. Android keeps one device per address, so a phone paired for the
+  Remote page did not offer the radio as a speaker until that pairing was removed (Sean). The classic address now differs in its top two bits.
+  Speakers paired before that must be paired once more. The BLE link goes on beside the app: a PC heard its advertising as often with BT SPEAKER open
+  as without (26 and 27 times in 9 s). The app cannot be opened while a phone is
+  connected over BLE (PHONE IS CONNECTED, seen by Sean, 2026-12-29): the link uses the RAM the app needs. Disconnect the Remote page first.
+- **FM range:** about 4 cm at full power. The pin has no antenna, only its trace. The library has nothing stronger, sends mono already, and a full-scale
+  sample already swings the carrier about 75 kHz. The app doubles the sound with its peaks rounded off, so that it stands out more from the hiss.

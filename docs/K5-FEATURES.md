@@ -36,7 +36,7 @@ this radio (reason given). ROADMAP rows in brackets.
 | 1.9 | SSB demodulation (USB/LSB) | partial | MODULATION → USB, receive only, as egzumer's: the chip has no sideband filter, so it is both sidebands, and LSB stations are heard with it too; PC-tested only |
 | 1.10 | AM fix (gain control for AM) | have | MENU → SYSTEM → AM FIX, on by default, after OneOfEleven's; PC-tested only |
 | 1.11 | More squelch sensitivity, better squelch and S-meter behaviour | partial | the stock thresholds today [3.4] |
-| 1.12 | More frequency steps | partial | 2.5 to 100 kHz, and in USB a 25th of that (0.1 to 4 kHz); 8.33 kHz airband todo |
+| 1.12 | More frequency steps | done | 2.5 to 100 kHz and the 8.33 kHz of the airband, and in USB a 25th of that (0.1 to 4 kHz); 8.33 tried on the PC and in the emulator only |
 | 1.13 | Monitor (squelch open while held) | have | `=` held by default (MENU → SYSTEM → BUTTON MAP → = HOLD); on a press it stays open until pressed again; PC-tested only |
 | 1.14 | 1750 Hz tone burst | have | `=` held while transmitting; PC-tested only |
 | 1.15 | DTMF calling, scrambler | partial | DTMF send and decode, PTT-ID have; scrambler todo (Fusion turns both off) |
@@ -130,7 +130,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 | 7.4 | Signal Finder, Spectrum3D | partial | GLASS (UV-5R-Mini-Apps); not on a radio |
 | 7.5 | ToneCall | have | TONECALL (UV-5R-Mini-Apps); not on a radio |
 | 7.6 | APRS RX, TX, Edit, DIGI (Bell 202 AFSK 1200, AX.25) | partial | MENU → APPS → APRS: position beacon (AFSK from the BK4819's tone generator), receive through its FSK modem, heard list, settings with the call sign typed (ROADMAP 3.14); no digipeating; PC-tested only |
-| 7.7 | POCSAG RX | todo | FSK demodulation |
+| 7.7 | POCSAG RX | partial | PAGER (UV-5R-Mini-Apps): 512, 1200 and 2400 bit/s through the BK4819's FSK modem, no wire; FLEX with the wire. PC and emulator only, no page read on a radio yet |
 | 7.8 | ACARS RX (2400 bit/s AM-MSK) | todo | AM audio sampled fast enough |
 | 7.9 | AIS RX (discriminator at 38.4 kHz) | todo | raw discriminator samples from the BK4819 |
 | 7.10 | ATIS, ATIS DSC RX | todo | FSK / DSC decoding |
@@ -155,7 +155,7 @@ Each needs a demodulator or a game loop; most are a few kilobytes of logic plus 
 | RT-880, UV-K5 | MDC1200 numbers | have: MDC ID in UV-5R-Mini-Apps; not on a radio |
 | losehu's UV-K5 firmware | satellites with Doppler | have: SAT in UV-5R-Mini-Apps; not on a radio |
 
-POCSAG, SSTV and everything else that needs received audio in the processor waits: on this board it doesn't reach the MCU (RE-NOTES). What
+SSTV and everything else that needs received audio in the processor waits: on this board it doesn't reach the MCU (RE-NOTES). What
 works has to use the BK4819's own modem or its levels.
 
 ## Next

@@ -4,11 +4,55 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Issue counts, thumbs and the install count
+
+- [ ] Apps page, computer and phone: an app with open issues shows GitHub's circle and a number, after the version
+- [ ] An app's page: the thumb up opens the short form on GitHub, the thumb down the app's issues
+- [ ] After a cable flash and after a system update the install numbers in `issues.json` go up (they are written on a schedule)
+
+## RX AUDIO
+
+- [ ] On an unmodified radio, RX AUDIO on AUTO: P25 opens with STARTING P25, NO WIRE MOD DETECTED, USING INTERNAL INPUT. On a radio with the
+  wire: WIRE MOD DETECTED, and the voice plays as before.
+- [ ] A digital mode on the main screen of an unmodified radio: call details, no raw buzz from the speaker; back to FM, the speaker works.
+- [ ] On an unmodified radio choose SYSTEM > RX AUDIO > INTERNAL. Restart. The choice and SHOW A/B AS
+  are kept. SSTV receives a complete picture. DMR shows the expected call details and stays silent.
+- [ ] Start with Bluetooth off (issue #186). Try DMR in the app and as a mode on each available input.
+  Check for missed calls or a restart. Repeat with Bluetooth on.
+  After EXIT or a return to FM, key beeps and normal reception work. Check sleep and wake too.
+- [x] No wire: channels on the main screen are heard on the phone over Bluetooth (Sean, NRF, 2026-12-28; that system needed AUDIO LINK opened first)
+- [x] Listen right after the radio was switched on: it plays on the phone without opening AUDIO LINK (Sean, NRF without the wire, 2026-12-28)
+- [ ] Phone connected and listening, then AUDIO LINK is opened: the radio says PHONE IS CONNECTED, does not open it, and the sound goes on (NRF, 2026-12-28, with a PC on the link: refused, the link stayed; the sound was not listened to)
+- [ ] AUDIO LINK 2.4 opened with no phone connected, left with EXIT: the phone can connect again without a restart (NRF, 2026-12-28: a PC could; no phone yet)
+- [ ] Remote > Listen with the squelch open plays analog audio. Stop and disconnect in separate tries.
+  A decoder can then take the input. Check AUDIO LINK started on the radio can still wait for a phone.
+- [ ] On a radio with the PC6 wire, an upgrade goes on using the wire (RX AUDIO is AUTO). P25 plays a real call in the app and as a mode,
+  with Bluetooth on and off. Check the battery reading, change back to FM and check the receiver audio.
+
+## Pagers and the phone's sound without the wire mod
+
+- [ ] WEATHER 1.2: the radio's squelch is followed, holding = opens it until it is let go (monitoring tried by Sean, NRF, 2026-12-28)
+- [ ] PAGER 1.0 on a radio without the wire: the first line says P+F INT; on a POCSAG frequency pages come in, whatever their rate; `!app s` says lost 0
+- [ ] PAGER on a FLEX frequency (929 to 932 MHz in the USA), either input: no real FLEX signal has been tried at all
+- [ ] PAGER as MODULATION POCSAG and FLEX: the bottom line says the page, FM afterwards sounds as before
+- [ ] Listen on the Remote page, no wire: a P25 or DMR call with MODULATION P25 or DMR is heard on the phone; the bottom line says VOICE TO THE PHONE
+- [ ] UPDATE screen: EXIT while an app is coming in cancels it, and the page can send again. (Cut off by the PC, the radio gave up after 20 seconds and took the app again: tried on an NRF radio, 2026-12-28)
+- [x] A speaker that wants pairing at once (BTS220) pairs and plays (Sean, NRF, 2026-12-28, AUDIO LINK 2.4)
+- [ ] AUDIO LINK 2.5: a station on the main screen plays on the speaker without pops; try with dual watch on and off
+- [ ] AUDIO LINK 2.5: the FM radio on the speaker at BITRATE 118 KBPS is steadier than at 96, with no dropouts
+- [ ] Remote > Listen, then FM RADIO on the radio: the station is heard on the phone; leaving FM RADIO, the channels are again (NRF, 2026-12-28, over the cable: 5,987 samples a second leave the radio; not heard on a phone yet)
+- [ ] While Listen plays the radio's top bar shows a phone with sound waves; it goes when Listen is stopped or the phone disconnects (NRF, 2026-12-28: set and cleared, read over the cable)
+- [ ] AUDIO LINK 2.4 on a system with classic Bluetooth, no wire: a station is heard in the headphones, its first word whole; key beeps come back when it ends
+- [ ] No wire, Listen on (Remote page): P25 and DMR show TO PHONE, and a call is heard on the phone. (NRF, 2026-12-28: the screens change; no call yet.)
+- [ ] No wire: each -E app says NO WIRE MOD DETECTED and shows call details; with Listen on, a call with a key you put in is heard on the phone.
+- [ ] Pull the cable during an app transfer: EXIT on the radio leaves RECEIVING, and the page can send again without a restart.
+
 ## Screen languages
 
 - [ ] Built in Español, Deutsch, Polski and Čeština: every screen reads well and fits; a speaker of each checks the words.
 - [ ] A radio name or a message with Ą Ę Ł Ż or Č Ě Ř Ů shows the letters.
 - [ ] French: menus and help read right and fit.
+- [ ] Turkish (`UI_LANGUAGE=8`): menus and help read right to a Turkish speaker and fit; Ğ, İ and Ş are clear in all three letter sizes.
 - [ ] Italian: menus and help read right and fit.
 - [ ] Russian: menus and help read right, a channel name typed in Cyrillic on the PC shows.
 - [ ] Radio options: changing the language sends a patch and the menus change; back to English works.
@@ -134,6 +178,8 @@ By cable:
 - [ ] On an older build the Apps page says to flash once and offers nothing
 - \[-\] Menu delete and page delete: the app is still gone after switching off and on (Sean: it came back). If it fails, note the words it shows (`FLASH LEFT ...`, `FLASH ERASE ...`)
 - \[x\] Install an app that was deleted: it is in the menu after the restart (Sean: it did not show up)
+- [ ] FM RADIO with dual watch on and the two sides on different frequencies (both in one band, and one on VHF and one on UHF): no clicks or pops, and a call on either side is still heard
+- [ ] FM RADIO: no yellow pixels above the bottom line, and it opens a little faster (0.4 s)
 - [ ] FM RADIO stays open once it plays, with no signal and with the squelch at 1 (Sean: it fell back to the main screen)
 - [ ] WATERFALL runs past 42 rows without starting again (Sean: reset after 3 lines)
 - [ ] SPECTRUM, WEATHER and MARINE stay open 5 minutes with no call
@@ -227,6 +273,9 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] A system update with a big app installed: afterwards it opens again (it is copied back into the slot)
 
 ## 4. Everyday use
+
+- [ ] 8.33 kHz step (in the emulator only): menu → STEP → 8.33K, type 118.000. UP goes 118.0083, 118.0167, 118.0250.
+      An airband scan in this step stops on a station, and the step is still 8.33K after switching off and on.
 
 - [ ] Dual watch: 2 s on a side after a signal, half a second after a transmission
 - [ ] The DW tag goes away while dual watch is paused and comes back
@@ -397,9 +446,38 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] It never says EMPTY on a battery that is not: transmitting at high power with the battery low, a day's use
 - [ ] The voltage it shows against a meter; what it draws while it is dark; the pack's voltage after a night of it
 - [ ] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
+- [x] Squelch tail (1.0.29): when a station stops, no more than a tick of noise is heard, on a quiet channel and where the noise is over the squelch's level (squelch 1 or 2) (Sean, NRF, 2026-12-28: much less noise)
+- [ ] The same with a weak, noisy station and one that fades (driving): its voice is not chopped; a loud voice is not either
+- [x] PTT LATCH on (MENU, TRANSMIT; into a dummy load): a tap of PTT-A or PTT-B transmits on, TX ON: PTT ENDS IT; the next press ends it; held longer it works as ever; without a TX TIMEOUT it ends after three minutes (Sean, NRF, 2026-12-28: the latch works; the three minutes not tried)
+- [ ] A scan over channels with MODULATION P25 or DMR (issue 278, wire needed): it stops on a call and plays it, goes on after it, and plays the next one
 - [ ] Wire rate and battery reading (system update, wire needed): P25 listening for a minute plays the voice without gaps; the battery still reads right during and after
-- [ ] P25 1.5: a real P25 transmission decodes and the voice is heard on the speaker (tried with a test signal from a UV-K5 only, counted, not listened to)
-- [ ] DMR 1.2: a real DMR transmission shows the colour code and caller, and the voice is heard (with a UV-K5 test signal the radio played about half and did not read the caller)
+- [x] DMR, D-STAR and YSF (wire, 1 kOhm): calls decode and the voice is good (2026-12-28, issue 284: NRFB V0.05, 1.0.28)
+- [x] P25 (wire): works (2026-12-28, issue 284: NRFB V0.05)
+- [ ] P25 1.6 (wire needed): a real P25 call plays without gaps, with BLUETOOTH ON and OFF; the same with MODULATION P25 (a replayed signal inside the radio was counted, not listened to)
+- [ ] P25-P2 0.1 (wire needed, a site with Phase 2 calls on VHF or UHF): tuned to the control channel, MENU says WAITING FOR A CALL within some 6 seconds; a call's voice is clear and its talkgroup right; encrypted ones are passed over
+- [ ] P25 2.1 (wire needed, a VHF or UHF trunked system): 3 FOLLOW CALLS goes past encrypted calls (ENC counts them); 5 holds the talkgroup on the air, 5 again lets it go; 6 leaves it and does not come back
+- [ ] P25 1.6: 3 FOLLOW CALLS: a call is taken at once and plays without a gap each second; back on the control channel a second after it; EXIT and the keys answer meanwhile
+- [ ] DMR 1.6 (wire needed): a real DMR call shows the color code and caller, and the voice plays without gaps, with BLUETOOTH ON and OFF
+- [ ] NXDN 1.6 (wire needed): MODULATION NXDN48 plays a real call (1.5 made no voice as a mode), without gaps, with BLUETOOTH ON and OFF; quiet after the call
+- [ ] NXDN 1.6: a conventional repeater or a radio talking directly is heard (1.5 played only trunked traffic channels)
+- [ ] NXDN 1.6: 3 follows a call at once and without a gap each second; an encrypted call is silent after its first third of a second
+- [ ] NXDN 1.6: MODULATION NXDN96 on a real 12.5 kHz NXDN signal (tested only with frames made on a PC)
+- [ ] DMR 1.6 on a weak signal: a conversation can be followed; the voice is not muffled and does not gargle (new error correction and voice synthesis); quiet and loud callers are about as loud. The same for NXDN and P25 (they share the synthesis)
+- [ ] DMR 1.6: after a call the screen says VOICE GOOD, FAIR or WEAK; the number goes down where the signal is stronger, and GOOD is easy to understand
+- [ ] P25 1.6 on a weak call: the voice goes on through fades and can be understood (its words are now read by how sure each symbol is)
+- [ ] NXDN 1.6 on a weak call, NXDN48 and NXDN96: the voice goes on without cutting out (the receive filter, the call's header and its signalling are now read by how sure each symbol is)
+- [ ] DMR 1.6: a weak call plays without cutting out, and goes quiet within a second of its end (muted by the voice's own errors now, not only the EMB)
+- [ ] DMR, P25 and NXDN 1.6 on the speaker: the voice is about as loud at the start of a call as later, and a loud word does not turn down the ones after it
+- [ ] DMR 1.6 on a channel that is on the air without anyone talking (a weak one too): silence, no jumble
+- [x] DMR 1.6, MENU, the cable out: no hiss between calls (one NRF radio, 2026-12-27)
+- [ ] The same in NXDN and P25
+- [ ] DMR, NXDN and P25, the cable out: a call turns the speaker on, the voice is heard from its start, the speaker goes off after it
+- [ ] DMR 1.6: after a call its slot shows `TG ... FROM ...` and `... SEC AGO`; it counts on in minutes; UP / DOWN clears it
+- [ ] DMR 1.6: the voice after the clean-up (consonants lifted, stray high tones and sudden loud sounds held down) on the speaker
+- [ ] MODULATION DMR or P25 with BLUETOOTH OFF: the radio does not restart (issue 186); an hour asleep, then a call still plays
+- [ ] Listen to an FM channel, MODULATION DMR (or P25, NXDN) for a while, back to FM: it sounds the same as before
+- [ ] BLUETOOTH switched off and on while MODULATION P25 runs: the voice goes on, the phone connects again
+- [ ] The battery with MODULATION P25 or DMR on for an hour, BLUETOOTH OFF: the clock is the fast one meanwhile
 
 ## 6. Computer and phone
 
@@ -492,6 +570,16 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] FM RADIO on a strong and a weak station, 10 minutes with no call: it never leaves by itself (the BK4819 now listens all the time, FM's noise may look like a call); a short call is heard, also on the other side with dual watch
 - [ ] PC INSTALL on APPS+SYS: a system update by cable without MENU; deleting still asks
 - [ ] PC INSTALL (power on with `=` held, MENU → SYSTEM): set to APPS with the radio's keys it stays over power-off; the cable then puts an app in the external flash without MENU; a system update and deleting still ask
+- [ ] FM RADIO 2.5 in a build with `ENABLE_APP_FMTX=1` (issue 259): 0 switches to transmit and back; the frequency is drawn in the font, three times its size
+- [ ] Apps page, a radio whose system has FM broadcast transmit on: updating FM RADIO keeps transmit (it is built in the browser); switching it on or off in Radio options sends the right FM RADIO too
+- [ ] HEARD 1.1 after more than seven channels or frequencies: UP and DOWN scroll on to the older ones (when, not how long), MENU goes there (issue 260)
+- [ ] Key help: held 4 says SIG METER (issue 261)
+- [ ] The apps that read the receive wire (DMR, P25, NXDN, YSF, D-STAR, DPMR, M17, SSTV, and PAGER with key 3) on a radio without the wire: about a second after opening, the title says NO WIRE?; on a radio with it, it does not
+- [ ] The same: no sound from the speaker while it looks, and a call is heard as before afterwards (MENU pressed at once after opening too)
+- [ ] WIRE TEST 0.3 (`tests/wiretone_app.c`), a radio with the wire, squelch closed: nothing is heard, and it says TONE HEARD.
+      (Run over the cable on one NRF radio, 2026-12-27: TONE 128, 57 at 6000 Hz, QUIET 0.0, receiving again after EXIT. Still to do: listen that it is silent.)
+- [ ] WIRE TEST 0.3, a radio without the wire: it says NO TONE, and the TONE numbers stay near the QUIET ones
+      (Run over the cable on a second NRF radio, 2026-12-27: NO TONE, 0.0 for every tone; its pin rests at 1023, 470 with the wire.)
 - \[x\] PIN LOOK 1.2 (`tests/pinlook_app.c`): MENU, cable out, quiet, then talk: PC6 does not move while PA1 does (one NRF radio: PC6 512 throughout, PA1 0 then 457)
 - \[x\] FLAT AUDIO 1.1 (`tests/flataudio_app.c`): keys 1 2 3 switch the receive filters off, 4 the audio's kind; recorded through a K1-to-TRRS cable, the noise gets wider (one NRF radio)
 - \[x\] P25 CPU (`tests/p25cpu_app.c`, `python tests/p25cpu_make.py`, `python tests/p25cpu.py send`): a P25 recording sent over the cable decodes as on the PC; with the float unit about 20 % of the CPU (one NRF radio)
@@ -703,6 +791,13 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] One channel renamed and written over Bluetooth: each block reads back, and the radio shows the name
 - [ ] The same with the older system and BT CHIRP open on the radio
 
+## CPS (modes of apps)
+
+- [ ] Connected, Channels, a channel, More: Modulation/Mode lists AUTO, FM, AM, USB and only the modes of apps in the radio
+- [ ] A channel set to DMR (or another installed mode) and written: the radio shows that mode on it, and it receives
+- [ ] A backup with a mode whose app is not in the radio, opened and written: the page says which, the channel plays FM. The app installed after that: the channel is in the mode, without writing again
+- [ ] On a phone: the list shows the mode beside the frequency, and the editor's Modulation/Mode can be chosen
+
 ## CPS (TX lock warning)
 
 - [ ] Needs the new system. Read the radio, save a channel that transmits outside what the TX lock allows: the editor says the radio will not transmit there, and why. With TX lock UNLOCKED there is no warning
@@ -853,6 +948,19 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
       stays
 - [ ] Use built-in with Both: both are back, the second write waits out the one-second gap
 - [ ] An older system (no third field in 'font get'): the Use for choices for the menus are not offered
+
+## Fixes and requests from the issues (2026-12-28)
+
+- [ ] A scan of a zone and of all channels: the number after the slash is the number of channels scanned (issue 264)
+- [x] WATCH MODE SINGLE VFO: PTT-A and PTT-B both transmit on the side shown (Sean, one NRF radio, 2026-12-27)
+- [ ] SINGLE WATCH and DUAL WATCH: each PTT on its own side as before
+- [ ] SHOW A AS NAME: a name of up to 9 characters is as large as a frequency, a longer one is in the middle size
+- [ ] VFO with SHIFT and OFFSET: while transmitting the large number is the transmit frequency, in green
+- [x] BACKLIGHT 5S: with the screen dark, the first key press only lights it (Sean, one NRF radio, 2026-12-27)
+- [ ] The same with a key held, with = and in an app; PTT in the dark transmits at once. A key pressed on the Remote page works at once
+- [ ] BUTTON MAP, TONE SCAN on a key: it finds a CTCSS tone and a DCS code; the key again stops it
+- [ ] Airband: 127105 typed goes to 127.100 with CHANNEL 127.105 on the bottom line; 127110 goes to 127.10833
+- [ ] Channels page: a CHIRP CSV with AM channels keeps AM, and imported channels keep the radio's squelch; Modulation and Squelch for several selected channels
 
 ## Apps opening apps
 
@@ -1042,14 +1150,30 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 
 - [ ] A build with classic on starts and the radio still works: menu, receive, a BLE app such as BT SERIAL or BITCHAT. If it does not start, say at which step.
 - [ ] NRFB: the same, then pair headphones.
-- [ ] The web builder's "Classic Bluetooth (headphones)" switch: off by default, the build works and AUDIO LINK 2.0 says headphones are unavailable, with TO PHONE still there. On: headphones too.
+- [ ] The web builder's "Classic Bluetooth (headphones)" switch: off by default, the build works and AUDIO LINK 2.4 says headphones are unavailable, with TO PHONE still there. On: headphones too.
 - [x] The earlier app (BT AUDIO 0.3) found a FiiO BTR3 in pairing mode, connected, and the test tune was heard on it (Sean, 2026-12-23; how clean it sounds was not said).
-- [ ] AUDIO LINK 2.0: My devices, Pair new device (headphones in pairing mode are listed by name), `*` forgets. Opening the app does not connect: MENU on the device does.
-- [ ] AUDIO LINK 2.0: CONNECT ON BOOT on, switch the radio off and on with the headphones ready: they connect without opening the app. Off: nothing connects.
-- [ ] AUDIO LINK 2.0: it keeps playing while other apps are open, with the headphones sign at the top left. Opening it again from the menu keeps the connection.
-- [ ] AUDIO LINK 2.0: FM radio into headphones without cut-outs, also while another app draws its screen.
-- [ ] AUDIO LINK 2.0: SOUND steps through All, FM radio and Test tune without the headphones dropping (All never starts the FM radio). Radio channels are heard only with the receive-audio wire.
-- [ ] AUDIO LINK 2.0: BITRATE 80, 96, 118 kbps: each connects again by itself and plays. Disconnect and connect again from the list, several times.
+- [ ] AUDIO LINK 2.4: My devices, Pair new device (headphones in pairing mode are listed by name), `*` forgets. Opening the app does not connect: MENU on the device does.
+- [ ] AUDIO LINK 2.4: CONNECT ON BOOT on, switch the radio off and on with the headphones ready: they connect without opening the app. Off: nothing connects.
+- [ ] AUDIO LINK 2.4: it keeps playing while other apps are open, with the headphones sign at the top left. Opening it again from the menu keeps the connection.
+- [ ] AUDIO LINK 2.4: FM radio into headphones without cut-outs, also while another app draws its screen.
+- [ ] AUDIO LINK 2.4: SOUND steps through All, FM radio and Test tune without the headphones dropping (All never starts the FM radio). Radio channels are heard only with the receive-audio wire.
+- [ ] AUDIO LINK 2.4: BITRATE 80 to 229 kbps: each connects again by itself and plays. Disconnect and connect again from the list, several times.
+- [ ] AUDIO LINK 2.7: carry the speaker out of range and back, or open and close apps: the sound breaks up only for a moment and goes on by itself, without connecting again.
+- [ ] AUDIO LINK 2.7: a channel is about as loud as the FM radio, and its start makes no thump.
+- [ ] AUDIO LINK 2.7 at 229 kbps: ten minutes of the FM RADIO app without the pitch wandering.
+- [ ] AUDIO LINK 2.7 on a radio with the wire: a P25 or DMR call is heard on the radio's speaker and on the Bluetooth speaker.
+- [ ] AUDIO LINK 2.7 on a radio without the wire: the P25 app says TO BT with a speaker connected, and a real call is understood on it. DMR, NXDN and the -E apps too.
+- [ ] AUDIO LINK 2.7: turn and carry the radio while it plays. The sound gets duller instead of choppy, and comes back after a lost link by itself.
+- [x] `ENABLE_APP_FMTX=1` with a Bluetooth speaker connected: FM RADIO on an empty frequency, 0: an FM receiver beside the radio hears the tone, and the speaker stays connected after 0 again. (Sean, 2026-12-28: heard on 93.9; that the speaker stays connected was read over the cable.)
+- [ ] AUDIO LINK 2.7: other headphones and speakers connect and play at 96 and 229 kbps.
+- [ ] BT SPEAKER 0.1: a phone finds the radio, connects, and music plays on the radio's speaker for ten minutes without gaps. A PC too.
+- [ ] BT SPEAKER 0.1: pause and play on the phone; volume with UP and DOWN; disconnect and connect again without pairing again, also after EXIT.
+- [x] BT SPEAKER 0.1 on a system with `ENABLE_APP_FMTX=1`: a phone's music is heard on an FM receiver beside the radio. (Sean, 2026-12-28, on 93.9, up to 4 cm away.)
+- [ ] BT SPEAKER 0.2: * and # change the FM frequency, 5 the power (LOW, HIGH). Pausing takes it off the air after 3 seconds.
+- [ ] BT SPEAKER 0.2: a phone paired with the radio for the Remote page also finds it as a speaker, without removing that pairing. (With the Remote page connected the app does not open: PHONE IS CONNECTED. Sean, 2026-12-29. Disconnect the page first.)
+- [ ] AUDIO LINK after this update: a speaker paired before is paired once more and plays.
+- [ ] BT SPEAKER 0.1: after EXIT the receiver, the key beeps and the FM radio work as before.
+- [ ] Listen on the Remote page with the FM RADIO app open: no holes in the sound.
 - [ ] A phone and headphones at the same time (TO PHONE on with headphones connected): say what works.
 
 ## VOX ends only its own transmissions
@@ -1115,3 +1239,39 @@ NRF radio with an ESP32 test speaker and, in earlier builds, a Windows PC. A per
 
 - [x] NRFB V0.05 HW1.7: SEEK stops on stations (the pull request's author, an earlier build of the same fix, 2026-12-25).
 - [ ] NRF: SEEK stops on stations; = stops it, EXIT leaves, it wraps from 108 to 64 MHz, tuning by hand is as before.
+
+## FM RADIO 2.4: presets, new screen, weak stations
+
+Tested on the PC (`tests/fmradio_host.py`, `tests/fmweak_host.py`) with made-up stations and in the emulator (`tests/fmradio_emu.mjs`); not on a radio.
+
+- [ ] The new screen: the frequency, the dial's needle, STEREO, the signal bars, the station name and the text change as they should, with no flicker while tuning and seeking.
+- [ ] MENU, `=` on a row saves the station; its name comes by itself some seconds later if it was not known yet. After switching off and on the presets are there, and the radio's name, the button map and the home app are as before.
+- [ ] MENU or 1-9 in the list plays a preset, V/M on the main FM screen the next one; 0 twice deletes one.
+- [ ] A weak station that squealed: less than before (it needs the system update, not only the app). A strong station sounds as before, in the FM app and as WFM on the main screen.
+- [ ] Keys, RDS and the clock are as quick as before on a weak station (the FM interrupt does a little more there).
+
+## YSF, D-STAR, DPMR and M17 1.0 (UV-5R-Mini-Apps; the receive-audio wire)
+
+Tested on the PC with real recordings (not M17: only made-up signals), many made-up calls and in the emulator; not on a radio.
+
+- [ ] Each opens, MENU listens, the frequency and DBM change; EXIT leaves with the radio as before.
+- [ ] A call of each mode is understood on the speaker, without gaps; `!app s` after it: `us` under 20000, `vlost` 0.
+- [ ] YSF: a DN call and a VW call; FROM, TO and the repeater's links are right.
+- [ ] D-STAR: FROM, TO, VIA and the message; the name also comes when tuned in in the middle of a call.
+- [ ] DPMR: FROM, TO and CODE.
+- [ ] M17: FROM and TO; both ways up of the levels (* flips, a call heard from its start does it alone).
+- [ ] MODULATION lists YSF, D-STAR, DPMR and M17; each plays on the main screen and says who talks once a call.
+- [ ] 1 scans the memory channels, stays on a call and goes on 4 s after it.
+- [ ] Wire volume (all seven voice apps, `wirevol.h`): while a call plays, 7 and 8 change the noise under the voice; note the lowest level that still reads the call and the best sounding one.
+- [ ] Wire volume: it is still there after EXIT and a restart, and MODULATION with that app plays at the same level, also on system 1.0.27.
+
+## PAGER 0.6 (UV-5R-Mini-Apps): POCSAG through the chip's modem, no wire
+
+0.5 was tried on a radio and never read a page. 0.6 is tested with made-up pages on the PC and in the emulator; not on a radio.
+
+- [ ] On a frequency with POCSAG pages: PRE and SYN in the app's bottom row count up, and pages with readable text come (key 7: the bit rate, or ALL).
+- [ ] If PRE counts and SYN does not, or most letters are ?: `!app s`, then `!app v 0` to `!app v 7`, `!app k 0` and `!app o` with -100, 100 (1 kHz lower, higher), each for some pages; note `good` and `bad`.
+- [ ] Ten minutes on an empty frequency: no page, and no restart of the radio. The speaker stays silent.
+- [ ] MODULATION at POCSAG: the main screen says a page; FM again: voice is heard as before.
+- [ ] The bit rate set in the app is still there after a restart, in the app and as the mode.
+- [ ] FLEX with the receive-audio wire: SYNC counts up on a FLEX frequency, and pages come.

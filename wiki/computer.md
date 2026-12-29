@@ -28,7 +28,7 @@ has, **Updates** what is newer. The system update, the features and app sources 
 
 **Features**, on the **Radio** tab, shows the switches the radio's system was built with, and sends a
 change as a system update. The screen language is one of them: English, Spanish, German, Polish, Czech,
-Russian, Italian or French. It changes the radio's own screens, not apps. Screen text sent to the PC or phone follows the same
+Russian, Italian, French or Turkish. It changes the radio's own screens, not apps. Screen text sent to the PC or phone follows the same
 language, in UTF-8. The build page has the same Screen language choice.
 
 **Open** on an installed app starts it on the radio. An app from UV-5R-Mini-Apps can have a page of its

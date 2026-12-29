@@ -57,7 +57,7 @@ void IO_HostWrite(uint8_t pin, bool high)
 static WireTap_t s_tap;
 static void tap_dummy(const int16_t *x, uint32_t n) { (void)x; (void)n; }
 static unsigned s_starts, s_stops;
-bool WIRE_Start(WireTap_t tap)
+bool WIRE_StartRx(WireTap_t tap)
 {
 	if (s_tap)
 		return false;                  /* somebody else has it */

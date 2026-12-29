@@ -9,14 +9,14 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c
        src/driver/irq.c src/driver/crash.c \
        src/ui/font.c src/ui/helper.c src/ui/theme.c src/ui/userfont.c src/ui/textentry.c src/ui/icons.c src/ui/screen_main.c src/ui/screen_menu.c src/ui/screen_help.c \
        src/app/apps.c src/app/spectrum.c src/app/meter.c src/app/chbook.c src/app/sysinfo.c src/app/snake.c \
-       src/app/fmradio.c src/app/fmdiag.c src/app/bcast.c src/platform/jl_sdk/fmrx.c src/platform/jl_sdk/fm_glue.c src/radio/rds.c \
+       src/app/fmradio.c src/app/fmdiag.c src/app/bcast.c src/platform/jl_sdk/fmrx.c src/platform/jl_sdk/fm_glue.c src/radio/rds.c src/radio/fmweak.c \
        src/ui/screen_apps.c src/ui/status.c \
        src/app/monitor.c src/app/monpic.c src/app/remset.c src/app/aprs.c src/radio/ax25.c src/radio/aprs.c src/radio/fskrx.c \
        src/app/subghz.c src/radio/ook.c \
        src/app/weather.c src/app/heard.c src/app/morseapp.c \
        src/app/fcopy.c \
        src/bt/le_adv.c src/app/btscan.c src/app/btinfo.c src/app/btbeacon.c src/app/btserial.c src/app/btchirp.c src/app/btpair.c \
-       src/app/scratch.c src/app/audiolink.c src/module/loader.c src/module/shelf.c src/patch/patch.c src/app/updater.c src/app/taskman.c src/app/tasksys.c
+       src/app/scratch.c src/app/audiolink.c src/app/rxinput.c src/module/loader.c src/module/shelf.c src/patch/patch.c src/app/updater.c src/app/taskman.c src/app/tasksys.c
 FW_ASM := src/start.S src/update/handover.S
 
 FW_SRC += src/ui/font6x6.c src/ui/font9x12.c
@@ -100,5 +100,5 @@ FW_SRC += src/platform/jl_sdk/fmtx.c
 endif
 # FM: our FM files only with ENABLE_APP_FM
 ifeq ($(ENABLE_APP_FM),0)
-FW_SRC := $(filter-out src/app/fmradio.c src/app/fmdiag.c src/app/bcast.c src/platform/jl_sdk/fmrx.c src/platform/jl_sdk/fm_glue.c src/radio/rds.c,$(FW_SRC))
+FW_SRC := $(filter-out src/app/fmradio.c src/app/fmdiag.c src/app/bcast.c src/platform/jl_sdk/fmrx.c src/platform/jl_sdk/fm_glue.c src/radio/rds.c src/radio/fmweak.c,$(FW_SRC))
 endif

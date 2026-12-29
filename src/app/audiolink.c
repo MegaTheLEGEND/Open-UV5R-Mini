@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: what the radio hears, to the phone. See app/audiolink.h. */
 #include "app/audiolink.h"
+#include "app/rxinput.h"
 #include "driver/wire.h"
 #include "radio/radio.h"
 
@@ -82,6 +83,23 @@ static void tap(const int16_t *x, uint32_t n)   /* the wire, 24 kHz, in its inte
 	}
 }
 
+/* the FM radio, 32 left/right frames at 37 500 a second, in its interrupt, down to 6 kHz: 4 samples of every 25, after two one-pole low-passes
+ * at about 2 kHz (what lies over 3 kHz would fold back as noise). The wire's variables: the two never run together. */
+void AUDIO_Fm(const int16_t *x)
+{
+	if (!s_on || s_wire)
+		return;
+	for (uint32_t i = 0; i < 32u; i++) {
+		s_sum += ((int32_t)x[2u * i] * 256 - s_sum) >> 2;
+		s_dc += (s_sum - s_dc) >> 2;
+		s_n4 = (uint8_t)(s_n4 + 4u);
+		if (s_n4 < 25u)
+			continue;
+		s_n4 = (uint8_t)(s_n4 - 25u);
+		put(s_dc >> 8);
+	}
+}
+
 void AUDIO_Pcm8k(const int16_t *x, uint32_t n)
 {
 	if (!s_on)
@@ -95,12 +113,14 @@ static void wire(bool on)
 {
 	if (on == s_wire)
 		return;
-	if (on) {
+	s_sum = s_dc = 0;
+	s_n4 = 0;
+	if (on)
+		s_wire = WIRE_StartRx(tap);
+	else {
+		WIRE_Stop();
 		s_sum = s_dc = 0;
 		s_n4 = 0;
-		s_wire = WIRE_Start(tap);
-	} else {
-		WIRE_Stop();
 		s_wire = false;
 	}
 }
@@ -109,6 +129,8 @@ void AUDIO_Release(void) { wire(false); }
 
 void AUDIO_Tick(bool may_wire)
 {
+	if (s_on && may_wire && (RADIO_State() == RADIO_RX || RADIO_State() == RADIO_RX_OPEN))
+		RXIN_Need();                     /* with a station on too: a constant one never closes the squelch, and Listen heard an absent wire */
 	wire(s_on && may_wire && RADIO_State() == RADIO_RX_OPEN && (s_wire || !WIRE_On()));
 }
 

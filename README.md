@@ -12,7 +12,7 @@ Bluetooth, and you can [make your own](docs/MAKE-APPS.md) there too.
 
 **If you like the project, please star this repo.** It helps other people with this radio find it.
 
-**Release 1.0.26 is not a finished radio.** Our build runs on one radio: screen,
+**Release 1.0.28 is not a finished radio.** Our build runs on one radio: screen,
 every key, receive and squelch, transmit, the apps, FM broadcast and the Bluetooth scanner were each checked on it.
 Much else is tested on the PC only ([docs/ROADMAP.md](docs/ROADMAP.md) says
 which). No build is known to be safe to flash. Before you try it, read [docs/TESTING.md](docs/TESTING.md) and be
@@ -80,7 +80,7 @@ The stock files are unofficial copies shared by a third party, the same ones
 | Scan through the whole receive range, UP/DOWN to change direction | since 1.0.26; **works on a radio** |
 | Home apps (SIMPLE HOME): an app as the home screen, settings and scan for apps | since 1.0.26; **works on a radio** (the `=` monitor key too) |
 | Screen colors and uploaded fonts (THEME) | since 1.0.25; tried through the cable monitor only |
-| Screen languages: Spanish, German, Polish, Czech, Russian, Italian and French | one language per image, chosen on the web page or with `UI_LANGUAGE`; PC and emulator tested, not on a radio ([docs/LANGUAGES.md](docs/LANGUAGES.md)) |
+| Screen languages: Spanish, German, Polish, Czech, Russian, Italian, French and Turkish | one language per image, chosen on the web page or with `UI_LANGUAGE`; PC and emulator tested, not on a radio ([docs/LANGUAGES.md](docs/LANGUAGES.md)) |
 | Accented letters in all screen text | the built-in fonts have Western European, Polish, Czech and Russian letters; PC-tested only |
 | Crash handling: watchdog restart, a note on what crashed, a safe start after early restarts in a row | PC-checked only |
 | Safe mode (hold EXIT while switching on) | lets you change settings when an app's mode restarts the radio; receive and transmit stay off until the next normal start. Emulator-tested only |
@@ -141,7 +141,7 @@ Drawn on a PC by the firmware's own screen code (`python tests/ui_preview.py --s
 
 | FM radio | Spectrum | Signal meter | Channel book | System info | Snake |
 | --- | --- | --- | --- | --- | --- |
-| ![FM radio](docs/screenshots/app_fm.png) | ![Spectrum](docs/screenshots/app_spectrum.png) | ![Signal meter](docs/screenshots/app_meter.png) | ![Channel book](docs/screenshots/app_channels.png) | ![System info](docs/screenshots/app_sysinfo.png) | ![Snake](docs/screenshots/app_snake.png) |
+| ![FM radio](docs/screenshots/app_fm_rds.png) | ![Spectrum](docs/screenshots/app_spectrum.png) | ![Signal meter](docs/screenshots/app_meter.png) | ![Channel book](docs/screenshots/app_channels.png) | ![System info](docs/screenshots/app_sysinfo.png) | ![Snake](docs/screenshots/app_snake.png) |
 
 ## Getting it on a radio
 

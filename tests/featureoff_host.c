@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include "radio/txpower.h"
 const TxPowerFeature_t RADIO_TXPOWER = { sizeof(TxPowerFeature_t), TXPOWER_FEATURE_REV, 0, 0 };
+#include "driver/wire.h"
+const RxAudioFeature_t RX_AUDIO_FEATURE = { sizeof(RxAudioFeature_t), RX_AUDIO_FEATURE_REV, 0, 0, 0 };
 #include "module/feature.h"
 #include "app/appdata.h"
 #include "app/input.h"

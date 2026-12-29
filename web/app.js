@@ -3,6 +3,7 @@ import { NAMES, EXPERIMENTAL, pageDefault, isApp, firstSentence, renderSwitches 
 import { KINDS, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
 import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
 import { buildFirmware, prefetchToolchain } from './lib/build.js';
+import { countInstall } from './lib/installs.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { cfgCode } from './lib/cfg.js';
@@ -426,8 +427,10 @@ function showChecks() {
     const slot = state.slot, n = state.bin.length;
     $('slot-fill').style.width = slot ? (100 * n / slot).toFixed(1) + '%' : '0';
     $('slot-text').textContent = slot
-      ? `firmware.bin ${n.toLocaleString('en')} B of the ${slot.toLocaleString('en')} B app slot (${(100 * n / slot).toFixed(0)} %)`
-      : `firmware.bin ${n.toLocaleString('en')} B. Load your stock file to see how much of the app slot it fills.`;
+      ? `Radio storage: ${(100 * n / slot).toFixed(0)}% full`
+      : 'Load your stock file to see how full the radio\'s storage is.';
+    $('slot').title = `firmware.bin: ${n.toLocaleString('en')}${slot ? ' of ' + slot.toLocaleString('en') : ''} bytes`;
+    $('slot-bar').hidden = !slot;
   }
   if (!state.checks) { $('rescue').hidden = true; return; }
   const rows = [...state.crcs.res.map(([w, ok]) => [w, ok, '']), ...state.checks];
@@ -539,6 +542,7 @@ async function startFlash(recovery, retry = null) {
     });
     log((ok ? 'OK: ' : 'NOT DONE: ') + text);
     failedVerification = fullVerificationFailure;
+    if (ok && state.source !== 'stock') countInstall('flash', state.variant);
     if (recovery || failedVerification) state.trace.push(text);
     last = [(ok ? 'OK: ' : 'NOT DONE: ') + text, ok ? 'good' : 'bad'];
   } catch (e) {

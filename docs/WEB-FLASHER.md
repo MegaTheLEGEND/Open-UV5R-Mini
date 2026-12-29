@@ -66,6 +66,8 @@ image that it asked for. Transmit is limited by the firmware itself (TX LOCK = H
 | The cable update session over Web Serial | `web/lib/flasher.js` (port of `flash_radio` in `tools/uv5r_flasher.py`) |
 | The toolchain as WebAssembly | `web/toolchain/build-wasm.sh`: pi32v2-llvm cross-built with wasi-sdk, with YoWASP's WASI patch and our small fix-ups (`*-fixups.pl`); about an hour on 24 cores |
 | The Apps page: every app, with or without a radio | `web/apps.js`, `lib/appinfo.js` (names, pictures, texts), `lib/market.js` |
+| Issues and thumbs of an app: counts from `issues.json` on the apps repository's `stats` branch, written by its `app-issues` workflow; the links open GitHub | `web/lib/issues.js` |
+| The install count: a finished flash (not one back to stock) or system update downloads one tiny file of the apps repository's release `installs`; GitHub's download count is the number. A flash has a file for each stock version (NRF V0.26 and V0.27, NRFB V0.04 and V0.05); an update only NRF or NRFB, as V0.04 and V0.05 run the same firmware. The browser keeps which radios it has counted. Nothing with Do Not Track or Global Privacy Control | `web/lib/installs.js` |
 | The Radio tab: a home list and its pages (`#radio/firmware`). A new page is a row in the list, a `<div class="rpage" data-page="…">` and a title | `web/remote.html`, `web/radiopage.js` |
 | The ready-built apps | `web/tools/mkmarket.mjs` (Node, the same toolchain: `nodebuild.mjs`) → `market/index.json`, `market/<sha>/<id>.bin` |
 | The site | `python web/tools/mksite.py` → `build/site/` (needs node for the apps; `--no-market` without) |
@@ -138,6 +140,10 @@ CHIRP, `uv5r_flasher.py`): close it first.
   priority 3 s after loading. It stops if 1.5 MB have not come in 3 s, and does not start with data saver on.
 - **Apps from other people** (on the Apps page, `sources.js`, `lib/repos.js`, `lib/ownbuild.js`): apps in a GitHub repository whose link
   was pasted, built on the page like one's own. The browser asks GitHub for the list and the files, nothing else goes there.
+- **Modes of apps in the CPS** (`lib/modes.js`): Modulation/Mode offers the modes of the apps in the connected radio. A channel
+  holds an app's number, which differs from radio to radio, so a backup also names the modes (`modes`) and the page turns
+  them into this radio's numbers. A mode whose app is missing stays on the channel under the number the installer
+  (`shelfId` in `lib/userapp.js`) will give that app; until then the channel plays FM.
 - **The CPS, the Channels tab** (`remote.html#channels`, `cps.js`, `lib/cps.js`): channels, zones, the setting bytes, DTMF and ANI,
   the VFOs and files. It uses the page's one connection at the top: for a read or a write it borrows the cable's raw bytes
   (115200, the protocol of `src/app/program.c`), or the Bluetooth link, and gives them back after, and until then nothing else sends: the

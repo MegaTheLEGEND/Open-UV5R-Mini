@@ -257,6 +257,20 @@ static void link_gone(void)
 	}
 }
 
+/* a pairing question we answer: on the link, or from the device we call before the link is reported. A speaker that wants security from
+ * the start (security mode 3) pairs before it finishes the link's set-up, and hangs up when it is told no. */
+static bool pair_with(const uint8_t *addr)
+{
+	if (!s_pairable)
+		return false;
+	if (s_linked)
+		return true;
+	for (unsigned i = 0; i < 6u; i++)
+		if (addr[i] != s_call_addr[i])
+			return false;
+	return s_calling;
+}
+
 void BTC_Event(const uint8_t *e, uint16_t len)
 {
 	uint8_t code, plen;
@@ -340,7 +354,7 @@ void BTC_Event(const uint8_t *e, uint16_t len)
 		break;
 	case 0x16:                           /* PIN code request (legacy pairing): the fixed PIN while pairing is on, else no */
 		if (plen >= 6u) {
-			if (s_pairable && s_linked) {
+			if (pair_with(p)) {
 				uint8_t x[17] = { 4, '0', '0', '0', '0' };   /* length, then the PIN padded to 16 */
 				queue_addr(BTC_OP_PIN_REPLY, p, x, 17);
 			} else
@@ -349,7 +363,7 @@ void BTC_Event(const uint8_t *e, uint16_t len)
 		break;
 	case 0x31:                           /* IO capability request: display and yes/no, no out of band, MITM protection, no bonding */
 		if (plen >= 6u) {
-			if (s_pairable && s_linked) {
+			if (pair_with(p)) {
 #if BTC_JUSTWORKS
 				uint8_t x[3] = { 3, 0, 0 };      /* no input, no output: Just Works, no man-in-the-middle protection, no bonding */
 #else
@@ -365,7 +379,7 @@ void BTC_Event(const uint8_t *e, uint16_t len)
 	case 0x33:                           /* user confirmation request: address, the number to compare */
 		if (plen >= 10u) {
 #if BTC_JUSTWORKS
-			queue_addr(s_pairable && s_linked ? BTC_OP_CONFIRM_REPLY : BTC_OP_CONFIRM_NEG, p, 0, 0);   /* nothing to compare: yes */
+			queue_addr(pair_with(p) ? BTC_OP_CONFIRM_REPLY : BTC_OP_CONFIRM_NEG, p, 0, 0);   /* nothing to compare: yes */
 #else
 			uint32_t v = (uint32_t)p[6] | (uint32_t)p[7] << 8 | (uint32_t)p[8] << 16 | (uint32_t)p[9] << 24;
 			if (s_pairable && s_linked) {

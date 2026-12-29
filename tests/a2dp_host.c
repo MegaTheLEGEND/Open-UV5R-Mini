@@ -136,7 +136,7 @@ static int send_cb(uint16_t handle, const uint8_t *f, uint16_t len)
 		on_avdtp(f + 4, n, 0);
 	else if (g_ch[1].sink_cid && cid == g_ch[1].sink_cid) {     /* media */
 		uint8_t count = f[4 + 12] & 0x0F;
-		unsigned each = (unsigned)(4 + ((g_conf[0] & 3) ? 8 : 4) + ((g_conf[0] & 1) ? 1 : 0) + (16 * g_conf[2] + 7) / 8);
+		unsigned each = (unsigned)(4 + ((g_conf[0] & 3) ? 8 : 4) + ((g_conf[0] & 1) ? 1 : 0) + (16 * g_conf[3] + 7) / 8);
 		uint16_t seq = (uint16_t)(f[6] << 8 | f[7]);
 
 		if (g_seq_last != 0xFFFF && seq != (uint16_t)(g_seq_last + 1))

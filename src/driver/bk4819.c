@@ -344,6 +344,14 @@ void BK4819_RxOn(void)
 	BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
 }
 
+/* A new frequency while receiving, with the audio output (REG_30 bit 9) left on. RxOn takes its power away for a moment, and the
+ * speaker's amplifier hears that as a pop even with AF muted (issue 245, tests/fmpop_app.c). Not after BK4819_Sleep. */
+void BK4819_RxRetune(void)
+{
+	BK4819_WriteRegister(BK4819_REG_30, 0x0200);
+	BK4819_WriteRegister(BK4819_REG_30, 0xBFF1);
+}
+
 /* Everything off, as the stock TX/RX switch does for power saving: REG_30 = 0, REG_37 = 0x1D00. */
 void BK4819_Sleep(void)
 {

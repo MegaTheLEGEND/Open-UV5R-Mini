@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include "radio/txpower.h"
 const TxPowerFeature_t RADIO_TXPOWER = { sizeof(TxPowerFeature_t), TXPOWER_FEATURE_REV, 0, 0 };
+#include "driver/wire.h"
+const RxAudioFeature_t RX_AUDIO_FEATURE = { sizeof(RxAudioFeature_t), RX_AUDIO_FEATURE_REV, 0, 0, 0 };
 #include <stddef.h>
 #include "app/appdata.h"
 #include "app/input.h"
@@ -119,6 +121,9 @@ int main(void)
 	   "TX POWER+ retains the prototype feature id and v1 table");
 	ok(!SYS_Feature(SYS_FEATURE_TXPOWER, TXPOWER_FEATURE_REV + 1), "unknown TX power revision refused");
 	ok(!SYS_Feature(0xD517u, 1), "no legacy bias-only table");
+	ok(SYS_FEATURE_RX_AUDIO == 0xD519u && SYS_Feature(SYS_FEATURE_RX_AUDIO, 1) == &RX_AUDIO_FEATURE,
+	   "receive audio feature available");
+	ok(!SYS_Feature(SYS_FEATURE_RX_AUDIO, RX_AUDIO_FEATURE_REV + 1), "unknown RX audio revision refused");
 	ok(SYS_Feature(99, 0) == 0, "an id the system has not got: NULL");
 	ok(SYS_Feature(SYS_FEATURE_INPUT, INPUT_FEATURE_REV + 1) == 0, "a revision newer than this system's: NULL");
 	ok(f != 0, "the input feature, at its revision");

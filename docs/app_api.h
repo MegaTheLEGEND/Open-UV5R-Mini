@@ -23,6 +23,7 @@
 #define SYS_FEATURE_THEME 11u         /* ui/theme.h: ThemeFeature_t, revision THEME_FEATURE_REV */
 #define SYS_FEATURE_MENU 12u         /* app/menu.h: MenuFeature_t, revision MENU_FEATURE_REV */
 #define SYS_FEATURE_TXPOWER 54552u    /* radio/txpower.h: TxPowerFeature_t, TX POWER+ 1.1 uses 0xD518 */
+#define SYS_FEATURE_RX_AUDIO 54553u   /* driver/wire.h: RxAudioFeature_t, revision RX_AUDIO_FEATURE_REV */
 
 /* app/appdata.h */
 #define APPDATA_MAX        256u        /* revision 1 guarantee; kept for existing app sources */
@@ -194,6 +195,18 @@ typedef struct {
 	 * channel. */
 	bool     (*set)(unsigned zone);
 } ZoneFeature_t;
+
+/* driver/wire.h */
+#define RX_AUDIO_FEATURE_REV 2u
+/* Start once, then use WIRE_Count, WIRE_Filled and WIRE_Stop as usual.
+ * internal() reports the current capture or, when idle, the next input.
+ * The right DAC is unavailable for speech during internal capture. */
+typedef struct {
+	uint16_t size, rev;
+	bool (*start)(WireTap_t tap);
+	bool (*internal)(void);
+	bool (*open)(const char *name, bool voice);   /* RXIN_Open (app/rxinput.h): looks for the wire and says what it found */
+} RxAudioFeature_t;
 
 /* radio/txpower.h */
 #define TXPOWER_FEATURE_REV 1u
@@ -439,7 +452,7 @@ bool     WIRE_Start(WireTap_t tap);      /* false: it already runs for another *
 void     WIRE_Stop(void);   /* frozen */
 bool     WIRE_On(void);   /* frozen */
 uint32_t WIRE_Count(void);               /* samples since WIRE_Start (missed ones counted, filled in) */   /* frozen */
-uint32_t WIRE_Filled(void);              /* of those, the ones filled in for ADC_Sum */   /* frozen */
+uint32_t WIRE_Filled(void);              /* of those, the ones filled in: for ADC_Sum, or the interrupt came late */   /* frozen */
 
 /* ==== module/feature.h ==== */
 /* The table for id, or NULL: no such feature, or its revision is older than min_rev. */
@@ -472,6 +485,8 @@ bool     FMRX_PcmStart(void);   /* frozen */
 uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n);   /* frozen */
 uint32_t FMRX_PcmQueued(void);   /* frozen */
 void     FMRX_PcmStop(void);   /* frozen */
+bool     FMRX_Source(FmSource_t f, bool dac);   /* an app's own sound, 48 000 mono samples a second, pulled from it: on the speaker (dac), or for
+                                         * the FM transmitter (fmtx.h FMTX_APP), at its rate. In an interrupt. 0: the end */
 void     FMRX_Close(void);                  /* also takes the tap off */   /* frozen */
 void     FMRX_Tap(FmrxTap_t f);   /* frozen */
 void     FMRX_Mirror(FmrxMirror_t f);
@@ -542,8 +557,6 @@ const char  *RADIO_TxRefusal(void);        /* why transmit is refused here (for 
 bool         RADIO_StartTx(void);          /* false if refused */
 void         RADIO_EndTx(void);
 void         RADIO_Beep(uint16_t hz, uint16_t ms);
-/* Spectrum: audio off, the squelch idle; RADIO_ProbeRssi(f) tunes to f, waits settle_us and reads the raw RSSI;
- * RADIO_ProbeEnd tunes back to gVfo (RADIO_Apply). */
 void         RADIO_ProbeBegin(void);
 uint16_t     RADIO_ProbeRssi(uint32_t freq, uint16_t settle_us);
 void         RADIO_ProbeEnd(void);
@@ -674,6 +687,36 @@ static inline int APP_Shortcut(void)
 	uint8_t n = 0;
 
 	return l && l->read(&n, 1, from) == 1 && !from[0] ? n : 0;
+}
+
+/* Digital receivers use the same source as IO_AnalogStream. Old systems only
+ * have PC6. A busy internal input must not silently switch to that pin. */
+static inline const RxAudioFeature_t *APP_RxAudio(void)
+{
+	const RxAudioFeature_t *rx = (const RxAudioFeature_t *)SYS_Feature(SYS_FEATURE_RX_AUDIO, 2);
+	return rx && rx->size >= sizeof(RxAudioFeature_t) ? rx : 0;
+}
+
+static inline bool APP_RxStart(WireTap_t tap)
+{
+	const RxAudioFeature_t *rx = APP_RxAudio();
+	return rx ? rx->start(tap) : WIRE_Start(tap);
+}
+
+static inline bool APP_RxInternal(void)
+{
+	const RxAudioFeature_t *rx = APP_RxAudio();
+	return rx && rx->internal();
+}
+
+/* First thing in enter(), about 2 s: "STARTING NAME", is the wire there, and which input the app listens on (app/rxinput.h).
+ * voice: the app plays decoded voice when it has the wire. False: an older system, nothing was shown. */
+static inline bool APP_RxOpen(const char *name, bool voice)
+{
+	const RxAudioFeature_t *rx = APP_RxAudio();
+	if (rx)
+		(void)rx->open(name, voice);
+	return rx != 0;
 }
 
 #define USER_APP(name, enter, key, tick, leave, help) \

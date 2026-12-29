@@ -56,6 +56,17 @@ static int fill(void *buf, int len)
 	bool sound = s_what == FMTX_TONE || (s_what == FMTX_MORSE && s_key);
 
 	s_irqs++;
+	if (s_what == FMTX_APP && gFmSource) {
+		int16_t m[128];
+
+		if (n > 128)
+			n = 128;
+		gFmSource(m, (uint32_t)n);
+		for (int i = 0; i < n; i++)
+			p[2 * i] = p[2 * i + 1] = m[i];
+		s_frames += (uint32_t)n;
+		return len;
+	}
 	for (int i = 0; i < n; i++) {
 		int16_t v = 0;
 		if (sound) {
@@ -108,7 +119,8 @@ void FMTX_Close(void)
 		b->DIR |= 1u << 11;
 		b->DIE |= 1u << 11;
 	}
-	FMRX_ClockBack();
+	if (!BT_ON())                        /* Bluetooth needs the fast clock: its links drop without it */
+		FMRX_ClockBack();
 	FMGLUE_HeapReset();
 }
 

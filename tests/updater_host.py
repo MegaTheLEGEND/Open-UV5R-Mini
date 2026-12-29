@@ -304,6 +304,24 @@ def auto_test(new_radio, mods, old_sum):
     U.cmd(r, 'bye')
     r.raw('AUTO 1')
     no(xmod, 'without ask')
+
+    def part():                                    # an app of which only the start arrives
+        U.cmd(r, 'ask 0 1 TEST')
+        r.raw('TICK 50')
+        U.cmd(r, xmod)
+        check(state() == '@up busy', 'a transfer that breaks off: busy')
+
+    part()
+    check(ask('ask 0 1 TEST') == '@up go', 'the PC asks again: at once, not busy for ever')
+    part()
+    for _ in range(50):                            # 25 s of a page that waits
+        r.raw('TICK 500')
+        now = state()
+    check(now != '@up busy', 'a PC that only asks how it goes does not keep it alive: ' + now)
+    part()
+    r.raw('KEY EXIT')
+    check(state() != '@up busy', 'EXIT on the radio cancels it')
+    U.cmd(r, 'bye')
     check(ask('ask 1 1 TEST') == '@up ask', 'PC INSTALL: the system is asked for')
     no(xmod, 'an app before that answer')
     U.cmd(r, 'bye')

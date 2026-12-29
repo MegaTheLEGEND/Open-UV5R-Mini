@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FMRX_PcmPump (src/platform/jl_sdk/fmrx.c, cut out) with the wire's interrupt arriving while the main loop is inside
-it: the interrupt leaves the ring alone and no sample is taken twice.
+it: the interrupt leaves the ring alone and no sample is taken twice. And FMRX_Source's function in its place.
 
     python tests/pcm_host.py
 
@@ -20,7 +20,12 @@ HEAD = r'''
 static int16_t s_pcm[PCM_LEN];
 static volatile uint32_t s_pin, s_pout;
 static int32_t s_pprev;
-static bool s_pcm_on = true, s_open = true, s_beep = true;
+enum { PCM_PUT = 1, PCM_SOURCE };
+static void (*gFmSource)(int16_t *o, uint32_t n);
+static uint8_t s_pcm_on = PCM_PUT;
+static unsigned asked;
+static void source(int16_t *o, uint32_t n) { while (n--) { *o++ = 1; asked++; } }
+static bool s_open = true, s_beep = true;
 static unsigned DAC_SWN, inside, nested;
 void FMRX_PcmPump(void);
 static void dac_put(const int16_t *b, unsigned n)
@@ -49,6 +54,15 @@ int main(void)
 	s_pin = 28;
 	FMRX_PcmPump();                      /* and the next call pumps again */
 	ok = ok && s_pout == 28;
+	s_pcm_on = PCM_SOURCE;               /* an app's sound instead: as much as there is room for, and the ring is left alone */
+	gFmSource = source;
+	DAC_SWN = 5 * 48 + 7;
+	FMRX_PcmPump();
+	ok = ok && asked == 5 * 48 && DAC_SWN == 7 && s_pout == 28;
+	gFmSource = 0;                       /* and none: nothing to call */
+	DAC_SWN = 48;
+	FMRX_PcmPump();
+	ok = ok && asked == 5 * 48;
 	printf(ok ? "pcm_host: all passed\n" : "pcm_host: FAILED\n");
 	return !ok;
 }

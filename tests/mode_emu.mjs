@@ -59,13 +59,17 @@ await r.set('LAMP PRESS', 'CALC');
 for (const c of '446006') await r.key(c);   // a UHF frequency (446.00625 MHz, receive only here)
 await r.wait(1700);                         // three decimals finish after a pause (more could follow)
 await r.home();
+// the receive filters (REG_2B bits 8-10): the voice modes switch them off, and FM needs them again after the mode
+const filters = async () => parseInt((await r.cmd('bk 2b'))[0].split('=')[1], 16) & 0x700, before = await filters();
 await r.set('MODULATION', 'NXDN48');
 await r.wait(4000);
 await r.is('mode NXDN48', 'runs as the main screen\'s mode');
+check(before !== 0x700 && await filters() === 0x700, 'the mode has the receive filters off');
 await r.key('LAMP');
 await r.wait(1500);
 await r.is('app CALC', 'another app opens');
 await r.is('mode NXDN48', 'the mode stops for it', false);
+check(await filters() === before, 'the receive filters are back as they were');
 await r.home();
 await r.wait(4500);
 await r.is('mode NXDN48', 'back on the main screen: the mode again');
@@ -104,6 +108,7 @@ await r.is('mode NXDN96', 'and the mode can be set again');
 await r.set('MODULATION', 'FM');
 await r.wait(1500);
 await r.is('mode NXDN', 'FM again: it stops', false);
+check(await filters() === before, 'and FM has the receive filters it had');
 await r.set('MODULATION', 'APRS');           // APRS, installed from the apps repo (built into the image until 1.0.17)
 await r.wait(4000);
 await r.is('mode APRS', 'APRS runs as the main screen\'s mode');

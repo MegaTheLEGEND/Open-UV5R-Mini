@@ -66,6 +66,8 @@ typedef struct {
 	                                      * ACL packets are freed on the classic side */
 	uint8_t        spare[4];             /* [0]: what the app's links are, for the top bar's sign (BT_KIND_) */
 #define BT_KIND_PHONES 1              /* headphones */
+	                                      /* [1]: with links, they get an app's decoded voice too (FMRX_MIRROR_PCM) */
+	                                      /* [2]: from the system: what waits to be sent on the classic link, in 16 bytes */
 	bool         (*evt)(const uint8_t *packet, uint16_t size);   /* an HCI event; true: taken. Set before BT_Init: the links are the app's own (it
 	                                       * sends with le_hci_send_acl_packet, connects with ll_hci_create_conn), and BT_Init again advertises again */
 	void          *own;                  /* the app's, for the two above */

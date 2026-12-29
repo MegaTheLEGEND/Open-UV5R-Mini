@@ -12,7 +12,8 @@
  * On this board BOTH pins are the power circuit: PB10 holds the radio on, PB11 senses the power switch. PB10 is never
  * used (the radio would switch off). PB11 is the transmitter's output here; while it transmits the switch is read by
  * turning PB11 back to an input for a moment (FMTX_PowerSense). There is no antenna on PB11: the range is the trace
- * and the switch wiring, a few metres at most. Works on a radio (Sean,
+ * and the switch wiring, about 4 cm to one receiver at full power (Sean, 2026-12-28). Of the four powers 0 and 1 are the same
+ * on the air, and 2 and 3, some 2.5 dB more (seen with an SDR). A full-scale sample swings the carrier about 75 kHz. Works on a radio (Sean,
  * 2026-11-29; frames at 41.7 kHz). Sample format and rate are not in
  * the library: the callback fills 16-bit stereo frames (left, right) and the rate is measured from the interrupts. */
 #ifndef PLATFORM_FMTX_H
@@ -25,7 +26,7 @@
 #define FMTX_MAX_KHZ 108000u
 #define FMTX_POWER_MAX 3u
 
-enum { FMTX_CARRIER, FMTX_TONE, FMTX_MORSE };
+enum { FMTX_CARRIER, FMTX_TONE, FMTX_MORSE, FMTX_APP };   /* FMTX_APP: the sound of FMRX_Source */
 
 bool     FMTX_Open(uint32_t khz, uint8_t power);   /* the FM receiver and key beeps must be closed first */
 void     FMTX_Close(void);

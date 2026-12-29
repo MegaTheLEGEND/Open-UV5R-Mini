@@ -1,6 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include "driver/wire.h"
+uint8_t gRxAudio;
 #include "radio/scanskip.h"
 #include "radio/scan.h"
 #include "lang/lang.h"
@@ -22,7 +24,7 @@ Vfo_t gVfo;
 StockSettings_t gStock;
 static ScanSkip_t s_skip;
 static uint16_t s_vfo_mode[2], s_mode[2];
-static uint8_t s_display[2];
+static uint8_t s_display[2], s_ptt_latch;
 static bool store_fail;
 static uint8_t s_zone[2], s_skip_time, s_active, s_entry_len;
 static bool s_one, s_mr, gAppsFlashOk = true, s_wait_release;
@@ -54,6 +56,9 @@ static void dw_end(void) {}
 bool RADIO_MonitorOn(void) { return false; }
 void RADIO_Apply(void) { }
 void RADIO_Beep(uint16_t hz, uint16_t ms) { (void)hz; (void)ms; }
+static bool s_tscan;
+static void tscan_start(void) { s_tscan = true; }
+static void tscan_stop(void) { s_tscan = false; }
 static void scan_start(int dir) { SCAN_Start(dir, SCAN_RESUME_CARRIER, APP_TICK_MS); }
 static void scan_hop(void) { hops++; }
 static void key_main(KEY_Code_t k) { (void)k; }
@@ -104,6 +109,24 @@ int main(void) {
     assert(gStock.raw[SET_DISP_A] == 0 && gStock.raw[SET_DISP_B] == 0);
     store_fail = true; assert(!mode_save()); store_fail = false;
     assert(mode_save() && record[29] == 3 && record[30] == 252 && record[31] == 'D');
+    s_ptt_latch = 1;
+    assert(mode_save() && record[29] == 0x83 && record[30] == 0x7C);
+    s_ptt_latch = 0;
+    assert(!display_load() && s_ptt_latch == 1 && s_display[0] == 3 && s_display[1] == 3);
+    s_ptt_latch = 0;
+    assert(mode_save() && record[29] == 3);
+    assert(gRxAudio == RX_AUDIO_AUTO);
+    gRxAudio = RX_AUDIO_WIRE;
+    assert(mode_save() && record[29] == 67);
+    gRxAudio = RX_AUDIO_AUTO;
+    assert(!display_load() && gRxAudio == RX_AUDIO_WIRE);
+    gRxAudio = RX_AUDIO_INTERNAL;
+    assert(mode_save() && record[29] == 35 && record[30] == 220);
+    gRxAudio = RX_AUDIO_WIRE;
+    assert(!display_load() && gRxAudio == RX_AUDIO_INTERNAL);
+    record[30] ^= 1;
+    assert(!display_load() && gRxAudio == RX_AUDIO_AUTO);
+    record[29] = 3; record[30] = 252;
     s_display[0] = s_display[1] = 0;
     assert(!display_load() && s_display[0] == 3 && s_display[1] == 3);
     gStock.raw[SET_DISP_A] = 1;

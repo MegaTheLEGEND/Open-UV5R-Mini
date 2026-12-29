@@ -16,6 +16,8 @@
 #include "lang/it.h"
 #elif UI_LANGUAGE == 7
 #include "lang/fr.h"
+#elif UI_LANGUAGE == 8
+#include "lang/tr.h"
 #endif
 #include "lang/en.h"
 #endif

@@ -832,7 +832,8 @@ bool UPD_Command(const char *s)
 	uint32_t v[7];
 	const char *why;
 
-	s_last_ms = gAppsUptimeMs;
+	if (s_kind == T_NONE || !is(s, "state"))   /* a PC that only asks how it goes sends nothing: the transfer still ends (SILENT_MS) */
+		s_last_ms = gAppsUptimeMs;
 	if (is(s, "d"))
 		return data(s + 1);
 	if (is(s, "info")) {
@@ -861,6 +862,7 @@ bool UPD_Command(const char *s)
 		for (; s[n] && n < sizeof s_label - 1u; n++)
 			s_label[n] = s[n] >= 'a' && s[n] <= 'z' ? (char)(s[n] - 32) : s[n];
 		s_label[n] = 0;
+		s_kind = T_NONE;                     /* the PC starts over: what was still coming in is not going to */
 		s_want_sys = (uint8_t)v[0];
 		s_want_mods = (uint8_t)v[1];
 		if (s_state == GO && !s_auto && gAppsUptimeMs - s_go_ms <= CONSENT_MS && s_open && !erasing())
@@ -1142,7 +1144,9 @@ static void leave(void)                      /* a transfer under way is dropped:
 
 static AppsResult_t key(KEY_Code_t k)
 {
-	if (UPD_Busy() || KEYBOARD_Poll() == KEY_INVALID)   /* only the radio's own keys answer */
+	if (s_restart_ms || KEYBOARD_Poll() == KEY_INVALID)   /* only the radio's own keys answer */
+		return APPS_STAY;
+	if (UPD_Busy() && k != KEY_ACT_EXIT)     /* EXIT cancels, as the screen says: leave() */
 		return APPS_STAY;
 	if (s_state == ASK && k == KEY_ACT_MENU) {
 		s_state = GO;

@@ -67,8 +67,8 @@ def main():
     ok(not unnamed, 'every exported function is documented or frozen%s'
        % (': ' + ', '.join(unnamed[:12]) + ('...' if len(unnamed) > 12 else '') if unnamed else ''))
     ok(bool(frozen), 'the frozen list is present')
-    ok(len(frozen) == 180 and len(set(exported) - frozen) == 37,
-       'the frozen/supported split is the documented 180/37')
+    ok(len(frozen) == 180 and len(set(exported) - frozen) == 38,
+       'the frozen/supported split is the documented 180/38')
     ok(not (frozen - set(exported)), 'the frozen list names only exported functions%s'
        % (': ' + ', '.join(sorted(frozen - set(exported))[:8]) if frozen - set(exported) else ''))
 

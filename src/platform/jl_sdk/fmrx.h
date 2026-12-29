@@ -14,6 +14,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "driver/wire.h"
 
 /* FM bring-up aids (Nov 2026): the step trace, heartbeat, live counters, the FM cable monitor and log. Off, also in
  * debug builds since 1.0.22 (a debug system has to fit the patch stage too): set it to 1 here for bring-up work */
@@ -102,6 +103,10 @@ uint32_t FMRX_SysMHz(void);      /* the CPU clock now, from the clock registers 
 void     FMRX_ClockFast(void);
 bool     FMRX_ClockIsFast(void);   /* true: the clock really is the fast one (clock_fast may leave it) */
 void     FMRX_ClockBack(void);
+/* the receive wire for an app (driver/wire.h), with the fast clock while it runs */
+bool     APP_WireStart(WireTap_t tap);
+bool     APP_WireStartRx(WireTap_t tap);
+void     APP_WireStop(void);
 bool     FMRX_Open(uint32_t khz, uint32_t mode);   /* FMRX_DAC | FMRX_RX for the radio */
 void     FMRX_ToneFill(void);    /* DAC only: keep a 1 kHz test tone in the DAC buffer (call every tick) */
 /* Key beeps on the DAC. FMRX_BeepPrepare opens it for them (slow: at power-on, behind the picture) unless the FM
@@ -114,6 +119,9 @@ bool     FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms);   /* a sent tone h
 void     FMRX_BeepTick(uint16_t dt_ms);
 void     FMRX_BeepCancel(void);    /* the beep off now, the DAC stays open for the next one */
 bool     FMRX_Beeping(void);
+/* Lease the idle key-beep DAC for the receive sampler. Leave the analog bias on. */
+bool     FMRX_RxTap(bool enable);
+void     FMGLUE_RxMux(bool enable);
 /* An app's own sound, 8 000 samples a second (decoded digital voice): FMRX_PcmStart opens the DAC as for the beeps and turns the
  * amp on; FMRX_PcmPut queues samples (returns how many fitted: 512 at most are queued, 64 ms; keep the rest and put it in as FMRX_PcmQueued falls); FMRX_PcmStop ends it. The DAC is
  * fed from the main loop and, while the wire runs (driver/wire.h), from its interrupt, so the sound goes on while an app works.
@@ -122,6 +130,10 @@ bool     FMRX_PcmStart(void);
 uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n);
 uint32_t FMRX_PcmQueued(void);
 void     FMRX_PcmStop(void);
+typedef void (*FmSource_t)(int16_t *out, uint32_t n);
+extern FmSource_t volatile gFmSource;
+bool     FMRX_Source(FmSource_t f, bool dac);   /* an app's own sound, 48 000 mono samples a second, pulled from it: on the speaker (dac), or for
+                                         * the FM transmitter (fmtx.h FMTX_APP), at its rate. In an interrupt. 0: the end */
 void     FMRX_PcmPump(void);                /* the system's: into the DAC */
 void     FMRX_Close(void);                  /* also takes the tap off */
 /* An app gets the raw samples (n = 512, about 600 000 a second: the demodulated FM signal) in the interrupt, instead of
@@ -130,9 +142,11 @@ typedef void (*FmrxTap_t)(const volatile int32_t *x, uint32_t n, int16_t *out);
 void     FMRX_Tap(FmrxTap_t f);
 /* A copy of the sound the radio makes, for an app that sends it elsewhere. src FMRX_MIRROR_FM: n stereo frames (left, right) of
  * the FM radio at 37 500 a second, called in the FM interrupt; src FMRX_MIRROR_BEEP: n mono samples of a key beep at 48 000 a
- * second, called from the main loop while a beep plays. 0: no copy. */
+ * second, called from the main loop while a beep plays; src FMRX_MIRROR_PCM: n mono samples of an app's voice at 8000 a second, as FMRX_PcmPut takes them (an interrupt
+ * or the main loop), only while gBtRaw.spare[1] says that the app takes them. 0: no copy. */
 #define FMRX_MIRROR_FM   0
 #define FMRX_MIRROR_BEEP 1
+#define FMRX_MIRROR_PCM  2
 typedef void (*FmrxMirror_t)(uint8_t src, const int16_t *x, uint32_t n);
 void     FMRX_Mirror(FmrxMirror_t f);
 bool     FMRX_IsOpen(void);

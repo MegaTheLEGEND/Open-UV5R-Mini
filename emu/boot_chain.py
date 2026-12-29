@@ -53,7 +53,7 @@ def main():
     ap.add_argument('--ptt-no-pulls', action='store_true', help='model lost paddle pull-ups at startup and trace CW sidetone')
     ap.add_argument('--texts', action='store_true', help='with --serve: what is printed, and the power-hold latch (PB10), as event lines')
     ap.add_argument('--lcd', action='store_true', help='with --serve: the display is drawn, and LCD prints the screen')
-    ap.add_argument('--tones', action='store_true', help='with --serve: the BK4819 tone registers (0x30, 0x70-0x72) and the DAC sidetone (FMRX_Tone2, answered as played) as event lines')
+    ap.add_argument('--tones', action='store_true', help='with --serve: the BK4819 tone registers (0x30, 0x70-0x72), sub-audio (0x51) and frequency (0x38, 0x39) and the DAC sidetone (FMRX_Tone2, answered as played) as event lines')
     ap.add_argument('--pins', action='store_true', help='with --serve: changes of the lamp/backlight/LED pins and the P33 red LED, as event lines')
     ap.add_argument('--drop', type=lambda x: int(x, 16), help='a module address to leave empty')
     ap.add_argument('--add', action='append', default=[], metavar='ADDR=FILE', help='a module put into the flash at an address')
@@ -272,6 +272,8 @@ def main():
                     ext[c.R[0] + k & wrap] &= v
             ret(0)
 
+        phone = [0]
+
         def serve_line():
             print('.', flush=True)           # nothing left: the next line
             line = sys.stdin.readline()
@@ -318,6 +320,9 @@ def main():
                 line = ''
             if line.startswith('FSK '):      # FSK hex: a packet at the BK4819's modem, as a transmitter's FIFO had it
                 fsk[:] = [bytes.fromhex(line[4:]), -2]
+                line = ''
+            if line.startswith('PHONE '):    # PHONE 1/0, with --bt: a phone is on the Bluetooth link
+                phone[0] = int(line[6:])
                 line = ''
             if a.ble_link and line.startswith('UART '):
                 if not cable_paused:
@@ -400,6 +405,13 @@ def main():
                 m.observe[sysm[n]] = f
         bt = [0]
 
+        def bt_reserve(c):                       # an app with RAM of its own opens: the controller stops
+            if bt[0]:
+                print('#bt 0', flush=True)
+            bt[0] = 0
+            print('#reserve', flush=True)
+            ret()
+
         def bt_init(c):                          # the serial link, or an app's own links
             if bool(c.R[0]) != bool(bt[0]):
                 print('#bt %d' % bool(c.R[0]), flush=True)
@@ -407,7 +419,7 @@ def main():
             ret()
         if a.bt:                                 # no controller: on and off only
             for n, f in (('BT_Init', bt_init), ('BT_Raw', lambda c: (bt_init(c), ret(1))), ('BTLE_IsOn', lambda c: ret(int(bool(bt[0])))), ('BT_LeScanStart', lambda c: ret(1)), ('BT_LeScanStop', lambda c: ret()),
-                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('malloc', lambda c: ret(0x4000)),
+                         ('BT_LePoll', lambda c: ret(0)), ('BTLE_Tick', lambda c: ret()), ('BTLE_Reserve', bt_reserve), ('BT_IsConnected', lambda c: ret(phone[0])), ('malloc', lambda c: ret(0x4000)),
                          ('free', lambda c: ret())):
                 m.observe[sysm[n]] = f
         bk = {}
@@ -458,7 +470,7 @@ def main():
         def bk_write(c):
             r, v = c.R[0], c.R[1]
             bk[r] = v
-            if a.tones and r in (0x30, 0x70, 0x71, 0x72):
+            if a.tones and r in (0x30, 0x38, 0x39, 0x51, 0x70, 0x71, 0x72):
                 print('#tone %d %02X %04X' % (clock[0], r, v), flush=True)
             if r == 0x59 and v & 0x8000:
                 air.clear()

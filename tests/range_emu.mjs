@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { LineLink } from '../web/lib/remote.js';
-import { readConf, readSection, putSetting } from '../web/lib/settings.js';
+import { readConf, readSection, readOptions, putSetting } from '../web/lib/settings.js';
 import { PYTHON, ISA } from './python.mjs';
 
 let bad = 0;
@@ -74,6 +74,34 @@ r = new Emu(FILE);
 await r.cmd('ping');
 await r.off();
 check(await r.freq() === '435.100', 'after power-on: the last that could be: ' + await r.freq());
+// the 8.33 kHz step: the airband's channels, no drift, kept over a restart
+const row = async name => { for (const s of (await readConf(r)).sections) for (const x of await readSection(r, s.id)) if (x.name === name) return x; };
+const step = await row('STEP'), opts = await readOptions(r, step);
+check(opts[9] === '8.33K' && opts.length === 10, 'the steps: ' + opts.join(' '));
+await putSetting(r, step.id, 9);
+await want('118000', '118.000', 'the airband');
+let seen = [];
+for (let i = 0; i < 6; i++) { await r.key('UP'); seen.push(await r.freq()); }
+check(seen.join(' ') === '118.008 118.017 118.025 118.033 118.042 118.050', 'UP: ' + seen.join(' '));
+await r.key('DOWN');
+await r.wait(8000);
+r.p.stdin.write(`EXT ${FILE}\n`);
+await r.cmd('ping');
+r.end();
+r = new Emu(FILE);
+await r.cmd('ping');
+await r.off();
+// 8.33 kHz channels typed by their names (issue 253); a frequency that is one stays as typed
+await want('118005', '118.000', 'channel 118.005');
+await want('118010', '118.008', 'channel 118.010');
+await want('118015', '118.017', 'channel 118.015');
+await want('118090', '118.092', 'channel 118.090');
+await want('118050', '118.050', 'a 25 kHz frequency');
+await want('145510', '145.510', 'not outside the airband');
+await want('118040', '118.042', 'channel 118.040');
+check((await row('STEP')).value === '8.33K', 'after a restart: ' + (await row('STEP')).value);
+await r.key('DOWN');
+check(await r.freq() === '118.033', 'and it steps on: ' + await r.freq());
 r.end();
 console.log(bad ? bad + ' FAILED' : 'range_emu: all passed');
 process.exit(bad ? 1 : 0);

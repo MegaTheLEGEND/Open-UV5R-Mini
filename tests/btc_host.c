@@ -353,6 +353,34 @@ int main(void)
 		CHECK(c && op_of(c) == BTC_OP_IOCAP_NEG && c->d[9] == 0x18, "not pairable: IO capability refused");
 	}
 
+	/* ---------------------------------------------- a speaker that pairs before the link is reported (security mode 3) */
+	setup(true);
+	{
+		uint8_t io[6], other[6] = { 9, 9, 9, 9, 9, 9 };
+		memcpy(io, PHONE, 6);
+		drain();
+		ev(0x31, io, 6);
+		c = next_cmd();
+		CHECK(c && op_of(c) == BTC_OP_IOCAP_NEG, "nobody was called: refused");
+		complete(BTC_OP_IOCAP_NEG, 0, 0);
+		BTC_Call(PHONE);
+		c = next_cmd();
+		CHECK(c && op_of(c) == 0x0405, "the call");
+		status(0x0405);
+		ev(0x31, io, 6);
+		c = next_cmd();
+		CHECK(c && op_of(c) == BTC_OP_IOCAP_REPLY, "the called device pairs before the link is reported");
+		complete(BTC_OP_IOCAP_REPLY, 0, 0);
+		ev(0x16, io, 6);
+		c = next_cmd();
+		CHECK(c && op_of(c) == BTC_OP_PIN_REPLY && c->d[9] == 4 && !memcmp(c->d + 10, "0000", 4), "the same with a PIN");
+		complete(BTC_OP_PIN_REPLY, 0, 0);
+		ev(0x31, other, 6);
+		c = next_cmd();
+		CHECK(c && op_of(c) == BTC_OP_IOCAP_NEG, "another device is refused");
+		complete(BTC_OP_IOCAP_NEG, 0, 0);
+	}
+
 	/* ---------------------------------------------- a controller that refuses a command does not stall the queue */
 	setup(true);
 	g_cmd_refuse = 1;

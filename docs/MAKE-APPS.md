@@ -263,7 +263,8 @@ round those checks, so don't. You are the one who is on the air.
 | `BT_HciSend(type, packet, len)` | a standard HCI packet to the Bluetooth controller (`#include "bt/bt.h"`): type 1 a command, 2 ACL data; 0 taken, -1 no. For classic Bluetooth, with `BT_Raw(true)` and `gBtRaw.evt`/`gBtRaw.acl` for what comes back; only in a system built with `ENABLE_BT_CLASSIC` (`BT_Caps() & BT_CAP_CLASSIC`; docs/BLUETOOTH-CLASSIC.md) | `BT_HciSend(1, cmd, 4);` |
 | `BT_ClassicLink(port, pump)` | an app's classic serial link for `BT_Send` and the programming over it, and a function the system's main loop calls on every pass (`bt/bt.h`); `BT_ClassicLink(0, 0)` ends it. Only in a system built with `ENABLE_BT_CLASSIC` | `BT_ClassicLink(0, pump);` |
 | `APP_AtBoot(set)` | start this app in the background at power-on (one app at a time): 1 on, 0 off, -1 only ask. Returns bit 0: on for this app; bit 1: this is that start, with no screen (`app/apps.h`). Waits while another app, including a home app, is open; a safe start or safe mode skips it |
-| `FMRX_Mirror(f)` | a copy of the sound the radio makes, for an app that sends it elsewhere (`platform/jl_sdk/fmrx.h`): the function gets `src`, `x` and `n`: the FM radio's sound as `n` left and right pairs at 37 500 a second (`FMRX_MIRROR_FM`, in the FM interrupt) and the key beeps as `n` samples at 48 000 a second (`FMRX_MIRROR_BEEP`, from the main loop). `FMRX_Mirror(0)` ends it, and an app must do that when it leaves | `FMRX_Mirror(mirror_cb);` |
+| `FMRX_Mirror(f)` | a copy of the sound the radio makes, for an app that sends it elsewhere (`platform/jl_sdk/fmrx.h`): the function gets `src`, `x` and `n`: the FM radio's sound as `n` left and right pairs at 37 500 a second (`FMRX_MIRROR_FM`, in the FM interrupt) and the key beeps as `n` samples at 48 000 a second (`FMRX_MIRROR_BEEP`, from the main loop), and, only while the app sets `gBtRaw.spare[1]`, a decoder's voice as `n` samples at 8000 a second (`FMRX_MIRROR_PCM`, in an interrupt or the main loop). `FMRX_Mirror(0)` ends it, and an app must do that when it leaves | `FMRX_Mirror(mirror_cb);` |
+| `FMRX_Source(f, dac)` | an app's own sound in full quality (`platform/jl_sdk/fmrx.h`): the system calls your function with `out` and `n` for `n` mono samples whenever it needs them, in an interrupt. `dac` true: they play on the speaker, 48 000 a second. False: they wait for the FM transmitter, which takes them at its own rate, about 41 700 a second (`FMTX_SetAudio(FMTX_APP, 0)`, then `FMTX_Open`). False comes back when the speaker's converter is in use. `FMRX_Source(0, false)` ends it | `FMRX_Source(source, true);` |
 | `malloc(n)` | a block from the app's own heap (`APP_Malloc`), given back when the app closes; the declaration is in `bt/bt.h` | `char *p = malloc(64);` |
 | `free(p)` | gives it back | `if (p) free(p);` |
 
@@ -311,7 +312,7 @@ The full behaviour of a table is under [Features an app can do without](#feature
 | `io` | `pin_read` | the pin's level | `bool high = io->pin_read(PIN_WIRE);` |
 | `io` | `pin_write` | drives an output | `io->pin_write(PIN_WIRE, true);` |
 | `io` | `pin_release` | puts it back to an input | `io->pin_release(PIN_WIRE);` |
-| `io` | `analog_stream` | the wire into `ring` at `WIRE_RATE` (`driver/wire.h`), filled in the interrupt | `int16_t ring[32]; io->analog_stream(PIN_WIRE, WIRE_RATE, ring, 32);` |
+| `io` | `analog_stream` | the selected RX AUDIO input into `ring` at `WIRE_RATE` (`driver/wire.h`), filled in the interrupt | `int16_t ring[32]; io->analog_stream(PIN_WIRE, WIRE_RATE, ring, 32);` |
 | `io` | `analog_read` | the newest sample | `int16_t s = io->analog_read(PIN_WIRE);` |
 | `io` | `analog_stop` | stops the stream | `io->analog_stop();` |
 | `perf` | `set` | 0 the system's clock, 1 the FM receiver's 160 MHz (refused in the shipped build) | `perf->set(0);` |
@@ -395,7 +396,7 @@ can check for it and do without at run time — but what that takes to *install*
 | --- | --- | --- |
 | 1 | `InputFeature_t` (`app/input.h`) | the keypad and both PTTs as levels and edges, and claiming a contact |
 | 2 | `SerialFeature_t` (`app/serial.h`) | the cable as a session for the open app: claim, read, write, release |
-| 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the receive-audio wire (PC6) as a 24 kHz stream, and read |
+| 3 | `IoFeature_t` (`app/io.h`) | the pins the core says are free, the selected RX AUDIO input as a 24 kHz stream, and read |
 | 4 | `PerfFeature_t` (`app/io.h`) | two fixed clock levels: 0 the system's, 1 the FM receiver's 160 MHz |
 | 5 | `RfFeature_t` (`app/rf.h`) | guarded RF for an **APP_RF** app: request, prepare, key, release, session, overlay, sidetone, cancel, and `why()` for the last refusal |
 | 6 | `StorageFeature_t` (`app/appdata.h`) | an app's own persistent record: load, save and capacity (revision 2) |
@@ -404,6 +405,7 @@ can check for it and do without at run time — but what that takes to *install*
 | 9 | `MemoryFeature_t` (`app/memory.h`) | save and remove memory channels |
 | 10 | `ZoneFeature_t` (`app/zone.h`) | which zone each side is in, and set the selected side's |
 | 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults; the channel name's font (revision 2) and the menus' font (revision 3) |
+| 0xD519 | `RxAudioFeature_t` (`driver/wire.h`) | starts 24 kHz capture and reports the active or selected input |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -513,7 +515,12 @@ flash's select, the BK4819 bus, the LCD, the keypad — is refused, whether or n
 takes PC6 as an input with no pulls (mode 0) or an output low or high (1, 2); `read()` follows the pin, `write()` only
 drives an output, and `release()` puts it back to an input. A claimed pin goes back to that input on leave, eviction
 and the power switch too, so a bug in an app cannot leave a pin driving.
-`analog_stream(pin, rate, ring, n)` is the wire: PC6, 24000 Hz, into the app's ring (it must hold a block of 32),
+
+For a decoder with an interrupt callback, use `APP_RxStart(tap)` and call `WIRE_Stop()` on release.
+`APP_RxInternal()` is true on the internal path. Skip PC6 detection and PCM playback there.
+An older system falls back to PC6. If start fails, leave the input alone. Direct `WIRE_Start` always uses PC6.
+
+`analog_stream(PIN_WIRE, WIRE_RATE, ring, n)` feeds [RX AUDIO](RX-WIRE.md) into the app's ring (at least 32 samples),
 filled in the interrupt; `analog_read()` is the last sample, and `analog_stop()` stops it. It is refused if the wire is
 already somebody's (FM, another app's `WIRE_*`) or if the app drives the pin. The battery is not an analog channel
 here: it stays behind `BATTERY_*`. `PERF_Set(level)` is the clock: level 0 is the system's own, level 1 the FM
@@ -522,7 +529,7 @@ rate its clock gives the timer is arithmetic (160 MHz / 64) and not a measuremen
 (`bcast.c`); `PERF_FAST_MEASURED` in `io.c` turns it on once a person has measured it. With the level on, it is also
 refused while a Bluetooth link is up, while programming, while an update runs and while the wire samples, because each
 set the clock up for itself. Both go back on leave, and a programming session, an update or the remote's picture taking
-the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`). `web/examples/pin.c` is the example: it samples PC6, MENU switches it to a driven output, EXIT releases it, and a wire another user has says `NO WIRE`; its `APP_MOD` card says the pad is a hardware change.
+the radio ends the app's pin, stream and clock at once (`IO_LinkTaken`). `web/examples/pin.c` is the example: it samples RX AUDIO, MENU switches PC6 to a driven output, EXIT releases it, and a wire another user has says `NO WIRE`; its `APP_MOD` card says the pad is a hardware change.
 
 ### Lights
 
@@ -688,8 +695,8 @@ lists and protocols only).
 | LEVEL | lowest, average and highest level; four readings kept to compare antennas | PortaPack Mayhem (Level) |
 | SAT | FM satellites with the Doppler followed through a pass that starts when you press MENU; receive only | losehu's UV-K5 firmware |
 | MDC ID | unit numbers of MDC1200 radios, with the BK4819's modem; receive only | RT-880 and UV-K5 firmwares |
-| P25 | P25 Phase 1 through the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): finds control channels, follows each call to its voice channel, shows the talkgroup and who talks, plays the voice on the speaker (mbelib, ISC); receive only; in **Hardware mod** | scanners |
-| NXDN | NXDN48 and NXDN96 through the receive-audio wire: finds control channels (memory channels or a 450-470 MHz sweep), follows calls, plays the voice on the speaker (AMBE+2 by mbelib, ISC); receive only; in **Hardware mod** | scanners, DSD |
+| P25 | P25 Phase 1 through [RX AUDIO](RX-WIRE.md): finds control channels, follows each call to its voice channel, shows the talkgroup and who talks, plays the voice on the speaker (mbelib, ISC); receive only, speech requires WIRE | scanners |
+| NXDN | NXDN48 and NXDN96 through RX AUDIO: finds control channels (memory channels or a 450-470 MHz sweep), follows calls, plays the voice on the speaker (AMBE+2 by mbelib, ISC); receive only, speech requires WIRE | scanners, DSD |
 | TONECALL | a tone burst of 1000, 1450, 1750 or 2100 Hz for repeaters; the TX lock counts | RT-890 and 1o11 UV-K5 firmwares |
 | CALC | a calculator | PortaPack Mayhem, Flipper Zero |
 | METRONOME | 30 to 240 beats a minute | PortaPack Mayhem, Flipper Zero |
@@ -705,11 +712,11 @@ opens and uses each in the emulator; `node tests/bitchat_host.mjs` plays phones,
 
 | What | How |
 | --- | --- |
-| The signal | the receive-audio wire ([RX-WIRE.md](RX-WIRE.md)): the radio chip's demodulated audio, read 24 000 times a second by the system (`WIRE_Start`, Timer 1's interrupt), so all four levels are there |
+| The signal | [RX AUDIO](RX-WIRE.md), the radio chip's demodulated audio sampled 24 000 times a second (`APP_RxStart`, Timer 1's interrupt), so all four levels are there |
 | The decoder | `c4fm.c`, the same as P25 FM's: the sync by correlation, the NID, the control channel's messages through their trellis code, voice frames, link control and encryption sync |
 | The control channel | `tsbk.c`: the site says its bands (IDEN_UP), so each grant's channel number becomes a frequency without a list to type |
 | In a simulation (`python tests/p25_host.py`) | 90 of 90 messages from 14 dB signal to noise up, upside down too, the network, site and four calls on the right frequencies; nothing from 20 s of noise |
-| Voice | the frames go to a PC over the cable (`!app p`); the radio doesn't make the sound (ROADMAP 3.12). Encrypted calls are marked and not decoded |
+| Voice | the radio makes the sound itself (mbelib, ISC) and plays it on the speaker; `!app p` also sends the frames to a PC over the cable. Encrypted calls are marked and not decoded |
 
 Sites and talkgroup names go into `systems.h` in a copy of your own.
 
@@ -807,6 +814,10 @@ other apps use. Call `APP_Background` from `leave()` as above. Opened again, `en
 
 ### A mode for MODULATION
 
+An app that reads the receiver opens it with `APP_RxOpen("NAME", voice)` in `enter()`: the system looks for the wire mod, shows what it found, and
+picks the input ([RX AUDIO](RX-WIRE.md)). `APP_RxInternal()` is then true on a radio without the wire: the DAC is taken, so an app that
+decodes speech shows the call and plays nothing.
+
 An app with `#define APP_MODE 1` is offered in MODULATION after AUTO, FM, AM and USB, under its name. When a side is set to it, the
 main screen shows the name instead of FM, and the system runs the app on that side's frequency.
 
@@ -848,7 +859,7 @@ The jump table is append-only. To add one:
 ## Frozen calls
 
 These can be used by any app. What they do not have is a promise: their arguments or behaviour may change in a
-later major version of the interface. The 180 names below are frozen; the other 37 exports, named above, are kept
+later major version of the interface. The 180 names below are frozen; the other 38 exports, named above, are kept
 as they are. No function is removed, and API_MAJOR is still 1.
 
 - `APPS_PutInt`, `APP_AprsConf`, `APP_Channel`, `APP_ChannelMode`, `APP_ChannelName`, `APP_CopySave`

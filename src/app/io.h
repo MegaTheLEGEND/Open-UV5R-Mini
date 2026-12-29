@@ -11,8 +11,8 @@
  * no digital input, and goes back to that on release, on leave, on eviction and on the power switch, so no app can
  * leave a pin driving.
  *
- * Analog: only PC6, the wire (driver/wire.c): a 24 kHz stream of the radio chip's audio, written into the app's ring
- * in the interrupt. analog_read is the last sample. The battery is not here: it stays behind BATTERY_*.
+ * Analog: PIN_WIRE requests the 24 kHz receive stream. RX AUDIO can route the internal tap instead of PC6.
+ * The interrupt writes the app's ring. analog_read is the last sample. The battery stays behind BATTERY_*.
  *
  * Clock: PERF_Set has two fixed levels, 0 (the system's own) and 1 (the FM receiver's 160 MHz, what FMRX_ClockFast
  * sets). Level 1 ships refused, because the rate its clock gives the timer is arithmetic (160 MHz / 64), not a

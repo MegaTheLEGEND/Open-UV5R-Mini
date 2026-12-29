@@ -464,7 +464,8 @@ void MON_Pump(void)
 			return;
 		}
 	}
-	for (unsigned chunks = 0; chunks < 6u; chunks++) {
+	/* with the FM radio on a pass takes some 18 ms, and 6 pieces of 20 bytes a pass were 60 % of the sound: as many as the link takes */
+	for (unsigned chunks = 0; chunks < (AUDIO_On() ? 30u : 6u); chunks++) {
 		int k;
 		uint8_t w = way();
 
@@ -497,7 +498,11 @@ void MON_Pump(void)
 		k = w == 2u ? BT_SendStart((const uint8_t *)s_out + s_out_i, (uint16_t)(s_out_n - s_out_i))
 		            : (int)UART_SendStart((const uint8_t *)s_out + s_out_i, (uint32_t)(s_out_n - s_out_i));
 		if (k < 0) {                         /* the phone is gone */
-			s_out_i = s_out_n;               /* the sound stays on (the app keeps it): it waits for a phone */
+			s_out_i = s_out_n;
+			if (s_audio == 2u) {             /* a disconnected browser cannot release the DAC with !audio 0 */
+				AUDIO_Stop();                /* the radio's own AUDIO LINK (s_audio == 0) keeps waiting */
+				s_audio = 0;
+			}
 			if (s_stream) {
 				s_stream = 0;
 				PIC_Stop();

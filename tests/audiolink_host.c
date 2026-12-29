@@ -10,9 +10,10 @@
 #include "driver/wire.h"
 #include "radio/radio.h"
 
-bool WIRE_Start(WireTap_t f) { (void)f; return false; }
+bool WIRE_StartRx(WireTap_t f) { (void)f; return false; }
 void WIRE_Stop(void) {}
 bool WIRE_On(void) { return false; }
+void RXIN_Need(void) {}
 RadioState_t RADIO_State(void) { return RADIO_RX_OPEN; }
 
 int main(void)

@@ -1,5 +1,46 @@
 # Reverse-engineering notes (stock v0.27, `app.bin` at 0x01E00100)
 
+## Internal receive audio (2026-12-28)
+
+[cvhviz's Bandit measurements](https://github.com/cvhviz/Open-UV5R-Mini/blob/bandit-firmware/docs/RE-NOTES.md#L412)
+showed receiver noise on VOUTR on an NRF with the right DAC driver released. [RX AUDIO](RX-WIRE.md)
+lets the user select that point explicitly. A DC reading alone cannot identify a floating PC6 reliably: a tone of the BK4819 does (`src/app/rxinput.c`; 1000 Hz, as a
+20 Hz one missed a wire that read DMR on a user's radio).
+
+**The internal input is a first-order high-pass at 117 Hz.** One unmodified NRF radio, 2026-12-28, tones of the BK4819 (REG_48 0xB3BF,
+filters off), in converter steps: 20 Hz 13.8, 90 Hz 49.1, 300 Hz 75.6, 600 Hz 79.9, 1000 Hz 80.3, 1800 Hz 78.8, 2400 Hz 76.9, 3600 Hz 74.1,
+5000 Hz 58.0; silence 0.0. The same with Bluetooth on and off (on: about 10 samples filled in at each start). PC6 on a wired radio is flat
+from 20 to 1000 Hz at 128 steps. 4-level FSK needs the part that is lost. On a real P25 control channel the frame headers read were
+55 of 446 without and 361 of 442 with the high-pass undone in software (`bass()` in `src/driver/wire.c`), 290 of 333 with Bluetooth off.
+REG_48 at 0xB3B0, the level the apps use on the wire, read under half of them.
+
+`WIRE_StartRx` shares the 24 kHz timer and sample format with PC6 (ADC 11). For INTERNAL,
+`FMRX_RxTap` borrows the DAC opened for key beeps, cancels the beep, saves and clears DAA_CON1 bits
+21 and 25 and selects VOUTR via ADC 15. The emulator shows ADA_CON3[30:24] = 0x71 and 0x73 after
+release. Stop restores the saved driver bits. An occupied DAC refuses the request. PCM and FM must
+wait until release. RX AUDIO uses bits 5 and 6 of MODE_REC byte 29 (0 AUTO, 1 INTERNAL, 2 WIRE), covered by the complement in byte 30
+and the D tag. Older records select AUTO. Bits 0 and 1 still store NAME + FREQ.
+
+`SYS_FEATURE_RX_AUDIO` keeps the prototype ID 0xD519; revision 2 added `open`. `APP_RxStart` uses PC6 on
+systems without the feature. During a capture, `APP_RxInternal` reports the active input.
+The old `WIRE_Start` entry point stays on PC6 for decoders that use the DAC for speech.
+Both app entry points use the same decoder clock in `fmrx.c` (issue #186). With Bluetooth off,
+`tests/sstv_rx_emu.mjs --decoders` checks the clock registers for 160 MHz while decoding and
+48 MHz after EXIT or a return to FM. The emulator cannot measure real-time decoder load.
+
+Earlier prototypes on unmodified NRFB HW V1.7 radios gave these results.
+
+- On a UV-5R Mini, SSTV 1.2 with INTERNAL selected delivered all 99 scaled PD120 rows over Bluetooth
+  and an end frame without a loss flag.
+- A UV-5R Mini and a GT-5R Mini running DMR 1.10 displayed the expected source, TG9, CC1 and slot 1
+  for one 900 ms direct-mode test with a silent payload. Both counted five syncs and lost samples.
+  Shorter tests were inconsistent. One earlier GT test ended with an unexplained restart.
+
+The current branches still need the [radio checks](../testing.md#rx-audio). For the PC, point
+`UV5R_APPS` at the companion apps and run `python tests/analog_host.py --sstv <path-to-sstv>`,
+`python tests/voice_app_host.py --rx-audio` and `node tests/sstv_rx_emu.mjs --decoders --lcd`.
+The last test needs a debug build and the web toolchain. Generated samples bypass the analog circuit.
+
 ## Display-mode presentation (2026-12-21)
 
 SHOW A/B AS reorder the menu indices only: NAME, CH #, FREQ, NAME + FREQ.
@@ -67,6 +108,26 @@ chip. Used by APRS mode M1 (`src/driver/bk4819.c`); **not tried on this radio**.
 
 The "packet done" interrupt often never comes when the carrier ends early, so the FIFO is drained after 400 ms without
 bytes.
+
+### FSK modem values for receiving POCSAG
+
+From SP9TKN's UV-K5 firmware (Apache-2.0; facts only, no code), whose author reports pages received with the same chip. Used by PAGER 0.6
+(UV-5R-Mini-Apps); **not tried on this radio**.
+
+| Register | Value | What |
+| --- | --- | --- |
+| `REG_59`, `REG_58` | 0 first | the modem reads its clock only when it is turned on |
+| `REG_70` | `0x00E0` | tone 2 on, gain 96: the FSK clock |
+| `REG_72` | bits/s x 10.32444 | 5286, 12389, 24779 for 512, 1200, 2400 |
+| `REG_58` | `0x03F1`; `0x03F3` at 2400 | plain FSK, RX gain 3, bits 7-6 = 3, preamble 0xAA, bandwidth |
+| `REG_5A`, `REG_5B` | `0xAAAA` | 32 bits of the preamble as the sync word; POCSAG's own is then found in software, in either polarity and bit order |
+| `REG_5D` | `0xFFE0` | the longest packet; written after `REG_58`, which clears it |
+| `REG_59` | `0x4008`, then `0x1008` | clear the receive FIFO, then start |
+| `REG_43` | narrow | on the wide filter about half of the words were bad there |
+
+PAGER up to 0.5 had POCSAG's sync word in `REG_5A`/`REG_5B`, RX gain 0, no preamble type and a 64-byte packet, and changed the clock with
+the modem on when the rate was changed. It never read a
+page on a radio.
 
 ### BK4819 pins (JieLi GPIO numbers, via `sub_01E0019C(pin)` → port registers)
 
@@ -410,6 +471,12 @@ switching have worked on a radio since; for the rest each row says how sure it i
 | **BK4819 receive audio filters** (`REG_2B`, `REG_47`) | the K5 community's bit meanings hold on this chip | one NRF radio, 2026-12-01 (`tests/flataudio_app.c`, the speaker's audio recorded through a K1-to-TRRS cable into a laptop) | `REG_2B` bit 10 off: no 300 Hz high-pass, bit 9: no 3 kHz low-pass, bit 8: no de-emphasis (the low bits are transmit, kept). All three off: the noise reaches about 16 kHz instead of 7 kHz, 6 dB louder. `REG_47` bits 8-11, the audio's kind: 1 FM, 4 wide (about 15 kHz, quieter), 5 narrow (5 kHz), 8 nothing on the speaker. Below 300 Hz nothing in any setting, but the speaker amplifier or the laptop's input may cut it. A P25 control channel at 800 MHz came through as real frame syncs (360 symbols apart), too noisy for one frame header: the receiver is weak there |
 | **The CPU's float unit** | there, and apps can use it | one NRF radio, 2026-12-01 (`tests/p25cpu_app.c`) | clang for pi32v2 does float in its library unless told `target("arch=r3")` (or `-mcpu=r3`); then it writes `rX = rY * rZ (f)` and the like, on the ordinary registers, so nothing else changes. The stock app uses the same add, subtract, multiply and divide 247 times. The P25 receiver (four levels) on a recording sent over the cable: the library 330 % of real time, the float unit about 20 %, the same results as the PC; its first stage at 600 000 samples a second about 7.5 % |
 | **A receive-audio wire to PC6** | works; the radio chip's audio reaches the processor | one NRF radio, 2026-12-02 (soldered by its owner; `tests/pinlook_app.c` `a`, `tests/p25live_app.c`) | The FD6818 (QFN-32, the BK4819 copy) gives its audio on the leg at its bottom-left corner (pin 9 counting from the dot) to a small DC-blocking capacitor and on to the volume knob. The wire: the chip side of that capacitor, about 1 kΩ, then the empty two-pad footprint by the AC695N whose one pad is wired to pin 34 (MIC = PC6; the other pad leads to the mic bias parts and pin 37 VCOM, left empty). The AC695N pin numbers: the AC6951C LQFP48 pinout. DC-coupled: PC6 rests at about 470 of 1023 (about 1.5 V), the receiver's noise swings it 285 to 697; quiet, it moves 0.4 counts (sd). 12 % of the noise is below 300 Hz, where through the speaker and the jack there was none. The SAR converter on channel 11 with control word `0x004A` (no wait, divider 2): 4 µs a conversion, as steady as `0xF04E` (55 µs); paced from SYSTEM_Raw it gives 23 997 a second. Sampling inside an app, beside the P25 receiver, missed 14 % of the samples: a steady stream needs a timer interrupt, so the system now samples it on Timer 1 (`src/driver/wire.c`, `WIRE_Start`; not yet on a radio). The speaker amplifier is a TDA2822, one half used (pin 1 out, pin 7 in from the volume knob), so the processor's audio and the radio chip's mix before it. The system sets PC6 to an input without pulls at start (`IO_BootGuard` in `app/io.c`, called by `APP_Init`) |
+| **P25 Phase 2 through the wire** | the signal fits; the whole receiver runs on the radio | the P25-P2 app: a simulated receiver fitted to the wire's noise; a public recording of a real Phase 2 control channel (sigidwiki, not kept here); the processor of one NRF radio, 2026-12-27 | 6000 symbols a second, four phase steps, which an FM receiver gives as four levels. The recording: 88 syncs, and all 87 messages of the control channel and all 87 scrambled ones of the other slot pass their checksums, so the sync, the slots, the burst kinds, the order of the bits and the scrambling are right. Its pulses look like a raised cosine with a roll-off near 1. In simulation it needs about 2 dB more signal than Phase 1. On the radio a made-up call, fed in at the wire's rate: 392 of 392 voice frames, 36 % of the processor for the signal and 13 % for the voice (120 MHz). Not tried: a real voice call, and a Phase 2 signal through the radio's own receiver |
+| **Digital voice and the CPU clock** | needs the fast clock (160 MHz) | one NRF radio, 2026-12-25 (a P25 and a DMR signal replayed into the apps' decoders at the wire's rate, 12 s) | With Bluetooth on (160 MHz) P25 took 12.3 ms and DMR 7.0 ms for a 20 ms voice frame, and no frame was lost. With it off (48 MHz) P25 took 48.5 ms and played 102 frames of about 340, DMR 57; before DMR 1.5 its decoder never caught up with the samples and the watchdog restarted the radio (issue 186). So `APP_WireStart` (`src/platform/jl_sdk/fmrx.c`) keeps the fast clock while an app reads the wire. Uptime ran at the same rate at both clocks (1.002 of the PC's) |
+| **`REG_43` on a weak digital signal** | bits 9-11, the filter for a weak signal | one NRF radio, 2026-12-26: known idle bursts of a DMR base station over the receive wire, 3 s captures of five settings turn about | At the same signal strength `0x4448` (2.5 kHz when weak) gives about a fifth fewer wrong bits than `0x4048` (1.7 kHz): 12.8 % and 16.3 % at -129 dBm, 8.8 % and 9.5 % at -127. `0x4248`, `0x4648`, `0x2448` are near `0x4448`. The audio gain (`REG_48` bits 0-3) makes no clear difference. The DMR app uses `0x4448` |
+| **Bluetooth and the receive wire** | holds the sampler off | one NRF radio, 2026-12-26 (the time between the sampler's blocks, taken from Timer 2) | With Bluetooth on, about every 100 ms (its advertising) something holds Timer 1's interrupt off for 0.4 to 0.6 ms, and about 990 of 240 000 samples in 10 s were lost. A DMR voice burst has no sync of its own, so it was read some symbols off and most of a call was dropped; in `tests/dmr_host.py` such holes leave 28 of 216 voice frames. The interrupt now looks at Timer 2 and puts the last value in place of the samples it missed (`src/driver/wire.c`, `catch_up`): the count then stayed with the clock, and the test gives 216 of 216. |
+| **A real DMR site on the receive wire** | comes the way up it is sent | one NRF radio, 2026-12-26 (a base station in the 70 cm business band, -126 to -131 dBm; recorded over the cable at 12 000 samples a second) | At `REG_48` = `0xB3B0` one level step is about 2 ADC counts and the noise without a signal 5 counts; with the chip's audio muted (`REG_47` = `0x6040`) it is 0.3, so the converter is not the limit. Of 74 bursts read, 71 were idle: the repeater sends 4.5 s of idle about once a minute. A data sync is a voice sync upside down, and the DMR app before 1.6 played each unread data burst as voice (426 frames from one such transmission, 0 now) |
+| **A real DMR call on the receive wire** | white noise, about a tenth of the bits wrong | one NRF radio, 2026-12-26 (a weak call recorded over the cable at 8 kHz and replayed into the receiver on a PC) | The noise is about 0.9 of a level step, with no lean and no echo of the symbols before. Setting the sampling instant anew at every burst let the noise move it: the errors rose by half until the sixth burst, and 984 frames were played. Followed slowly over the call: 1215. Muting by the voice words' own errors (noise 7.8 wrong of 47 bits, this call 4.6) instead of the EMB alone: 1230 |
 
 The three LED/lamp helpers have the same shape: 0 = off, 1 = on, anything else = toggle. In SOS/alarm mode
 (`sub_01E52FAE` at `0x01E53B48`) the stock code flips PB9, PB6 and PR0 once a second, PB9 and PB6 together and PR0
@@ -558,6 +625,17 @@ Ours: `FLASH_DropCache` in `src/driver/flash.c`. Not tried on a radio yet.
 | Clicks | short positive bursts (2-3 samples, +30,000 to +40,000); with `fm_dem` running about 1,000 a second, without it about 8,000 |
 | RF supply (VDC13) | stock's clock start-up (`sub_01E699A6`) sets P33 `P3_ANA_CON6` bits 0-2 (VDC13_VOL_SEL) to 7 = 1.40 V and `P3_ANA_CON9` bits 0-3 (SYSVDD) to 7, later raised with the CPU clock (table at `0x01E69D5E`: 7, 8, 10, 14). The bootloader leaves VDC13 at 3 = 1.20 V (our radio read `P3_ANA_CON6` = 0x0B, `CON9` = 0x19). Setting 1.40 V live: a local station's RSSI -40 → -32, pilot 19 → 24 dB over the floor, clicks halved. `WLDO06_EN` (`P3_ANA_CON1` bit 3, off) made no clear difference |
 | RDS | present on a local station (RSSI -37): a pilot-locked BPSK carrier at 57 kHz with the carrier suppressed (squared-signal lock 0.14-0.23 against 0.02 noise, no tone). Too weak to decode bits in 2.2 s captures (about -5 dB in its band); needs a stronger signal or better antenna. Capture: the 57 kHz band mixed down on the radio (oscillator, CIC2 / 128 to 4.7 kHz complex), decoded on the PC with `tools/rds_decode.py` |
+
+#### FM receiver: weak stations (2026-12-27)
+
+From the raw captures of 2026-11-26 (one NRF radio, 9,216 samples each) and JieLi's `fm_dem` run in the emulator on made-up stations.
+
+| What | Found |
+| --- | --- |
+| Scale | the samples stop at ±51,472 = 16,384 × π: the turn between two samples, 300 kHz at 600,000 a second. A station's 75 kHz is ±12,868 |
+| How weak | the mean size of the 4th difference of the samples (what is above the station's own signals): 8,700 on a good local station (98.9), 22,000 on a weak one (99.9), 58,000 where there is none (87.5) |
+| Squeal | `fm_dem` adds no tone of its own at any strength, mono or stereo: only noise and clicks come out, more in L−R than in L+R. No tone stands out in the weak capture either. What squeals on a radio was not reproduced |
+| What we do | `src/radio/fmweak.c`: samples limited to ±16,000 before `fm_dem` (clicks go to ±51,472), then by the noise mono, less treble, lower level. On a made-up station as weak as 99.9 the hiss is 5 dB lower (8 dB above 6 kHz) and the program 3 dB lower. A station as good as 98.9 only has its clicks limited, which leaves 2 to 3 dB less noise |
 
 #### NRFB V0.05 HW1.7: FM SEEK (2026-12-25)
 
@@ -847,6 +925,7 @@ against V0.27 after the init). NRFB writes V0.04's, NRF keeps V0.27's:
 
 | Reg | NRFB (V0.04) | NRF (V0.27) | Where in ours |
 | --- | --- | --- | --- |
+| `0C` `65` `67` | the end of a station, measured (one NRF radio, 2026-12-28, `tests/tail_app.c`): a steady -90 dBm station left in one step, read every 2 ms | level (`67`) and FM noise (`65`, 16 before) both change within 4 ms, the noise to 66-71, then 55-66 on an empty channel; the squelch bit (`0C` bit 1) closes after 56 ms with `4E` = `0x6F08`, as the radio has it, and after 10, 22, 36, 50 ms with bits 9-10 of `4E` at 0 to 3 | `tail_cut` in `radio.c` mutes on the noise after 20 ms; `4E` is left alone |
 | `4F` | at every receive set-up, after `REG_78`, by band (below) | `0x3732` from the init, never rewritten (V0.27 stock writes `0x3231`, `0x3635`, `0x3837` by band) | `BK4819_RxBand`, from `squelch_levels` in `radio.c` |
 | `47` | `0x6042` \| type << 8 | `0x6040` \| type << 8 | `BK4819_SetAF` |
 | `43` narrow | `0x4008` (wide `0x3028` on both) | `0x4048` | `BK4819_SetFilterBandwidth` |
@@ -1075,6 +1154,17 @@ LCD PB4 and PB5 (PB5 = pin 48, LCD chip select), power PB10 and PB11, PTT-B PA12
 | Roger beep | `sub_01E4DCC2`, setting `0x17` | the above with 1000 Hz then 850 Hz, 40 ms each (ours: 100 ms each, see below) |
 | Tail elimination | `sub_01E4D7BA(1)` from `sub_01E4DCC2`, setting `0x14` | no tone or CTCSS: `REG_51 = (level \| 0x9000) & 0x907F`, `REG_07 = 1137` (55 Hz), `REG_52` bits 13-15 cleared; DCS: `REG_52` bit 15 set. Off: `REG_51 = 0` |
 | Transmit tail | `sub_01E4DCC2` sets a 16-bit count at `0x198C0+2797` to 40; the 10 ms tick (`0x01E55044`, inside the 2 ms timer's divide-by-5) counts it down and the main loop (`0x01E4FB9E`) keeps transmitting until 0 | 400 ms after PTT is let go, with or without the settings above |
+
+**A retune pops when REG_30 passes through 0 (one NRF radio with the wire, 2026-12-27, `tests/fmpop_app.c`).** Muted (`REG_47` type 0), the chip's audio
+output still jumps by up to 5400 (sampler units, 340 converter steps) when a new frequency is followed by `REG_30 = 0`, then `0xBFF1`; the rest is about 90. FM RADIO
+shares the speaker's amplifier, so each turn of dual watch was a pop (issue 245). With `REG_30 = 0x0200` (bit 9, the audio DAC, stays on), then `0xBFF1`, the jump is
+not seen, inside a band and between VHF and UHF, and the RSSI follows the new frequency as before. `BK4819_RxRetune` does this; it is used while FM RADIO plays.
+
+**A tone on the receive-audio wire (one NRF radio, over the cable, 2026-12-27).** With `REG_30 = 0x0302` (no VCO, no PA), `REG_47` type 3
+and `REG_70 = 0xE000` the tone generator reaches PC6 at full scale from 20 Hz to 1000 Hz and at half of it at 6000 Hz; `REG_70 = 0xA000`
+gives 128 converter steps of peak at 35 Hz. `REG_48` bits 4-9 and `REG_2B` don't change it. With the tone off the pin is flat (under 0.05 steps
+at that frequency). `REG_50` bit 15 (the modulation mute, `BK4819_TxMute`) silences the tone as well, so `BK4819_Beep`, which sets it, gives none here. On a second NRF radio
+without the wire PC6 rests at 1023 and hears none of the tones (0.0).
 
 **Ours differs from stock in three ways (issue 96, 2026-12-15).** Two NRFB radios (V0.04, V0.05) gave a speaker pop
 and no tone for the roger and the sidetone. (1) The local sound is played on the MCU's DAC (`FMRX_Tone2`, the key

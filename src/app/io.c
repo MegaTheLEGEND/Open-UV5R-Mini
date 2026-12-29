@@ -224,7 +224,7 @@ bool IO_AnalogStream(uint8_t pin, uint16_t rate, int16_t *ring, uint32_t n)
 	s_cap = (uint16_t)n;
 	s_w = 0;
 	s_last = 0;
-	if (!WIRE_Start(tap)) {
+	if (!WIRE_StartRx(tap)) {
 		s_ring = 0;
 		s_cap = 0;
 		return false;                 /* somebody else (FM, another app's WIRE) has it */

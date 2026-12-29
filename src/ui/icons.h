@@ -28,6 +28,7 @@ extern const Icon_t ICON_STATUS_BT;   /* 5x9: Bluetooth's sign */
 extern const Icon_t ICON_STATUS_CHARGE;   /* 17x9: the battery frame with a bolt: it is being charged */
 extern const Icon_t ICON_STATUS_DUALWATCH;   /* 13x9: "DW" tag */
 extern const Icon_t ICON_STATUS_LAMP;   /* 9x9: light bulb (flashlight on) */
+extern const Icon_t ICON_STATUS_LISTEN;   /* 9x9: a phone and sound waves: Listen, the radio's sound on a phone */
 extern const Icon_t ICON_STATUS_LOCK;   /* 7x9: padlock (keys locked) */
 extern const Icon_t ICON_STATUS_NEWS;   /* 9x9: an envelope (a message in an app) */
 extern const Icon_t ICON_STATUS_PHONES;   /* 9x9: headphones with Bluetooth's sign: a headset on classic Bluetooth */

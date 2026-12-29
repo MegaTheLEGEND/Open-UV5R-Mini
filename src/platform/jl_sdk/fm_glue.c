@@ -34,9 +34,9 @@ static void glue_show(uint32_t id)
 
 /* ------------------------------------------------------------------------------------------- memory */
 #if APP_FMTX_ENABLE
-#define HEAP_SIZE 0x5800u                /* 22 KB: 2 KB of RAM2 holds an RDS ring (radio/rds.c) */
+#define HEAP_SIZE 0x57F8u                /* 22 KB: 2 KB of RAM2 holds an RDS ring (radio/rds.c) */
 #else
-#define HEAP_SIZE 0x6000u                /* 24 KB: the FM receiver takes about 10.2 KB, the DAC driver a little */
+#define HEAP_SIZE 0x5FF8u                /* 24 KB: the FM receiver takes about 10.2 KB, the DAC driver a little */
 #endif
 
 /* Two heaps with one malloc: the FM heap (FM receiver, DAC driver: also the key beeps, open all the time) and,
@@ -350,6 +350,13 @@ static void adc_show(uint32_t id)
 		if (gFmBeat && (id % 10u) == 0u)
 			gFmBeat();
 	}
+}
+
+/* Called under IRQ_Save. Channel 15, audio block 1, signal 1 = VOUTR.
+ * The unused block index deselects all internal sources on release. */
+void FMGLUE_RxMux(bool enable)
+{
+	adc_mux(enable ? 0x11000Fu : 0xF0000u);
 }
 
 uint32_t adc_sample(uint32_t ch)

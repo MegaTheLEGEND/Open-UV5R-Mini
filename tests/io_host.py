@@ -83,6 +83,7 @@ def main():
         'table SYS_FEATURE_THEME 11 3 8 36 size rev get set reset font_get font_set font_info sysfont_get sysfont_set',
         'table SYS_FEATURE_MENU 12 2 12 52 size rev sections row get option put scan scanning is_home keylock monitor open dtmf',
         'table SYS_FEATURE_TXPOWER 54552 1 2 12 size rev info apply',
+        'table SYS_FEATURE_RX_AUDIO 54553 2 3 16 size rev start internal open',
     ], 'api.baseline: every table is recorded, with every field in order')
     ok('sizeof(IoFeature_t) == 32' in read('src', 'module', 'abi.h'),
        'abi.h: the layout an app reads is pinned at build time')
@@ -92,8 +93,8 @@ def main():
     # no new fn: the broker is behind SYS_Feature
     fns = [ln.split()[1].partition('=')[0] for ln in read('src', 'module', 'modules.def').splitlines()
            if ln.startswith('fn ')]
-    ok(len(fns) == 217 and fns[208] == 'SYS_Feature',
-       'modules.def: 217 functions, SYS_Feature at its place (%d)' % len(fns))
+    ok(len(fns) == 218 and fns[208] == 'SYS_Feature',
+       'modules.def: 218 functions, SYS_Feature at its place (%d)' % len(fns))
 
     # mutation: PB10 in the allow table must make the pin test fail
     copy = os.path.join(OUT, 'io_mut.c')

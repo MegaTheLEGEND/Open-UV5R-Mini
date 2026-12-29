@@ -1,0 +1,21 @@
+// The count of installs (web/lib/installs.js).   node tests/installs_host.mjs
+import { countInstall, RADIOS } from '../web/lib/installs.js';
+import { KINDS } from '../web/lib/ufw.js';
+let bad = 0;
+const is = (got, want, what) => { const ok = JSON.stringify(got) === JSON.stringify(want); bad += !ok; console.log(ok ? 'ok   ' : 'FAIL ', what, ok ? '' : JSON.stringify(got)); };
+const m = new Map(), asked = [], o = { store: { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, nav: {}, get: async (u, x) => { asked.push([u, x]); } };
+is(await countInstall('flash', 'nrf', o), 'new-nrf-v0.27.txt', 'the first flash here');
+is(await countInstall('flash', 'nrf', o), 'again.txt', 'the same kind again');
+is(await countInstall('flash', 'nrfb', o), 'new-nrfb-v0.04.txt', 'a radio of the other kind');
+is([await countInstall('flash', 'nrfb05', o), await countInstall('flash', 'nrfhw10', o)], ['new-nrfb-v0.05.txt', 'new-nrf-v0.26.txt'], 'each stock version by itself');
+is([await countInstall('update', 'nrf', o), await countInstall('update', 'nrfb', o)], ['update-nrf.txt', 'update-nrfb.txt'], 'an update from the Apps page');
+is(Object.keys(RADIOS).sort(), Object.keys(KINDS).sort(), 'every radio of the build page has a file');
+is(Object.entries(RADIOS).every(([k, r]) => r === `${KINDS[k].label.toLowerCase()}-${KINDS[k].stockName.toLowerCase()}`), true, 'and it is named after its stock firmware');
+is(asked.every(([u, x]) => /\/installs\/[a-z0-9.-]+\.txt$/.test(u) && x.credentials === 'omit' && x.referrerPolicy === 'no-referrer'), true, 'nothing but the file\'s name is asked for');
+const n = asked.length;
+is([await countInstall('flash', 'nrf', { ...o, nav: { globalPrivacyControl: true } }), await countInstall('flash', 'nrf', { ...o, nav: { doNotTrack: '1' } }), asked.length], ['', '', n], 'a browser that asks not to be tracked: not counted');
+is(await countInstall('flash', 'x/../y', o), '', 'no other names');
+is(await countInstall('flash', 'nrf', { ...o, get: async () => { throw new Error('offline'); } }), '', 'offline: no error');
+is(await countInstall('flash', 'nrf', { ...o, store: { getItem() { throw new Error('blocked'); } } }), '', 'storage blocked: no error');
+console.log(bad ? bad + ' FAILED' : 'installs_host: all passed');
+process.exit(bad ? 1 : 0);

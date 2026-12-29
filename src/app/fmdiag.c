@@ -234,7 +234,8 @@ bool FMDIAG_Open(uint32_t khz, uint32_t mode)
 	gFmBeat = FM_BRINGUP && DEBUG_ON ? beat : 0;
 	gFmExc = exc_show;
 	gFmStall = stall_show;
-	trace(1, 0);
+	if (gFmTrace)
+		trace(1, 0);
 	ok = FMRX_Open(khz, mode);
 	gFmTrace = 0;
 	gFmBeat = 0;

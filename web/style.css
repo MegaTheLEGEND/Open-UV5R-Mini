@@ -128,9 +128,9 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 
 /* build output */
 .slot { margin: .4rem 0 .8rem; }
-.slot-bar { height: .5rem; background: var(--rule); border-radius: 2px; overflow: hidden; max-width: 28rem; }
-.slot-bar span { display: block; height: 100%; background: var(--accent); width: 0; }
-.slot p { margin: .3rem 0 0; font-variant-numeric: tabular-nums; }
+.slot-bar { height: .5rem; background: var(--rule); border-radius: 2px; overflow: hidden; max-width: 12rem; }
+.slot-bar span { display: block; height: 100%; background: var(--muted); width: 0; }   /* not the accent: it is no progress bar */
+.slot p { margin: 0 0 .3rem; font-variant-numeric: tabular-nums; }
 details summary { cursor: pointer; color: var(--muted); font-size: .88rem; }
 .log { background: var(--surface); border: 1px solid var(--rule); border-radius: 3px; padding: .6rem .7rem;
   max-height: 15rem; overflow: auto; white-space: pre-wrap; font-size: .78rem; line-height: 1.45; margin: .5rem 0; }
@@ -248,6 +248,14 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.danger:disabled { opacity: .45; }
 .app-text { margin: .2rem 0 .3rem; font-size: .86rem; line-height: 1.4; }
 .app-meta { margin: 0 0 .5rem; font-size: .76rem; color: var(--muted); }
+.app-reports { display: flex; align-items: center; gap: .3rem; margin: 0 0 .5rem -.5rem; }
+.app-reports a { display: inline-flex; align-items: center; gap: .4rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .5rem; box-sizing: border-box;
+  color: var(--muted); font: 600 .95rem/1 var(--f-label); text-decoration: none; }
+.app-reports a:hover { color: var(--accent); }
+.app-reports svg { width: 1.35rem; height: 1.35rem; }
+.app-reports .down svg { transform: rotate(180deg) scaleX(-1); }
+.app-tags .app-issues { flex: none; display: inline-flex; align-items: center; gap: .2rem; margin-left: .2rem; }
+.app-tags .app-issues svg { width: .85rem; height: .85rem; }
 .app-acts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: auto; }   /* Open, Delete and Reinstall do not fit a phone in a row */
 .app-acts button, .app-acts .add { padding: .4rem .8rem; font-size: .84rem; }
 .badge { font: 600 .68rem/1.5 var(--f-label); letter-spacing: .06em; text-transform: uppercase; padding: 0 .4rem; border-radius: 3px;

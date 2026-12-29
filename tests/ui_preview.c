@@ -76,6 +76,11 @@ uint32_t gAppsUptimeMs = 400000u, gAppsTune;
 int      gAppsChannel;
 static uint32_t listening;
 void     RADIO_ProbeBegin(void) {}
+/* the chip as WEATHER asks it: its squelch hears a signal, so the bar is drawn as open */
+uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x0C ? 0x0002u : 0; }
+void     BK4819_WriteRegister(uint8_t r, uint16_t v) { (void)r; (void)v; }
+void     RADIO_Apply(void) {}
+const void *SYS_Feature(uint16_t id, uint16_t rev) { (void)id; (void)rev; return 0; }
 void     RADIO_ProbeEnd(void) {}
 void     RADIO_ProbeListen(uint32_t f) { listening = f; }
 uint16_t RADIO_ProbeLevel(void) { return 150; }
@@ -654,9 +659,7 @@ int main(int argc, char **argv)
 		strcpy(fm.bottom, "=SEEK A/B RDS * F+UP");
 		gUiStatus.fkey = UI_F_KEY;
 		UI_FmDraw(&fm, true);
-		gUiStatus.fkey = UI_F_NONE;
-		snprintf(path, sizeof path, "%s/app_fm.ppm", dir);
-		dump(path);
+		gUiStatus.fkey = UI_F_NONE;             /* what FM RADIO before 2.4 draws; the pictures of the app: tests/fmradio_host.c */
 
 		/* a call over an app's bar, answering it, and the app's own bar after it, changed meanwhile */
 		{
@@ -700,8 +703,6 @@ int main(int argc, char **argv)
 		strcpy(fm.ps, "WOPN    ");
 		strcpy(fm.rt, "NOW PLAYING: SOME SON");
 		UI_FmDraw(&fm, true);
-		snprintf(path, sizeof path, "%s/app_fm_rds.ppm", dir);
-		dump(path);
 
 		/* the RDS page (A/B), as the FM app fills it */
 		static UiRds_t rp;

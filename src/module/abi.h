@@ -19,6 +19,7 @@
 #include "app/serial.h"
 #include "app/zone.h"
 #include "bt/bt.h"
+#include "driver/wire.h"
 #include "module/loader.h"
 #include "module/map.h"
 #include "platform/jl_sdk/bt_le.h"
@@ -71,6 +72,8 @@ _Static_assert(sizeof(void *) != 4 || (sizeof(MenuFeature_t) == 52 && offsetof(M
                "MenuFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(TxPowerFeature_t) == 12 && offsetof(TxPowerFeature_t, size) == 0 && offsetof(TxPowerFeature_t, rev) == 2 && offsetof(TxPowerFeature_t, info) == 4 && offsetof(TxPowerFeature_t, apply) == 8),
                "TxPowerFeature_t changed: an app built against the old one reads it wrong");
+_Static_assert(sizeof(void *) != 4 || (sizeof(RxAudioFeature_t) == 16 && offsetof(RxAudioFeature_t, size) == 0 && offsetof(RxAudioFeature_t, rev) == 2 && offsetof(RxAudioFeature_t, start) == 4 && offsetof(RxAudioFeature_t, internal) == 8 && offsetof(RxAudioFeature_t, open) == 12),
+               "RxAudioFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ThemeFeature_t) == 36 && offsetof(ThemeFeature_t, size) == 0 && offsetof(ThemeFeature_t, rev) == 2 && offsetof(ThemeFeature_t, get) == 4 && offsetof(ThemeFeature_t, set) == 8 && offsetof(ThemeFeature_t, reset) == 12 && offsetof(ThemeFeature_t, font_get) == 16 && offsetof(ThemeFeature_t, font_set) == 20 && offsetof(ThemeFeature_t, font_info) == 24 && offsetof(ThemeFeature_t, sysfont_get) == 28 && offsetof(ThemeFeature_t, sysfont_set) == 32),
                "ThemeFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ModRow_t) == 16 && offsetof(ModRow_t, def) == 0 && offsetof(ModRow_t, name) == 4 && offsetof(ModRow_t, ver) == 8 && offsetof(ModRow_t, size) == 10 && offsetof(ModRow_t, id) == 12 && offsetof(ModRow_t, flags) == 13 && offsetof(ModRow_t, shelf) == 14),

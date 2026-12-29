@@ -156,6 +156,14 @@ int main(int argc, char **argv)
 		set_vfo(0, 12000000u, 0, 0, 0, 0, 0);
 		SETTINGS_EncodeVfo(rec, &gStock.vfo[0]);
 		CHECK(rec[18] == 4, "airband: band byte 4");
+		/* 8.33 kHz (step 9): byte 19 stays one stock has, byte 30 says it, and goes back to 0xFF */
+		memset(rec, 0xFF, sizeof rec);
+		gStock.vfo[0].step = 9;
+		SETTINGS_EncodeVfo(rec, &gStock.vfo[0]);
+		CHECK(rec[19] == 0 && rec[30] == 0xA9 && SETTINGS_DecodeVfo(rec, &v) && v.step == 9, "step 8.33 round trip");
+		gStock.vfo[0].step = 0;
+		SETTINGS_EncodeVfo(rec, &gStock.vfo[0]);
+		CHECK(rec[19] == 0 && rec[30] == 0xFF && SETTINGS_DecodeVfo(rec, &v) && v.step == 0, "2.5 kHz after it");
 		/* each side's squelch in byte 31: 0xA0 + level; stock's 0xFF (or anything else) reads as not set */
 		memset(rec, 0xFF, sizeof rec);
 		SETTINGS_EncodeVfo(rec, &gStock.vfo[0]);

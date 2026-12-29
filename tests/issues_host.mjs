@@ -1,0 +1,20 @@
+// The Apps page's issue counts and links (web/lib/issues.js).   node tests/issues_host.mjs
+import { loadCounts, countOf, issuesUrl, reportUrl } from '../web/lib/issues.js';
+let bad = 0;
+const is = (got, want, what) => { const ok = JSON.stringify(got) === JSON.stringify(want); bad += !ok; console.log(ok ? 'ok   ' : 'FAIL ', what, ok ? '' : JSON.stringify(got)); };
+const reply = (ok, v) => async () => ({ ok, json: async () => v });
+const c = { DMR: { open: 2, works: { NRF: 1, NRFB: 2 } }, ODD: { open: '<b>', works: { NRF: -1 } } };
+is(countOf(c, 'DMR'), { open: 2, works: 3, radios: 'NRF 1, NRFB 2' }, 'open issues and whom it works for');
+is(countOf(c, 'CALC'), { open: 0, works: 0, radios: '' }, 'none');
+is(countOf(c, 'constructor'), { open: 0, works: 0, radios: '' }, 'a name every object has');
+is(countOf(c, 'ODD'), { open: 0, works: 0, radios: '' }, 'numbers only');
+is(await loadCounts(reply(true, { apps: c })), c, 'the file');
+is(await loadCounts(reply(false)), {}, 'not there: no numbers');
+is(await loadCounts(reply(true, [])), {}, 'something else: no numbers');
+is(await loadCounts(async () => { throw new Error('offline'); }), {}, 'offline: no numbers');
+is(new URL(issuesUrl('FM RADIO')).searchParams.get('q'), 'is:issue is:open label:"app: FM RADIO"', 'the list of its issues');
+const u = new URL(reportUrl('D-STAR', '1.2', 'v1.0.28')).searchParams;
+is([u.get('template'), u.get('app'), u.get('version'), u.get('firmware')], ['app-works.yml', 'D-STAR', '1.2', 'v1.0.28'], 'the form, filled in');
+is(new URL(reportUrl('DMR')).searchParams.has('firmware'), false, 'without a radio: no firmware');
+console.log(bad ? bad + ' FAILED' : 'issues_host: all passed');
+process.exit(bad ? 1 : 0);

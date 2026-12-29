@@ -1,6 +1,8 @@
 /* Open-UV5R-Mini: our own small classic Bluetooth controller (bt_ctl.c, docs/BT-BASEBAND.md) */
 #ifndef BT_CTL_H
 #define BT_CTL_H
+
+extern void (*volatile gBtAfter)(void);  /* called in a classic link's interrupt, some hundred times a second: feeds the DAC while an app's sound plays (fmrx.c) */
 #include <stdint.h>
 #include <stdbool.h>
 

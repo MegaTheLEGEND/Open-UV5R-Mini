@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { buildApp } from '../web/tools/nodebuild.mjs';
 import { crc32 } from '../web/lib/patch.js';
 import { codeOf } from '../web/lib/ours.js';
-import { sectorsOf } from '../web/lib/userapp.js';
+import { sectorsOf, shelfId } from '../web/lib/userapp.js';
 
 export const APPS_DIR = process.env.UV5R_APPS || '../UV-5R-Mini-Apps';
 export const appNames = () => readdirSync(APPS_DIR).filter(n => existsSync(`${APPS_DIR}/${n}/manifest.json`));
@@ -31,16 +31,18 @@ export const buildCode = async (code, site = 'build/site') => {
 };
 export const buildExtra = (name, site = 'build/site') => buildCode(appCode(name), site);
 
-// a file with these apps on the shelf (src/module/shelf.h); ids 30, 31... unless an app has one of its own
+// a file with these apps on the shelf (src/module/shelf.h); ids 30-39 then 64 onwards unless an app has one of its own
 // (base: the rest of it; data: each with the two sectors of its own bytes after it, as the Apps page puts it there, app/appdata.h)
 export function extImage(mods, file = 'build/tmp/ext.bin', base = null, data = false) {
   const f = base ? Buffer.from(base) : Buffer.alloc(0x200000, 0xFF);
-  let s = 1, id = 30;
+  let s = 1;
+  const assigned = [];
   f.fill(0, 0x100000, 0x100010);
   f.write('UV5R-MINI APPS1', 0x100000);
   for (const m of mods) {
     const d = Buffer.from(m.data), at = 0x100000 + s * 0x1000, h = Buffer.alloc(44), big = d.readUInt32LE(8) >= 0x1E6B000, def = d.readUInt32LE(8) - (big ? 0x1E6B000 : 0x1E56000);
-    if (m.id >= 30) d[32] = id++;
+    if (m.id >= 30) d[32] = shelfId(assigned, m.name).id;
+    assigned.push({ id: d[32], name: m.name });
     h.write('XAP1', 0);
     h.writeUInt32LE(d.length, 4);
     h.writeUInt32LE(crc32(d), 8);

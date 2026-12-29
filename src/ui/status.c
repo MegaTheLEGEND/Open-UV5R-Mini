@@ -38,6 +38,8 @@ void UI_DrawFKey(uint8_t what)
 			UI_DrawIcon(&ICON_STATUS_NEWS, 1, 1, COLOR_WARN, COLOR_BAR);
 		else if (what == UI_F_PHONES || what == UI_F_PHONES_WAITS)
 			UI_DrawIcon(&ICON_STATUS_PHONES, 1, 1, what == UI_F_PHONES ? COLOR_INFO : COLOR_DIM, COLOR_BAR);
+		else if (what == UI_F_LISTEN)
+			UI_DrawIcon(&ICON_STATUS_LISTEN, 1, 1, COLOR_INFO, COLOR_BAR);
 		else if (what)
 			UI_DrawIcon(&ICON_STATUS_BT, 3, 1, what == UI_F_BT ? COLOR_INFO : COLOR_DIM, COLOR_BAR);
 		return;

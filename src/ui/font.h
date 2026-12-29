@@ -20,7 +20,11 @@ extern const uint8_t gFont5x7[FONT_LAST - FONT_FIRST + 1][5];
  * which keeps a letter one byte and one column; text in UTF-8 reads as the same bytes. */
 #define FONT_CYR_FIRST   0x80
 #define FONT_CYR_N       32
-extern const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_EXT_N + FONT_CYR_N][5];
+/* The Turkish capitals G with a breve, I with a dot and S with a cedilla: 0x01..0x03, last in the tables. A small i is
+ * drawn as I in every language: Turkish text for the screen is written in capitals. */
+#define FONT_TUR_FIRST   0x01
+#define FONT_TUR_N       3
+extern const uint8_t gFont5x7Latin[FONT_LATIN_LAST - FONT_LATIN_FIRST + 1 + FONT_EXT_N + FONT_CYR_N + FONT_TUR_N][5];
 
 /* the character a font draws for c: the capital of a small letter; '?' for what no font has */
 static inline unsigned char FONT_Fold(unsigned char c)
@@ -31,7 +35,8 @@ static inline unsigned char FONT_Fold(unsigned char c)
 		return 'Y';
 	if ((c >= FONT_FIRST && c <= FONT_LAST) || (c >= FONT_LATIN_FIRST && c <= FONT_LATIN_LAST)
 	    || (c >= FONT_EXT_FIRST && c < FONT_EXT_FIRST + FONT_EXT_N)
-	    || (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N))
+	    || (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N)
+	    || (c >= FONT_TUR_FIRST && c < FONT_TUR_FIRST + FONT_TUR_N))
 		return c;
 	return '?';
 }
@@ -59,6 +64,14 @@ static inline unsigned char FONT_Next(const char **s)
 			for (unsigned i = 0; i < FONT_EXT_N; i++)
 				if (low == EXT[i] || low == EXT[i] + 1u)
 					at = FONT_EXT_FIRST + i;
+			if (low == 0x1E || low == 0x1F)
+				at = FONT_TUR_FIRST;
+			else if (low == 0x30)
+				at = FONT_TUR_FIRST + 1;
+			else if (low == 0x31)         /* the small i without a dot */
+				at = 'I';
+			else if (low == 0x5E || low == 0x5F)
+				at = FONT_TUR_FIRST + 2;
 			c = at;
 		} else if (c == 0xD0 || c == 0xD1) {          /* U+0400..U+047F: capitals, then small letters */
 			unsigned low = (c & 1u) << 6 | (next & 0x3Fu);
@@ -87,9 +100,11 @@ static inline unsigned FONT_Length(const char *s)
 	return n;
 }
 
-/* of a folded character, its place in a table of 0x20..0x5F, 0xC0..0xDF, 0x0F..0x1F, then 0x80..0x9F */
+/* of a folded character, its place in a table of 0x20..0x5F, 0xC0..0xDF, 0x0F..0x1F, 0x80..0x9F, then 0x01..0x03 */
 static inline unsigned FONT_Index(unsigned char c)
 {
+	if (c < FONT_TUR_FIRST + FONT_TUR_N)
+		return (unsigned)c - FONT_TUR_FIRST + 96u + FONT_EXT_N + FONT_CYR_N;
 	if (c < FONT_FIRST)
 		return (unsigned)c - FONT_EXT_FIRST + 96u;
 	if (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N)
@@ -100,6 +115,8 @@ static inline unsigned FONT_Index(unsigned char c)
 /* of a folded character, the plain letter, for what only has those (a font of one's own, the PC's copy of the screen) */
 static inline char FONT_Plain(unsigned char c)
 {
+	if (c < FONT_TUR_FIRST + FONT_TUR_N)
+		return "GIS"[c - FONT_TUR_FIRST];
 	if (c < FONT_FIRST)
 		return "ACCDEELNNRSSTUZZZ"[c - FONT_EXT_FIRST];
 	if (c >= FONT_CYR_FIRST && c < FONT_CYR_FIRST + FONT_CYR_N)

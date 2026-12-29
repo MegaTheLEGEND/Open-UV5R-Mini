@@ -83,6 +83,51 @@ function bandOf(f) {
   return 'other';
 }
 
+/* --------------------------------------------------------------------------------------------- modes of apps */
+
+// The radio's apps while it is connected, and after it the last ones seen on this visit; null: no radio yet.
+let radioApps = null;
+
+// The working copy's app numbers as this radio has them (lib/modes.js); cheap when nothing changed.
+function syncModes(cp = state.cp) {
+  const p = port?.modes?.() || { apps: null, known: [] };
+  if (p.apps) radioApps = p.apps;
+  const sig = JSON.stringify([(radioApps || []).map(a => [a.id, a.name]), p.known.map(k => [k.app, k.modes, k.last])]);
+  if (cp && (cp.modesFor !== sig || !cp.modes)) { Cps.fitModes(cp, radioApps, p.known); cp.modesFor = sig; }
+  return p.known;
+}
+
+// The choices of a Modulation/Mode list: the chip's own, then the modes whose app is in the radio. now: the channel's mode,
+// which stays in the list also without its app.
+function modeOptions(sel, now = null, first = []) {
+  sel.textContent = '';
+  sel.append(...first);
+  Cps.MODULATION.forEach((m, i) => sel.append(new Option(m, i)));
+  const g = el('optgroup');
+  g.label = 'Apps in the radio';
+  for (const m of state.cp.modes || []) if (m.have) g.append(new Option(m.name, `m${m.id}.${m.idx}`));
+  if (g.children.length) sel.append(g);
+  if (now && !now.have) {
+    const o = el('optgroup');
+    o.label = 'Not in the radio';
+    o.append(new Option(`${now.name} (FM until its app is there)`, `m${now.id}.${now.idx}`));
+    sel.append(o);
+  }
+}
+const modeValue = ch => { const m = Cps.modeOfChannel(state.cp, ch); return m ? `m${m.id}.${m.idx}` : String(ch.mod); };
+// what was chosen, into the channel
+function takeMode(ch, value) {
+  if (value[0] === 'm') {
+    const [id, idx] = value.slice(1).split('.').map(Number);
+    Cps.putMode(ch, { id, idx });
+  } else {
+    Cps.putMode(ch, null);
+    ch.mod = +value;
+  }
+}
+const modeHelp = () => !radioApps ? linkState() !== 'none' ? 'This radio does not say which apps it has.' : 'Connect the radio at the top to choose the mode of an app, such as DMR or P25.'
+  : state.cp.modes?.some(m => m.have) ? '' : 'No app in this radio has a mode. Install DMR, P25 or another one on the Apps page and it shows here.';
+
 /* ----------------------------------------------------------------------------------------------- the working copy */
 
 function saveWork() {
@@ -238,8 +283,8 @@ function buildChannelsPane() {
             <thead><tr>
               <th class="c-num">#</th><th class="c-nm">Name</th><th class="c-rx">Receive</th>
               <th class="c-tx">Transmit</th><th class="c-rt">RX tone</th><th class="c-tt">TX tone</th>
-              <th class="c-pw">Pwr</th><th class="c-bw">Width</th><th class="c-sc">Scan</th>
-              <th class="c-zn">Zones</th><th class="c-mk">Shift / tone</th>
+              <th class="c-pw">Pwr</th><th class="c-bw">Width/Mode</th><th class="c-sc">Scan</th>
+              <th class="c-zn">Zones</th><th class="c-mk">Mode / shift</th>
             </tr></thead>
             <tbody id="cps-rows"></tbody>
           </table>
@@ -405,7 +450,7 @@ function offText(ch) {
 
 function shiftMark(ch) {
   const shift = !ch.tx ? 'RX' : ch.tx === ch.rx ? '' : ch.tx > ch.rx ? '+' : '-';
-  return [shift, ch.rxTone || ch.txTone ? 'T' : ''].filter(Boolean).join(' ');
+  return [Cps.modeOfChannel(state.cp, ch)?.name, shift, ch.rxTone || ch.txTone ? 'T' : ''].filter(Boolean).join(' ');
 }
 
 function channelRow({ slot, ch }) {
@@ -417,7 +462,7 @@ function channelRow({ slot, ch }) {
     ['num', String(slot + 1)], ['nm', ch ? (ch.name || '(no name)') : ''],
     ['rx', ch ? Cps.freqText(ch.rx) : ''], ['tx', ch ? offText(ch) : ''],
     ['rt', ch && ch.rxTone ? Cps.toneText(ch.rxTone) : ''], ['tt', ch && ch.txTone ? Cps.toneText(ch.txTone) : ''],
-    ['pw', ch ? (ch.lowPower ? 'L' : 'H') : ''], ['bw', ch ? (ch.narrow ? 'N' : 'W') : ''],
+    ['pw', ch ? (ch.lowPower ? 'L' : 'H') : ''], ['bw', ch ? Cps.modeOfChannel(state.cp, ch)?.name || (ch.narrow ? 'N' : 'W') : ''],
     ['sc', ch && !ch.scan ? 'skip' : ''], ['zn', zones], ['mk', ch ? shiftMark(ch) : ''],
   ];
   for (const [k, text] of cells) {
@@ -677,7 +722,7 @@ function buildFilePane() {
       const text = await f.text();
       const cp = Cps.fromBackup(JSON.parse(text));
       openCodeplug(cp, f.name);
-      paneMsg(`Opened ${f.name}.`, 'good', 'cps-pane-msg-file');
+      paneMsg(`Opened ${f.name}. ${radioApps ? Cps.missingModes(cp) : ''}`.trim(), 'good', 'cps-pane-msg-file');
     } catch (e) {
       paneMsg('That file was not opened: ' + e.message, 'bad', 'cps-pane-msg-file');
     }
@@ -692,10 +737,11 @@ function buildFilePane() {
       if (!rows.length) throw new Error('no channel rows in it');
       let placed = 0, moved = 0;
       snapshot();
+      syncModes();
       ({ placed, moved } = Cps.applyCsv(state.cp, rows));
       state.ready = true;
       changed();
-      paneMsg(`${placed} channel(s) imported${moved ? ', ' + moved + ' to the first free places' : ''}.`, 'good', 'cps-pane-msg-file');
+      paneMsg(`${placed} channel(s) imported${moved ? ', ' + moved + ' to the first free places' : ''}. ${radioApps ? Cps.missingModes(state.cp) : ''}`.trim(), 'good', 'cps-pane-msg-file');
     } catch (e) {
       paneMsg('That file was not imported: ' + e.message, 'bad', 'cps-pane-msg-file');
     }
@@ -759,6 +805,7 @@ function render() {
   if (!state.cp) {
     state.cp = Cps.blankCodeplug();
   }
+  syncModes();
   renderBar();
   if (state.pane === 'channels') renderChannels();
   else if (state.pane === 'zones') renderZones();
@@ -876,10 +923,12 @@ function renderEditor() {
         <label class="cps-check"><input id="ce-scan" type="checkbox"> Skip this channel while scanning</label>
         <fieldset id="ce-zones" class="cps-zpick" hidden><legend>Zones</legend></fieldset>
         <details class="cps-more"><summary>More of the channel record</summary>
-          <label class="cps-field"><span>Modulation</span><select id="ce-mod"></select></label>
+          <label class="cps-field"><span>Modulation/Mode</span><select id="ce-mod"></select></label>
+          <p class="small" id="ce-modhelp" hidden></p>
           <label class="cps-field"><span>Step</span><select id="ce-step"></select></label>
           <label class="cps-field"><span>Squelch</span><select id="ce-sql"></select></label>
-          <p class="small">These three live in bytes 16 to 19, which CHIRP leaves alone. On a channel that has none
+          <p class="small">These three live in bytes 16 to 19, which CHIRP leaves alone. A mode whose app
+            is not in the radio stays on the channel: it plays FM until the app is installed. On a channel that has none
             of them the page keeps those bytes as they are until you change one.</p>
         </details>
       </div>
@@ -891,9 +940,9 @@ function renderEditor() {
       </div>`;
     const rt = $('ce-rt'), tt = $('ce-tt');
     for (const o of Cps.toneOptions()) { rt.append(new Option(o.label, o.value)); tt.append(new Option(o.label, o.value)); }
-    Cps.MODULATION.forEach((m, i) => $('ce-mod').append(new Option(m, i)));
     Cps.STEPS.forEach((s, i) => $('ce-step').append(new Option((s / 100).toFixed(2) + ' kHz', i)));
     for (let i = 0; i <= 9; i++) $('ce-sql').append(new Option(String(i), i));
+    $('ce-sql').append(new Option('Not set', Cps.NO_SQUELCH));
     Cps.PTT_ID.forEach((t, i) => $('ce-ptt').append(new Option(t, i)));
 
     $('ce-close').addEventListener('click', closeEditor);
@@ -924,7 +973,10 @@ function renderEditor() {
   $('ce-bw').value = ch.narrow ? '1' : '0';
   $('ce-scan').checked = !ch.scan;
   $('ce-ptt').value = ch.pttId;
-  $('ce-mod').value = ch.mod;
+  modeOptions($('ce-mod'), Cps.modeOfChannel(state.cp, ch));
+  $('ce-mod').value = modeValue(ch);
+  $('ce-modhelp').textContent = modeHelp();
+  $('ce-modhelp').hidden = !modeHelp();
   $('ce-step').value = ch.step;
   $('ce-sql').value = ch.squelch;
   const zones = Cps.zonesOf(state.cp), sig = zones.map(z => z.name).join('|');
@@ -974,8 +1026,9 @@ function readEditor() {
     tx = shift === '1' ? rx + off : shift === '-1' ? rx - off : rx;
   }
   const name = $('ce-name').value.trim();
-  const touchedExt = +$('ce-mod').value !== old.mod || +$('ce-step').value !== old.step || +$('ce-sql').value !== old.squelch;
-  return {
+  const modeWas = modeValue(old), modeNow = $('ce-mod').value;
+  const touchedExt = +$('ce-step').value !== old.step || +$('ce-sql').value !== old.squelch;
+  const ch = {
     ...old, rx, tx, name,
     rxTone: +$('ce-rt').value,
     txTone: +$('ce-tt').value,
@@ -983,11 +1036,12 @@ function readEditor() {
     narrow: $('ce-bw').value === '1',
     scan: !$('ce-scan').checked,
     pttId: +$('ce-ptt').value,
-    mod: +$('ce-mod').value,
-    step: +$('ce-step').value,
     squelch: +$('ce-sql').value,
     hasExt: old.hasExt || touchedExt,
+    step: +$('ce-step').value,
   };
+  if (modeNow !== modeWas) takeMode(ch, modeNow);
+  return ch;
 }
 
 function saveEditor() {
@@ -1311,6 +1365,8 @@ function renderBulk() {
         <label class="cps-field"><span>Scan</span><select id="cb-scan">
           <option value="">Keep</option><option value="1">In the scan</option><option value="0">Not in the scan</option></select></label>
         <label class="cps-field"><span>Step</span><select id="cb-step"></select></label>
+        <label class="cps-field"><span>Modulation/Mode</span><select id="cb-mod"></select></label>
+        <label class="cps-field"><span>Squelch</span><select id="cb-sql"></select></label>
         <label class="cps-field"><span>Zone</span><select id="cb-zone"></select></label>
       </div>
       <div class="actions">
@@ -1323,12 +1379,14 @@ function renderBulk() {
         <button id="cb-clear" type="button">Clear</button>
       </div>
       <p id="cb-msg" class="msg" aria-live="polite"></p>`;
-    for (const sel of ['cb-rt', 'cb-tt', 'cb-step']) $(sel).append(new Option('Keep', ''));
+    for (const sel of ['cb-rt', 'cb-tt', 'cb-step', 'cb-sql']) $(sel).append(new Option('Keep', ''));
     for (const o of Cps.toneOptions()) { $('cb-rt').append(new Option(o.label, o.value)); $('cb-tt').append(new Option(o.label, o.value)); }
     Cps.STEPS.forEach((s, i) => $('cb-step').append(new Option((s / 100).toFixed(2) + ' kHz', i)));
+    for (let i = 0; i <= 9; i++) $('cb-sql').append(new Option(String(i), i));
+    $('cb-sql').append(new Option('Not set', Cps.NO_SQUELCH));
     $('cb-apply').addEventListener('click', () => {
       const power = $('cb-power').value, bw = $('cb-bw').value, rt = $('cb-rt').value, tt = $('cb-tt').value;
-      const scan = $('cb-scan').value, step = $('cb-step').value;
+      const scan = $('cb-scan').value, step = $('cb-step').value, mod = $('cb-mod').value, sql = $('cb-sql').value;
       const list = selectedSlots();
       edit(() => {
         for (const slot of list) {
@@ -1339,6 +1397,8 @@ function renderBulk() {
           if (rt !== '') ch.rxTone = +rt;
           if (tt !== '') ch.txTone = +tt;
           if (scan !== '') ch.scan = scan === '1';
+          if (mod !== '') takeMode(ch, mod);
+          if (sql !== '') { ch.squelch = +sql; ch.hasExt = true; }
           if (step !== '') { ch.step = +step; ch.hasExt = true; }
           Cps.setChannel(state.cp, slot, ch);
         }
@@ -1359,6 +1419,12 @@ function renderBulk() {
     $('cb-zrem').addEventListener('click', () => zoneSelection(false));
     $('cb-del').addEventListener('click', deleteSelected);
     $('cb-clear').addEventListener('click', () => { state.sel.clear(); render(); });
+  }
+  const msel = $('cb-mod');
+  if (msel) {
+    const keep = msel.value;
+    modeOptions(msel, null, [new Option('Keep', '')]);
+    if ([...msel.options].some(o => o.value === keep)) msel.value = keep;
   }
   const zsel = $('cb-zone');
   if (zsel) {
@@ -1440,6 +1506,8 @@ let port = null;
 
 export function usePort(p) { port = p; renderBar(); }
 export function linkChanged() { renderBar(); }
+// the radio's apps are known, or changed: the lists show what it has. An editor being typed in is left alone.
+export function appsChanged() { if (!state.busy && !document.activeElement?.closest?.('#cps-editor, .cps-editor')) render(); }
 
 // The radio's TX lock and region, read with the codeplug. The last one read is kept, so that files edited with no
 // radio attached are checked against it too.
@@ -1476,8 +1544,10 @@ async function readRadio() {
   renderBar();
   let raw = null;
   try {
+    const known = syncModes();
     raw = await port.borrow();
     const fresh = await readFresh(raw);
+    if (radioApps) fresh.modes = Cps.radioModes(radioApps, known);
     await readLock(raw);
     // Read means what is on the radio now. Edits that were not written are only kept if the person says so.
     const draft = state.cp && Cps.channelList(state.cp).length && !Cps.sameCodeplug(state.cp, state.base || fresh);
@@ -1510,9 +1580,11 @@ async function writeRadio() {
   renderBar();
   let raw = null;
   try {
+    const known = syncModes();
     raw = await port.borrow();
     // Safety rule 1: a read taken here, then what would change, then the question.
     const fresh = await readFresh(raw);
+    if (radioApps) fresh.modes = Cps.radioModes(radioApps, known);
     const changes = Cps.changedBlocks(fresh, state.cp);
     const summary = Cps.changeSummary(fresh, state.cp);
     await readLock(raw);
@@ -1524,7 +1596,8 @@ async function writeRadio() {
     }
     const had = Cps.channelList(fresh).length;
     if (!confirm(`Write to the radio?\n\n${Cps.summaryText(summary)}\n\nThe radio has ${had} channel(s) now. ` +
-      'Only the blocks that differ are sent, the zone table as a whole, and each one is read back.')) {
+      'Only the blocks that differ are sent, the zone table as a whole, and each one is read back.' +
+      (radioApps && Cps.missingModes(state.cp) ? '\n\n' + Cps.missingModes(state.cp) : ''))) {
       flash('Nothing written. The read above is the copy to compare with.', '');
       return;
     }
@@ -1560,6 +1633,7 @@ async function writeRadio() {
 /* ---------------------------------------------------------------------------------------------------- files */
 
 function openCodeplug(cp, name) {
+  syncModes(cp);
   state.cp = cp;
   state.base = Cps.cloneCodeplug(cp);
   state.ready = true;
@@ -1582,7 +1656,7 @@ function printList() {
     `<td>${Cps.freqText(ch.rx)}</td><td>${ch.tx ? Cps.freqText(ch.tx) : 'RX only'}</td>` +
     `<td>${ch.rxTone ? esc(Cps.toneText(ch.rxTone)) : ''}</td>` +
     `<td>${ch.txTone ? esc(Cps.toneText(ch.txTone)) : ''}</td>` +
-    `<td>${ch.narrow ? 'N' : 'W'}</td><td>${ch.lowPower ? 'L' : 'H'}</td><td>${ch.scan ? '' : 'no'}</td></tr>`);
+    `<td>${esc(Cps.modeOfChannel(state.cp, ch)?.name || (ch.narrow ? 'N' : 'W'))}</td><td>${ch.lowPower ? 'L' : 'H'}</td><td>${ch.scan ? '' : 'no'}</td></tr>`);
   box.innerHTML = `<h1>Channels</h1><p>${rows.length} channel(s).</p>
     <table><thead><tr><th>#</th><th>Name</th><th>Receive</th><th>Transmit</th><th>RX tone</th><th>TX tone</th>
     <th>BW</th><th>Pwr</th><th>Scan</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;

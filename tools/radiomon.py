@@ -14,6 +14,7 @@ tools/radio_mcp.py offers the same as MCP tools for an AI agent. CHIRP still wor
 only if this is stopped first (one program per serial port).
 """
 import argparse
+import re
 import os
 import queue
 import socket
@@ -25,6 +26,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG = os.path.join(ROOT, 'build', 'radiomon.log')
 HOST, TCP_PORT = '127.0.0.1', 8765
+STUCK = 3.0                  # seconds for one write; a driver can keep it for ever, and pyserial then waits as long (write_timeout does not help)
+QUIET = 2                    # commands without an answer before the port is opened afresh
 
 
 def stamp():
@@ -38,6 +41,8 @@ class Radio:
         self.serial_mod = serial
         self.port, self.baud = port, baud
         self.ser = None
+        self.renew = False       # the reader closes and opens the port: a USB adapter can stop passing bytes until then (Prolific, 2026-12-28)
+        self.quiet = 0
         self.replies = queue.Queue()
         self.lock = threading.Lock()
         self.log = open(LOG, 'a', encoding='utf-8', buffering=1)
@@ -49,16 +54,33 @@ class Radio:
     def open(self):
         while True:
             try:
-                self.ser = self.serial_mod.serial_for_url(self.port, self.baud, timeout=0.1)
+                self.ser = self.serial_mod.serial_for_url(self.port, self.baud, timeout=0.1, write_timeout=2)
                 self.note('--- port %s open' % self.port)
                 return
             except (self.serial_mod.SerialException, OSError) as e:
                 self.note('--- port error: %s' % e)
                 time.sleep(2)
 
+    def unstick(self):           # the write has not come back: ends it, and the reader opens the port again
+        self.note('--- the write is stuck: cancelled')
+        self.renew = True
+        for f in ('cancel_write', 'cancel_read'):
+            try:
+                getattr(self.ser, f)()
+            except (self.serial_mod.SerialException, OSError, AttributeError):
+                pass
+
     def reader(self):
         buf = b''
         while True:
+            if self.renew:
+                self.renew = False
+                self.note('--- no answer: opening the port again')
+                try:
+                    self.ser.close()
+                except (self.serial_mod.SerialException, OSError, AttributeError):
+                    pass
+                self.ser, buf = None, b''
             if self.ser is None:
                 self.open()
             try:
@@ -71,7 +93,7 @@ class Radio:
             buf += b
             while b'\n' in buf:
                 line, buf = buf.split(b'\n', 1)
-                text = line.decode('latin-1').rstrip('\r')
+                text = re.sub(r'^[^ -~]+', '', line.decode('latin-1').rstrip('\r'))   # a radio that starts puts a stray byte on the line first
                 if not text:
                     continue
                 self.note(text)
@@ -88,10 +110,18 @@ class Radio:
             if self.ser is None:
                 return ['@err port not open']
             self.note('> ' + cmd)
+            watch = threading.Timer(STUCK, self.unstick)
+            watch.daemon = True
+            watch.start()
             try:
                 self.ser.write(b'\r\n' + cmd.encode('latin-1') + b'\r\n')
             except (self.serial_mod.SerialException, OSError) as e:
+                self.renew = True
                 return ['@err write: %s' % e]
+            finally:
+                watch.cancel()
+            if self.renew:
+                return ['@err write: stuck']
             out, end = [], time.time() + timeout
             while time.time() < end:
                 try:
@@ -100,7 +130,11 @@ class Radio:
                     continue
                 out.append(r)
                 if r == '@ok' or r.startswith('@err'):
+                    self.quiet = 0
                     return out
+            self.quiet += 1
+            if self.quiet >= QUIET:
+                self.quiet, self.renew = 0, True
             out.append('@err no reply in %.0f s (radio not in a debug build, busy, or not on this port)' % timeout)
             return out
 
