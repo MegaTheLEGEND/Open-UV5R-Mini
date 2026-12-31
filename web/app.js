@@ -1,6 +1,7 @@
 // The page: pick the radio and files, the switches, build, check, flash. See docs/WEB-FLASHER.md.
 import { NAMES, EXPERIMENTAL, pageDefault, isApp, firstSentence, renderSwitches } from './lib/switches.js';
 import { t, radioLanguage } from './lib/i18n.js';
+import { revealDetails } from './lib/flash-layout.js';
 import { KINDS, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
 import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
 import { buildFirmware, prefetchToolchain } from './lib/build.js';
@@ -283,7 +284,7 @@ function renderFeatures() {
   const byName = Object.fromEntries(feats.map(f => [f.name, f]));
   renderApps(saved, byName);
   renderSwitches($('features'), feats, f => (f.name in saved ? saved[f.name] : startValue(f)), 'f');
-  // the screen language stays in sight, outside Advanced
+  // the screen language has its own disclosure under Advanced
   $('lang-box').textContent = '';
   const lang = $('fd-UI_LANGUAGE');
   if (lang) $('lang-box').append(lang.closest('.group'));
@@ -557,7 +558,7 @@ async function openSteps() {
   if (!job) return;
   await job;
   buildFailed = !state.img;
-  if (buildFailed) $('build-fold').open = $('build-details').open = true;
+  if (buildFailed) revealDetails($('build-details'));
   if ($('steps').open) showStep();
 }
 $('steps-confirm').addEventListener('change', e => { $('confirm').checked = e.target.checked; refresh(); showStep(); });
@@ -793,4 +794,4 @@ function status() {
 
 $('phone-note').hidden = 'serial' in navigator;
 if (new URLSearchParams(location.search).get('version')) $('adv-fold').open = true;
-if (!('serial' in navigator)) $('build-fold').open = true;   // building and downloading is what this device can do
+if (!('serial' in navigator)) revealDetails($('build-fold'));   // building and downloading is what this device can do

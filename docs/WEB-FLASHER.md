@@ -4,6 +4,25 @@ A web page that builds the firmware in your browser with the `features.mk` switc
 stock file, checks it, and flashes it over the K1 cable with Web Serial. Nothing is uploaded: the compiler runs in
 the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.md) first).
 
+## Page layout
+
+The page opens with a radio illustration, then three equally tall columns: **Get Radio Info**,
+**Customize If You Want**, and **Flash Your Radio**. They stack on smaller screens. Hardware,
+original firmware and radio-type hints use question-mark tooltips; the warning has an inline
+recovery tooltip. Hover, keyboard focus or a tap opens a tooltip; Escape or clicking outside closes it.
+
+Customization starts collapsed, including the screen language. **Advanced Choices** in step 3
+contains the firmware source, recovery controls and build/download tools. Build failures and browsers
+without Web Serial open the enclosing download disclosures. The optional picture uploader and apps
+links are under **Extra Credit**, followed by troubleshooting questions.
+
+`flash-layout.css` scopes presentation to the flash page and reuses `style.css`'s theme variables.
+`lib/flash-layout.js` handles tooltips and opening nested disclosures. Existing control IDs, radio
+values, validation messages and the cable wizard remain connected to `app.js`. The site builder
+copies these files and `img/flash-radio.png` with the other static assets, including on GitHub Pages.
+The hero is a generated illustration based on a contributor's radio photograph, not a device screenshot.
+New English copy follows the site's existing untranslated-string fallback until translations are added.
+
 ## Use it
 
 1. Open the page (`flash.html` on the site; the front page, `index.html`, is the about page) in **Chrome or Edge** on a desktop computer (other browsers can build but not flash).
@@ -15,7 +34,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
    (decrypted in the page with the link's key) and MM9PDY's to-stock patch (it adds the update loader the stock
    file lacks) from the site's own unmodified copy, else from his GitHub repo at a pinned commit. Each must match its pinned SHA-256. If a download
    fails, load your own copies (see [BUILDING.md](BUILDING.md) section 2).
-4. **Options**: the screen language is in view; everything else is under **Advanced**. There, pick a release, a branch's newest commit or a recent commit, or type any commit hash,
+4. **Customize If You Want**: expand **Advanced** to change the screen language, apps or features. There, pick a release, a branch's newest commit or a recent commit, or type any commit hash,
    branch or tag. The feature list is that version's own `features.mk` (a switch you set keeps its setting in
    every version that has it). The page shows the same `git checkout` and `make` commands for a PC build.
    The switches include Screen language (0 to 7) and Classic Bluetooth (off by default; about 25 KB, [BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)).
@@ -25,7 +44,7 @@ the page. **No build is known to be safe to flash** (read [TESTING.md](TESTING.m
    SUB-GHZ and APRS start **off** on the page and are marked experimental, whatever `features.mk` says
    (`EXPERIMENTAL` in `web/app.js`); tick them to build them in. Bluetooth follows `features.mk`: `ENABLE_BT_LE` and
    `ENABLE_BT_PAIRED_ONLY` are on.
-5. **Build** happens when you press Begin flash. To build without flashing, open **Advanced: build and download**
+5. **Build** happens when you press Begin flash. To build without flashing, open **Advanced Choices**, then **Advanced: build and download without flashing**
    in step 3. The first time it downloads the compiler (about 21 MB, kept by the browser); a build takes a few
    seconds. Then the page combines it with your files and shows every check (the same as
    `tools/ufwcheck.py` and `tools/uv5r_flasher.py`). You can download `firmware.bin` or the `.ufw`.

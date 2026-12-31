@@ -4,6 +4,19 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Three-column flash page
+
+Automated tests were not run for this contribution, at the contributor's request. Browser and hardware
+validation remain pending; the linked design preview is not evidence that the integrated flasher works.
+
+- [ ] Desktop and narrow screens: columns, expanded customization, Extra Credit and Q&A remain usable in both themes.
+- [ ] Mouse, keyboard and touch: help opens and can be dismissed with Escape or an outside click.
+- [ ] Hardware and firmware selections still reset downstream choices; mismatched kinds remain blocked.
+- [ ] Defaults and saved customization, screen language and version links still select the intended build.
+- [ ] Own-file and stock sources, cancel and byte-log download work through Advanced Choices.
+- [ ] A failed build and a browser without Web Serial open the build/download panels inside Advanced Choices.
+- [ ] The cable wizard, recovery acknowledgements and picture uploader work with the new layout.
+
 ## Issue counts, thumbs and the install count
 
 - [ ] Apps page, computer and phone: an app with open issues shows GitHub's circle and a number, after the version

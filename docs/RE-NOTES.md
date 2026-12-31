@@ -1,5 +1,12 @@
 # Reverse-engineering notes (stock v0.27, `app.bin` at 0x01E00100)
 
+## Flash-page presentation (2026-12-30)
+
+The three-column page keeps the existing control IDs and radio values. Its nested Advanced Choices
+panel needs to open when a failed build or unsupported serial browser reveals the build/download
+panel; `revealDetails` opens each enclosing disclosure. See [WEB-FLASHER](WEB-FLASHER.md#page-layout).
+Browser and hardware validation are pending.
+
 ## Internal receive audio (2026-12-28)
 
 [cvhviz's Bandit measurements](https://github.com/cvhviz/Open-UV5R-Mini/blob/bandit-firmware/docs/RE-NOTES.md#L412)
