@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the feature tables and SYS_Feature. See module/feature.h. */
 #include "module/feature.h"
+#include "radio/txpower.h"
 #include "driver/wire.h"
 #if INPUT_ENABLE
 #include "app/input.h"
@@ -183,6 +184,7 @@ static const struct {
 #if MON_ENABLE
 	{ SYS_FEATURE_MENU, &MENU_FEATURE },
 #endif
+	{ SYS_FEATURE_TXPOWER, &RADIO_TXPOWER },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

@@ -286,4 +286,5 @@ table SYS_FEATURE_MEMORY 9 1 2 12 size rev save remove
 table SYS_FEATURE_ZONE 10 1 2 12 size rev get set
 table SYS_FEATURE_THEME 11 3 8 36 size rev get set reset font_get font_set font_info sysfont_get sysfont_set
 table SYS_FEATURE_MENU 12 2 12 52 size rev sections row get option put scan scanning is_home keylock monitor open dtmf
+table SYS_FEATURE_TXPOWER 54552 1 2 12 size rev info apply
 table SYS_FEATURE_RX_AUDIO 54553 2 3 16 size rev start internal open

@@ -42,7 +42,8 @@ NOTE = 'made by tools/mkapi.py from modules.def: do not edit'
 ABI = [
     ('Vfo_t', 'radio/radio.h', 28,
      [('freq', 0), ('step', 4), ('squelch', 5), ('volume', 6), ('narrow', 7), ('mod', 8), ('rx_tone', 12),
-      ('tx_tone', 14), ('power', 16), ('tx_freq', 20), ('rx_only', 24), ('ptt_id', 25), ('wfm', 26)]),
+      ('tx_tone', 14), ('power', 16), ('tx_slot', 17), ('tx_drive', 18), ('tx_freq', 20), ('rx_only', 24),
+      ('ptt_id', 25), ('wfm', 26), ('tx_band', 27)]),
     ('Channel_t', 'store/channels.h', 36,
      [('rx', 0), ('tx', 4), ('rx_tone', 8), ('tx_tone', 10), ('low_power', 12), ('narrow', 13), ('scan', 14),
       ('ptt_id', 15), ('has_ext', 16), ('mode', 17), ('mod', 18), ('step', 19), ('squelch', 20), ('name', 21),
@@ -83,6 +84,7 @@ ABI = [
     ('MenuFeature_t', 'app/menu.h', 52,
      [('size', 0), ('rev', 2), ('sections', 4), ('row', 8), ('get', 12), ('option', 16), ('put', 20), ('scan', 24),
       ('scanning', 28), ('is_home', 32), ('keylock', 36), ('monitor', 40), ('open', 44), ('dtmf', 48)]),
+    ('TxPowerFeature_t', 'radio/txpower.h', 12, [('size', 0), ('rev', 2), ('info', 4), ('apply', 8)]),
     ('RxAudioFeature_t', 'driver/wire.h', 16, [('size', 0), ('rev', 2), ('start', 4), ('internal', 8), ('open', 12)]),
     ('ThemeFeature_t', 'ui/theme.h', 36,
      [('size', 0), ('rev', 2), ('get', 4), ('set', 8), ('reset', 12), ('font_get', 16), ('font_set', 20),
@@ -108,6 +110,7 @@ TABLES = [('SYS_FEATURE_INPUT', 1, 'InputFeature_t'), ('SYS_FEATURE_SERIAL', 2, 
           ('SYS_FEATURE_ZONE', 10, 'ZoneFeature_t'),
           ('SYS_FEATURE_THEME', 11, 'ThemeFeature_t'),
           ('SYS_FEATURE_MENU', 12, 'MenuFeature_t'),
+          ('SYS_FEATURE_TXPOWER', 0xD518, 'TxPowerFeature_t'),
           ('SYS_FEATURE_RX_AUDIO', 0xD519, 'RxAudioFeature_t')]
 ABI_PTR = {'SetRow_t', 'AppDef_t', 'ModRow_t', 'TextEntry_t', 'BtRaw_t'}   # hold pointers: their size is the radio's, not a PC's
 # A table whose revision macro is not its own name: SYS_FEATURE_STORE is APPDATA_FEATURE_REV (app/appdata.h)

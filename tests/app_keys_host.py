@@ -26,7 +26,7 @@ def main():
 
     entry = cut('#define ENTRY_DONE_MS', 'changed();\n\t}\n}\n')
     key_do = cut('static void key_do(int k)\n{', '\tkey_action(a);\n}\n')
-    keep = cut('#if SETTINGS_ENABLE_SAVE\n/* A channel\'s change not written yet.', 'static void channel_keep(void) { channel_keep_as(false); }\n')
+    keep = cut('#if SETTINGS_ENABLE_SAVE\n/* A channel\'s change not written yet.', 'static void channel_keep(void) { channel_keep_as(-1); }\n')
     with open(os.path.join(out, 'app_keys.h'), 'w', encoding='utf-8') as f:
         f.write(entry + keep + key_do)
     for call in ('\tentry_tick();\n', '\tif (s_key_held == KEY_INVALID)\n\t\tchannel_flush();\n'):

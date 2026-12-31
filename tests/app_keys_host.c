@@ -33,6 +33,13 @@ static void LAUNCH_Shortcut(uint8_t id, uint8_t sub) { (void)id; (void)sub; }
 bool CHANNEL_Load(uint16_t n, Channel_t *c) { *c = flash[n]; return true; }
 int CHANNEL_Save(uint16_t n, const Channel_t *c) { saves++; flash[n] = *c; return 0; }
 
+static unsigned profiles[4];
+int CHANNEL_SaveProfile(uint16_t n, const Channel_t *c, uint8_t level)
+{
+	profiles[n] = level;
+	return CHANNEL_Save(n, c);
+}
+
 static void channel_keep(void);
 #include "app_keys.h"
 
@@ -87,6 +94,21 @@ int main(void)
 	ok(saves == 3 && flash[2].squelch == 1, "another channel: the waiting one is written first");
 	channel_flush();
 	ok(flash[3].squelch == 2, "then the second");
+
+	unsigned before = saves;
+	gVfo.power = POWER_LOW;
+	ok(channel_keep_as(5) && channel_keep_as(6), "power choices queued");
+	gVfo.squelch = 4;
+	channel_keep();
+	ok(saves == before, "held power key: no intermediate write");
+	s_ch = 2;
+	channel_keep();
+	ok(saves == before + 1 && profiles[3] == 6 && flash[3].squelch == 4,
+	   "changing channels flushes the last power choice with the squelch");
+	channel_flush();
+	ok(profiles[2] == 0, "power selection stays on its channel");
+	s_key_held = KEY_INVALID;
+	ok(channel_keep_as(0) && !profiles[2], "normal power clears the profile");
 
 	printf(fails ? "app_keys_host: %d FAILED\n" : "app_keys_host: all passed\n", fails);
 	return fails != 0;
