@@ -906,6 +906,7 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
     switched_at, fallbacks = None, 0
     blocks, asked, quiet_logged = {}, None, False       # loader reads of the app area: offset -> length
     last_req = None                                     # ((offset, length), time received): duplicate filter
+    last_ans = None                                     # ((offset, length), time answered)
     last_ask = None                                     # the last read the radio asked for, for the message on a stall
     while True:
         got = pending or frames(0.25)
@@ -974,6 +975,14 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                 if phase == 'loader' and REPLY_DELAY:
                     time.sleep(REPLY_DELAY)                 # let the loader re-arm its receive first
                     more = frames(0)
+                    # At 9600 an answer takes 0.55 s and the loader re-asks after 0.58 s, often for a block it has: the
+                    # next request follows at once. Answering the re-ask puts old data in the next block (issue 118).
+                    reask = last_ans and last_ans[0] == (off, n) and now - last_ans[1] < 1.0
+                    until = time.monotonic() + (0.08 if reask else 0.03)
+                    while (reask or b'\xAA\x55' in parser.buf) and time.monotonic() < until and not any(
+                            c == CMD_DATA and x[:8] != d[:8] for c, x in more):
+                        more += frames(0.005)
+                    more = [(c, x) for c, x in more if not (c == CMD_DATA and x[:8] == d[:8])]
                     if any(c == CMD_DATA and struct.unpack_from('<II', x)[:2] != (off, n) for c, x in more
                            if len(x) >= 8):
                         tr('note', 'request 0x%X+%d not answered: a newer one came during the pause' % (off, n))
@@ -981,6 +990,7 @@ def flash_radio(link, image, log, progress=lambda p: None, cancel=threading.Even
                         continue
                     pending += more
                 send(CMD_DATA, d[:8] + image[off:off + n])
+                last_ans = ((off, n), time.monotonic())
                 if phase == 'loader' and not area_len:      # what the loader checks before it erases
                     log('  loader read 0x%X, %d bytes' % (off, n))
                 reads += 1
