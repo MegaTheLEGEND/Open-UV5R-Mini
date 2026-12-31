@@ -1100,7 +1100,7 @@ static unsigned watch_mode(void);
 static const char *const L_ONOFF[] = { TR_OFF, TR_ON };
 /* WATCH MODE: the stock setting says whether both sides are watched, s_one whether only one is shown. A system or a
  * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
-static const char *const L_WATCH[] = { TR_SINGLE_VFO, TR_SINGLE_WATCH, TR_DUAL_WATCH };
+static const char *const L_WATCH[] = { TR_SINGLE_VFO, TR_DUAL_WATCH }; /* Zyk - eliminate single watch in dual VFO */
 static const char *const L_SKIP_TIME[] = { TR_SESSION, TR_5_MIN, TR_10_MIN, TR_15_MIN };
 static const char *const L_BACKLIGHT[] = { TR_ALWAYS, "5S", "10S", "15S", "20S", "30S", "1M", "2M", "5M" };
 static const uint16_t BACKLIGHT_S[] = { 0, 5, 10, 15, 20, 30, 60, 120, 300 };   /* seconds, as L_BACKLIGHT */
@@ -1646,7 +1646,7 @@ static const char *menu_value(int i, char *b)
 		return menu_app(i) ? TR_OPEN : "";
 	switch (i) {
 	case M_AB:      return L_AB[s_active ? 1 : 0];
-	case M_DW:      return L_WATCH[watch_mode()];
+	case M_DW:      return L_WATCH[watch_mode() == 0u ? 0u : 1u]; /* Zyk - eliminate single watch in dual VFO */
 	case M_MEM:     return L_MEM[s_mr ? 1 : 0];
 	case M_SCAN:    return TR_START;
 	case M_SCANLO: case M_SCANHI: {
@@ -2011,12 +2011,24 @@ static void menu_change(int i, int dir)
 		side_switch();
 		return;
 	case M_DW: {
-		unsigned m = (watch_mode() + 3u + (unsigned)(dir ? dir : 1)) % 3u;
-		gStock.raw[SET_DUAL_WATCH] = m == 2u;
-		s_one = m == 0u;
-		mode_save();
-		s_redraw = true;
-		break;
+	    /* Zyk - Disable SINGLE WATCH when DUAL VFO is enabled */
+	     unsigned m = watch_mode() == 0u ? 0u : 1u;
+
+		/* Only two modes: SINGLE VFO and DUAL WATCH */
+		m = (m + 2u + (unsigned)(dir ? dir : 1)) % 2u;
+
+		if (m == 0u) {
+			/* SINGLE VFO */
+			gStock.raw[SET_DUAL_WATCH] = 0u;
+			s_one = true;
+		} else {
+			/* DUAL VIEW + DUAL WATCH */
+			gStock.raw[SET_DUAL_WATCH] = 1u;
+			s_one = false;
+		}
+	    mode_save();
+	    s_redraw = true;
+	    break;
 	}
 	case M_TSCANSAVE:
 		gStock.raw[0x2B] = (uint8_t)((tsave_index() + 3 + dir) % 3);
@@ -6887,7 +6899,7 @@ static int list_info(int id, int *at)
 	switch (id) {
 	case M_AB:       *at = s_active; return 2;
 	case M_HOME:     *at = HOME_Index(); return HOME_Choices();
-	case M_DW:       *at = (int)watch_mode(); return 3;
+	case M_DW:       *at = watch_mode() == 0u ? 0 : 1; return 2; /* Zyk - eliminate single watch in dual VFO */
 	case M_MEM:      *at = s_mr; return 2;
 	case M_SCANMODE: *at = scanmode_index(); return 3;
 	case M_TSCANSAVE: *at = tsave_index(); return 3;
