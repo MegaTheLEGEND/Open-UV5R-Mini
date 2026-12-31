@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Open UV-5R Mini Flasher</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="flash-layout.css">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="img/app-180.png">
 <meta name="apple-mobile-web-app-title" content="UV-5R Mini">
 <meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131715" media="(prefers-color-scheme: dark)">
 </head>
-<body>
+<body class="flash-page">
+<a class="flash-skip" href="#setup">Skip to setup</a>
 <header class="top">
   <div class="wrap top-row">
     <div>
@@ -44,10 +46,25 @@
 </nav>
 
 <main class="wrap">
-  <p class="intro">Pick your radio, the apps and the features you want, build the firmware right here in the browser, and flash it to the radio
-    over a K1 programming cable. The compiler runs on this page, so nothing is uploaded anywhere and your stock file
-    stays on your computer. New here? The <a href="index.html">about page</a> explains what this is.</p>
-
+  <section class="flash-hero" aria-labelledby="hero-title">
+    <div>
+      <p class="flash-eyebrow">Open firmware. More possibilities.</p>
+      <h2 id="hero-title">Your Mini.<br><span>More capable.</span></h2>
+      <p class="flash-lead">Make your UV-5R Mini your own. Choose your apps and features,
+        build in your browser, and install with a programming cable.</p>
+      <div class="actions"><a class="button primary" href="#setup">Get started ↓</a>
+        <a href="index.html">Explore the firmware ↗</a></div>
+      <p class="small">You'll need: a UV-5R Mini · K1 programming cable · computer with Chrome or Edge</p>
+    </div>
+    <figure class="flash-showcase">
+      <img src="img/flash-radio.png" width="616" height="820"
+        alt="Green UV-5R Mini displaying the Open firmware dual-channel home screen">
+      <figcaption>UV-5R Mini / Open firmware · Dual-channel display</figcaption>
+    </figure>
+  </section>
+  <section id="setup" aria-labelledby="setup-title">
+    <div class="flash-section-heading"><h2 id="setup-title">As easy as <span>1-2-3</span></h2>
+      <p>Identify your radio. Customize if you want. Flash.</p></div>
   <p class="note"><strong>Updating from version 1.0.22 or older?</strong> Newer versions need one full update over the cable. The Apps
     page can't do it. After that one time, updates work from the Apps page again.</p>
 
@@ -55,36 +72,43 @@
     and the cable. You can look around, and build and download a file. The <a href="remote.html#apps">Apps</a> and
     <a href="remote.html#remote">Remote</a> pages work over Bluetooth from an Android phone.</p>
 
-  <section class="step risk" aria-labelledby="h-risk">
-    <h2 id="h-risk" class="label">Before you start</h2>
-    <div class="body">
-      <p><b>No build is known to be safe to flash.</b> This firmware is still being written, and so far it has run on
-        exactly one radio.</p>
-      <p>The cable update mode lives in the app: it's our code that looks for <span class="upd-key">PTT-A</span> + <kbd>=</kbd> at power-on, not a
-        boot loader. So if a build crashes before it gets that far, you can't flash the radio over the cable any more.
-        Getting it back then means opening the case and using the chip's ROM mode, with wires on the G, M and P pads,
-        an ESP32 sending the keys, and a full flash backup you made beforehand
-        (<a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">TESTING.md</a> walks
-        through it).</p>
-      <p>Transmit stays inside the amateur bands unless you change TX LOCK. Only transmit where you're licensed to.</p>
-    </div>
-  </section>
-
+  <aside class="flash-warning" aria-labelledby="h-risk">
+    <p><strong id="h-risk">Before you start: experimental firmware.</strong>
+      A failed build can leave your radio unable to start or accept another cable update.
+      Make a full flash backup and be prepared for hardware recovery. <span class="flash-help flash-risk-help">
+        <button class="flash-help-button flash-risk-button" type="button" aria-describedby="help-recovery" aria-controls="help-recovery" aria-expanded="false">Read the risks and recovery requirements</button>
+        <span class="flash-tooltip" id="help-recovery" role="tooltip" hidden>No build is known to be safe to flash. Recovery may require opening the case, an ESP32 and ROM rescue wiring. Keep a full flash backup; a channel backup is not enough. Check the project wiki before flashing.</span>
+        </span>
+        </p>
+  </aside>
+  <div class="flash-columns">
   <section class="step" aria-labelledby="h-radio">
-    <h2 id="h-radio" class="label"><span class="n">1</span> Radio</h2>
+    <h2 id="h-radio" class="label"><span class="n">1</span> Get Radio Info</h2>
     <div class="body">
-      <p><b>What does the Hardware line in MENU › Radio Info say?</b></p>
+      <p class="flash-field-heading">
+        <b>Hardware version</b> <span class="flash-help">
+        <button class="flash-help-button" type="button" aria-label="Help for hardware version" aria-describedby="help-hardware-version" aria-controls="help-hardware-version" aria-expanded="false">?</button>
+        <span class="flash-tooltip" id="help-hardware-version" role="tooltip" hidden>Find this in <strong>MENU → Radio Info</strong>.</span>
+        </span>
+        </p>
       <div class="choice" role="radiogroup" aria-label="Hardware version">
         <label class="opt"><input type="radio" name="hw" value="17" autocomplete="off">
           <span class="lcd">V1.7</span><span class="sub">supported</span></label>
         <label class="opt"><input type="radio" name="hw" value="other" autocomplete="off">
           <span class="lcd">V1.0</span><span class="sub">experimental</span></label>
       </div>
-      <p class="small">Already running Open-UV5R-Mini? MENU › ABOUT shows the hardware version on newer builds. On an older
-        one, pick V1.0 if your radio needed Swap PTT-A and PTT-B.</p>
+      <details class="fold"><summary>Already running Open firmware?</summary>
+        <p class="small">MENU → ABOUT shows the hardware version on newer builds. On an older build,
+          pick V1.0 if your radio needed Swap PTT-A and PTT-B.</p>
+      </details>
       <p id="hw-msg" class="msg"></p>
       <div id="q-fw" hidden>
-        <p><b id="q-fw-text">What firmware version does MENU › Radio Info show?</b></p>
+        <p class="flash-field-heading">
+          <b id="q-fw-text">Original firmware version</b> <span class="flash-help">
+          <button class="flash-help-button" type="button" aria-label="Help for firmware version" aria-describedby="help-firmware-version" aria-controls="help-firmware-version" aria-expanded="false">?</button>
+          <span class="flash-tooltip" id="help-firmware-version" role="tooltip" hidden>Find this in <strong>MENU → Radio Info</strong>. Use the original stock version; don't guess.</span>
+          </span>
+          </p>
         <div class="choice" role="radiogroup" aria-label="Firmware version">
         <label class="opt" id="o-fw27"><input type="radio" name="fwv" value="27" autocomplete="off">
           <span class="lcd">V0.27</span><span class="sub">NRF radios</span></label>
@@ -97,7 +121,12 @@
         </div>
       </div>
       <div id="q-kind" hidden>
-        <p><b>Is it NRF or NRFB?</b> Switch the radio off, hold <kbd>8</kbd> and switch it on. For a second the screen shows it.</p>
+        <p class="flash-field-heading">
+          <b>Radio type</b> <span class="flash-help">
+          <button class="flash-help-button" type="button" aria-label="Help for radio type" aria-describedby="help-radio-type" aria-controls="help-radio-type" aria-expanded="false">?</button>
+          <span class="flash-tooltip" id="help-radio-type" role="tooltip" hidden>Power off. Hold <kbd>8</kbd> while powering on. Look for <strong>5RMINI NRF</strong> or <strong>5RMINI NRFB</strong>.</span>
+          </span>
+          </p>
         <div class="choice" role="radiogroup" aria-label="Radio kind">
         <label class="opt"><input type="radio" name="rkind" value="nrf" autocomplete="off">
           <span class="lcd">5RMINI NRF</span></label>
@@ -137,12 +166,13 @@
   </section>
 
   <section class="step" aria-labelledby="h-features">
-    <h2 id="h-features" class="label"><span class="n">2</span> Options</h2>
+    <h2 id="h-features" class="label"><span class="n">2</span> Customize If You Want</h2>
     <div class="body">
-      <p id="ver-line"></p>
-      <div id="lang-box"></div>
-      <p class="small">Most people need nothing else here.</p>
+      <p class="flash-ready"><strong>You're all set to Install the ready to rock firmware!</strong></p>
+      <p>There's no need to do anything here unless you want to.</p>
+      <p id="ver-line" class="small"></p>
       <details class="fold" id="adv-fold"><summary id="adv-sum">Advanced: version, apps and features</summary>
+      <details class="fold"><summary>Screen language</summary><div id="lang-box"></div></details>
       <div class="version">
         <div class="ver-row">
           <label for="ver">Version</label>
@@ -155,14 +185,13 @@
         </form>
         <p id="ver-msg" class="msg"></p>
       </div>
-      <div id="apps-h">
-        <h3 class="sub-h">Apps</h3>
+      <details class="fold" id="apps-h"><summary>Choose apps</summary>
         <p>Which apps go into this build. <button id="b-apps-all" type="button" class="link">All</button>,
           <button id="b-apps-none" type="button" class="link">none</button> or
           <button id="b-apps-def" type="button" class="link">the usual ones</button>.</p>
         <p id="app-room" class="small"></p>
         <div id="app-picker"></div>
-      </div>
+      </details>
       <details class="fold" id="feat-fold"><summary><h3 class="sub-h">Features</h3></summary>
       <p>The switches from this version's <code>features.mk</code>. Ticked means built in.
         <button id="b-defaults" type="button" class="link">Reset to the defaults</button></p>
@@ -176,8 +205,27 @@
   </section>
 
   <section class="step" aria-labelledby="h-flash">
-    <h2 id="h-flash" class="label"><span class="n">3</span> Flash</h2>
+    <h2 id="h-flash" class="label"><span class="n">3</span> Flash Your Radio</h2>
     <div class="body">
+      <p id="src-msg" class="msg small"></p>
+      <ul id="src-checks" class="checks"></ul>
+      <p id="serial-msg" class="msg"></p>
+      <p><b>Begin flash</b> builds the firmware, then takes you through the cable and update mode one step at a time.</p>
+      <div id="rescue" class="rescue" hidden>
+        <p id="rescue-text"></p>
+        <label class="ack"><input type="checkbox" id="confirm" autocomplete="off"> I backed up my radio and know to check the wiki if I have an issue</label>
+      </div>
+      <div id="nrfb-risk" class="rescue" hidden>
+        <p><b>NRFB has been tried by fewer people than NRF.</b> Several have flashed V0.04 and V0.05 radios successfully, but some V0.05 radios failed. We cannot guarantee it will work perfectly the first time. If neither update mode nor a waiting loader answers, the cable may not bring the radio back.</p>
+      </div>
+      <label class="ack big"><input type="checkbox" id="ack" autocomplete="off"> I understand this firmware is experimental</label>
+      <p class="sub">A finished flash adds one to the project's public install count. It downloads a tiny file from GitHub that says only which radio it is, such as NRFB V0.05. Do Not Track turns it off.</p>
+      <div class="actions">
+        <button id="b-flash" type="button" class="primary" disabled>Begin flash</button>
+        <button id="b-cancel" type="button" disabled>Cancel</button>
+        <button id="b-dl-trace" type="button" disabled>Download byte log</button>
+      </div>
+      <details class="fold" id="flash-advanced"><summary>Advanced Choices</summary>
       <div class="choice src" role="radiogroup" aria-label="What to flash">
         <label class="opt"><input type="radio" name="source" value="build" checked autocomplete="off">
           <span class="lcd">BUILD</span><span class="sub">the firmware with your choices above</span></label>
@@ -190,26 +238,6 @@
         <label for="f-own">Your file<span class="fname">open-uv5r-mini.ufw or build/fw/firmware.bin</span></label>
         <input type="file" id="f-own" accept=".ufw,.bin">
         <span id="m-own" class="msg"></span>
-      </div>
-      <p id="src-msg" class="msg small"></p>
-      <ul id="src-checks" class="checks"></ul>
-      <p id="serial-msg" class="msg"></p>
-      <p><b>Begin flash</b> builds the firmware, then takes you through the cable and update mode one step at a time.</p>
-      <div id="rescue" class="rescue" hidden>
-        <p id="rescue-text"></p>
-        <label class="ack"><input type="checkbox" id="confirm" autocomplete="off"> I can open the case and recover this radio through
-          the ROM rescue mode, and I have a full flash backup of it.</label>
-      </div>
-      <div id="nrfb-risk" class="rescue" hidden>
-        <p><b>NRFB has been tried by fewer people than NRF.</b> Several have flashed V0.04 and V0.05 radios successfully, but some V0.05 radios failed. We cannot guarantee it will work perfectly the first time. If neither update mode nor a waiting loader answers, the cable may not bring the radio back.</p>
-      </div>
-      <label class="ack big"><input type="checkbox" id="ack" autocomplete="off"> I have read the risks above. This firmware is experimental,
-        it can leave the radio unable to start, and I flash it at my own risk.</label>
-      <p class="sub">A finished flash adds one to the project's public install count. It downloads a tiny file from GitHub that says only which radio it is, such as NRFB V0.05. Do Not Track turns it off.</p>
-      <div class="actions">
-        <button id="b-flash" type="button" class="primary" disabled>Begin flash</button>
-        <button id="b-cancel" type="button" disabled>Cancel</button>
-        <button id="b-dl-trace" type="button" disabled>Download byte log</button>
       </div>
       <details class="rescue" id="recovery" hidden>
         <summary>Experimental recovery after 0x88 · NRFB V0.05 only</summary>
@@ -241,17 +269,22 @@
       </details>
       <ul id="checks" class="checks"></ul>
       </details>
+      </details>
       <progress id="progress" max="1" value="0" hidden></progress>
       <pre id="flash-log" class="log"></pre>
     </div>
   </section>
 
-  <section class="step" aria-labelledby="h-tools">
-    <h2 id="h-tools" class="label"><span class="n">4</span> Radio tools</h2>
+  </div>
+  </section>
+
+  <section class="step flash-extra" aria-labelledby="h-tools">
+    <h2 id="h-tools" class="label"><span class="n">4</span> Extra Credit <span class="flash-tag">Optional · after flashing</span></h2>
     <div class="body">
       <p>These are for a radio that already runs Open-UV5R-Mini. Switch it on normally (no keys held), leave it on the
         main screen and plug in the cable. They talk to it the same way CHIRP does, at 115200 baud.</p>
-      <h3 class="sub-h">Power-on picture</h3>
+      <div class="flash-tools-grid"><div>
+      <h3 class="sub-h">Your own power-on picture</h3>
       <p class="small">Any picture you like, cropped to the 128 × 128 screen, shown for a moment each time the radio
         powers on. It's written to the external flash at 0x0C0000 and nothing else in there is touched. The build on
         the radio needs saving switched on.</p>
@@ -273,11 +306,27 @@
           <p id="pic-msg" class="msg"></p>
         </div>
       </div>
+      </div><div>
       <h3 class="sub-h">Apps and remote control</h3>
       <p class="small">Add, update and delete apps on the <a href="remote.html#apps">Apps page</a>, or watch the screen and
         press the keys with the <a href="remote.html#remote">remote control</a>, over the cable or Bluetooth.</p>
+      </div></div>
     </div>
   </section>
+  <section class="flash-qa" aria-labelledby="qa-title"><div class="flash-section-heading"><h2 id="qa-title">Troubleshooting &amp; Q&amp;A</h2><a class="help-link" href="wiki/index.html">Visit the full wiki ↗</a></div><div class="flash-questions">
+    <details><summary>Can I flash from my phone?</summary><p>For cable flashing, use a computer with Chrome or Edge. The Apps and Remote pages also offer Bluetooth access from a compatible Android browser.</p></details>
+    <details><summary>How do I identify my radio?</summary><p>Read the hardware and stock firmware fields in MENU → Radio Info. Hold 8 while powering on to see NRF or NRFB. These are different targets; don't substitute one for the other.</p></details>
+    <details><summary>My cable or port isn't showing up.</summary><p>Check both K1 plugs are fully seated and the USB cable is connected to your computer. Close other radio software that might be using the port, then follow this page's connection checks.</p></details>
+    <details><summary>I'm updating from version 1.0.22 or older.</summary><p>Use the cable installer for one complete update. The Apps page cannot perform that transition. Subsequent app updates can use the Apps page again.</p></details>
+    <details><summary>Is NRFB supported?</summary><p>NRFB has less hardware testing. V0.04 and V0.05 success reports exist, but some V0.05 radios have failed. Follow the current installer warnings and recovery requirements for your exact radio.</p></details>
+    <details>
+      <summary>A flash failed. What should I do?</summary>
+      <p>Keep the byte log and note your exact hardware, stock version and error. Read the <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini/blob/main/docs/TESTING.md">testing and rescue instructions</a> before trying recovery. Some failures require opening the radio; a cable alone may not recover it.</p>
+      </details>
+    <details><summary>Can I restore the original firmware?</summary><p>Choose Stock under Advanced Choices in step 3. It still needs the correct stock file and a working update path. It is not a guarantee of recovery if the radio cannot enter update mode.</p></details>
+    <details><summary>Do I have to install extra tools or apps?</summary><p>No. Step 4 is optional. You can return later to personalize the startup picture, install more apps or use remote control.</p></details>
+    <details><summary>Where can I transmit?</summary><p>Transmit stays inside the amateur bands unless you change TX LOCK. Only transmit where you are licensed to.</p></details>
+  </div></section>
 </main>
 
 <dialog id="steps" class="working" aria-labelledby="steps-h">
@@ -319,6 +368,7 @@
     <a href="https://github.com/MegaTheLEGEND/Open-UV5R-Mini">github.com/MegaTheLEGEND/Open-UV5R-Mini</a>.</p>
 </footer>
 <script type="module" src="lib/i18n.js"></script>
+<script type="module" src="lib/flash-layout.js"></script>
 <script type="module" src="app.js"></script>
 <script type="module" src="lib/pwa.js"></script>
 </body>
