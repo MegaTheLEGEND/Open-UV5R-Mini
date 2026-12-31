@@ -220,7 +220,7 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 
 - [x] The start-up note no longer says NO EXT FLASH (one NRFB V0.05 radio, 2026-12-31)
 - [x] A changed setting is saved, and apps install and are still there after a system update (same radio, 2026-12-31)
-- [ ] SYSTEM INFO says CALIB OK and FLASH OK
+- [x] SYSTEM INFO says CALIB OK and FLASH OK (same radio, 2026-12-31)
 - [ ] A channel saved on the radio is still there after a restart
 - [ ] Transmit power and frequency are right (the calibration was read)
 - [ ] CHIRP reads the radio over the cable
