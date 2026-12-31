@@ -222,8 +222,7 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - [x] A changed setting is saved, and apps install and are still there after a system update (same radio, 2026-12-31)
 - [x] SYSTEM INFO says CALIB OK and FLASH OK (same radio, 2026-12-31)
 - [ ] A channel saved on the radio is still there after a restart
-- [x] Transmits on 2 m at high power, and on 70 cm (446.000 MHz) at low and high power (same radio, 2026-12-31; power and frequency not measured)
-- [ ] Transmits on 2 m at low power
+- [x] Transmits on 2 m and on 70 cm (446.000 MHz), each at low and high power (same radio, 2026-12-31; power and frequency not measured)
 - [ ] Transmit power and frequency, measured, are right (the calibration was read)
 - [ ] CHIRP reads the radio over the cable
 
