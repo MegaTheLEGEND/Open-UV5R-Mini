@@ -61,7 +61,7 @@ static bool head_good(const ShelfHead_t *h)
 
 static bool ours(void)
 {
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return false;
 	EXTFLASH_Read(EXTFLASH_APPS_LO, s_page, sizeof MARK);
 	return same(s_page, MARK, sizeof MARK);
@@ -263,7 +263,7 @@ const char *SHELF_Clear(uint32_t expect)
 	uint8_t map[SHELF_MAP];
 	uint32_t n;
 
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return "no memory";
 	if (ours())
 		return "the area is ours";       /* apps go one at a time (SHELF_Remove) */
@@ -530,7 +530,7 @@ static const char *put(const uint8_t *image, uint32_t size, uint32_t crc)
 	uint32_t data = 0;                   /* where the old data is; 0: none to keep */
 	bool there = false, reuse = false;
 
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return "no memory";
 	if ((why = head_of(image, m, size, crc, &h)) != 0)
 		return why;
@@ -606,7 +606,7 @@ const char *SHELF_Begin(uint32_t size)
 	s_big = 0;
 	if (size < sizeof(ModHead_t) || size > MAP_BIG_LEN)
 		return "no room";
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return "no memory";
 	if ((why = claim()) != 0)
 		return why;

@@ -233,7 +233,7 @@ static void info(void)
 		MON_Line(b);
 		SYSTEM_WatchdogClear();
 	}
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return;
 	o = phex(put(b, "@shelf run="), MAP_RUN, 8);
 	o = phex(put(o, " len="), MAP_RUN_LEN, 6);
@@ -796,7 +796,7 @@ static bool xscan(void)
 	char b[80], *o;
 	uint32_t n;
 
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return fail("no memory");
 	if (SHELF_Ours()) {
 		MON_Line("@xscan ours");
@@ -828,7 +828,7 @@ static bool xread(const char *s)
 		lines = lines ? 16u : 1u;
 	if (a < EXTFLASH_APPS_LO || a >= EXTFLASH_APPS_HI)
 		return fail("not in the apps area");
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return fail("no memory");
 	for (; lines && a < EXTFLASH_APPS_HI; lines--, a += XREAD_LINE) {
 		uint32_t n = EXTFLASH_APPS_HI - a < XREAD_LINE ? EXTFLASH_APPS_HI - a : XREAD_LINE;
