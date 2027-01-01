@@ -14,7 +14,7 @@ Simplified Chinese. One image holds one language.
 | `UI_LANGUAGE=6` | Italian |
 | `UI_LANGUAGE=7` | French |
 | `UI_LANGUAGE=8` | Turkish |
-| `UI_LANGUAGE=9` | Simplified Chinese (简体中文), 12 x 12 face embedded in the image ([CHINESE.md](CHINESE.md)) |
+| `UI_LANGUAGE=9` | Simplified Chinese (简体中文), 12 x 12 Han face as a font pack on the external flash, installed from the Apps page; English without it ([CHINESE.md](CHINESE.md)) |
 
 Choose it on the web page ("Screen language", also in Radio options) or with `make UI_LANGUAGE=1`.
 
@@ -51,8 +51,9 @@ as Simplified Chinese does ([CHINESE.md](CHINESE.md)).
 ## Limits
 
 - One line is 21 columns. A translated line may also be at most 21 bytes, and an accented letter is two. In the Chinese
-  build a Han character is two columns and three bytes (at most 7 to a line), and the 12 px face is used instead of
-  the 5 x 7 one ([CHINESE.md](CHINESE.md)).
+  build a Han character is two columns and three bytes (at most 7 to a line), the 12 px face is used instead of
+  the 5 x 7 one, and the Han glyphs come from the font pack on the external flash; without it the build shows
+  English ([CHINESE.md](CHINESE.md)).
 - The fonts have the accented letters of Western Europe, of Polish, Czech and Turkish, and the Russian capitals, in every build. They have no inverted question or exclamation marks.
 - Where code writes digits into a word, it must take the place from the word's length (`sizeof`), not a fixed number.
 - The Russian words are stored one byte a letter, so a line holds 21 of them. `ru.h` is made from `ru.txt`.

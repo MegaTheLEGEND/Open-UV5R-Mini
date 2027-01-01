@@ -59,6 +59,8 @@ at the end of `modules.def` moves none of the others.
 The apps of a build are in the main flash. Apps put in later go into the external flash (`src/module/shelf.c`), so that the main
 flash keeps room for the system and new built-in apps. (Sean asked, 2026-11-30.)
 
+The shelf also holds apps the menu hides (`MOD_F_HIDDEN`): the Simplified Chinese font pack (id 63, `ZH FONT`, installed from the Apps page; [CHINESE.md](CHINESE.md)) is one.
+
 | | |
 | --- | --- |
 | Where | `0x100000`–`0x200000`, 4 KB sectors. Blank on the radio whose dump was looked at; if it isn't, the radio says `memory in use` and leaves it alone until its owner erases it (below) |
