@@ -14,7 +14,7 @@ import re
 import sys
 
 WEB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LANGS = ['es', 'de', 'pl', 'cs', 'ru', 'it', 'fr', 'tr']
+LANGS = ['es', 'de', 'pl', 'cs', 'ru', 'it', 'fr', 'tr', 'zh']
 SKIP = {'script', 'style', 'code', 'pre', 'svg', 'textarea', 'noscript'}
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
 ATTRS = ['title', 'aria-label', 'alt', 'placeholder']
