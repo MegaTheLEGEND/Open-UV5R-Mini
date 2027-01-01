@@ -63,6 +63,85 @@ static uint8_t meter_x(int16_t dbm)                /* -130..-40 dBm across 4..12
 	return (uint8_t)(4 + (v + 130) * 120 / 90);
 }
 
+#if UI_LANGUAGE == 9
+void UI_MeterDraw(const UiMeter_t *m, bool full)
+{
+	const UiMeter_t *o = &s_meter_shown;
+	char b[8];
+
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_PrintString("DBM", 104, 20, COLOR_DIM, COLOR_BG, 1);
+		ST7735S_FillRect(0, 59, LCD_WIDTH, 1, COLOR_BAR);
+		ST7735S_FillRect(0, 110, LCD_WIDTH, 1, COLOR_BAR);
+	}
+	if (full || differ(m->left, o->left) || differ(m->right, o->right))
+		title_bar(m->left, m->right);
+	if (full || m->dbm != o->dbm || m->open != o->open || m->tx != o->tx) {
+		/* the level, large: "-87" (scale 3, 18 px a character) */
+		char *p = b;
+		int v = m->dbm;
+		if (v < 0) {
+			*p++ = '-';
+			v = -v;
+		}
+		if (v >= 100)
+			*p++ = (char)('0' + v / 100);
+		*p++ = (char)('0' + v / 10 % 10);
+		*p++ = (char)('0' + v % 10);
+		*p = 0;
+		ST7735S_FillRect(4, 16, 96, 24, COLOR_BG);
+		if (m->tx)
+			UI_PrintString("TX", 4, 16, COLOR_TX, COLOR_BG, 3);
+		else
+			UI_PrintString(b, 4, 16, m->open ? COLOR_RX : COLOR_TEXT, COLOR_BG, 3);
+	}
+	if (full || m->sunits[0] != o->sunits[0] || m->sunits[1] != o->sunits[1] || m->sunits[3] != o->sunits[3]
+	    || m->sunits[4] != o->sunits[4])
+		UI_PrintPadded(m->sunits, 98, 32, COLOR_INFO, COLOR_BG, 5);
+	if (full || m->dbm != o->dbm || m->peak_dbm != o->peak_dbm) {
+		uint8_t x = meter_x(m->dbm), pk = meter_x(m->peak_dbm);
+		ST7735S_FillRect(4, 48, 120, 8, COLOR_FAINT);
+		ST7735S_FillRect(4, 48, (uint8_t)(x - 4), 8, m->dbm >= -93 ? COLOR_WARN : COLOR_RX);   /* S9 and up: yellow */
+		ST7735S_FillRect(pk > 5 ? (uint8_t)(pk - 1) : 4, 46, 2, 12, COLOR_TX);
+	}
+	/* history: redrawn whole when it changes (124 columns of at most 50 rows) */
+	if (full || m->hist_n != o->hist_n || m->hist[UI_METER_HIST - 1] != o->hist[UI_METER_HIST - 1]
+	    || m->hist[0] != o->hist[0]) {
+		for (int i = 0; i < UI_METER_HIST; i++) {
+			uint8_t h = i < m->hist_n ? m->hist[i] : 0, x = (uint8_t)(2 + i);
+			if (h > 50)
+				h = 50;
+			if (h < 50)
+				ST7735S_FillRect(x, 61, 1, (uint8_t)(50 - h), COLOR_BG);
+			if (h)
+				ST7735S_FillRect(x, (uint8_t)(111 - h), 1, h, COLOR_ACCENT);
+		}
+	}
+	if (m->bottom[0]) {
+		if (full || differ(m->bottom, o->bottom))
+			UI_PrintPadded(m->bottom, 2, 116, COLOR_WARN, COLOR_BG, 21);
+	} else if (full || o->bottom[0] || m->peak_dbm != o->peak_dbm || m->tick_sound != o->tick_sound) {
+		char t[22], *p = t;
+		const char *q = TR_PEAK;
+		int v = m->peak_dbm < 0 ? -m->peak_dbm : m->peak_dbm;
+		while (*q)
+			*p++ = *q++;
+		if (m->peak_dbm < 0)
+			*p++ = '-';
+		if (v >= 100)
+			*p++ = (char)('0' + v / 100);
+		*p++ = (char)('0' + v / 10 % 10);
+		*p++ = (char)('0' + v % 10);
+		q = m->tick_sound ? TR_TICK_ON : TR_TICK_OFF;
+		while (*q)
+			*p++ = *q++;
+		*p = 0;
+		UI_PrintPadded(t, 2, 116, COLOR_DIM, COLOR_BG, 21);
+	}
+	s_meter_shown = *m;
+}
+#else
 void UI_MeterDraw(const UiMeter_t *m, bool full)
 {
 	const UiMeter_t *o = &s_meter_shown;
@@ -140,8 +219,26 @@ void UI_MeterDraw(const UiMeter_t *m, bool full)
 	}
 	s_meter_shown = *m;
 }
+#endif
 
 /* ------------------------------------------------------------------------------------------- info page */
+#if UI_LANGUAGE == 9
+void UI_InfoDraw(const UiInfo_t *p, bool full)
+{
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		title_bar(p->title, p->hint);      /* the hint rides in the top bar: nine 12 px rows leave no room below */
+	}
+	for (int r = 0; r < UI_INFO_ROWS; r++) {
+		uint8_t y = (uint8_t)(15 + 12 * r);   /* 12 px rows: 15..111, the last one ends on 123 */
+		if (!p->label[r])
+			continue;
+		if (full)
+			UI_PrintString12(p->label[r], 2, y, COLOR_DIM, COLOR_BG);
+		UI_PrintPadded12(p->value[r] ? p->value[r] : "", 56, y, COLOR_TEXT, COLOR_BG, 12);
+	}
+}
+#else
 void UI_InfoDraw(const UiInfo_t *p, bool full)
 {
 	if (full) {
@@ -159,6 +256,7 @@ void UI_InfoDraw(const UiInfo_t *p, bool full)
 	if (full && p->hint)
 		UI_PrintString(p->hint, 2, 118, COLOR_DIM, COLOR_BG, 1);
 }
+#endif
 
 /* ------------------------------------------------------------------------------------------- games */
 void UI_GameFrame(const char *title)
@@ -188,6 +286,22 @@ static UiFm_t s_fm_shown;
 
 static UiRds_t s_rds_shown;
 
+#if UI_LANGUAGE == 9
+void UI_RdsDraw(const UiRds_t *r, bool full)
+{
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		title_bar("RDS", r->right);
+	} else if (differ(r->right, s_rds_shown.right))
+		title_bar("RDS", r->right);
+	/* 12 px rows from y 14: nine of the twelve lines fit above the bottom edge */
+	for (int i = 0; i < UI_RDS_LINES && i < UI_RDS_SHOWN; i++)
+		if (full || differ(r->line[i], s_rds_shown.line[i]))
+			UI_PrintPadded12(r->line[i], 2, (uint8_t)(14 + 12 * i), i >= 8 && i <= 10 ? COLOR_INFO : COLOR_TEXT,
+			                 COLOR_BG, 21);
+	s_rds_shown = *r;
+}
+#else
 void UI_RdsDraw(const UiRds_t *r, bool full)
 {
 	if (full) {
@@ -201,7 +315,104 @@ void UI_RdsDraw(const UiRds_t *r, bool full)
 			               COLOR_BG, 21);
 	s_rds_shown = *r;
 }
+#endif
 
+#if UI_LANGUAGE == 9
+static UiHeard_t s_heard_shown;
+
+void UI_HeardDraw(const UiHeard_t *h, bool full)
+{
+	const UiHeard_t *o = &s_heard_shown;
+
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		title_bar(TR_HEARD, "");
+		/* the column legend goes right under the title, so the seven rows keep the whole middle */
+		UI_PrintPadded12(TR_WHERE_HOW_LONG_AGO, 2, 14, COLOR_DIM, COLOR_BG, 21);
+		ST7735S_FillRect(0, 110, LCD_WIDTH, 1, COLOR_BAR);
+		unsigned n = FONT_Length(TR_MENU_TUNE_0_CLEAR);
+		UI_PrintString12(TR_MENU_TUNE_0_CLEAR, (uint8_t)(n * 6u < LCD_WIDTH ? (LCD_WIDTH - n * 6u) / 2u : 0u), 113,
+		                 COLOR_DIM, COLOR_BG);
+	}
+	for (int i = 0; i < UI_HEARD_ROWS; i++) {
+		unsigned at = (unsigned)h->top + (unsigned)i;      /* the row's place in the whole list */
+		if (!full && h->sel == o->sel && h->top == o->top && !differ(h->row[i], o->row[i]))
+			continue;
+		if (h->row[i][0])
+			UI_PrintPadded12(h->row[i], 2, (uint8_t)(26 + 12 * i),
+			                 at == h->sel ? COLOR_WARN : COLOR_TEXT, COLOR_BG, 21);
+		else
+			UI_PrintPadded12(at ? "" : TR_NOBODY_YET, 2, (uint8_t)(26 + 12 * i), COLOR_DIM, COLOR_BG, 21);
+	}
+	s_heard_shown = *h;
+}
+#endif
+
+#if UI_LANGUAGE == 9
+void UI_FmDraw(const UiFm_t *f, bool full)
+{
+	const UiFm_t *o = &s_fm_shown;
+
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		ST7735S_FillRect(0, 110, LCD_WIDTH, 1, COLOR_BAR);
+	}
+	if (full || f->stereo != o->stereo)
+		title_bar(TR_FM_RADIO, f->stereo ? TR_STEREO : TR_MONO);
+	if (full || differ(f->freq, o->freq)) {
+		unsigned n = FONT_Length(f->freq);
+		ST7735S_FillRect(0, 16, LCD_WIDTH, 24, COLOR_BG);
+		UI_PrintString(f->freq, (uint8_t)(n * 18u < 100u ? (100u - n * 18u) / 2u : 0u), 16, COLOR_TEXT, COLOR_BG, 3);
+		UI_PrintString("MHZ", 104, 31, COLOR_DIM, COLOR_BG, 1);
+	}
+	if (full || f->level != o->level) {
+		uint8_t w = (uint8_t)(f->level > 100 ? 120 : f->level * 120u / 100u);
+		/* the level bar sits 9 px under the big digits (they end on 39): at 46 it read as glued to them */
+		ST7735S_FillRect(4, 49, 120, 7, COLOR_FAINT);
+		if (w)
+			ST7735S_FillRect(4, 49, w, 7, COLOR_RX);
+	}
+	if (full || f->vol != o->vol) {
+		char b[16];                       /* "VOL 08", or TR_VOL (up to 7 bytes) and the two digits */
+		unsigned n = 0;
+
+		while (TR_VOL[n] && n < sizeof b - 3u)
+			n++;
+		for (unsigned k = 0; k < n; k++)
+			b[k] = TR_VOL[k];
+		b[n++] = (char)('0' + f->vol / 10u);
+		b[n++] = (char)('0' + f->vol % 10u);
+		b[n] = 0;
+		UI_PrintPadded12(b, 4, 60, COLOR_INFO, COLOR_BG, 12);
+	}
+	for (int i = 0; i < 3; i++)
+		if (full || differ(f->diag[i], o->diag[i]))
+			UI_PrintPadded12(f->diag[i], 2, (uint8_t)(74 + 12 * i), COLOR_DIM, COLOR_BG, 21);
+	if (!f->diag[0][0] && !f->diag[1][0] && !f->diag[2][0]) {   /* RDS where the diagnostics would be */
+		if (full || differ(f->ps, o->ps)) {
+			unsigned n = FONT_Length(f->ps);
+			while (n && f->ps[n - 1u] == ' ')   /* centred on the name, not its padding */
+				n--;
+			ST7735S_FillRect(0, 72, LCD_WIDTH, 18, COLOR_BG);
+			UI_PrintString(f->ps, (uint8_t)(n * 12u < LCD_WIDTH ? (LCD_WIDTH - n * 12u) / 2u : 0u), 74, COLOR_TEXT,
+			               COLOR_BG, 2);
+		}
+		if (full || differ(f->rt, o->rt))
+			UI_PrintPadded(f->rt, 2, 96, COLOR_INFO, COLOR_BG, 21);
+	}
+	if (full || differ(f->bottom ? f->bottom : "", o->bottom ? o->bottom : "")
+	    || f->bottom_warn != o->bottom_warn) {
+		const char *b = f->bottom ? f->bottom : "";
+		unsigned n = FONT_Length(b);   /* the key hints: 12 px like the rows above, centred on their ink */
+
+		/* the key hints: 3 px of air under the rule and 3 px over the bottom edge, so the row reads centred */
+		ST7735S_FillRect(0, 111, LCD_WIDTH, 17, COLOR_BG);
+		UI_PrintString12(b, (uint8_t)(n * 6u < LCD_WIDTH ? (LCD_WIDTH - n * 6u) / 2u : 0u), 113,
+		                 f->bottom_warn ? COLOR_WARN : COLOR_DIM, COLOR_BG);
+	}
+	s_fm_shown = *f;
+}
+#else
 void UI_FmDraw(const UiFm_t *f, bool full)
 {
 	const UiFm_t *o = &s_fm_shown;
@@ -250,3 +461,4 @@ void UI_FmDraw(const UiFm_t *f, bool full)
 		UI_PrintPadded(f->bottom, 2, 116, f->bottom_warn ? COLOR_WARN : COLOR_DIM, COLOR_BG, 21);
 	s_fm_shown = *f;
 }
+#endif

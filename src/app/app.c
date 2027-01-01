@@ -9,6 +9,9 @@
 #include <stdint.h>
 #include "lang/lang.h"
 #include "app/app.h"
+#if UI_LANGUAGE == 9
+#include "ui/extfont.h"
+#endif
 #include "app/bcast.h"
 #include "driver/crash.h"
 #include "app/battery.h"
@@ -84,6 +87,9 @@
 #include "driver/wire.h"
 #include "driver/uart.h"
 #include "ui/helper.h"
+#if UI_LANGUAGE == 9
+#include "ui/font.h"
+#endif
 #include "ui/textentry.h"
 #include "ui/screen_main.h"
 #include "ui/screen_help.h"
@@ -651,6 +657,14 @@ static void copy_text(char *d, const char *s, unsigned n)
 
 	for (; i + 1 < n && s[i]; i++)
 		d[i] = s[i];
+	/* A UTF-8 name cut inside a sequence would print a '?' after its last whole character: back off to the
+	 * boundary instead (the label line holds "CH-001 " plus four Han at most). */
+	if (i && s[i] && ((unsigned char)s[i] & 0xC0) == 0x80) {
+		while (i && ((unsigned char)d[i - 1] & 0xC0) == 0x80)
+			i--;
+		if (i && (unsigned char)d[i - 1] >= 0xC0)
+			i--;
+	}
 	d[i] = 0;
 }
 
@@ -1357,6 +1371,20 @@ static bool menu_on_app(void)
 	return s_menu_sec >= 0 && s_menu_sel >= M_APP0 && menu_app(s_menu_sel) && MODULES_RowOf(menu_app(s_menu_sel), &r);
 }
 
+/* The name to show for an app: the one the app gives, but "频率复制" and "频谱" are Chinese and the shelf keeps a name
+ * to 12 printable ASCII bytes (module/shelf.c name_of: the image's own name will not take the bytes), so these two are
+ * shown by the system instead. The keys are the ones the apps take (MOD_SPECTRUM, MOD_FCOPY): ids the system still knows. */
+static const char *app_label(const AppDef_t *a)
+{
+	const ModHead_t *h = a ? MODULES_HeadOf(a) : 0;
+
+	switch (h ? h->id : 0u) {
+	case MOD_SPECTRUM: return TR_SPECTRUM;
+	case MOD_FCOPY:    return TR_APP_FCOPY;
+	default:           return a ? a->name : "";
+	}
+}
+
 static const char *menu_name(int i)
 {
 	if (i < M_SET0)
@@ -1364,7 +1392,7 @@ static const char *menu_name(int i)
 	if (i < M_SETEND)
 		return SET_ITEMS[i - M_SET0].name;
 	if (i >= M_APP0)
-		return menu_app(i) ? menu_app(i)->name : "";
+		return menu_app(i) ? app_label(menu_app(i)) : "";
 	switch (i) {
 #if KEYTEST_ENABLE
 	case M_KEYTEST: return TR_KEY_TEST;
@@ -1468,8 +1496,8 @@ static int ka_walk(int want, uint8_t action, uint8_t sub, uint8_t *act_out, uint
 				if (label) {                     /* "APP", or "APP NAME" */
 					unsigned n = 0;
 
-					for (; a->name[n] && n < 12u; n++)
-						label[n] = a->name[n];
+					for (const char *q2 = app_label(a); *q2 && n < 12u; q2++)
+						label[n++] = *q2;
 					if (k) {
 						label[n++] = ' ';
 						for (unsigned q = p; q < sizeof names && names[q] && n < 25u; q++)
@@ -2215,8 +2243,13 @@ static void draw_menu(void)
 		if (m.sel < SEC_TOP) {             /* "14 ITEMS" */
 			copy_text(put_num(b, (unsigned)sec_len(m.sel)), TR_AFTER_ITEMS, sizeof TR_AFTER_ITEMS);
 			m.value = b;
-		} else
+		} else {
 			m.value = VERSION_Show();
+#if UI_LANGUAGE == 9
+			m.note = FW_AUTHOR;          /* the build's signature under the version, in yellow */
+			m.note_hi = true;
+#endif
+		}
 	} else {
 		const Section_t *sec = &SECTIONS[s_menu_sec];
 		int first = sec_first_num(s_menu_sec);
@@ -2918,6 +2951,20 @@ static void lamp_step(void)
 	IO_Lamp(s_lamp_mode != 0);
 }
 
+/* The digit keys 4 and 5 open an app that lives on the shelf since 1.0.17 (frequency copy, spectrum). Nothing to open
+ * reads as a broken key, so it says so. */
+static bool app_key(uint8_t id)
+{
+	const AppDef_t *a = MODULES_Find(id);
+
+	if (!a) {
+		note(TR_APP_MISSING, COLOR_INFO);
+		return false;
+	}
+	app_open(a);
+	return true;
+}
+
 /* Held, or F then the key, on the main screen: the UV-K5's (egzumer's) layout where this radio has the same thing,
  * our nearest feature where it hasn't (K5: 1 band, 4 frequency copy, 8 reverse, 9 call channel). Returns false for
  * a key with no second job, which then does its usual one. */
@@ -2938,8 +2985,9 @@ static bool key_fn(KEY_Code_t k, bool held)
 	}
 	case KEY_2: key_action(KA_AB); return true;
 	case KEY_3: key_action(KA_VM); return true;
-	case KEY_4: app_open(MODULES_Find(APP_FCOPY_ENABLE ? MOD_FCOPY : MOD_METER)); return true;   /* as the UV-K5 */
-	case KEY_5: app_open(MODULES_Find(MOD_SPECTRUM)); return true;
+	case KEY_4: app_key(MODULES_Find(MOD_FCOPY) ? MOD_FCOPY : MOD_METER); return true;   /* as the UV-K5; the meter
+	                                       where that is the one the radio has */
+	case KEY_5: app_key(MOD_SPECTRUM); return true;
 	case KEY_6:
 		key_action(KA_POWER);
 		note(gVfo.power == POWER_LOW ? TR_POWER_LOW : TR_POWER_HIGH, COLOR_INFO);
@@ -3093,6 +3141,47 @@ static void key_main(KEY_Code_t k)
 
 bool gDebug = true;                      /* app/apps.h DEBUG_ON: only used in DEBUGGING builds */
 
+#if UI_LANGUAGE == 9
+/* One ABOUT row: its label in the dim column at x 2, its value in the column at x 56 that every value shares. */
+static void about_row(uint8_t y, const char *label, const char *value, uint16_t color)
+{
+	UI_PrintString12(label, 2, y, COLOR_DIM, COLOR_BG);
+	UI_PrintString12(value, 56, y, color, COLOR_BG);
+}
+
+/* MENU -> ABOUT: name, version and build; 1 opens SYSTEM INFO (ENABLE_APP_SYSINFO), any other key goes back to the
+ * menu. In DEBUGGING builds MENU switches the
+ * debugging aids on and off (Sean, 2026-11-27); kept with the settings (our byte 19).
+ *
+ * Laid out on the 12 px face the other screens use, six rows on a 14 px pitch like the menu: 26..107, then the rule
+ * and the key hints as on the apps' screens. The rows used to be 5x7 on 12 px steps with the radio's stock version left flush on
+ * a line of its own and the hints on the last line of the screen, which read as a cut-off page. */
+static void draw_about(void)
+{
+	unsigned n;
+
+	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
+	UI_TitleBar(TR_ABOUT, 0);
+	n = FONT_Length(FW_NAME);
+	UI_PrintString12(FW_NAME, (uint8_t)(n * 6u < LCD_WIDTH ? (LCD_WIDTH - n * 6u) / 2u : 0u), 14, COLOR_ACCENT,
+	                 COLOR_BG);
+	about_row(26, TR_VERSION, VERSION_Show(), COLOR_TEXT);
+	about_row(40, TR_BUILD, VERSION_Commit(), COLOR_TEXT);
+	about_row(54, TR_RADIO, VERSION_RadioBase(), COLOR_TEXT);
+#if DEBUGGING
+	about_row(68, TR_DEBUG, gDebug ? TR_ON_2 : TR_OFF, gDebug ? COLOR_WARN : COLOR_TEXT);
+#else
+	about_row(68, TR_HARDWARE, VERSION_Hardware(), COLOR_TEXT);
+#endif
+	about_row(82, TR_RESCUE, "*", COLOR_TEXT);   /* every build since 1.0.0 (Sean) */
+	if (MODULES_Find(MOD_SYSINFO))
+		about_row(96, TR_SYSTEM_INFO, "1", COLOR_TEXT);
+	ST7735S_FillRect(0, 110, LCD_WIDTH, 1, COLOR_BAR);
+	n = FONT_Length(TR_ANY_KEY_BACK);
+	UI_PrintString12(TR_ANY_KEY_BACK, (uint8_t)(n * 6u < LCD_WIDTH ? (LCD_WIDTH - n * 6u) / 2u : 0u), 113, COLOR_DIM,
+	                 COLOR_BG);
+}
+#else
 /* MENU -> ABOUT: name, version and build; 1 opens SYSTEM INFO (ENABLE_APP_SYSINFO), any other key goes back to the
  * menu. In DEBUGGING builds MENU switches the
  * debugging aids on and off (Sean, 2026-11-27); kept with the settings (our byte 19). */
@@ -3127,6 +3216,7 @@ static void draw_about(void)
 	UI_PrintString(TR_ANY_KEY_BACK, 0, 118, COLOR_DIM, COLOR_BG, 1);
 #endif
 }
+#endif
 
 /* Restart into the boot ROM's USB download mode (the rescue mode), without the USB key. In every build, not only
  * debug ones (Sean, 2026-11-27). The AC695N's boot ROM
@@ -3696,7 +3786,11 @@ static void app_open(const AppDef_t *a)
 		return;
 	}
 	if (!s_app && !MODULES_HeadOf(a) && MODULES_RowOf(a, &r))
+#if UI_LANGUAGE == 9
+		UI_PrintPadded12(TR_OPENING, 2, 116, COLOR_INFO, COLOR_BG, 21);
+#else
 		UI_PrintPadded(TR_OPENING, 2, 118, COLOR_INFO, COLOR_BG, 21);
+#endif
 	if (!(a = app_ready(a)))
 		return;
 	if (cuts_phone(a)) {
@@ -4470,10 +4564,10 @@ static const char HELP_MAIN[] =
 	TR_1_STEP
 	"2  A/B\n"
 	TR_3_VFO_MR
-#if APP_FCOPY_ENABLE
-	TR_4_FCOPY
+#if APP_FCOPY_ENABLE || !APP_METER_ENABLE
+	TR_4_FCOPY                           /* on the shelf: key_fn prefers it over the meter */
 #else
-	TR_4_SIG_METER                       /* key_hold: the same choice */
+	TR_4_SIG_METER                       /* built in: the same choice key_fn makes */
 #endif
 	TR_5_SPECTRUM
 	TR_6_POWER
@@ -4551,7 +4645,7 @@ static void draw_help(void)
 		lines = HELP_MENU;
 		title = TR_MENU;
 	} else if (s_help_from == SCREEN_APP && s_app) {
-		title = s_app->name;
+		title = app_label(s_app);            /* the menu name: 频谱 / 频率复制, not the shelf's ASCII */
 		lines = s_app->help;
 		more = HELP_APP;
 	}
@@ -5046,6 +5140,10 @@ void APP_Init(void)
 	EXTFLASH_Init();
 	uint32_t xf_id = EXTFLASH_ReadId();
 	s_xf_ok = xf_id == EXTFLASH_ID;
+#if UI_LANGUAGE == 9
+	/* The Han glyphs are embedded in the image (ui/cjk_table.c): no external flash read, and no "FONT MISSING". */
+	bool font_ok = EXTFONT_Init();
+#endif
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
@@ -5090,6 +5188,10 @@ void APP_Init(void)
 		for (unsigned i = 0; i < 6; i++)
 			nf[sizeof nf - 7u + i] = "0123456789ABCDEF"[(xf_id >> (20 - 4 * i)) & 15u];
 		note(s_xf_ok ? m : nf, s_xf_ok ? COLOR_DIM : COLOR_TX);
+#if UI_LANGUAGE == 9
+		if (!font_ok)                     /* ASCII on purpose: the Han face is what is missing */
+			note("FONT MISSING", COLOR_TX);
+#endif
 		if (CRASH_Safe())                /* EXIT held, or restarted early twice in a row: nothing starts by itself */
 			note(safe_mode ? TR_SAFE_MODE_RX_TX_OFF : TR_SAFE_START, COLOR_TX);
 		else if (CRASH_Restarted())
@@ -6848,7 +6950,7 @@ void APP_Tick(void)
 		if (s_app && app_frozen() && !(s_redraw && !s_paused)) {
 			if (s_redraw && !s_asleep) {     /* back from the help page or sleep with the app left: a bar and nothing else */
 				ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-				UI_TitleBar(s_app->name, "");
+				UI_TitleBar(app_label(s_app), "");
 				s_redraw = false;
 			}
 		} else {
@@ -6857,7 +6959,7 @@ void APP_Tick(void)
 			if (s_home_ask && s_app) {
 				if (full) {
 					ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-					UI_TitleBar(s_app->name, "");
+					UI_TitleBar(app_label(s_app), "");
 					UI_PrintString(TR_SET_AS_HOME, 28, 48, COLOR_TEXT, COLOR_BG, 1);
 					UI_PrintString(TR_MENU_YES_EXIT_NO, 10, 80, COLOR_DIM, COLOR_BG, 1);
 				}

@@ -54,7 +54,12 @@ bool CHANNEL_Decode(const uint8_t rec[CHANNEL_SIZE], Channel_t *ch)
 	ch->step = ch->has_ext ? rec[17] >> 4 : 0;
 	ch->squelch = ch->has_ext ? rec[18] & 15u : 0;
 	for (i = 0; i < 12 && rec[20 + i] && rec[20 + i] != 0xFF; i++)
+#if UI_LANGUAGE == 9
+		/* bytes >= 0x80 stay as they are: a name may be UTF-8 (the zh build draws 4 Han in the 12 bytes) */
+		ch->name[i] = (char)(rec[20 + i] >= 0x20 && rec[20 + i] != 0x7Fu ? rec[20 + i] : '?');
+#else
 		ch->name[i] = (char)(rec[20 + i] >= 0x20 && rec[20 + i] < 0x7F ? rec[20 + i] : '?');
+#endif
 	while (i && ch->name[i - 1] == ' ')   /* CHIRP pads names with spaces: an all-space name is no name */
 		i--;
 	ch->name[i] = 0;
@@ -259,9 +264,29 @@ int CHANNEL_Rename(uint16_t n, const char *name)
 	Channel_t ch;
 	unsigned len = 0;
 	if (n >= CHANNEL_COUNT || !name) return -1;
+	/* Bytes >= 0x80 pass: a channel name may be UTF-8 (the zh build draws four Han in the twelve bytes; a name
+	 * written over the link or kept from CHIRP). The cap is a byte count, so a UTF-8 name is cut at a character
+	 * boundary by the caller; a stray lead or continuation byte is refused here. */
 	while (name[len]) {
+#if UI_LANGUAGE == 9
+		unsigned char c = (unsigned char)name[len];
+		if (len == CHANNEL_NAME_MAX || c < 32 || c == 0x7F) return -1;
+		if (c >= 0x80) {
+			unsigned n = 1;
+			if ((c & 0xE0) == 0xC0) n = 2;
+			else if ((c & 0xF0) == 0xE0) n = 3;
+			else if ((c & 0xF8) == 0xF0) n = 4;
+			else return -1;                  /* a continuation byte where a character should start */
+			for (unsigned k = 1; k < n; k++)
+				if (((unsigned char)name[len + k] & 0xC0) != 0x80) return -1;
+			len += n;
+			continue;
+		}
+		len++;
+#else
 		if (len == CHANNEL_NAME_MAX || name[len] < 32 || name[len] > 126) return -1;
 		len++;
+#endif
 	}
 	while (len && name[len - 1] == ' ') len--;
 	EXTFLASH_Read(32u * n, rec, 32);

@@ -560,6 +560,9 @@
 #ifndef TR_RADIO
 #define TR_RADIO "RADIO" /* max 8 */
 #endif
+#ifndef TR_HARDWARE
+#define TR_HARDWARE "HW" /* max 8 */
+#endif
 #ifndef TR_DEBUG
 #define TR_DEBUG "DEBUG" /* max 8 */
 #endif
@@ -1393,6 +1396,12 @@
 #endif
 #ifndef TR_SPECTRUM
 #define TR_SPECTRUM "SPECTRUM" /* max 11 */
+#endif
+#ifndef TR_APP_FCOPY
+#define TR_APP_FCOPY "FCOPY" /* max 11 */
+#endif
+#ifndef TR_APP_MISSING
+#define TR_APP_MISSING "APP NOT INSTALLED" /* max 21 */
 #endif
 #ifndef TR_PEAK
 #define TR_PEAK "PEAK " /* max 8 */

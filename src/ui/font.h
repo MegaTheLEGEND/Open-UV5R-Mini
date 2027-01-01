@@ -88,6 +88,61 @@ static inline unsigned char FONT_Next(const char **s)
 	return FONT_Fold((unsigned char)c);
 }
 
+#if UI_LANGUAGE == 9
+/* Width of one UTF-8 sequence in 6 px columns: ASCII/Latin/Cyrillic = 1, CJK and full-width = 2.
+ * Advances *s past the sequence. Used for centring, right alignment and padding; the draw path still
+ * uses FONT_Next for the single-byte scripts and the CJK branch in helper.c for Han characters. */
+static inline unsigned FONT_Columns(const char **s)
+{
+	const unsigned char *p = (const unsigned char *)*s;
+	unsigned c = *p++;
+	unsigned w = 1;
+
+	if (c >= 0xC2 && c <= 0xF4 && (*p & 0xC0) == 0x80) {
+		unsigned more = c >= 0xF0 ? 3u : c >= 0xE0 ? 2u : 1u;
+		unsigned cp;
+
+		if (more == 1u) {
+			cp = ((c & 0x1Fu) << 6) | (*p & 0x3Fu);
+		} else if (more == 2u) {
+			cp = ((c & 0x0Fu) << 12) | ((*p & 0x3Fu) << 6) | (p[1] & 0x3Fu);
+			p += 2;                      /* a three byte sequence: past both continuation bytes */
+		} else {
+			cp = ((c & 0x07u) << 18) | ((*p & 0x3Fu) << 12) | ((p[1] & 0x3Fu) << 6) | (p[2] & 0x3Fu);
+			p += 2;
+		}
+		/* CJK Unified Ideographs, CJK punctuation and full-width forms take two columns. */
+		if (cp >= 0x2E80u)
+			w = 2;
+	}
+	*s = (const char *)p;
+	return w;
+}
+
+/* How many 6 px columns a string occupies on the screen (CJK = 2). What to centre and pad by,
+ * in place of its length in bytes. For the built-in single-byte scripts this equals the character count. */
+static inline unsigned FONT_Length(const char *s)
+{
+	unsigned n = 0;
+
+	while (s && *s)
+		n += FONT_Columns(&s);
+	return n;
+}
+
+/* 1 if the string contains a CJK/full-width character (two columns), else 0. */
+static inline int FONT_HasCJK(const char *s)
+{
+	while (s && *s) {
+		const char *p = s;
+		if (FONT_Columns(&p) == 2)
+			return 1;
+		s = p;
+	}
+	return 0;
+}
+
+#else
 /* how many characters a string is on the screen: what to centre and pad by, in place of its length in bytes */
 static inline unsigned FONT_Length(const char *s)
 {
@@ -99,6 +154,8 @@ static inline unsigned FONT_Length(const char *s)
 	}
 	return n;
 }
+
+#endif
 
 /* of a folded character, its place in a table of 0x20..0x5F, 0xC0..0xDF, 0x0F..0x1F, 0x80..0x9F, then 0x01..0x03 */
 static inline unsigned FONT_Index(unsigned char c)

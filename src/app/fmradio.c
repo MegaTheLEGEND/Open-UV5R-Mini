@@ -123,19 +123,53 @@ static void freq_text(void)
 	*p = 0;
 }
 
+#if UI_LANGUAGE == 9
+static void say(const char *t, bool warn)
+{
+	s_f.bottom = t;                      /* a static hint: a UTF-8 Han is 3 bytes, so no copy into a 21 byte buffer */
+	s_f.bottom_warn = warn;
+	s_msg_ms = 2000;
+}
+#else
 static void say(const char *t, bool warn)
 {
 	copy(s_f.bottom, t, sizeof s_f.bottom);
 	s_f.bottom_warn = warn;
 	s_msg_ms = 2000;
 }
+#endif
 
+#if UI_LANGUAGE == 9
+static void hint(void)
+{
+	s_f.bottom = s_seek ? TR_SEARCHING : TR_FM_HINT;
+	s_f.bottom_warn = false;
+}
+#else
 static void hint(void)
 {
 	copy(s_f.bottom, s_seek ? TR_SEARCHING : TR_FM_HINT, sizeof s_f.bottom);
 	s_f.bottom_warn = false;
 }
+#endif
 
+#if UI_LANGUAGE == 9
+static void typed_text(void)
+{
+	static char s_typed[20];             /* "TUNE " and four digits and the cursor, at most */
+	char *p = s_typed;
+
+	copy(p, TR_TUNE, sizeof s_typed);
+	while (*p)
+		p++;
+	p = APPS_PutInt(p, (int)s_typed_v);
+	*p++ = '_';
+	*p = 0;
+	s_f.bottom = s_typed;
+	s_f.bottom_warn = true;
+	s_msg_ms = 0;
+}
+#else
 static void typed_text(void)
 {
 	char *p = s_f.bottom;
@@ -149,6 +183,7 @@ static void typed_text(void)
 	s_f.bottom_warn = true;
 	s_msg_ms = 0;
 }
+#endif
 
 /* the radio text window: 21 characters of it, scrolling when it is longer */
 static void rt_window(void)
@@ -468,8 +503,17 @@ static uint16_t mix(uint16_t c, unsigned q)   /* q / 3 of a color, on black */
 #if APP_FMTX_ENABLE                      /* no room for the large digits with transmit in: the font, three times its size */
 static void draw_freq(void)
 {
+#if UI_LANGUAGE == 9
+	/* the core font is 6 x 12 here, so twice its size is the 24 px the stock 6 x 8 face gets at three times:
+	 * three times would make the digits 36 px and they would sit on the dial */
+	ST7735S_FillRect(0, 30, FREQ_W, 26, COLOR_BG);
+	UI_PrintString(s_f.freq, (uint8_t)((FREQ_W - 12u * FONT_Length(s_f.freq)) / 2u + 2u), 32, COLOR_TEXT, COLOR_BG, 2);
+}
+#else
 	ST7735S_FillRect(0, 28, FREQ_W, 26, COLOR_BG);
 	UI_PrintString(s_f.freq, (uint8_t)((FREQ_W - 18u * FONT_Length(s_f.freq)) / 2u + 2u), 30, COLOR_TEXT, COLOR_BG, 3);
+}
+#endif
 }
 #else
 static void draw_freq(void)
@@ -525,6 +569,98 @@ static void draw_dial(void)
 	ST7735S_FillRect((uint8_t)dial_x(s_khz, lo, span), 58, 2, 11, COLOR_ACCENT);
 }
 
+#if UI_LANGUAGE == 9
+static uint8_t s_diag_pitch = 9;      /* 9 px for the ascii counters, 15 for two lines of 12 px Chinese */
+#endif
+
+#if UI_LANGUAGE == 9
+static void draw_main(bool full)
+{
+	bool diag = s_f.diag[0][0] || s_f.diag[1][0] || s_f.diag[2][0];
+	int now = pre_now();
+	uint8_t bars = (uint8_t)((s_f.level + 19u) / 20u), v[2] = { bars, s_f.vol };
+	uint16_t h;
+
+	if (full)
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+	/* route A adaptation: the fork's source only builds with APP_FMTX_ENABLE=1 here; APP_FMTX_ON() keeps
+	 * the stock default APP_FMTX_ENABLE=0 compiling (it folds to false). */
+	if (changed(P_TITLE, (uint16_t)(s_f.stereo | (APP_FMTX_ON() ? 2u : 0u)), full))
+		UI_TitleBar(TR_FM_RADIO, APP_FMTX_ON() ? TR_TRANSMIT : s_f.stereo ? TR_STEREO : "");  /* on air, not stereo */
+	if (changed(P_TOP, sum_of(1, v, sizeof v), full)) {
+		char b[24];
+		char *p = APPS_PutInt(put_str(b, "VOL "), s_f.vol);   /* no room for 音量: the bars need their half */
+		unsigned n = FONT_Length(b);
+
+		*p = 0;
+		for (unsigned i = 0; i < 5u; i++) {
+			uint8_t t = (uint8_t)(2u + 2u * i);       /* 2..10 px, sharing the 15..26 band with VOL on the right */
+			ST7735S_FillRect((uint8_t)(4u + 4u * i), (uint8_t)(26u - t), 3, t, i < bars ? COLOR_RX : COLOR_FAINT);
+		}
+		ST7735S_FillRect(64, 15, 64, 8, COLOR_BG);
+		UI_PrintString(b, (uint8_t)(125u - 6u * n), 15, COLOR_DIM, COLOR_BG, 1);
+	}
+	if (changed(P_FREQ, sum_str(1, s_f.freq), full)) {
+		draw_freq();
+		if (full)
+			UI_PrintString("MHZ", 107, 44, COLOR_DIM, COLOR_BG, 1);
+	}
+	h = sum_of(1, &s_khz, sizeof s_khz);
+	for (unsigned i = 0; i < PRESETS; i++)
+		h = sum_of(h, &s_pre[i], 2);
+	if (changed(P_DIAL, h, full))
+		draw_dial();
+	if (diag) {
+		h = 7;
+		for (unsigned i = 0; i < 3u; i++)
+			h = sum_str((uint16_t)(h + 1u), s_f.diag[i]);
+		if (changed(P_NAME, h, full)) {
+			uint8_t pitch = s_diag_pitch;
+
+			ST7735S_FillRect(0, 74, LCD_WIDTH, (uint8_t)(pitch * 3u <= 25u ? 25u : 27u), COLOR_BG);
+			for (unsigned i = 0; i < 3u; i++)
+				UI_PrintPadded(s_f.diag[i], 2, (uint8_t)(73u + pitch * i), COLOR_DIM, COLOR_BG, 21);
+		}
+		s_shown[P_TEXT] = 0;
+	} else {
+		if (changed(P_NAME, sum_str(1, s_f.ps), full)) {
+			unsigned n = FONT_Length(s_f.ps), a = 0;
+
+			while (n && s_f.ps[n - 1u] == ' ')
+				n--;
+			while (a < n && s_f.ps[a] == ' ')
+				a++;
+			ST7735S_FillRect(0, 73, LCD_WIDTH, 17, COLOR_BG);
+			if (a < n) {
+				char t[9];
+				copy(t, s_f.ps + a, n - a + 1u);
+				UI_PrintString(t, (uint8_t)(64u - 6u * (n - a)), 74, COLOR_TEXT, COLOR_BG, 2);
+			}
+		}
+		const char *rt = AUDIO_On() ? TR_RDS_PAUSED : s_f.rt;   /* Listen stops the decoder: say so */
+		if (changed(P_TEXT, sum_str(1, rt), full)) {
+			unsigned n = FONT_Length(rt);
+			if (n < 21u)                     /* a short text in the middle, a long one from edge to edge */
+				ST7735S_FillRect(0, 91, LCD_WIDTH, 8, COLOR_BG);
+			UI_PrintString(rt, (uint8_t)(64u - 3u * n), 91, COLOR_INFO, COLOR_BG, 1);
+		}
+	}
+	h = (uint16_t)(now + 2);
+	for (unsigned i = 0; i < PRESETS; i++)
+		h = (uint16_t)(h * 3u + (pre_khz(i) != 0));
+	if (changed(P_PRE, h, full))
+		for (unsigned i = 0; i < PRESETS; i++) {
+			bool on = (int)i == now, has = pre_khz(i) != 0;
+			uint16_t bg = on ? COLOR_ACCENT : has ? COLOR_FAINT : COLOR_BG;
+			char c[2] = { (char)('1' + i), 0 };
+
+			ST7735S_FillRect((uint8_t)(1u + 14u * i), 102, 13, 12, bg);
+			UI_PrintString(c, (uint8_t)(5u + 14u * i), 102, has ? COLOR_TEXT : COLOR_FAINT, bg, 1);
+		}
+	if (changed(P_BOTTOM, sum_str((uint16_t)(1u + s_f.bottom_warn), s_f.bottom), full))
+		UI_PrintPadded(s_f.bottom, 2, 116, s_f.bottom_warn ? COLOR_WARN : COLOR_DIM, COLOR_BG, 21);
+}
+#else
 static void draw_main(bool full)
 {
 	bool diag = s_f.diag[0][0] || s_f.diag[1][0] || s_f.diag[2][0];
@@ -607,7 +743,88 @@ static void draw_main(bool full)
 	if (changed(P_BOTTOM, sum_str((uint16_t)(1u + s_f.bottom_warn), s_f.bottom), full))
 		UI_PrintPadded(s_f.bottom, 2, 118, s_f.bottom_warn ? COLOR_WARN : COLOR_DIM, COLOR_BG, 21);
 }
+#endif
 
+#if UI_LANGUAGE == 9
+static void draw_list(bool full)
+{
+	int now = pre_now();
+	unsigned top = s_sel > 7u ? (unsigned)(s_sel - 7u) : 0u;
+	static uint32_t s_sig;                   /* what the list last showed: a tick that changes nothing
+	                                          * must not repaint, or the page flickers once a second */
+	uint32_t sig = (uint32_t)top | (uint32_t)s_sel << 4 | (uint32_t)(now + 1) << 8;
+
+	sig ^= s_khz * 2654435761u;
+	sig ^= (s_del ? 1u : 0u) << 20 ^ (s_msg_ms ? 1u : 0u) << 21;
+	for (unsigned i = 0; i < PRESETS; i++) {
+		for (unsigned c = 0; c < sizeof s_pre[i].name && s_pre[i].name[c]; c++)
+			sig = sig * 31u + (uint32_t)(uint8_t)s_pre[i].name[c];
+		sig = sig * 31u + (uint32_t)pre_khz(i);
+	}
+	if (!full && sig == s_sig)
+		return;
+	s_sig = sig;
+
+	if (full)
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+	UI_TitleBar(TR_PRESETS, s_f.freq);       /* fills its own 14 px bar */
+	for (unsigned r = 0; r < 8u; r++) {
+		unsigned i = top + r;
+		uint16_t bg;
+		uint8_t y = (uint8_t)(14u + 12u * r);   /* row 13 stays empty, as under the app list's title */
+		char t[16];
+
+		if (i >= PRESETS)
+			break;
+		bg = (int)i == s_sel ? COLOR_ACCENT : COLOR_BG;
+		ST7735S_FillRect(0, y, LCD_WIDTH, 12, bg);
+		t[0] = (char)('1' + i);
+		t[1] = 0;
+#if UI_LANGUAGE == 9               /* same 12 px face, but the station name is padded so a short one
+                                          * wipes the longer one it replaces */
+		UI_PrintString(t, 4, y, (int)i == s_sel ? COLOR_TEXT : COLOR_DIM, bg, 1);
+		if (!pre_khz(i)) {
+			UI_PrintString("-", 20, y, (int)i == s_sel ? COLOR_TEXT : COLOR_FAINT, bg, 1);
+			ST7735S_FillRect(118, (uint8_t)(y + 4u), 5, 5, bg);
+			continue;
+		}
+		put_mhz(t, pre_khz(i) / 100u);
+		UI_PrintString(t, (uint8_t)(48u - 6u * FONT_Length(t)), y, COLOR_TEXT, bg, 1);
+		copy(t, s_pre[i].name, sizeof s_pre[i].name + 1u);
+		UI_PrintPadded(t, 58, y, (int)i == s_sel ? COLOR_TEXT : COLOR_INFO, bg, 10);
+		if ((int)i == now)
+			ST7735S_FillRect(118, (uint8_t)(y + 4u), 5, 5, COLOR_RX);
+		else
+			ST7735S_FillRect(118, (uint8_t)(y + 4u), 5, 5, bg);
+#else
+		UI_PrintString(t, 4, y, (int)i == s_sel ? COLOR_TEXT : COLOR_DIM, bg, 1);
+		if (!pre_khz(i)) {
+			UI_PrintString("-", 18, y, (int)i == s_sel ? COLOR_TEXT : COLOR_FAINT, bg, 1);
+			continue;
+		}
+		put_mhz(t, pre_khz(i) / 100u);
+		UI_PrintString(t, (uint8_t)(48u - 6u * FONT_Length(t)), y, COLOR_TEXT, bg, 1);
+		copy(t, s_pre[i].name, sizeof s_pre[i].name + 1u);
+		UI_PrintString(t, 58, y, (int)i == s_sel ? COLOR_TEXT : COLOR_INFO, bg, 1);
+		if ((int)i == now)
+			ST7735S_FillRect(118, (uint8_t)(y + 4u), 5, 5, COLOR_RX);
+		else
+			ST7735S_FillRect(118, (uint8_t)(y + 4u), 5, 5, bg);
+#endif
+	}
+	{
+		bool msg = s_msg_ms != 0;
+		const char *t = s_del ? TR_PRESET_CLEAR : msg ? s_f.bottom : pre_khz(s_sel) ? TR_PRESET_KEYS : TR_PRESET_EMPTY;
+		bool warn = s_del || (msg && s_f.bottom_warn);
+
+#if UI_LANGUAGE == 9
+		UI_PrintPadded(t, 2, 114, warn ? COLOR_WARN : COLOR_DIM, COLOR_BG, 21);
+#else
+		UI_PrintPadded(t, 2, 111, warn ? COLOR_WARN : COLOR_DIM, COLOR_BG, 21);
+#endif
+	}
+}
+#else
 static void draw_list(bool full)
 {
 	int now = pre_now();
@@ -650,6 +867,7 @@ static void draw_list(bool full)
 			UI_PrintPadded(t, 2, 118, warn ? COLOR_WARN : COLOR_DIM, COLOR_BG, 21);
 	}
 }
+#endif
 
 static void draw(bool full)
 {
@@ -749,15 +967,25 @@ static void pre_key(KEY_Code_t k, int d)     /* a key in the list of presets */
 	draw(all);
 }
 
+#if UI_LANGUAGE == 9
+static void diag(void) { s_diag_pitch = 9; FMDIAG_Live(s_f.diag); }
+
+static void last_try(void) { s_diag_pitch = 9; FMDIAG_Last(s_f.diag); }
+#else
 static void diag(void) { FMDIAG_Live(s_f.diag); }
 
 static void last_try(void) { FMDIAG_Last(s_f.diag); }
+#endif
 
 static void start(uint32_t mode)
 {
 	s_mode = mode;
 	s_started = true;
+#if UI_LANGUAGE == 9
+	s_f.bottom = TR_STARTING;
+#else
 	copy(s_f.bottom, TR_STARTING, sizeof s_f.bottom);
+#endif
 	draw(false);
 	FMRX_SetVolume(s_vol);
 	s_ok = FMDIAG_Open(s_khz, mode);
@@ -765,7 +993,11 @@ static void start(uint32_t mode)
 	if (!s_ok)
 		say(FMRX_TooFast() ? TR_FM_CLOCK_WRONG_OFF : TR_FM_DID_NOT_START, true);
 	else if (!(mode & FMRX_RX))
+#if UI_LANGUAGE == 9
+		s_f.bottom = TR_1KHZ_TONE_VOL_F_UP;
+#else
 		copy(s_f.bottom, TR_1KHZ_TONE_VOL_F_UP, sizeof s_f.bottom);
+#endif
 	else
 		hint();
 	draw(false);
@@ -825,6 +1057,28 @@ static void morse_tick(void)
 	s_mo_ms = (uint16_t)((dash ? 3u : 1u) * DOT_MS);
 }
 
+#if UI_LANGUAGE == 9
+static void tx_text(void)
+{
+	static const char *const WHAT[] = { TR_CARRIER, TR_1KHZ_TONE, TR_MORSE_ID };
+	char *p = s_f.diag[0];
+	p = APPS_PutInt((char *)copy_to(p, TR_ON_AIR_PWR), s_tx_pwr);
+	*p = 0;
+	/* A Chinese line is 12 px tall, so three of them cannot sit 9 px apart in the 74..101 band: the mode, the rate
+	 * and the time on air share the second line, and the third one stays empty. */
+	p = (char *)copy_to(s_f.diag[1], WHAT[s_tx_what]);
+	*p++ = ' ';
+	p = APPS_PutInt(p, (int)FMTX_RateHz());
+	*p++ = 'T';
+	p = APPS_PutInt(p, s_tx_s);
+	*p = 0;
+	s_f.diag[2][0] = 0;
+	s_diag_pitch = 15;
+	copy(s_f.bottom, TR_0_RX_SOUND_PWR, sizeof s_f.bottom);
+	s_f.bottom_warn = true;
+	s_f.ps[0] = s_f.rt[0] = 0;
+}
+#else
 static void tx_text(void)
 {
 	static const char *const WHAT[] = { TR_CARRIER, TR_1KHZ_TONE, TR_MORSE_ID };
@@ -841,6 +1095,7 @@ static void tx_text(void)
 	s_f.bottom_warn = true;
 	s_f.ps[0] = s_f.rt[0] = 0;
 }
+#endif
 
 static void tx_on(bool on)
 {
@@ -905,7 +1160,11 @@ static void enter(void)
 	pre_load();
 	freq_text();
 	last_try();
+#if UI_LANGUAGE == 9
+	s_f.bottom = TR_STARTING;
+#else
 	copy(s_f.bottom, TR_STARTING, sizeof s_f.bottom);
+#endif
 	s_f.bottom_warn = true;
 	draw(true);
 	RADIO_ProbeBegin();                  /* the BK4819 quiet: no squelch, no audio */
@@ -1141,5 +1400,9 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
+#if UI_LANGUAGE == 9
+const AppDef_t APP_FM = { "FM广播", enter, key, tick, leave, false, false, TR_UP_DN_TUNE_0_9_FREQUENCY_SEE TR_FM_HELP_PRESETS APP_FMTX_HELP TR_F_DN_VOLUME_F_UP_VOLUME_A_B, 0 };
+#else
 const AppDef_t APP_FM = { "FM RADIO", enter, key, tick, leave, false, false, TR_UP_DN_TUNE_0_9_FREQUENCY_SEE TR_FM_HELP_PRESETS APP_FMTX_HELP TR_F_DN_VOLUME_F_UP_VOLUME_A_B, 0 };
+#endif
 #endif

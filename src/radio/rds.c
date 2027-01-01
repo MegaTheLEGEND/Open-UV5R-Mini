@@ -535,7 +535,20 @@ const char *RDS_PtyName(uint8_t pty)
 		"R&B", "SOFT R&B", "LANGUAGE", "REL MUSC", "REL TALK", "PERSNLTY", "PUBLIC", "COLLEGE",
 		"SPANISH", "SPAN MUS", "HIP HOP", "PTY 27", "PTY 28", "WEATHER", "TEST", "ALERT",
 	};
+#if UI_LANGUAGE == 9
+	/* Simplified Chinese build: same 32 RBDS programme types, 4 CJK glyphs (8 columns) each, so
+	   "PTY n " + name still fits the 21-column line. English table stays for every other language. */
+	static const char *const Z[32] = {
+		"无", "新闻", "资讯", "体育", "谈话", "摇滚", "古典摇滚", "成人流行",
+		"轻摇滚", "热门40", "乡村", "老歌", "轻音乐", "怀旧", "爵士", "古典",
+		"节奏蓝调", "轻蓝调", "语言", "宗教乐", "宗教谈", "个性", "公共", "校园",
+		"西语", "西语乐", "嘻哈", "类型27", "类型28", "天气", "测试", "警报",
+	};
+	(void)N;
+	return Z[pty & 31u];
+#else
 	return N[pty & 31u];
+#endif
 }
 
 /* US PI codes: 4096-21671 are K calls, 21672-39247 W calls (NRSC-4-B annex D), base 26 */

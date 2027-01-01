@@ -58,3 +58,42 @@ const char *VERSION_Radio(void)
 		base = APP_LEN_ENTRY == APP_LEN_NRF_V026 ? 1u : 0u;
 	return line[base][hardware()];
 }
+
+#if UI_LANGUAGE == 9
+static unsigned radio_base(void)          /* which stock radio this one is: 0..3 into the table below */
+{
+	if (gVariantKind == SYS_KIND_NRFB)
+		return APP_LEN_ENTRY == APP_LEN_NRFB_V005 ? 3u : 2u;
+	return APP_LEN_ENTRY == APP_LEN_NRF_V026 ? 1u : 0u;
+}
+
+/* ABOUT shows the radio's stock base and the hardware on rows of their own, so each fits its column. */
+const char *VERSION_RadioBase(void)
+{
+	static const char *const line[4] = { "NRF V0.27", "NRF V0.26", "NRFB V0.04", "NRFB V0.05" };
+	return line[radio_base()];
+}
+
+const char *VERSION_Hardware(void)
+{
+	static const char *const hw[3] = { "?", "V1.7", "V1.0" };   /* "?" : the factory record says neither */
+	return hw[hardware()];
+}
+
+/* "v1.0.26-192-g3be686e-dirty-c2fabf7f8" -> "3be686e": the commit alone, for the row that has no space for the rest. */
+const char *VERSION_Commit(void)
+{
+	static char b[16];
+	const char *s = FW_BUILD;
+	unsigned i = 0;
+
+	while (*s && !(s[0] == '-' && s[1] == 'g'))
+		s++;
+	if (!*s || !s[2])
+		return "";                        /* a build without git: FW_BUILD is "dev" */
+	for (s += 2; s[i] && s[i] != '-' && i + 1u < sizeof b; i++)
+		b[i] = s[i];
+	b[i] = 0;
+	return b;
+}
+#endif

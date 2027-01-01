@@ -17,12 +17,32 @@ def stored(x):
     return len(x.encode()) - sum('\u0400' <= c <= '\u04ff' for c in x)   # Cyrillic is one byte in the build
 
 
+# The zh build draws its Han characters from the 12 x 12 table in src/ui/cjk_table.c (gCjkCp), and a Han
+# character is two six-px columns wide (docs/LANGUAGES.md): column widths and glyphs for zh.h come from there.
+def han_table():
+    p = os.path.join(os.path.dirname(LANG), 'ui', 'cjk_table.c')
+    with open(p, encoding='utf-8') as f:
+        body = re.search(r'gCjkCp\[[^\]]*\]\s*=\s*\{(.*?)\};', f.read(), re.S).group(1)
+    return {int(x, 16) for x in re.findall(r'0x[0-9a-fA-F]+', body)}
+
+HAN = han_table()
+
+def cols(x):
+    return sum(2 if ord(c) >= 0x2e80 else 1 for c in x)
+
+def drawn_ok(c, zh):
+    return (' ' <= c <= '_' or 'a' <= c <= 'z' or '\xc0' <= c <= '\xff' or '\u0410' <= c <= '\u042f'
+            or c in 'ĄĆĘŁŃŚŹŻąćęłńśźżČĎĚŇŘŠŤŮŽčďěňřšťůžĞİŞ'
+            or (zh and ord(c) in HAN))
+
 english = {k: int(n) for k, _, n in words('en.h')}
 fails = 0
 for name in sorted(f for f in os.listdir(LANG) if f not in ('en.h', 'lang.h', 'ru.h')):
+    zh = name == 'zh.h'
     for key, text, _ in words(name):
-        drawn = all(' ' <= c <= '_' or 'a' <= c <= 'z' or '\xc0' <= c <= '\xff' or '\u0410' <= c <= '\u042f' or c in 'ĄĆĘŁŃŚŹŻąćęłńśźżČĎĚŇŘŠŤŮŽčďěňřšťůžĞİŞ' for c in text.replace('\\n', ''))
-        why = ('en.h has no such word' if key not in english else 'too long' if max(map(len, text.split('\\n'))) > english[key]
+        drawn = all(drawn_ok(c, zh) for c in text.replace('\\n', ''))
+        width = cols if zh else len
+        why = ('en.h has no such word' if key not in english else 'too long' if max(width(x) for x in text.split('\\n')) > english[key]
                else 'too many bytes for a line buffer' if max(stored(x) for x in text.split('\\n')) > 21
                else 'the fonts cannot draw it' if not drawn else None)
         if why:

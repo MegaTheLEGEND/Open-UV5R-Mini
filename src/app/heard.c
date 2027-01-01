@@ -9,11 +9,18 @@
 #include "app/keys.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
+#if UI_LANGUAGE == 9
+#include "ui/screen_apps.h"
+#endif
 #include "ui/status.h"
 #include "ui/theme.h"
 
-static uint8_t  s_sel, s_top;             /* the chosen one, and the first on the screen */
+static uint8_t  s_sel, s_top;           /* the chosen one, and the first on the screen */
+#if UI_LANGUAGE == 9
+#define ROWS UI_HEARD_ROWS
+#else
 #define ROWS HEARD_MAX
+#endif
 static uint16_t s_ms;
 
 static void span(char **o, uint32_t s)   /* "45S", "12M", "3H" */
@@ -22,6 +29,47 @@ static void span(char **o, uint32_t s)   /* "45S", "12M", "3H" */
 	*(*o)++ = s < 100u ? 'S' : s < 6000u ? 'M' : 'H';
 }
 
+#if UI_LANGUAGE == 9
+static UiHeard_t s_h;
+#endif
+
+#if UI_LANGUAGE == 9
+static void draw(bool full)
+{
+	Reception_t h;
+
+	/* newest first: "A CH-005  12S   3M AGO" (21 columns at most, the core draws it at 12 px);
+	 * the window follows s_top, as the list holds more than one screen */
+	for (int row = 0; row < UI_HEARD_ROWS; row++) {
+		int i = s_top + row;
+		char *o = s_h.row[row];
+
+		if (!APP_Heard(i, &h)) {
+			*o = 0;
+			continue;
+		}
+		*o++ = h.side ? 'B' : 'A';
+		*o++ = ' ';
+		if (h.ch >= 0) {
+			*o++ = 'C';
+			*o++ = 'H';
+			*o++ = '-';
+			UI_FormatDec(o, (uint32_t)h.ch + 1u, 3);
+			o += 3;
+		} else
+			o = APPS_FormatMhz(o, h.freq);
+		*o++ = ' ';
+		span(&o, h.len_ms / 1000u);
+		while (o < s_h.row[i] + 14)
+			*o++ = ' ';
+		span(&o, (gAppsUptimeMs - h.end) / 1000u);
+		*o = 0;
+	}
+	s_h.sel = s_sel;
+	s_h.top = s_top;
+	UI_HeardDraw(&s_h, full);
+}
+#else
 static void draw(bool full)
 {
 	char b[22], *o;
@@ -62,6 +110,7 @@ static void draw(bool full)
 	}
 	UI_PrintPadded(TR_WHERE_HOW_LONG_AGO, 2, 106, COLOR_DIM, COLOR_BG, 21);
 }
+#endif
 
 static void enter(void)
 {

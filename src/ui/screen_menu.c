@@ -9,12 +9,21 @@
 /* Where the parts of the panel are. ui/screen_menu.h has the layout itself.
  * The screen is not cleared before it is drawn, so between them these parts have to cover every row of the panel.
  * tests/ui_preview.c checks that. */
+#if UI_LANGUAGE == 9
+#define MENU_ROW_Y(r)  (14 + 14 * (r))     /* the top of row r's band: 14 rows, the 12 px text one row in */
+#define MENU_ROW_H     14                  /* the band: 1 row of air, the 12 px text, 1 row of air */
+#define MENU_TEXT_DY   1                   /* where the text starts inside the band */
+#define MENU_RULE_Y    98                  /* the line under the list */
+#define MENU_VALUE_Y   99                  /* the value, with the note's line under it (29 rows) */
+#define MENU_VALUE_H   29                  /* down to the bottom of the panel */
+#else
 #define MENU_ROW_Y(r)  (15 + 12 * (r))     /* the y of row r's text */
 #define MENU_ROW_H     11                  /* a row's background: 2 rows above its text and 1 below */
 #define MENU_GAP_Y(r)  (MENU_ROW_Y(r) + 9) /* the 1-pixel gap under row r: 24, 36, ... */
 #define MENU_RULE_Y    98                  /* the line under the list */
 #define MENU_VALUE_Y   99                  /* the value, with the note's line under it */
 #define MENU_VALUE_H   29                  /* down to the bottom of the panel */
+#endif
 
 /* A 32-bit hash of a text, to tell whether what the app asks for is still what was drawn. hash_add goes on from a hash
  * already begun, which is how two texts are made into one hash.
@@ -45,6 +54,115 @@ uint8_t UI_MenuTop(uint8_t sel)
 	return sel < UI_MENU_ROWS ? 0 : (uint8_t)(sel - UI_MENU_ROWS + 1);
 }
 
+#if UI_LANGUAGE == 9
+void UI_MenuDraw(const UiMenu_t *m, bool full)
+{
+	const char *title = m->title ? m->title : "MENU", *value = m->value ? m->value : "", *note = m->note ? m->note : "";
+	uint8_t flags = (uint8_t)((m->warn ? F_WARN : 0u) | (m->edit ? F_EDIT : 0u) | (m->corner_warn ? F_CORNER_WARN : 0u));
+	/* The value line is one part of the panel: the value, and the note under it, so both are hashed together. On the
+	 * APPS page every row's value is the word OPEN and the note is that app's version, so the selection can move while
+	 * the value stays the same (2026-12-05). */
+	uint32_t vhash = hash_add(hash(value), note), chash = hash(m->corner);
+	bool all, value_again, corner_again;
+	char n[4];
+
+	all = full || !s_menu_drawn.ok;        /* nothing has been drawn yet: draw everything */
+	value_again = all || vhash != s_menu_drawn.value || (flags & F_VALUE) != (s_menu_drawn.flags & F_VALUE)
+	              || m->cursor != s_menu_drawn.cursor;
+	corner_again = all || chash != s_menu_drawn.corner
+	               || (flags & F_CORNER_WARN) != (s_menu_drawn.flags & F_CORNER_WARN);
+
+	if (all) {
+		/* The screen is not cleared first: the bar, the seven rows with their gaps, the rule and the value area between
+		 * them cover every row of the panel (0-10 the bar, 11-12 under it, 13-95 the rows and their gaps, 96-97 above
+		 * the rule, 99-127 the value), so a new page is drawn over the old one. Clearing first made the screen flicker
+		 * (2026-12-05). */
+		UI_TitleBar(title, 0);                                               /* the bar ends where row 0 starts */
+		ST7735S_FillRect(0, (uint8_t)MENU_RULE_Y, 128, 1, COLOR_DIM);
+	}
+	if (corner_again)
+		UI_TitleRight(m->corner, m->corner_warn ? COLOR_WARN : COLOR_DIM);
+
+	if (all || m->top != s_menu_drawn.top || m->sel != s_menu_drawn.sel) {
+		for (int r = 0; r < UI_MENU_ROWS; r++) {
+			uint8_t y = (uint8_t)MENU_ROW_Y(r);
+			bool sel = m->top + r == m->sel;
+			uint16_t bg = sel ? COLOR_ACCENT : COLOR_BG;
+
+			if (!all && m->top == s_menu_drawn.top && !sel && s_menu_drawn.top + r != s_menu_drawn.sel)
+				continue;                  /* not a row that changed: neither the one selected now nor the one before */
+			ST7735S_FillRect(0, y, 128, MENU_ROW_H, bg);                     /* the row's 14 rows: 1 air, 12 text, 1 air */
+			y = (uint8_t)(y + MENU_TEXT_DY);
+			if (m->top + r >= m->count)
+				continue;                  /* past the last item: only its background, so the rows of a longer page before it are cleared */
+			/* One 12 px band per row: Han cells 12 wide, ASCII and punctuation 6 wide, same baseline. */
+			if (m->num[r])
+				UI_PrintString12(UI_FormatDec(n, m->num[r], 2), 3, y,
+				                 sel ? COLOR_TEXT : m->hidden[r] ? COLOR_WARN : COLOR_DIM, bg);
+			UI_PrintString12(m->name[r] ? m->name[r] : "", m->num[r] ? 22 : 6, y,
+			                 COLOR_TEXT, bg);   /* no number: from the left */
+			if (m->right[r])
+				UI_PrintString12(m->right[r], (uint8_t)(125 - 6 * FONT_Length(m->right[r])), y,
+				                 sel ? COLOR_TEXT : COLOR_DIM, bg);
+		}
+	}
+
+	/* The value of the selected row, large if it fits, and the note under it */
+	if (value_again) {
+		unsigned len = FONT_Length(value);
+		uint16_t fg = m->warn ? COLOR_TX : m->edit ? COLOR_RX : COLOR_WARN;
+		/* The value band is rows 99..127 (MENU_VALUE_Y 99, 29 rows). With a note the value owns 99..115 and the
+		 * note 116..127. Every value is centred on its ink, not on its cells: a "1" inks only the last four
+		 * columns of its cell and a space has none, and centring the cells left the big numbers off centre. */
+		bool note_on = *note != 0;
+		uint8_t left, ink;
+
+		ST7735S_FillRect(0, (uint8_t)MENU_VALUE_Y, 128, MENU_VALUE_H, COLOR_BG);   /* everything below the rule */
+		/* A CJK value stays at scale 1: a doubled Han glyph is 24 px tall and does not fit the value band,
+		 * and the scale-2 cursor offsets assume one 12 px cell per column. A plain value is the same 6 x 12
+		 * face as everything else, doubled (ui/helper.c), not the 5 x 7 one: the 5 x 7 digits were the last
+		 * text on the screen still in another typeface. */
+		if (len <= 10 && !FONT_HasCJK(value) && !note_on) {
+			UI_InkExtent(value, 2, &left, &ink);              /* 16 ink rows, as tall as the band allows */
+			uint8_t y = 102, x = (uint8_t)(ink < 128 ? (128 - ink) / 2 : 0);   /* ink 106..121 */
+
+			if (x > left)
+				x = (uint8_t)(x - left);
+			else
+				x = 0;
+			UI_PrintString12S(value, x, y, fg, COLOR_BG, 2);
+			if (m->cursor >= 0)                                     /* under the last ink row, inside the band */
+				ST7735S_FillRect((uint8_t)(x + 12 * m->cursor), 124, 10, 2, COLOR_TEXT);
+		} else {
+			UI_InkExtent(value, 1, &left, &ink);
+			uint8_t y = (uint8_t)(note_on ? 101 : 107), x = (uint8_t)(ink < 128 ? (128 - ink) / 2 : 0);
+
+			if (x > left)
+				x = (uint8_t)(x - left);
+			else
+				x = 0;
+			UI_PrintString12(value, x, y, fg, COLOR_BG);
+			if (m->cursor >= 0)
+				ST7735S_FillRect((uint8_t)(x + 6 * m->cursor), (uint8_t)(y + 12), 5, 1, COLOR_TEXT);
+		}
+		if (note_on) {
+			UI_InkExtent(note, 1, &left, &ink);
+			uint8_t x = (uint8_t)(ink < 128 ? (128 - ink) / 2 : 0);
+
+			UI_PrintString12(note, (uint8_t)(x > left ? x - left : 0), 116,
+			                 m->note_hi ? COLOR_WARN : COLOR_DIM, COLOR_BG);
+		}
+	}
+
+	s_menu_drawn.ok = true;
+	s_menu_drawn.value = vhash;
+	s_menu_drawn.corner = chash;
+	s_menu_drawn.top = m->top;
+	s_menu_drawn.sel = m->sel;
+	s_menu_drawn.flags = flags;
+	s_menu_drawn.cursor = m->cursor;
+}
+#else
 void UI_MenuDraw(const UiMenu_t *m, bool full)
 {
 	const char *title = m->title ? m->title : "MENU", *value = m->value ? m->value : "", *note = m->note ? m->note : "";
@@ -130,3 +248,4 @@ void UI_MenuDraw(const UiMenu_t *m, bool full)
 	s_menu_drawn.flags = flags;
 	s_menu_drawn.cursor = m->cursor;
 }
+#endif
