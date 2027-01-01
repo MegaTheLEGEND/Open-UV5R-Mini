@@ -271,6 +271,7 @@ check:
 	$(PYTHON) tools/mklang.py --check
 	$(PYTHON) tests/latin_host.py
 	$(PYTHON) tests/lang_host.py
+	$(PYTHON) tools/gen_cjkfont.py --check
 	$(PYTHON) tests/battery_full_host.py
 	$(PYTHON) tests/vox_host.py
 	$(PYTHON) tests/pttlatch_host.py
@@ -323,6 +324,7 @@ check:
 	node tests/issues_host.mjs
 	node tests/installs_host.mjs
 	node tests/fontpack_host.mjs
+	node tests/zhpack_host.mjs
 	node tests/webpage_open_host.mjs
 	$(PYTHON) tests/fontpack_c_host.py
 	$(PYTHON) tests/pin_host.py

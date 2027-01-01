@@ -4,6 +4,7 @@ import { crc32 } from './patch.js';
 import { appById } from './appinfo.js';
 import { inSlot } from './updater.js';
 import { t } from './i18n.js';
+import { ZH_PACK } from './zhpack.js';
 
 export async function loadMarket(base) {
   const r = await fetch(base + 'market/index.json', { cache: 'no-cache' });
@@ -37,6 +38,7 @@ export function shelf(version, have, sameBuild = false) {
   }
   for (const m of have?.all || []) {
     if (out.some(x => x.mod === m)) continue;
+    if (m.ext && m.id === ZH_PACK.id && m.name === ZH_PACK.name) continue;   // the Chinese font pack: apps.js has its own row
     const info = appById(m.id) || { id: m.id, title: m.name, cat: 'Other', text: '', img: null };
     out.push({ ...info, id: m.ext ? 'x:' + m.id : m.id, name: m.name, title: m.ext ? m.name : info.title, app: { id: m.id, size: m.size }, mod: m, state: 'unknown' });
   }

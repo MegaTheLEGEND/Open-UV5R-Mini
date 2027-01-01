@@ -8,6 +8,7 @@ import { prefetchToolchain } from './lib/build.js';
 import { cfgCode, cfgSwitches } from './lib/cfg.js';
 import { remember, recall } from './lib/buildcache.js';
 import { loadMarket, fetchApp, shelf } from './lib/market.js';
+import { ZH_PACK, loadZhPack } from './lib/zhpack.js';
 import { roomOf, verText, systemOf, sectorSum, headOf, modulesOf } from './lib/patch.js';
 import { loadOurs, newerOurs, ourRows, withSource, entry, fetchOurs, shelfVersion, CATS } from './lib/ours.js';
 import { buildOwn, withApp } from './lib/ownbuild.js';
@@ -106,9 +107,20 @@ const split = v => 'src/module/map.h' in v.files;
 const here = () => (index && have && commitOf(index, have.build)) || null;
 const firmwareOf = () => { const c = here(); return have ? index.releases.find(r => r.sha === c?.sha)?.tag || have.build : ''; };
 const commit = sha => index?.commits.find(c => c.sha === sha) || null;
+// The Chinese font pack (lib/zhpack.js): an app of the external flash the menu hides, so it has a row of its own here
+// when a radio is connected; it is installed and deleted as any other app (getApps, applyNow, actions)
+function zhRow() {
+  if (!have) return null;
+  const mod = have.ext.find(m => m.id === ZH_PACK.id && m.name === ZH_PACK.name) || null;
+  return { id: 'zh-font', zh: true, ours: true, name: ZH_PACK.name, title: t('Chinese language pack'), cat: 'Other',
+    text: t('Chinese on the radio\'s screen: menus, messages and channel names, in 12-pixel characters. It is kept in the external flash, not in the system image, so the system stays small. The radio needs a build made with Simplified Chinese (Screen language); without this pack that build shows English.'),
+    pic: null, author: null, app: { id: ZH_PACK.id, size: ZH_PACK.size, ver: ZH_PACK.ver }, mod, state: mod ? 'installed' : 'available' };
+}
 function apps() {
   const h = here(), v = version && commit(version.sha);
   const std = shelf(version, have, !!(h && v && h.time >= v.time));
+  const zh = zhRow();
+  if (zh) std.push(zh);
   // some of ours are a part of older versions: those count while the radio has no room for apps in the external flash
   const here_ = have ? !!have.shelf : !!shelfVersion(market, null), mine = ourRows(ours, market, have).filter(o => !o.hidden || o.mod || SHOW_MODS)
     .map(o => withSource(o, others(o.name), chosenSource(o.name), kept('uv5r-from')[o.name]));
@@ -124,6 +136,7 @@ async function getApps(list, gone = [], once = false) {
   if (once) now.shelf = { ...now.shelf, free: now.shelf.of, max: 255 };   // it needs no room there
   const out = [];
   for (const x of list) {
+    if (x.zh) { out.push(await loadZhPack(BASE)); continue; }
     if (!x.ours) { out.push(x.app.id === 0 && await fmTx() ? modulesOf(await buildSystem(version.sha)).find(m => m.id === 0) : await fetchApp(BASE, version.sha, x.app)); continue; }
     const v = shelfVersion(market, have);
     let m = x.theirs ? null : await fetchOurs(BASE, v, x, now);   // someone else's is always built here
@@ -141,7 +154,7 @@ async function fmTx() { return !own && !!+((await radioSwitches(await loadVersio
 const sentKey = x => `${x.app.id}:${x.app.crc}`;
 const sentBefore = () => { try { return JSON.parse(localStorage.getItem('uv5r-sent') || '[]'); } catch { return []; } };
 let held = new Set();                    // app ids that wait for the restart (holdBack): not sent yet
-function remember1(list) { for (const x of list) if (x.sources && !held.has(x.app.id)) keep('uv5r-from', x.name, x.source); try { localStorage.setItem('uv5r-sent', JSON.stringify([...new Set([...sentBefore(), ...list.filter(x => !held.has(x.app.id)).map(sentKey)])].slice(-100))); } catch { /* */ } }
+function remember1(list) { for (const x of list) if (x.sources && !x.zh && !held.has(x.app.id)) keep('uv5r-from', x.name, x.source); try { localStorage.setItem('uv5r-sent', JSON.stringify([...new Set([...sentBefore(), ...list.filter(x => !x.zh && !held.has(x.app.id)).map(sentKey)])].slice(-100))); } catch { /* */ } }
 // what there is to update: a newer system, apps (market ones). Apps that need the newer system count when it comes along.
 function pending() {
   const sha = $('a-sysver').value, h = here(), then = commit(sha);
@@ -151,7 +164,7 @@ function pending() {
 }
 const split2 = v => v.apps.length > 0;
 const newsLines = x => {
-  if (x.theirs) return [];               // our notes are not about their code
+  if (x.theirs || x.zh) return [];       // our notes are not about their code; the font pack has none of its own
   const n = appNews(x, x.mod?.ver || 0, x.app.ver || 0x100);
   return n.length || !x.move ? n : [t('goes to the external flash')];
 };
@@ -231,6 +244,7 @@ function actions(x) {
     };
     out.push({ button: e, main: on || what === 'add' && text !== 'Reinstall' });
   };
+  if (x.zh) { btn(x.mod ? t('Delete') : t('Install'), x.mod ? 'remove' : 'add'); return out; }   // the font pack: no Open
   if (x.state === 'available') btn(t('Install'), 'add');
   if (x.state === 'old' && !x.mod && !x.ours && canSystem()) btn(t('Install'), 'add');
   if (x.state === 'available' && canRun(have)) {   // without installing it
@@ -273,7 +287,7 @@ function sourceChoice(x) {
 }
 
 // ours only: someone else's app has its own repository's issues
-const tracked = x => !x.repo && !x.theirs && x.state !== 'unknown';
+const tracked = x => !x.repo && !x.theirs && !x.zh && x.state !== 'unknown';
 // drawn here, 16 units wide: GitHub's sign for an open issue, a circle with a dot; a thumb up, turned over for down
 const ISSUE = '<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/>';
 const THUMB = '<path d="M1.5 7h2.6v7H1.5zM4.1 7.4 7.3 1.6c1.2-.1 2 .8 1.8 2L8.7 6h4c1 0 1.7.9 1.5 1.9l-1 4.8c-.2.8-.8 1.3-1.6 1.3H6.4c-.9 0-1.5-.3-2.3-.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>';
@@ -375,7 +389,7 @@ function render() {
   document.getElementById('b-sound').hidden = !have;
   const list = apps(), box = $('a-cards');
   for (const id of [...picked.keys()]) if (!list.some(x => x.id === id && (picked.get(id) === 'remove' ? x.mod : x.state === 'available' || x.state === 'update' || x.state === 'old' || x.other || x.swap))) picked.delete(id);
-  const p = have ? pending() : { system: false, ups: [] }, ups = p.ups, free = list.filter(x => x.state === 'available');
+  const p = have ? pending() : { system: false, ups: [] }, ups = p.ups, free = list.filter(x => x.state === 'available' && !x.zh);
   box.textContent = '';
   box.classList.toggle('no-radio', !have);
   const rows = list.filter(wanted);
@@ -450,7 +464,7 @@ function render() {
     $('a-ext').hidden = !have.shelf;
     if (have.shelf) {
       $('a-xfill').style.width = Math.min(100, 100 * ext / have.shelf.of) + '%';
-      $('a-xspace').textContent = t`External flash: ${have.ext.length} apps, ${ext * 4} of ${have.shelf.of * 4} KB.`;
+      $('a-xspace').textContent = t`External flash: ${have.ext.filter(m => !(m.id === ZH_PACK.id && m.name === ZH_PACK.name)).length} apps, ${ext * 4} of ${have.shelf.of * 4} KB.`;
     }
     $('a-sysnow').textContent = t`System ${have.build} (${kindOf()?.toUpperCase() || t('unknown kind')})${have.batt >= 0 ? t`, battery ${have.batt} %.` : '.'}`;
   }
@@ -582,7 +596,7 @@ const applyNow = () => run(async () => {
   sent(false);
 });
 // the statistics: apps of ours that the radio did not have (lib/installs.js)
-const counted = list => countApps(list.filter(x => !x.theirs && !x.mod).map(x => x.name));
+const counted = list => countApps(list.filter(x => !x.theirs && !x.zh && !x.mod).map(x => x.name));
 
 // The bar at the bottom moves to the middle and becomes the progress window, its Apply button the progress bar. Where
 // the browser cannot do that (no view transitions), or motion is off, the window just opens.
@@ -988,7 +1002,7 @@ $('a-search').addEventListener('input', e => { search = e.target.value; render()
 $('a-apply').addEventListener('click', apply);
 $('a-clear').addEventListener('click', () => { picked.clear(); render(); });
 $('a-all').addEventListener('click', updateAll);
-$('a-every').addEventListener('click', () => { for (const x of apps()) if (x.state === 'available') picked.set(x.id, 'add'); render(); });
+$('a-every').addEventListener('click', () => { for (const x of apps()) if (x.state === 'available' && !x.zh) picked.set(x.id, 'add'); render(); });
 $('a-version').addEventListener('change', e => { version = market.versions.find(v => v.sha === e.target.value); picked.clear(); render(); });
 $('a-sysver').addEventListener('change', e => {
   own = null; $('a-file').value = '';

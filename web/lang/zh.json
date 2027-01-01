@@ -1330,5 +1330,7 @@
 "the app is not open on the radio": "电台上没有打开这个应用",
 "Home screens": "主界面",
 "Digital": "数字模式",
-"Games": "游戏"
+"Games": "游戏",
+"Chinese language pack": "中文语言包",
+"Chinese on the radio's screen: menus, messages and channel names, in 12-pixel characters. It is kept in the external flash, not in the system image, so the system stays small. The radio needs a build made with Simplified Chinese (Screen language); without this pack that build shows English.": "让对讲机屏幕显示中文：菜单、提示和信道名，都用 12 像素汉字。字库包放在外部 flash，不占系统镜像，系统镜像保持小巧。对讲机需要刷入以简体中文构建的系统（屏幕语言选「简体中文」）；没有这个字库包时，该构建显示英文。"
 }
