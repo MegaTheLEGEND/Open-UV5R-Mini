@@ -2,6 +2,8 @@
 firmware/
 *.ufw
 *.bin
+# the Simplified Chinese font pack the web page installs (docs/CHINESE.md), made by tools/gen_cjkfont.py
+!web/fonts/zh.bin
 *.dis
 __pycache__/
 build/

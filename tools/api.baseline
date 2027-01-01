@@ -230,6 +230,7 @@ fn APP_AtBoot
 fn FMRX_Seek
 fn FMRX_Source
 fn UI_HeardDraw
+fn LANG_Word
 var gAppTickMs 4 125
 var gAppsUptimeMs 4 125
 var gAppsTune 4 125

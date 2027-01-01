@@ -1,5 +1,8 @@
 /* Open-UV5R-Mini: RDS receive. See radio/rds.h. Our own code, from the public RDS standard (IEC 62106). */
 #include "radio/rds.h"
+#if UI_LANGUAGE == 9
+#include "ui/extfont.h"                  /* EXTFONT_Ok: English PTY names when the Han pack is missing */
+#endif
 
 #if defined(__PI32V2__)
 #define RDS_RAMFUNC __attribute__((section(".ramfunc.rds")))
@@ -544,8 +547,7 @@ const char *RDS_PtyName(uint8_t pty)
 		"节奏蓝调", "轻蓝调", "语言", "宗教乐", "宗教谈", "个性", "公共", "校园",
 		"西语", "西语乐", "嘻哈", "类型27", "类型28", "天气", "测试", "警报",
 	};
-	(void)N;
-	return Z[pty & 31u];
+	return EXTFONT_Ok() ? Z[pty & 31u] : N[pty & 31u];   /* English when the Han pack is missing */
 #else
 	return N[pty & 31u];
 #endif

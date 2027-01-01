@@ -49,8 +49,10 @@
 #define FM_SEEK_STEP 100u                /* kHz */
 #if APP_FMTX_ENABLE
 #define APP_FMTX_HELP TR_0_TRANSMIT
+#define APP_FMTX_HELP_E TR_E(TR_0_TRANSMIT)
 #else
 #define APP_FMTX_HELP ""
+#define APP_FMTX_HELP_E ""
 #endif
 #if APP_FMTX_ENABLE
 static bool s_tx;                        /* on air (fmtx.h) */
@@ -1400,9 +1402,8 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-#if UI_LANGUAGE == 9
-const AppDef_t APP_FM = { "FM广播", enter, key, tick, leave, false, false, TR_UP_DN_TUNE_0_9_FREQUENCY_SEE TR_FM_HELP_PRESETS APP_FMTX_HELP TR_F_DN_VOLUME_F_UP_VOLUME_A_B, 0 };
-#else
-const AppDef_t APP_FM = { "FM RADIO", enter, key, tick, leave, false, false, TR_UP_DN_TUNE_0_9_FREQUENCY_SEE TR_FM_HELP_PRESETS APP_FMTX_HELP TR_F_DN_VOLUME_F_UP_VOLUME_A_B, 0 };
-#endif
+/* The name stays ASCII: the monitor's "app" field and the web pages use it. The zh build shows TR_FM_RADIO instead
+ * (app.c's app_label, taskman.c); its help is builtin_help() there, the Chinese words when the font pack is in. */
+const AppDef_t APP_FM = { "FM RADIO", enter, key, tick, leave, false, false,
+	TR_E(TR_UP_DN_TUNE_0_9_FREQUENCY_SEE) TR_E(TR_FM_HELP_PRESETS) APP_FMTX_HELP_E TR_E(TR_F_DN_VOLUME_F_UP_VOLUME_A_B), 0 };
 #endif

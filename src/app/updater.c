@@ -1376,4 +1376,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
-	TR_MENU_YES_EXIT_LATER_UP_DOWN, 0 };
+	TR_E(TR_MENU_YES_EXIT_LATER_UP_DOWN), 0 };

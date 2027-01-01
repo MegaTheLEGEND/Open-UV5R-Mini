@@ -1,6 +1,6 @@
 /* Fusion Pixel 12px: the 6 x 12 half-width face (0x20..0x7E, 12 bytes each) of the zh build.
  *
- * The 12 x 12 Han glyphs are in ui/cjk_table.c (read through ui/extfont.h). A Han glyph is 18 bytes:
+ * The 12 x 12 Han glyphs come from the pack on the external flash (ui/extfont.h). A Han glyph is 18 bytes:
  * 12 x 12 bits, row-major, bit i of byte i >> 3 is (row = i / 12, column = i % 12). */
 #ifndef UI_CJKFONT_H
 #define UI_CJKFONT_H

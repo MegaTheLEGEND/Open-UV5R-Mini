@@ -485,7 +485,9 @@ bool MODULES_Row(int i, ModRow_t *r)
 	if (i < 0)
 		return false;
 	for (uint8_t k = 0; k < s_n; k++)
-		if ((s_app[k].shelf || s_app[k].head) && i-- == 0) {
+		/* A hidden app of the shelf (the Han font pack, ui/extfont.h) has no code of its own to run: not a row */
+		if ((s_app[k].shelf || s_app[k].head)
+		    && !(s_app[k].shelf && (s_app[k].flags & MOD_F_HIDDEN)) && i-- == 0) {
 			const ShelfApp_t *x = s_app[k].shelf;
 			r->def = s_app[k].def;
 			r->name = s_app[k].def->name;

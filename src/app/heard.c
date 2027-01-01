@@ -159,6 +159,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_HEARD = { "HEARD", enter, key, tick, leave, false, false,
-	TR_WHO_WAS_HEARD_NEWEST_FIRST_H
-	TR_0_CLEAR_EXIT_LEAVE, 0 };
+	TR_E(TR_WHO_WAS_HEARD_NEWEST_FIRST_H) TR_E(TR_0_CLEAR_EXIT_LEAVE), 0 };
 #endif

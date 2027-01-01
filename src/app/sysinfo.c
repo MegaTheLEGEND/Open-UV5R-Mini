@@ -14,7 +14,7 @@
 #include "ui/screen_apps.h"
 
 static UiInfo_t s_p;
-static char     s_batt[14], s_chans[sizeof TR_AFTER_USED + 3], s_up[12], s_lock[14];
+static char     s_batt[14], s_chans[TR_SIZE(TR_AFTER_USED) + 3], s_up[12], s_lock[14];
 static uint16_t s_ms;
 
 static void fill(void)
@@ -150,5 +150,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, TR_EXIT_LEAVE, 0 };
+const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, TR_E(TR_EXIT_LEAVE), 0 };
 #endif

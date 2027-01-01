@@ -1105,11 +1105,14 @@ static void draw_main(void)
 /* ------------------------------------------------------------------------------------------- menu */
 enum { M_AB, M_DW, M_MEM, M_SCAN, M_SCANMODE, M_SQL, M_VOL, M_STEP, M_BW, M_MOD, M_RXTONE, M_TXTONE, M_SHIFT,
        M_OFFSET, M_POWER, M_TSCAN, M_TSCANSAVE, M_CHSAVE, M_CHDEL, M_SCANADD, M_CHNAME, M_FREQ, M_HOME, M_SCANLO /* M_HOME was SCAN FROM and M_SCANLO's id is SCAN FROM again; SCAN TO is new, after ZONE */, M_NAME, M_ZONE, M_SCANHI, M_SET0 };
-static const char *const MENU_NAMES[M_SET0] = {
-	"A/B", TR_WATCH_MODE, TR_MEMORY, TR_SCAN, TR_SCAN_MODE, TR_SQUELCH, TR_VOLUME, TR_STEP, TR_BANDWIDTH, TR_MODULATION,
-	TR_RX_TONE, TR_TX_TONE, TR_SHIFT, TR_OFFSET, TR_TX_POWER, TR_TONE_SCAN, TR_TSCAN_SAVE, TR_SAVE_CH, TR_DEL_CH, TR_SCAN_ADD,
-	TR_CH_NAME, TR_FREQUENCY, TR_HOME_APP, TR_SCAN_FROM, TR_RADIO_NAME, TR_ZONE, TR_SCAN_TO,
-};
+#define MENU_NAMES_ITEMS(S) { \
+	"A/B", S(TR_WATCH_MODE), S(TR_MEMORY), S(TR_SCAN), S(TR_SCAN_MODE), S(TR_SQUELCH), S(TR_VOLUME), S(TR_STEP), \
+	S(TR_BANDWIDTH), S(TR_MODULATION), S(TR_RX_TONE), S(TR_TX_TONE), S(TR_SHIFT), S(TR_OFFSET), S(TR_TX_POWER), \
+	S(TR_TONE_SCAN), S(TR_TSCAN_SAVE), S(TR_SAVE_CH), S(TR_DEL_CH), S(TR_SCAN_ADD), S(TR_CH_NAME), S(TR_FREQUENCY), \
+	S(TR_HOME_APP), S(TR_SCAN_FROM), S(TR_RADIO_NAME), S(TR_ZONE), S(TR_SCAN_TO), \
+}
+WORD_TABLE(MENU_NAMES);
+#define MENU_NAMES PICK_WORDS(MENU_NAMES)
 
 /* Settings with a menu row each, kept in one byte: a list of names, or a number shown as add + mul x value with a unit
  * (stock's bytes: values as CHIRP's UV-5R Mini driver has them, settings_obj in chirp/drivers/baofeng_uv17Pro.py).
@@ -1128,21 +1131,41 @@ typedef struct {
 } SetItem_t;
 static bool mode_save(void);
 static unsigned watch_mode(void);
-static const char *const L_ONOFF[] = { TR_OFF, TR_ON };
-static const char *const L_PAIR_CODE[] = { TR_RANDOM, "123456" };
+/* Word tables with words that change with the language (WORD_TABLE, lang.h): the zh build keeps both wordings, the
+ * others one. PICK_WORDS(X) is the table in use, which the zh build picks at run time (EXTFONT_Ok). */
+#define L_ONOFF_ITEMS(S) { S(TR_OFF), S(TR_ON) }
+WORD_TABLE(L_ONOFF);
+#define L_ONOFF PICK_WORDS(L_ONOFF)
+#define L_PAIR_CODE_ITEMS(S) { S(TR_RANDOM), "123456" }
+WORD_TABLE(L_PAIR_CODE);
+#define L_PAIR_CODE PICK_WORDS(L_PAIR_CODE)
 /* WATCH MODE: the stock setting says whether both sides are watched, s_one whether only one is shown. A system or a
  * programmer that turns dual watch on shows both again: nothing is ever heard from a side that is not on the screen. */
-static const char *const L_WATCH[] = { TR_SINGLE_VFO, TR_SINGLE_WATCH, TR_DUAL_WATCH };
-static const char *const L_SKIP_TIME[] = { TR_SESSION, TR_5_MIN, TR_10_MIN, TR_15_MIN };
-static const char *const L_BACKLIGHT[] = { TR_ALWAYS, "5S", "10S", "15S", "20S", "30S", "1M", "2M", "5M" };
+#define L_WATCH_ITEMS(S) { S(TR_SINGLE_VFO), S(TR_SINGLE_WATCH), S(TR_DUAL_WATCH) }
+WORD_TABLE(L_WATCH);
+#define L_WATCH PICK_WORDS(L_WATCH)
+#define L_SKIP_TIME_ITEMS(S) { S(TR_SESSION), S(TR_5_MIN), S(TR_10_MIN), S(TR_15_MIN) }
+WORD_TABLE(L_SKIP_TIME);
+#define L_SKIP_TIME PICK_WORDS(L_SKIP_TIME)
+#define L_BACKLIGHT_ITEMS(S) { S(TR_ALWAYS), "5S", "10S", "15S", "20S", "30S", "1M", "2M", "5M" }
+WORD_TABLE(L_BACKLIGHT);
+#define L_BACKLIGHT PICK_WORDS(L_BACKLIGHT)
 static const uint16_t BACKLIGHT_S[] = { 0, 5, 10, 15, 20, 30, 60, 120, 300 };   /* seconds, as L_BACKLIGHT */
 static const char *const L_BRIGHT[] = { "100%", "50%", "25%", "10%" };
 #if APP_FM_ENABLE
-static const char *const L_RX_AUDIO[] = { "AUTO", TR_RX_INTERNAL, TR_RX_WIRE };
+#define L_RX_AUDIO_ITEMS(S) { "AUTO", S(TR_RX_INTERNAL), S(TR_RX_WIRE) }
+WORD_TABLE(L_RX_AUDIO);
+#define L_RX_AUDIO PICK_WORDS(L_RX_AUDIO)
 #endif
-static const char *const L_PTTID[] = { TR_OFF, "BOT", "EOT", TR_BOTH };
-static const char *const L_DISP[] = { TR_NAME, TR_CH_NUM, TR_FREQ, TR_NAME_PLUS_FREQ };
-static const char *const L_SIDETONE[] = { TR_OFF, TR_KEYS, "ID", TR_BOTH };
+#define L_PTTID_ITEMS(S) { S(TR_OFF), "BOT", "EOT", S(TR_BOTH) }
+WORD_TABLE(L_PTTID);
+#define L_PTTID PICK_WORDS(L_PTTID)
+#define L_DISP_ITEMS(S) { S(TR_NAME), S(TR_CH_NUM), S(TR_FREQ), S(TR_NAME_PLUS_FREQ) }
+WORD_TABLE(L_DISP);
+#define L_DISP PICK_WORDS(L_DISP)
+#define L_SIDETONE_ITEMS(S) { S(TR_OFF), S(TR_KEYS), "ID", S(TR_BOTH) }
+WORD_TABLE(L_SIDETONE);
+#define L_SIDETONE PICK_WORDS(L_SIDETONE)
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
 /* What a key of BUTTON MAP does (K5 features 1.13 monitor, 4.18 assignable keys): one of these, or KA_APP0 + an app's id.
@@ -1151,9 +1174,12 @@ static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30
  * that is held: open while it is; else on until pressed again. While transmitting, = held always sends 1750 Hz. */
 enum { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK, KA_SQL_UP = 12, KA_SQL_DOWN,
        KA_REVERSE = 15, KA_TOVFO, KA_TEMP_SKIP = 18, KA_TSCAN, KA_APP0 = 23, KA_MAX = 63 };
-static const char *const L_KEYACT[] = { TR_NONE, TR_MONITOR, TR_SCAN, "A/B", TR_VFO_MR, "W/N", TR_POWER,
-                                        TR_LAMP, TR_WATCH_MODE, TR_KEY_LOCK,
-                                        TR_SQUELCH_PLUS, TR_SQUELCH_MINUS, TR_REVERSE, TR_CH_TO_VFO, TR_TEMP_SKIP, TR_TONE_SCAN };
+#define L_KEYACT_ITEMS(S) { S(TR_NONE), S(TR_MONITOR), S(TR_SCAN), "A/B", S(TR_VFO_MR), "W/N", S(TR_POWER), \
+                            S(TR_LAMP), S(TR_WATCH_MODE), S(TR_KEY_LOCK), \
+                            S(TR_SQUELCH_PLUS), S(TR_SQUELCH_MINUS), S(TR_REVERSE), S(TR_CH_TO_VFO), S(TR_TEMP_SKIP), \
+                            S(TR_TONE_SCAN) }
+WORD_TABLE(L_KEYACT);
+#define L_KEYACT PICK_WORDS(L_KEYACT)
 static const uint8_t KA_IDS[] = { KA_NONE, KA_MONITOR, KA_SCAN, KA_AB, KA_VM, KA_BW, KA_POWER, KA_LAMP, KA_DW, KA_LOCK,
                                   KA_SQL_UP, KA_SQL_DOWN, KA_REVERSE, KA_TOVFO, KA_TEMP_SKIP, KA_TSCAN };   /* as L_KEYACT */
 #define KA_N ((int)sizeof KA_IDS)
@@ -1161,17 +1187,23 @@ enum { K_EQ, K_EQ2, K_EQHOLD, K_LAMP, K_AB, K_VM, K_MENU, K_COUNT };
 static uint8_t s_key_act[K_COUNT] = { [K_EQHOLD] = KA_MONITOR, [K_LAMP] = KA_LAMP };
 static uint8_t s_key_sub[K_COUNT];       /* a key set to an app: 0 opens it, 1-4 its shortcut (APP_SHORTCUTS) */
 static KEY_Code_t s_mon_held = KEY_INVALID;   /* the key MONITOR is open for while held (not =) */
-static const char *const L_BATT[] = { TR_ICON, TR_PERCENT, TR_VOLTS };
+#define L_BATT_ITEMS(S) { S(TR_ICON), S(TR_PERCENT), S(TR_VOLTS) }
+WORD_TABLE(L_BATT);
+#define L_BATT PICK_WORDS(L_BATT)
 /* Sleep, after F4HWN's (SetOff; Sean, 2026-11-24): after this long with no key, signal or transmit (sleep_tick). */
-static const char *const L_SLEEP[] = { TR_OFF, TR_1_MIN, TR_5_MIN, TR_10_MIN, TR_15_MIN, TR_30_MIN, TR_1_HOUR,
-                                       TR_2_HOURS };
+#define L_SLEEP_ITEMS(S) { S(TR_OFF), S(TR_1_MIN), S(TR_5_MIN), S(TR_10_MIN), S(TR_15_MIN), S(TR_30_MIN), S(TR_1_HOUR), \
+                           S(TR_2_HOURS) }
+WORD_TABLE(L_SLEEP);
+#define L_SLEEP PICK_WORDS(L_SLEEP)
 static const uint16_t SLEEP_S[] = { 0, 60, 300, 600, 900, 1800, 3600, 7200 };
 #define SLEEP_N       8
 #define SLEEP_DEFAULT 6                  /* 1 hour */
 /* Battery save (stock's Save Mode, setting 0x01, which CHIRP's UV-5R Mini driver shows as Off/On; the ratios as
  * the UV-K5's BatSav): after 10 s idle on the main screen the receiver listens 100 ms, then is off for n x 100 ms.
  * The ratio is our own byte; the stock byte is kept as on/off. */
-static const char *const L_BSAVE[] = { TR_OFF, "1:1", "1:2", "1:4" };
+#define L_BSAVE_ITEMS(S) { S(TR_OFF), "1:1", "1:2", "1:4" }
+WORD_TABLE(L_BSAVE);
+#define L_BSAVE PICK_WORDS(L_BSAVE)
 static const uint8_t BSAVE_OFF[] = { 0, 1, 2, 4 };       /* off time in 100 ms */
 static uint8_t s_bsave = 3;              /* 1:4; from the stock byte when ours is not set */
 static bool    s_sleep_now;              /* SLEEP NOW chosen: sleep once the keys are let go */
@@ -1180,61 +1212,67 @@ static uint8_t s_chg_sleep = 1;          /* CHG SLEEP: off, no sleep by itself w
 
 static uint8_t s_bt_on;                  /* the remote control's link, for paired phones, from power-on (bg_tick) */
 #define RAW(o) &gStock.raw[o]
-#define CHOICES(label, value, n, names) \
-	{ .name = label, .var = value, .list = names, .count = n, .style = SET_CHOICES }
-#define BUTTON(label, key) \
-	{ .name = label, .var = &s_key_act[key], .list = L_KEYACT, .count = KA_MAX, .style = SET_KEYS }
-#define NUMBER(label, value, n, factor, base, suffix, format) \
-	{ .name = label, .var = value, .unit = suffix, .mul = factor, .add = base, .count = n, .style = format }
-static const SetItem_t SET_ITEMS[] = {
-	CHOICES(TR_BACKLIGHT,  RAW(SET_BACKLIGHT), 9, L_BACKLIGHT),
-	CHOICES(TR_BEEP,       RAW(SET_BEEP),      2, L_ONOFF),
-	NUMBER(TR_TX_TIMEOUT,  RAW(SET_TOT),     13,  15,   0, "S",  SET_NUMBER_OFF),
-	CHOICES(TR_BUSY_LOCK,  RAW(SET_BCL),       2, L_ONOFF),
-	CHOICES(TR_ROGER,      RAW(SET_ROGER),     2, L_ONOFF),
-	CHOICES(TR_TAIL_ELIM,  RAW(SET_STE),       2, L_ONOFF),
-	NUMBER(TR_RPT_TAIL,    RAW(SET_RPT_CLEAR), 11, 100, 0, "MS", SET_NUMBER),
-	CHOICES(TR_PTT_ID,     RAW(SET_PTT_ID),    4, L_PTTID),
-	CHOICES(TR_SIDETONE,   RAW(SET_DTMF_MON),  4, L_SIDETONE),
-	CHOICES(TR_VOX,        RAW(0x3A),          2, L_ONOFF),
-	NUMBER(TR_VOX_LEVEL,   RAW(0x02),          9,   1,   1, "",    SET_NUMBER),
-	NUMBER(TR_VOX_DELAY,   RAW(0x20),         16, 100, 500, "MS",  SET_NUMBER),
-	NUMBER(TR_DTMF_HOLD,   RAW(0x39),          8,   1,   3, "S",   SET_NUMBER),
-	CHOICES(TR_AUTO_LOCK,  RAW(SET_AUTO_LOCK), 2, L_ONOFF),
-	CHOICES(TR_MENU_EXIT,  RAW(0x21),          11, L_MENU_EXIT),
-	CHOICES(TR_SHOW_A_AS,  &s_display[0],       4, L_DISP),             /* name, frequency, number, or name + frequency */
-	CHOICES(TR_SHOW_B_AS,  &s_display[1],       4, L_DISP),
-	CHOICES(TR_BATTERY,    &s_batt_show,       3, L_BATT),
-	CHOICES(TR_SLEEP,      &s_sleep_set,       SLEEP_N, L_SLEEP),
-	CHOICES(TR_BAT_SAVE,   &s_bsave,           4, L_BSAVE),
-	BUTTON(TR_EQ_PRESS, K_EQ),
-	BUTTON(TR_EQ_DOUBLE, K_EQ2),
-	BUTTON(TR_EQ_HOLD, K_EQHOLD),
-	CHOICES(TR_LOCK_PTT,   &s_lock_ptt,        2, L_ONOFF),
-	BUTTON(TR_LAMP_PRESS, K_LAMP),
-	BUTTON(TR_A_B_HOLD, K_AB),
-	BUTTON(TR_V_M_HOLD, K_VM),
-	BUTTON(TR_MENU_HOLD, K_MENU),
-	CHOICES(TR_AM_FIX,     &s_am_fix,          2, L_ONOFF),           /* row 28 */
-	CHOICES(TR_BLUETOOTH,  &s_bt_on,           2, L_ONOFF),           /* row 29 */
-	CHOICES(TR_CHG_SLEEP,  &s_chg_sleep,       2, L_ONOFF),           /* row 30 */
-	NUMBER(TR_MIC_GAIN,    &gRadioMicTrim,    31,   1,  15, "",   SET_SIGNED),   /* row 31: what is sent: -15..+15 chip steps (0.5 dB each) off the calibrated gain */
-	CHOICES(TR_MIC_METER,  &s_mic_on,          2, L_ONOFF),           /* row 32: the bar on the bottom line while transmitting */
-	CHOICES(TR_AWAKE_LED,  &s_awake_led,       2, L_ONOFF),           /* row 33: the green LED blinks every 5 s while the radio is awake */
-	CHOICES(TR_SKIP_TIME,  &s_skip_time,       4, L_SKIP_TIME),       /* row 34: applies to newly skipped entries */
-	CHOICES(TR_BRIGHTNESS, &gBacklightLevel,   BACKLIGHT_LEVELS, L_BRIGHT),  /* row 35 */
-	CHOICES(TR_PTT_LATCH,  &s_ptt_latch,       2, L_ONOFF),           /* row 36 */
-	CHOICES(TR_DARK_MODE,  &s_dark_mode,       2, L_ONOFF),           /* row 37: asks before it goes on (s_menu_dark) */
+/* The menu rows. S(TR_...) is the row's name, S(L_...) a word table of its choices; tables in the build's own
+ * language only (L_MENU_EXIT, L_BRIGHT) are written plainly. */
+#define SET_ITEMS_LIST_1(S) \
+	{ .name = S(TR_BACKLIGHT),  .var = RAW(SET_BACKLIGHT), .list = S(L_BACKLIGHT), .count = 9, .style = SET_CHOICES }, \
+	{ .name = S(TR_BEEP),       .var = RAW(SET_BEEP),      .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_TX_TIMEOUT), .var = RAW(SET_TOT),       .unit = "S", .mul = 15, .add = 0, .count = 13, .style = SET_NUMBER_OFF }, \
+	{ .name = S(TR_BUSY_LOCK),  .var = RAW(SET_BCL),       .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_ROGER),      .var = RAW(SET_ROGER),     .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_TAIL_ELIM),  .var = RAW(SET_STE),       .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_RPT_TAIL),   .var = RAW(SET_RPT_CLEAR), .unit = "MS", .mul = 100, .add = 0, .count = 11, .style = SET_NUMBER }, \
+	{ .name = S(TR_PTT_ID),     .var = RAW(SET_PTT_ID),    .list = S(L_PTTID), .count = 4, .style = SET_CHOICES }, \
+	{ .name = S(TR_SIDETONE),   .var = RAW(SET_DTMF_MON),  .list = S(L_SIDETONE), .count = 4, .style = SET_CHOICES }, \
+	{ .name = S(TR_VOX),        .var = RAW(0x3A),          .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_VOX_LEVEL),  .var = RAW(0x02),          .unit = "", .mul = 1, .add = 1, .count = 9, .style = SET_NUMBER }, \
+	{ .name = S(TR_VOX_DELAY),  .var = RAW(0x20),          .unit = "MS", .mul = 100, .add = 500, .count = 16, .style = SET_NUMBER }, \
+	{ .name = S(TR_DTMF_HOLD),  .var = RAW(0x39),          .unit = "S", .mul = 1, .add = 3, .count = 8, .style = SET_NUMBER }, \
+	{ .name = S(TR_AUTO_LOCK),  .var = RAW(SET_AUTO_LOCK), .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_MENU_EXIT),  .var = RAW(0x21),          .list = L_MENU_EXIT, .count = 11, .style = SET_CHOICES }, \
+	{ .name = S(TR_SHOW_A_AS),  .var = &s_display[0],      .list = S(L_DISP), .count = 4, .style = SET_CHOICES }, \
+	{ .name = S(TR_SHOW_B_AS),  .var = &s_display[1],      .list = S(L_DISP), .count = 4, .style = SET_CHOICES }, \
+	{ .name = S(TR_BATTERY),    .var = &s_batt_show,       .list = S(L_BATT), .count = 3, .style = SET_CHOICES }, \
+	{ .name = S(TR_SLEEP),      .var = &s_sleep_set,       .list = S(L_SLEEP), .count = SLEEP_N, .style = SET_CHOICES }, \
+	{ .name = S(TR_BAT_SAVE),   .var = &s_bsave,           .list = S(L_BSAVE), .count = 4, .style = SET_CHOICES }, \
+	{ .name = S(TR_EQ_PRESS),   .var = &s_key_act[K_EQ],   .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_EQ_DOUBLE),  .var = &s_key_act[K_EQ2],  .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_EQ_HOLD),    .var = &s_key_act[K_EQHOLD], .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_LOCK_PTT),   .var = &s_lock_ptt,        .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_LAMP_PRESS), .var = &s_key_act[K_LAMP], .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_A_B_HOLD),   .var = &s_key_act[K_AB],   .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_V_M_HOLD),   .var = &s_key_act[K_VM],   .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_MENU_HOLD),  .var = &s_key_act[K_MENU], .list = S(L_KEYACT), .count = KA_MAX, .style = SET_KEYS }, \
+	{ .name = S(TR_AM_FIX),     .var = &s_am_fix,          .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_BLUETOOTH),  .var = &s_bt_on,           .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_CHG_SLEEP),  .var = &s_chg_sleep,       .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_MIC_GAIN),   .var = &gRadioMicTrim,     .unit = "", .mul = 1, .add = 15, .count = 31, .style = SET_SIGNED }, \
+	{ .name = S(TR_MIC_METER),  .var = &s_mic_on,          .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_AWAKE_LED),  .var = &s_awake_led,       .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_SKIP_TIME),  .var = &s_skip_time,       .list = S(L_SKIP_TIME), .count = 4, .style = SET_CHOICES }, \
+	{ .name = S(TR_BRIGHTNESS), .var = &gBacklightLevel,   .list = L_BRIGHT, .count = BACKLIGHT_LEVELS, .style = SET_CHOICES }, \
+	{ .name = S(TR_PTT_LATCH),  .var = &s_ptt_latch,       .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES }, \
+	{ .name = S(TR_DARK_MODE),  .var = &s_dark_mode,       .list = S(L_ONOFF), .count = 2, .style = SET_CHOICES },
 #if APP_FM_ENABLE                        /* the last row: one left out of the build moves no other */
-	CHOICES(TR_RX_AUDIO,   &gRxAudio, RX_AUDIO_COUNT, L_RX_AUDIO),    /* row 38 */
+#define SET_ITEMS_LIST_2(S) \
+	{ .name = S(TR_RX_AUDIO),   .var = &gRxAudio,          .list = S(L_RX_AUDIO), .count = RX_AUDIO_COUNT, .style = SET_CHOICES },
+#else
+#define SET_ITEMS_LIST_2(S)
 #endif
-	CHOICES(TR_PAIR_CODE,  &s_pair_fixed, 2, L_PAIR_CODE),            /* last row (M_PAIRCODE): in BLUETOOTH, under BLUETOOTH ON/OFF */
-};
-#undef NUMBER
-#undef BUTTON
-#undef CHOICES
+#define SET_ITEMS_LIST_3(S) \
+	{ .name = S(TR_PAIR_CODE),  .var = &s_pair_fixed,      .list = S(L_PAIR_CODE), .count = 2, .style = SET_CHOICES },
+#define SET_ITEMS_LIST(S) SET_ITEMS_LIST_1(S) SET_ITEMS_LIST_2(S) SET_ITEMS_LIST_3(S)
+static const SetItem_t SET_ITEMS_Z[] = { SET_ITEMS_LIST(TR_Z) };
+#if UI_LANGUAGE == 9
+static const SetItem_t SET_ITEMS_E[] = { SET_ITEMS_LIST(TR_E) };
+#endif
+#define SET_ITEMS PICK_WORDS(SET_ITEMS)
+#undef SET_ITEMS_LIST
+#undef SET_ITEMS_LIST_3
+#undef SET_ITEMS_LIST_2
+#undef SET_ITEMS_LIST_1
 #undef RAW
-#define SET_COUNT  ((int)(sizeof SET_ITEMS / sizeof SET_ITEMS[0]))
+#define SET_COUNT  ((int)(sizeof SET_ITEMS_Z / sizeof SET_ITEMS_Z[0]))
 #define M_SETEND   (M_SET0 + SET_COUNT)  /* first item after the setting bytes */
 #define M_BATT     (M_SET0 + 17)
 #define M_PAIRCODE (M_SETEND - 1)        /* PAIR CODE, the last SET_ITEMS row */
@@ -1303,16 +1341,21 @@ typedef struct {
 	uint8_t        n;
 	uint8_t        bt;                   /* the apps under BLUETOOTH */
 } Section_t;
-static const Section_t SECTIONS[] = {
-	{ TR_CHANNEL,  SEC_CH,   sizeof SEC_CH, 0 },
-	{ TR_SCAN,     SEC_SCAN, sizeof SEC_SCAN, 0 },
-	{ TR_TRANSMIT, SEC_TX,   sizeof SEC_TX, 0 },
-	{ TR_APPS,      0, 0, 0 },
-	{ TR_BLUETOOTH, 0, 0, 1 },
-	{ TR_SYSTEM,   SEC_SYS,  sizeof SEC_SYS, 0 },     /* the hidden items are at its end */
-	{ TR_BUTTON_MAP, SEC_KEYS, sizeof SEC_KEYS, 0 },  /* a page of SYSTEM's, not on the first one */
-};
-#define SEC_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))
+#define SECTIONS_LIST(S) \
+	{ S(TR_CHANNEL),  SEC_CH,   sizeof SEC_CH, 0 }, \
+	{ S(TR_SCAN),     SEC_SCAN, sizeof SEC_SCAN, 0 }, \
+	{ S(TR_TRANSMIT), SEC_TX,   sizeof SEC_TX, 0 }, \
+	{ S(TR_APPS),      0, 0, 0 }, \
+	{ S(TR_BLUETOOTH), 0, 0, 1 }, \
+	{ S(TR_SYSTEM),   SEC_SYS,  sizeof SEC_SYS, 0 },     /* the hidden items are at its end */ \
+	{ S(TR_BUTTON_MAP), SEC_KEYS, sizeof SEC_KEYS, 0 },  /* a page of SYSTEM's, not on the first one */
+static const Section_t SECTIONS_Z[] = { SECTIONS_LIST(TR_Z) };
+#if UI_LANGUAGE == 9
+static const Section_t SECTIONS_E[] = { SECTIONS_LIST(TR_E) };
+#endif
+#define SECTIONS PICK_WORDS(SECTIONS)
+#undef SECTIONS_LIST
+#define SEC_COUNT ((int)(sizeof SECTIONS_Z / sizeof SECTIONS_Z[0]))
 #define SEC_MAP    (SEC_COUNT - 1)       /* BUTTON MAP */
 #define SEC_SYSTEM (SEC_COUNT - 2)
 #define SEC_TOP    SEC_MAP               /* how many are on the first page, before ABOUT */
@@ -1379,6 +1422,7 @@ static const char *app_label(const AppDef_t *a)
 	const ModHead_t *h = a ? MODULES_HeadOf(a) : 0;
 
 	switch (h ? h->id : 0u) {
+	case MOD_FMRADIO:  return TR_FM_RADIO;
 	case MOD_SPECTRUM: return TR_SPECTRUM;
 	case MOD_FCOPY:    return TR_APP_FCOPY;
 	default:           return a ? a->name : "";
@@ -1707,14 +1751,26 @@ static void scan_range_set(bool low, uint32_t mhz);
 
 static const char *const L_MOD[] = { "AUTO", "FM", "AM", "USB" };
 static const char *const L_TSAVE[] = { "RX+TX", "RX", "TX" };
-static const char *const L_SCANMODE[] = { TR_TIME, TR_CARRIER, TR_SEARCH };
-static const char *const L_AB[] = { TR_SIDE_A, TR_SIDE_B };
-static const char *const L_MEM[] = { "VFO", TR_CHANNELS };
-static const char *const L_BW[] = { TR_WIDE, TR_NARROW, TR_BROADCAST };
-static const char *const L_SHIFT[] = { TR_OFF, "+", "-" };
+#define L_SCANMODE_ITEMS(S) { S(TR_TIME), S(TR_CARRIER), S(TR_SEARCH) }
+WORD_TABLE(L_SCANMODE);
+#define L_SCANMODE PICK_WORDS(L_SCANMODE)
+#define L_AB_ITEMS(S) { S(TR_SIDE_A), S(TR_SIDE_B) }
+WORD_TABLE(L_AB);
+#define L_AB PICK_WORDS(L_AB)
+#define L_MEM_ITEMS(S) { "VFO", S(TR_CHANNELS) }
+WORD_TABLE(L_MEM);
+#define L_MEM PICK_WORDS(L_MEM)
+#define L_BW_ITEMS(S) { S(TR_WIDE), S(TR_NARROW), S(TR_BROADCAST) }
+WORD_TABLE(L_BW);
+#define L_BW PICK_WORDS(L_BW)
+#define L_SHIFT_ITEMS(S) { S(TR_OFF), "+", "-" }
+WORD_TABLE(L_SHIFT);
+#define L_SHIFT PICK_WORDS(L_SHIFT)
 /* OFF: no transmitting on this channel or VFO (Sean: a per-channel TX inhibit); kept as stock's receive-only channel, TX
  * frequency FF FF FF FF, which CHIRP shows as duplex "off". The same as SHIFT's RX ONLY. */
-static const char *const L_POWER[] = { TR_HIGH, TR_LOW, TR_OFF };
+#define L_POWER_ITEMS(S) { S(TR_HIGH), S(TR_LOW), S(TR_OFF) }
+WORD_TABLE(L_POWER);
+#define L_POWER PICK_WORDS(L_POWER)
 static int power_index(void) { return gVfo.rx_only ? 2 : gVfo.power == POWER_LOW; }
 static uint8_t tsave_index(void) { return gStock.raw[0x2B] <= 2 ? gStock.raw[0x2B] : 0; }
 static uint8_t scanmode_index(void) { return gStock.raw[SET_SCAN_MODE] <= 2 ? gStock.raw[SET_SCAN_MODE] : 1; }
@@ -1786,7 +1842,7 @@ static const char *menu_value(int i, char *b)
 			return "-";
 		p = put_num(b, (unsigned)s_ch + 1u);
 		if (s_menu_edit)
-			copy_text(p, TR_AFTER_SURE_ASK, sizeof TR_AFTER_SURE_ASK);
+			copy_text(p, TR_AFTER_SURE_ASK, TR_SIZE(TR_AFTER_SURE_ASK));
 		else
 			*p = 0;
 		return b;
@@ -1839,10 +1895,14 @@ static const char *menu_value(int i, char *b)
 	case M_PCINST:  return gUpdAuto >= 2u ? TR_APPS_PLUSSYS : gUpdAuto ? TR_APPS : TR_ASK;
 	case M_BATRST: {                     /* the voltage that reads 100 % now: "FULL 8.2V" */
 		uint8_t t = (uint8_t)((uint32_t)BATTERY_Full() * 435u / 1000u);
+		const char *w = TR_FULL_0_0V;
+		unsigned n = 0;
 
-		copy_text(b, TR_FULL_0_0V, sizeof TR_FULL_0_0V);
-		b[sizeof TR_FULL_0_0V - 5] = (char)('0' + t / 10u);
-		b[sizeof TR_FULL_0_0V - 3] = (char)('0' + t % 10u);
+		while (w[n])
+			n++;
+		copy_text(b, w, n + 1u);
+		b[n - 4u] = (char)('0' + t / 10u);   /* the two 0s of "0.0V", whichever wording */
+		b[n - 2u] = (char)('0' + t % 10u);
 		return b;
 	}
 	default:        return "";
@@ -2241,7 +2301,7 @@ static void draw_menu(void)
 			m.right[r] = i < SEC_TOP ? rng[i] : 0;
 		}
 		if (m.sel < SEC_TOP) {             /* "14 ITEMS" */
-			copy_text(put_num(b, (unsigned)sec_len(m.sel)), TR_AFTER_ITEMS, sizeof TR_AFTER_ITEMS);
+			copy_text(put_num(b, (unsigned)sec_len(m.sel)), TR_AFTER_ITEMS, TR_SIZE(TR_AFTER_ITEMS));
 			m.value = b;
 		} else {
 			m.value = VERSION_Show();
@@ -2483,9 +2543,15 @@ static void entry_finish(void)
 	/* An 8.33 kHz channel of the airband is called by a name that is not its frequency: 127.105 is 127.100, 127.110 is
 	 * 127.10833, 127.115 is 127.11667 (issue 253). No carrier is on the names, so a typed one is always the channel. */
 	if (f >= 11800000u && f < 13700000u && f % 2500u % 500u == 0 && f % 2500u && f % 2500u <= 1500u) {
-		static char t[sizeof TR_AIR_CH + 8u] = TR_AIR_CH;
+		static char t[24];
+		const char *w = TR_AIR_CH;
+		unsigned wl = 0;
 		char b[12];
-		copy_text(t + sizeof TR_AIR_CH - 1u, UI_FormatFreq(b, f), 8);
+
+		while (w[wl])
+			wl++;
+		copy_text(t, w, wl + 1u);
+		copy_text(t + wl, UI_FormatFreq(b, f), sizeof t - wl);
 		note(t, COLOR_INFO);
 		f = f / 2500u * 2500u + (f % 2500u == 500u ? 0u : f % 2500u == 1000u ? 833u : 1667u);
 	}
@@ -2972,10 +3038,16 @@ static bool key_fn(KEY_Code_t k, bool held)
 {
 	switch (k) {
 	case KEY_1: {                        /* the next tuning step */
-		static char t[16] = TR_STEP_2;
+		static char t[16];
+		const char *w = TR_STEP_2;
+		unsigned wl = 0;
 		char b[12];
+
+		while (w[wl])
+			wl++;
+		copy_text(t, w, wl + 1u);
 		menu_change(M_STEP, +1);
-		copy_text(t + sizeof TR_STEP_2 - 1u, fmt_step(b, RADIO_Step()), sizeof t - sizeof TR_STEP_2 + 1u);
+		copy_text(t + wl, fmt_step(b, RADIO_Step()), sizeof t - wl);
 		note(t, COLOR_INFO);
 		changed();
 #if SETTINGS_ENABLE_SAVE
@@ -3899,7 +3971,7 @@ static void bt_switch(void)
 /* Not in BT SERIAL and BT CHIRP: they have a pairing mode and a line for it, and are for anybody */
 static void bt_pair_tick(void)
 {
-	static char pin[sizeof TR_CODE + 6u] = TR_CODE;   /* the word, then six digits */
+	static char pin[TR_SIZE(TR_CODE) + 6u];   /* the word, then six digits */
 	static bool shown;
 	bool theirs = s_app && (s_app == MODULES_Find(MOD_BTSERIAL) || s_app == MODULES_Find(MOD_BTCHIRP));
 	int32_t pk = theirs ? -1 : BT_Passkey();
@@ -3925,8 +3997,14 @@ static void bt_pair_tick(void)
 	} else if (BT_Pairable() && (int32_t)(gAppsUptimeMs - s_pair_ms) >= 0)
 		BT_SetPairable(false);
 	if (pk >= 0) {                       /* typed on the phone */
+		const char *w = TR_CODE;
+		unsigned wl = 0;
+
+		while (w[wl])
+			wl++;
+		copy_text(pin, w, wl + 1u);
 		for (int i = 5; i >= 0; i--, pk /= 10)
-			pin[sizeof TR_CODE - 1u + (unsigned)i] = (char)('0' + pk % 10);
+			pin[wl + (unsigned)i] = (char)('0' + pk % 10);
 		note(pin, COLOR_WARN);
 		sleep_wake();
 		light_wake();
@@ -4559,59 +4637,75 @@ static void help_close(void)
 	s_redraw = true;
 }
 
-static const char HELP_MAIN[] =
-	TR_HOLD_OR_F_THEN_KEY
-	TR_1_STEP
-	"2  A/B\n"
-	TR_3_VFO_MR
 #if APP_FCOPY_ENABLE || !APP_METER_ENABLE
-	TR_4_FCOPY                           /* on the shelf: key_fn prefers it over the meter */
+#define HELP_4(S) S(TR_4_FCOPY)              /* on the shelf: key_fn prefers it over the meter */
 #else
-	TR_4_SIG_METER                       /* built in: the same choice key_fn makes */
+#define HELP_4(S) S(TR_4_SIG_METER)          /* built in: the same choice key_fn makes */
 #endif
-	TR_5_SPECTRUM
-	TR_6_POWER
-	TR_7_VOX_HOLD
-	TR_8_WATCH_MODE
-	TR_9_MONITOR
-	TR_0_FM_RADIO
-	TR_SCAN_2
-	TR_F_TONE_SCAN
-	TR_F_UP_DN_SQUELCH
-	TR_SHORT_PRESS
-	"#  F\n"
-	"*  W/N\n"
-	TR_WHILE_SCANNING
-	TR_UP_DN_GO_ON_THAT_WAY
-	TR_0_SKIP
-	TR_1_UNSKIP
-	TR_AFTER_F
-	TR_A_B_REVERSE
-	TR_V_M_CH_TO_VFO
-	TR_HOLD_KEY_LOCK;
-
-static const char HELP_MENU[] =
-	TR_UP_DN_MOVE
-	TR_0_9_ITEM_NUMBER
-	TR_MENU_OPEN_SET
-	TR_EXIT_BACK
-	TR_HOLD_EXIT_DELETE_APP
-	TR_F_ON_OFF
-	TR_HOLD_KEY_LOCK_2
-	TR_LAMP_LIGHT
-	TR_HOLD_LAMP_THIS_PAGE;
-
+#define HELP_MAIN_TEXT(S) \
+	S(TR_HOLD_OR_F_THEN_KEY) \
+	S(TR_1_STEP) \
+	"2  A/B\n" \
+	S(TR_3_VFO_MR) \
+	HELP_4(S) \
+	S(TR_5_SPECTRUM) \
+	S(TR_6_POWER) \
+	S(TR_7_VOX_HOLD) \
+	S(TR_8_WATCH_MODE) \
+	S(TR_9_MONITOR) \
+	S(TR_0_FM_RADIO) \
+	S(TR_SCAN_2) \
+	S(TR_F_TONE_SCAN) \
+	S(TR_F_UP_DN_SQUELCH) \
+	S(TR_SHORT_PRESS) \
+	"#  F\n" \
+	"*  W/N\n" \
+	S(TR_WHILE_SCANNING) \
+	S(TR_UP_DN_GO_ON_THAT_WAY) \
+	S(TR_0_SKIP) \
+	S(TR_1_UNSKIP) \
+	S(TR_AFTER_F) \
+	S(TR_A_B_REVERSE) \
+	S(TR_V_M_CH_TO_VFO) \
+	S(TR_HOLD_KEY_LOCK)
+#define HELP_MENU_TEXT(S) \
+	S(TR_UP_DN_MOVE) \
+	S(TR_0_9_ITEM_NUMBER) \
+	S(TR_MENU_OPEN_SET) \
+	S(TR_EXIT_BACK) \
+	S(TR_HOLD_EXIT_DELETE_APP) \
+	S(TR_F_ON_OFF) \
+	S(TR_HOLD_KEY_LOCK_2) \
+	S(TR_LAMP_LIGHT) \
+	S(TR_HOLD_LAMP_THIS_PAGE)
 /* added under every app's own */
-static const char HELP_APP[] =
-	TR_F_ON_OFF
-	TR_LAMP_LIGHT_2;
+#define HELP_APP_TEXT(S) \
+	S(TR_F_ON_OFF) \
+	S(TR_LAMP_LIGHT_2)
+static const char HELP_MAIN_Z[] = HELP_MAIN_TEXT(TR_Z);
+static const char HELP_MENU_Z[] = HELP_MENU_TEXT(TR_Z);
+static const char HELP_APP_Z[] = HELP_APP_TEXT(TR_Z);
+#if UI_LANGUAGE == 9
+static const char HELP_MAIN_E[] = HELP_MAIN_TEXT(TR_E);
+static const char HELP_MENU_E[] = HELP_MENU_TEXT(TR_E);
+static const char HELP_APP_E[] = HELP_APP_TEXT(TR_E);
+#endif
+#define HELP_MAIN PICK_WORDS(HELP_MAIN)
+#define HELP_MENU PICK_WORDS(HELP_MENU)
+#define HELP_APP PICK_WORDS(HELP_APP)
+#undef HELP_APP_TEXT
+#undef HELP_MENU_TEXT
+#undef HELP_MAIN_TEXT
+#undef HELP_4
 
 /* BUTTON MAP's buttons as rows of the help. app 0: every one that does something, as on the main screen; else only
  * those that open this app, which work from the main screen. */
+#define HELP_KEY_ITEMS(S) { "=  ", "X2 =  ", S(TR_HOLD), S(TR_LAMP_2), S(TR_HOLD_A_B), S(TR_HOLD_V_M), \
+                            S(TR_HOLD_MENU) }
+WORD_TABLE(HELP_KEY);
+#define HELP_KEY PICK_WORDS(HELP_KEY)
 static void help_buttons(const AppDef_t *app)
 {
-	static const char *const KEY[K_COUNT] = { "=  ", "X2 =  ", TR_HOLD, TR_LAMP_2, TR_HOLD_A_B, TR_HOLD_V_M,
-	                                          TR_HOLD_MENU };
 	bool head = false;
 
 	for (int k = 0; k < K_COUNT; k++) {
@@ -4628,7 +4722,7 @@ static void help_buttons(const AppDef_t *app)
 		if (!head)
 			UI_HelpAdd(app ? TR_FROM_MAIN_SCREEN : TR_YOUR_BUTTONS);
 		head = true;
-		copy_text(line, KEY[k], 16);
+		copy_text(line, HELP_KEY[k], 16);
 		unsigned n = 0;
 		while (line[n])
 			n++;
@@ -4636,6 +4730,35 @@ static void help_buttons(const AppDef_t *app)
 		UI_HelpAdd(line);
 	}
 }
+
+#if UI_LANGUAGE == 9
+/* The built-in apps' help in Chinese: their AppDef_t keeps the English words (it is constant at compile time,
+ * TR_E) and the zh build shows these instead while the font pack is in. Without it, or for another app, the
+ * English the app itself gives. */
+static const char *builtin_help(const AppDef_t *a)
+{
+	if (!EXTFONT_Ok() || a == 0)
+		return a ? a->help : 0;
+	/* the built-in modules by the table MODULES_Find reads (their AppDef_t is in another part of the image) */
+	if (a == MODULES_Find(MOD_FMRADIO))
+		return TR_UP_DN_TUNE_0_9_FREQUENCY_SEE_Z TR_FM_HELP_PRESETS_Z
+#if APP_FMTX_ENABLE
+		       TR_0_TRANSMIT_Z
+#endif
+		       TR_F_DN_VOLUME_F_UP_VOLUME_A_B_Z;
+	if (a == MODULES_Find(MOD_WEATHER))
+		return TR_NOAA_CANADA_WEATHER_1_7_CHAN_Z;
+	if (a == MODULES_Find(MOD_HEARD))
+		return TR_WHO_WAS_HEARD_NEWEST_FIRST_H_Z TR_0_CLEAR_EXIT_LEAVE_Z;
+	if (a == MODULES_Find(MOD_TASKS))
+		return TR_UP_DN_PAGE_OR_PICK_AN_APP_NE_Z;
+	if (a == MODULES_Find(MOD_SYSINFO))
+		return TR_EXIT_LEAVE_Z;
+	if (a == &APP_UPDATE)                /* in the system image itself, not a module */
+		return TR_MENU_YES_EXIT_LATER_UP_DOWN_Z;
+	return a->help;
+}
+#endif
 
 static void draw_help(void)
 {
@@ -4646,7 +4769,11 @@ static void draw_help(void)
 		title = TR_MENU;
 	} else if (s_help_from == SCREEN_APP && s_app) {
 		title = app_label(s_app);            /* the menu name: 频谱 / 频率复制, not the shelf's ASCII */
+#if UI_LANGUAGE == 9
+		lines = builtin_help(s_app);
+#else
 		lines = s_app->help;
+#endif
 		more = HELP_APP;
 	}
 	UI_HelpBegin(title, s_help_top);
@@ -5060,7 +5187,7 @@ static void save_now(void)
 	int rv = s_xf_ok && gStock.have_vfo ? SETTINGS_SaveVfos() : 0;
 	if (rs || rv) {
 		/* "SAVE FAIL S1 V0 E5 ST1C": which log failed, the flash driver's reason (extflash.h), status register */
-		static char m[sizeof TR_SAVE_FAIL_S + 12];   /* the word and what follows it */
+		static char m[TR_SIZE(TR_SAVE_FAIL_S) + 12];   /* the word and what follows it */
 		char *p = m, b[4];
 		const char *q = TR_SAVE_FAIL_S;
 		while (*q)
@@ -5140,10 +5267,6 @@ void APP_Init(void)
 	EXTFLASH_Init();
 	uint32_t xf_id = EXTFLASH_ReadId();
 	s_xf_ok = xf_id == EXTFLASH_ID;
-#if UI_LANGUAGE == 9
-	/* The Han glyphs are embedded in the image (ui/cjk_table.c): no external flash read, and no "FONT MISSING". */
-	bool font_ok = EXTFONT_Init();
-#endif
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
@@ -5155,6 +5278,11 @@ void APP_Init(void)
 	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);   /* and with it the two fonts (ui/userfont.c) */
 	SHELF_Init();
 	MODULES_Reshelve();
+#if UI_LANGUAGE == 9
+	/* The Han glyphs are a pack on the external flash shelf (ui/extfont.h, web/fonts/zh.bin): without it the zh
+	 * words fall back to English (src/lang/zh_rt.h) and "FONT MISSING" is noted below. */
+	bool font_ok = EXTFONT_Init();
+#endif
 	gAppsFlashOk = s_xf_ok;
 	if (gAppsFlashOk) {
 		mode_load();
@@ -5184,9 +5312,14 @@ void APP_Init(void)
 		m[6] = gStock.have_settings ? '1' : '0';
 		m[9] = gStock.have_vfo ? '1' : '0';
 		m[12] = ext_ok() ? '1' : '0';
-		static char nf[] = TR_NO_EXT_FLASH_000000;   /* with the chip id that came back, for a report (issue 158) */
+		static char nf[TR_SIZE(TR_NO_EXT_FLASH_000000)];   /* with the chip id that came back, for a report (issue 158) */
+		const char *nw = TR_NO_EXT_FLASH_000000;
+		unsigned nl = 0;
+		while (nw[nl])
+			nl++;
+		copy_text(nf, nw, nl + 1u);
 		for (unsigned i = 0; i < 6; i++)
-			nf[sizeof nf - 7u + i] = "0123456789ABCDEF"[(xf_id >> (20 - 4 * i)) & 15u];
+			nf[nl - 6u + i] = "0123456789ABCDEF"[(xf_id >> (20 - 4 * i)) & 15u];
 		note(s_xf_ok ? m : nf, s_xf_ok ? COLOR_DIM : COLOR_TX);
 #if UI_LANGUAGE == 9
 		if (!font_ok)                     /* ASCII on purpose: the Han face is what is missing */
@@ -5346,13 +5479,19 @@ static void key_action(uint8_t a)
 		break;
 	case KA_SQL_UP:
 	case KA_SQL_DOWN: {                  /* squelch one step, shown on the bottom line (K5 feature 4.19) */
-		static char t[sizeof TR_SQUELCH_2 + 1u] = TR_SQUELCH_2;
+		static char t[TR_SIZE(TR_SQUELCH_2) + 1u];
+		const char *w = TR_SQUELCH_2;
+		unsigned wl = 0;
+
+		while (w[wl])
+			wl++;
+		copy_text(t, w, wl + 1u);
 		if (a == KA_SQL_UP ? gVfo.squelch < 9 : gVfo.squelch > 0)
 			gVfo.squelch = (uint8_t)(a == KA_SQL_UP ? gVfo.squelch + 1u : gVfo.squelch - 1u);
 		RADIO_Apply();
 		channel_keep();
-		t[sizeof TR_SQUELCH_2 - 1u] = (char)('0' + gVfo.squelch);
-		t[sizeof TR_SQUELCH_2] = 0;
+		t[wl] = (char)('0' + gVfo.squelch);
+		t[wl + 1u] = 0;
 		note(t, COLOR_INFO);
 		break;
 	}
@@ -6995,21 +7134,33 @@ void APP_Tick(void)
  * radio. */
 enum { X_FM = 200, X_FMVOL, X_CALL, X_SSID, X_ICON, X_EVERY, X_LAT, X_LON };
 typedef struct { uint8_t id, bt, mod; const char *name; } Extra_t;   /* bt: under BLUETOOTH; mod: the app it needs, 0 = none */
-static const Extra_t EXTRA[] = {
 #if APP_FM_ENABLE
-	{ X_FM,    0, 0, TR_FM_RADIO_STATION },
-	{ X_FMVOL, 0, 0, TR_FM_RADIO_VOLUME },
+#define EXTRA_FM(S) \
+	{ X_FM,    0, 0, S(TR_FM_RADIO_STATION) }, \
+	{ X_FMVOL, 0, 0, S(TR_FM_RADIO_VOLUME) },
+#else
+#define EXTRA_FM(S)
 #endif
 #if APRS_SETTINGS
-	{ X_CALL,  0, MOD_APRS, TR_APRS_CALL_SIGN },
-	{ X_SSID,  0, MOD_APRS, TR_APRS_SSID },
-	{ X_ICON,  0, MOD_APRS, TR_APRS_ICON },
-	{ X_EVERY, 0, MOD_APRS, TR_APRS_BEACON },
-	{ X_LAT,   0, MOD_APRS, TR_APRS_LATITUDE },
-	{ X_LON,   0, MOD_APRS, TR_APRS_LONGITUDE },
+#define EXTRA_APRS(S) \
+	{ X_CALL,  0, MOD_APRS, S(TR_APRS_CALL_SIGN) }, \
+	{ X_SSID,  0, MOD_APRS, S(TR_APRS_SSID) }, \
+	{ X_ICON,  0, MOD_APRS, S(TR_APRS_ICON) }, \
+	{ X_EVERY, 0, MOD_APRS, S(TR_APRS_BEACON) }, \
+	{ X_LAT,   0, MOD_APRS, S(TR_APRS_LATITUDE) }, \
+	{ X_LON,   0, MOD_APRS, S(TR_APRS_LONGITUDE) },
+#else
+#define EXTRA_APRS(S)
 #endif
-	{ 0, 0, 0, 0 },
-};
+#define EXTRA_LIST(S) EXTRA_FM(S) EXTRA_APRS(S) { 0, 0, 0, 0 },
+static const Extra_t EXTRA_Z[] = { EXTRA_LIST(TR_Z) };
+#if UI_LANGUAGE == 9
+static const Extra_t EXTRA_E[] = { EXTRA_LIST(TR_E) };
+#endif
+#define EXTRA PICK_WORDS(EXTRA)
+#undef EXTRA_LIST
+#undef EXTRA_APRS
+#undef EXTRA_FM
 
 static bool is_setting(int id)           /* a menu row that is a value to change, now */
 {
@@ -7134,7 +7285,9 @@ static AprsConf_t aprs_conf(void)
 	aprsconf_unpack(s_aprs, &c);
 	return c;
 }
-static const char *const L_EVERY[] = { TR_OFF, TR_10_MIN, TR_20_MIN, TR_30_MIN };
+#define L_EVERY_ITEMS(S) { S(TR_OFF), S(TR_10_MIN), S(TR_20_MIN), S(TR_30_MIN) }
+WORD_TABLE(L_EVERY);
+#define L_EVERY PICK_WORDS(L_EVERY)
 #endif
 
 /* how many choices a list row has and which is set; 0 = not a list */
@@ -7242,7 +7395,7 @@ bool SETLIST_Get(int id, SetRow_t *o)
 		if (on)
 			copy_text(put_num(o->buf, (unsigned)((id == M_SCANLO ? lo : hi) / 100000u)), " MHZ", 5);
 		else
-			copy_text(o->buf, TR_ALL, sizeof TR_ALL);
+			copy_text(o->buf, TR_ALL, TR_SIZE(TR_ALL));
 		break;
 	}
 	case M_NAME: case M_CHNAME:

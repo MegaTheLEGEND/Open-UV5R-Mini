@@ -138,7 +138,7 @@ static uint8_t  s_cable;             /* readiness and the wired receive pause (P
  * for 3 s at start-up: "PINS OK", "SKIP Rr Bbb" (register r of UART_RouteBits, bit bb), "SKIP Rr ALL", or "PINS ??"
  * (nothing helped: the routing is undone and CHIRP stays off). */
 static bool        s_off;
-static const char *s_diag = TR_PINS_OK;
+static const char *s_diag;   /* set in PROGRAM_Init: TR_PINS_OK or what find_clash() found */
 static char        s_diag_buf[12];
 static uint32_t    s_check_ms;
 
@@ -220,6 +220,7 @@ void PROGRAM_Init(void)
 	lcd_step(TR_W1_FIXED);
 #endif
 	ST7735S_Init();
+	s_diag = TR_PINS_OK;
 	find_clash();
 	if (s_off || s_diag == s_diag_buf || PROGRAM_SCREEN_TEST) {
 		ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);

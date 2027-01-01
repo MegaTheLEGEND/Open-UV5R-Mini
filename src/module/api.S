@@ -438,6 +438,8 @@
 	goto FMRX_Source
 	.balign 4
 	goto UI_HeardDraw
+	.balign 4
+	goto LANG_Word
 /* a function this build leaves out: a module calling it gets 0 back */
 	.section .text.api_none,"ax"
 	.weak APPS_FormatMhz
@@ -874,5 +876,7 @@ FMRX_Seek:
 FMRX_Source:
 	.weak UI_HeardDraw
 UI_HeardDraw:
+	.weak LANG_Word
+LANG_Word:
 	r0 = 0
 	rts

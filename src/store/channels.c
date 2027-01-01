@@ -90,16 +90,25 @@ static uint32_t name_crc(const uint8_t rec[32], const uint8_t tail[4])
 	return crc ^ 0xFFFFFFFFu;
 }
 
+static bool name_byte(uint8_t b)   /* a byte a name may hold: as CHANNEL_Decode reads it */
+{
+#if UI_LANGUAGE == 9
+	return b >= 0x20 && b != 0x7F;   /* UTF-8 bytes too: the zh build draws 4 Han in 12, 5 in 16 */
+#else
+	return b >= 0x20 && b <= 0x7E;
+#endif
+}
+
 static bool name_tail(uint16_t n, const uint8_t rec[32], uint8_t tail[8])
 {
 	EXTFLASH_Read(CHANNEL_NAMES_ADDR + 8u * n, tail, 8);
 	for (unsigned i = 20; i < 32; i++)
-		if (rec[i] < 32 || rec[i] > 126)
+		if (!name_byte(rec[i]))
 			return false;
 	bool ended = false;
 	for (unsigned i = 0; i < 4; i++) {
 		if (!tail[i]) ended = true;
-		else if (ended || tail[i] < 32 || tail[i] > 126) return false;
+		else if (ended || !name_byte(tail[i])) return false;
 	}
 	uint32_t crc = name_crc(rec, tail);
 	return tail[0] && tail[4] == (uint8_t)crc && tail[5] == (uint8_t)(crc >> 8)
@@ -277,6 +286,7 @@ int CHANNEL_Rename(uint16_t n, const char *name)
 			else if ((c & 0xF0) == 0xE0) n = 3;
 			else if ((c & 0xF8) == 0xF0) n = 4;
 			else return -1;                  /* a continuation byte where a character should start */
+			if (len + n > CHANNEL_NAME_MAX) return -1;
 			for (unsigned k = 1; k < n; k++)
 				if (((unsigned char)name[len + k] & 0xC0) != 0x80) return -1;
 			len += n;

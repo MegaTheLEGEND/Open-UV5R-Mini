@@ -13,6 +13,7 @@
 #include "bt/bt.h"
 #include "driver/st7735s.h"
 #include "module/loader.h"
+#include "module/modules.h"
 #include "module/shelf.h"
 #include "radio/radio.h"
 #include "radio/scan.h"
@@ -205,7 +206,14 @@ static void apps(void)
 			*p++ = ' ';
 			*p++ = h.shelf ? '+' : ' ';
 			kb(p, h.size);
-			UI_PrintPadded(h.name, 2, TM_LINE_Y(r), col, COLOR_BG, 10);
+			{
+				const char *nm = h.name;
+#if UI_LANGUAGE == 9
+				if (h.id == MOD_FMRADIO)   /* the built-in FM radio's name, Chinese with the pack */
+					nm = TR_FM_RADIO;
+#endif
+				UI_PrintPadded(nm, 2, TM_LINE_Y(r), col, COLOR_BG, 10);
+			}
 			UI_PrintString(v, 66, TM_LINE_Y(r), col, COLOR_BG, 1);
 		}
 #else
@@ -223,13 +231,23 @@ static void apps(void)
 	}
 }
 
+/* the four pages' titles: LANG_Word through the TR_ names, no table of words in the module */
+static const char *title(uint8_t page)
+{
+	switch (page) {
+	case 0:  return TR_MEMORY;
+	case 1:  return TR_STORAGE;
+	case 2:  return TR_RUNNING;
+	default: return TR_APPS;
+	}
+}
+
 static void draw(bool full)
 {
-	static const char *const TITLE[] = { TR_MEMORY, TR_STORAGE, TR_RUNNING, TR_APPS };
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar(TITLE[s_page], "");
+		UI_TitleBar(title(s_page), "");
 #if UI_LANGUAGE == 9
 		UI_PrintString(s_page == 3 ? TR_PAGE_MENU_OPEN : TR_PAGE_EXIT_BACK, 2, TM_BAR_HINT_Y, COLOR_DIM, COLOR_BG, 1);
 #else
@@ -311,4 +329,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_TASKS = { "TASK MANAGER", enter, key, tick, leave, false, false,
-	TR_UP_DN_PAGE_OR_PICK_AN_APP_NE, 0 };
+	TR_E(TR_UP_DN_PAGE_OR_PICK_AN_APP_NE), 0 };
