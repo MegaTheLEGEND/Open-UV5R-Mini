@@ -223,6 +223,7 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - [x] SYSTEM INFO says CALIB OK and FLASH OK (same radio, 2026-12-31)
 - [ ] A channel saved on the radio is still there after a restart
 - [x] Transmits on 2 m and on 70 cm (446.000 MHz), each at low and high power (same radio, 2026-12-31; power and frequency not measured)
+- [x] A second NRFB V0.05 radio, flash ID not read: CALIB OK, FLASH OK, a changed setting is saved, transmits on 2 m and 70 cm at low and high power (2026-12-31; power and frequency not measured)
 - [ ] Transmit power and frequency, measured, are right (the calibration was read)
 - [ ] CHIRP reads the radio over the cable
 
