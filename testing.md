@@ -4,6 +4,18 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## AUTO DV (MODULATION)
+
+Needs the mode apps installed. Tested on a PC and in the emulator only.
+
+- [ ] A signal of a mode whose app is not installed: the bottom line says which, for example "M17: NOT INSTALLED", and FM stays.
+- [ ] MODULATION = AUTO DV, an FM call: heard as FM, no app starts. Without the wire, note how much of the start is lost
+      (the speaker is quiet while it listens, up to 0.8 s)
+- [ ] A P25, M17, NXDN, dPMR, YSF, D-STAR or DMR call: its app starts by itself and plays it; note which modes are found
+- [ ] It stays in that mode for about 10 s after the signal, then reads the next one afresh
+- [ ] PTT after a call was found opens that app; PTT with none found transmits FM
+- [ ] A scan that stops on a channel set to AUTO DV finds the mode before it moves on
+
 ## PTT opens a digital voice app (needs an app that talks; none is published yet)
 
 - [ ] MODULATION on a talking voice app (P25): a PTT tap on the main screen opens the app on that channel and sends nothing

@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2027-01-01T11:00:00Z', text: 'MODULATION AUTO DV finds the digital mode itself' },
   { at: '2026-12-31T19:22:00Z', text: 'PAIR CODE 123456: pair without reading the screen' },
   { at: '2026-12-31T19:22:00Z', text: 'DARK MODE: no light at all, keys locked; MENU held peeks' },
   { at: '2026-12-31T06:30:00Z', text: 'Apps from other people can have a web page' },

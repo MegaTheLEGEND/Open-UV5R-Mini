@@ -593,6 +593,12 @@
 #ifndef TR_MODE_OFF_SAFE_START
 #define TR_MODE_OFF_SAFE_START "MODE OFF: SAFE START" /* max 21 */
 #endif
+#ifndef TR_MODE_AUTO
+#define TR_MODE_AUTO "AUTO DV" /* max 8 */
+#endif
+#ifndef TR_MODE_NOT_INSTALLED
+#define TR_MODE_NOT_INSTALLED ": NOT INSTALLED" /* max 15 */
+#endif
 #ifndef TR_MODE_APP_NOT_THERE
 #define TR_MODE_APP_NOT_THERE "MODE APP NOT THERE" /* max 21 */
 #endif
