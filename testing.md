@@ -227,8 +227,19 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - [ ] Browser on an affected radio: a full 0x88 offers one retry. Check the log, boot, channels and audio after a confirmed recovery.
 - [ ] Optional browser cable check on a waiting V0.05 loader: record the count, adapter and duration. Cancellation or failure must send no header or firmware data.
 - [x] One GT-5R Mini booted Open 1.0.25 after a one-off recovery over the cable. The owner confirmed that the menu worked.
-- [ ] On an independently affected unit with a known V0.05 history and a waiting loader, verify the CLI, restart and menu. Keep the trace and the image hash.
+- [x] On an independently affected unit with a known V0.05 history and a waiting loader, verify the CLI, restart and menu. Keep the trace and the image hash. (2026-12-31, PL2303 on Linux: 0x00, image `0ddab9b2...358eeabd`)
 - [ ] Compare resource checksums with those from a known-good V0.05 unit. Verify the affected functions before wider use.
+
+## External flash with ID `684015` (Boya, some NRFB V0.05 radios, issue 158)
+
+- [x] The start-up note no longer says NO EXT FLASH (one NRFB V0.05 radio, 2026-12-31)
+- [x] A changed setting is saved, and apps install and are still there after a system update (same radio, 2026-12-31)
+- [x] SYSTEM INFO says CALIB OK and FLASH OK (same radio, 2026-12-31)
+- [ ] A channel saved on the radio is still there after a restart
+- [x] Transmits on 2 m and on 70 cm (446.000 MHz), each at low and high power (same radio, 2026-12-31; power and frequency not measured)
+- [x] A second NRFB V0.05 radio, flash ID not read: CALIB OK, FLASH OK, a changed setting is saved, transmits on 2 m and 70 cm at low and high power (2026-12-31; power and frequency not measured)
+- [ ] Transmit power and frequency, measured, are right (the calibration was read)
+- [ ] CHIRP reads the radio over the cable
 
 ## 2. Task manager (SYSTEM → TASK MANAGER)
 
