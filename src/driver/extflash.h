@@ -1,4 +1,5 @@
-/* Open-UV5R-Mini: the external SPI flash (Giantec GT25Q16A, 2 MB, ID C46015).
+/* Open-UV5R-Mini: the external SPI flash (2 MB: Giantec GT25Q16A, ID C46015, or Boya
+ * BY25Q16, ID 684015, on some NRFB V0.05 radios).
  *
  * It holds the channels (0x0000), settings (0x9000), the radio's own calibration (0xF000) and the fonts and pictures
  * (RE-NOTES, "External SPI flash"). The calibration exists nowhere else. The erase and program commands are compiled
@@ -15,9 +16,17 @@
 #ifndef DRIVER_EXTFLASH_H
 #define DRIVER_EXTFLASH_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
-#define EXTFLASH_ID 0xC46015u
+#define EXTFLASH_ID      0xC46015u     /* Giantec GT25Q16A */
+#define EXTFLASH_ID_BOYA 0x684015u     /* Boya BY25Q16 (issue 158): same size and commands */
+
+/* only chips known to be 2 MB with these commands: the write limits below count on it */
+static inline bool EXTFLASH_Known(uint32_t id)
+{
+	return id == EXTFLASH_ID || id == EXTFLASH_ID_BOYA;
+}
 
 void     EXTFLASH_Init(void);
 uint32_t EXTFLASH_ReadId(void);

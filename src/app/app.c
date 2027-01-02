@@ -5084,7 +5084,7 @@ void APP_Init(void)
 #endif
 	EXTFLASH_Init();
 	uint32_t xf_id = EXTFLASH_ReadId();
-	s_xf_ok = xf_id == EXTFLASH_ID;
+	s_xf_ok = EXTFLASH_Known(xf_id);
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */

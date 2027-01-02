@@ -144,7 +144,7 @@ static uint32_t    s_check_ms;
 
 static bool xf_ok(void)
 {
-	return EXTFLASH_ReadId() == EXTFLASH_ID;
+	return EXTFLASH_Known(EXTFLASH_ReadId());
 }
 
 static void diag(int reg, int bit)
