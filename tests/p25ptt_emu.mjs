@@ -86,6 +86,36 @@ await r.key('EXIT');
 await r.key('EXIT'); await r.wait(2500);
 await r.is('screen MAIN', 'EXIT leaves');
 await r.is('mode ' + bin.name.replace(/ /g, '_'), 'and the mode listens again');
+// an app PTT opened closes by itself after 10 s of quiet; from a key or the menu it stays
+r.line('PTT a 250');
+await r.wait(3000);
+await r.is(app, 'opened by PTT again');
+await r.wait(9000);
+await r.is('screen MAIN', 'and closed by itself after 10 s of quiet');
+await r.set('LAMP PRESS', bin.name);
+await r.key('LAMP');
+await r.wait(13000);
+await r.is(app, 'opened from a key: it stays');
+await r.key('EXIT'); await r.wait(2500);
+// PTT A with the other side selected: the selection comes back
+await r.key('AB', 900);
+await r.home();
+for (const c of '446100') await r.key(c);
+await r.wait(1700);
+await r.home();
+await r.set('WATCH MODE', 'SINGLE WATCH');
+await r.is('freq 446.100', 'the other side selected');
+r.line('PTT a 250');
+await r.wait(3000);
+await r.is('freq 145.500', 'PTT A opens side A\'s app');
+await r.wait(10000);
+await r.is('freq 446.100', 'closed: the selected side is back');
+r.line('PTT a 250');
+await r.wait(3000);
+await r.key('EXIT'); await r.wait(2500);
+await r.is('freq 446.100', 'closed by the user: the selected side is back too');
+await r.key('AB', 900);
+await r.home();
 // on an FM channel PTT is still the radio's own
 await r.set('MODULATION', 'FM');
 await r.wait(1500);

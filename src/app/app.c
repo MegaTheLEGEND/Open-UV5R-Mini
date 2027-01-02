@@ -421,6 +421,31 @@ static const char *mode_name(uint16_t m) /* 0: none; the name stays until the ne
 	return k >= 0 && mode_at(k, name) ? name : 0;
 }
 
+/* Dual watch goes on beside this mode: a digital voice one. Its app waits the moment the other side is looked at, and
+ * puts its own receive settings back on its next tick. Others (TEXT's modem) are set up once: their side is kept. Looked
+ * up once a second at most, as the names are in the flash. */
+static bool dw_beside(uint16_t m)
+{
+	static const char *const VOICE[] = { "P25", "M17", "NXDN", "DPMR", "YSF", "D-STAR", "DMR" };
+	static uint16_t at;
+	static uint32_t since;
+	static bool yes;
+
+	if (m == at && gAppsUptimeMs - since < 1000u)
+		return yes;
+	at = m;
+	since = gAppsUptimeMs;
+	yes = false;
+	const char *name = mode_name(m);
+	for (unsigned i = 0; name && i < sizeof VOICE / sizeof VOICE[0]; i++) {
+		const char *a = name, *b = VOICE[i];
+		while (*b && *a == *b)
+			a++, b++;
+		yes |= !*b;
+	}
+	return yes;
+}
+
 static void key_codes(uint8_t c[]);
 static void keys_load(const uint8_t c[]);
 
@@ -3706,9 +3731,12 @@ static void auto_stop(void) { }
 static void mode_tick(void)
 {
 	uint16_t want = s_mode[s_active];
+
+	if (s_peek && s_mode_run && s_mode_run == want)
+		return;                          /* dual watch is at the other side: the mode waits where it is */
 	const bool detect = !want && gVfo.mod == MOD_AUTO;
 	bool ok = (want || detect) && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && (!SCAN_Active() || SCAN_Holding()) && !s_tscan
-	          && !s_dw_runs && !s_peek && !CRASH_Safe();   /* a mode starts by itself: not on a safe start (issue 186) */
+	          && (!s_dw_runs || (!detect && dw_beside(want))) && !s_peek && !CRASH_Safe();   /* a mode starts by itself: not on a safe start (issue 186) */
 	const AppDef_t *a;
 	const char *why;
 
@@ -3720,8 +3748,8 @@ static void mode_tick(void)
 #endif
 	if (s_mode_run && (!ok || want != s_mode_run || gVfo.freq != s_mode_freq || !s_bg))
 		mode_stop();
-	if (want && gStock.raw[SET_DUAL_WATCH] && s_dw_said != want && s_screen == SCREEN_MAIN && mode_name(want)) {
-		static char t[22];               /* a mode keeps its side: dual watch waits, and the bottom line says so */
+	if (want && !dw_beside(want) && gStock.raw[SET_DUAL_WATCH] && s_dw_said != want && s_screen == SCREEN_MAIN && mode_name(want)) {
+		static char t[22];               /* this mode keeps its side: dual watch waits, and the bottom line says so */
 		char *o = t;
 		for (const char *q = TR_DW_PAUSED; *q; ) *o++ = *q++;
 		for (const char *q = mode_name(want); *q && o < t + 21; ) *o++ = *q++;
@@ -3884,6 +3912,13 @@ static void app_open(const AppDef_t *a)
  * transmission. s_ptt_app: this press is the app's until it is let go. */
 static bool s_ptt_app;
 
+/* An app that PTT opened closes by itself after PTT_APP_MS with no PTT, signal or key, and the side that was selected
+ * comes back, also if the user closes it (Sean, 2027-01-01). One opened from the menu or a key stays. */
+#define PTT_APP_MS 10000u
+static const AppDef_t *s_ptt_opened;
+static uint8_t  s_ptt_home;              /* the side selected before */
+static uint16_t s_ptt_quiet;
+
 static bool ptt_mode_open(unsigned side)
 {
 #if APP_FM_ENABLE
@@ -3905,10 +3940,15 @@ static bool ptt_mode_open(unsigned side)
 	if (!a->ptt_stays || !a->busy || !a->busy())
 		return false;
 	dw_end();
+	const uint8_t home = (uint8_t)(s_visit ? s_visit - 1u : s_active);   /* a dual watch visit is not a choice */
+	s_visit = 0;
 	if (s_active != side)
 		side_switch();
 	light_wake();
 	app_open(a);
+	s_ptt_opened = s_app;
+	s_ptt_home = home;
+	s_ptt_quiet = 0;
 	return s_app != 0;
 }
 
@@ -4008,6 +4048,8 @@ static void bt_pair_tick(void)
 static void bt_switch(void) {}
 #endif
 
+static void ptt_app_tick(void);
+
 /* the remote control's link, and the app in the background */
 static void bg_tick(void)
 {
@@ -4026,9 +4068,10 @@ static void bg_tick(void)
 		s_bt_on = gMonBt;
 	bt_pair_tick();
 #endif
-	if (s_bg)
-		bg_run(!taken);
-	else if (s_bg_again && !s_app && !taken) {
+	if (s_bg) {
+		if (!(s_bg_mode && s_peek))      /* a mode does not run while dual watch is at the other side */
+			bg_run(!taken);
+	} else if (s_bg_again && !s_app && !taken) {
 		const AppDef_t *a = MODULES_Find(s_bg_again);
 		bool boot = s_bg_again == s_boot_id;
 
@@ -4043,8 +4086,26 @@ static void bg_tick(void)
 			app_leave(a);
 		}
 	}
+	ptt_app_tick();
 	if (s_call_app && s_app && (s_call_app = s_call_app > APP_TICK_MS ? (uint16_t)(s_call_app - APP_TICK_MS) : 0) == 0)
 		app_close(APPS_EXIT);
+}
+
+static void ptt_app_tick(void)
+{
+	if (!s_ptt_opened)
+		return;
+	if (s_app == s_ptt_opened) {
+		if (KEYBOARD_IsPttPressed() || KEYBOARD_IsPtt2Pressed() || s_key_held != KEY_INVALID || RADIO_State() == RADIO_TX
+		    || RADIO_Carrier())
+			s_ptt_quiet = 0;
+		else if ((s_ptt_quiet += APP_TICK_MS) >= PTT_APP_MS)
+			app_close(APPS_EXIT);
+		return;
+	}
+	s_ptt_opened = 0;
+	if (!s_app && s_screen == SCREEN_MAIN && s_active != s_ptt_home)
+		side_switch();
 }
 
 /* the app is done: its result says where to go */
@@ -5020,6 +5081,12 @@ static void side_switch(void)
 
 /* Tune the other side for a moment. Only the radio settings are swapped in; the screen keeps the active side
  * until the other side opens. */
+/* the mode's receive settings, kept while the other side is looked at: the filters, the bandwidth, the sound's gain.
+ * An app may set them once, or only now and then: it gets them back with its side. */
+static const uint8_t DW_REG[3] = { 0x2B, 0x43, 0x48 };
+static uint16_t s_dw_reg[3];
+static bool s_dw_kept;
+
 static void dw_begin(void)
 {
 	Vfo_t keep = gVfo;
@@ -5027,7 +5094,12 @@ static void dw_begin(void)
 	side_save();
 	gVfo = s_side[s_active ^ 1u].vfo;
 	gVfo.volume = keep.volume;            /* one volume for both, as stock; the squelch is the other side's own */
+	s_dw_kept = s_bg_mode;
+	for (unsigned i = 0; s_dw_kept && i < 3u; i++)
+		s_dw_reg[i] = BK4819_ReadRegister(DW_REG[i]);
 	RADIO_Apply();
+	if (s_bg_mode)
+		mode_filters_back();             /* the other side without the mode's receive filters */
 	s_peek = true;
 	s_peek_held = false;
 }
@@ -5040,6 +5112,9 @@ static void dw_end(void)
 	DW_Reset();
 	gVfo = s_side[s_active].vfo;
 	RADIO_Apply();
+	for (unsigned i = 0; s_dw_kept && s_bg_mode && i < 3u; i++)
+		BK4819_WriteRegister(DW_REG[i], s_dw_reg[i]);
+	s_dw_kept = false;
 }
 
 /* A signal on the other side, and that side has a digital mode: the mode only decodes on the selected side, so
@@ -5050,7 +5125,8 @@ static void visit_start(void)
 
 	if (!want || s_screen != SCREEN_MAIN || CRASH_Safe() || mode_index(want) < 0)
 		return;
-	s_visit = (uint8_t)(s_active + 1u);
+	/* both sides digital: a signal at home during a visit ends the visit, not starts one the other way */
+	s_visit = s_visit && s_visit - 1u == (s_active ^ 1u) ? 0u : (uint8_t)(s_active + 1u);
 	s_visit_quiet = 0;
 	s_mode_try = 0;                      /* start it now, however lately it ran */
 	side_switch();
@@ -6727,11 +6803,12 @@ void APP_Tick(void)
 	visit_tick(ptt || s_entry_len);
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
-		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active] || s_auto
+		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || (s_mode[s_active] && !dw_beside(s_mode[s_active])) || s_auto
 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
 	            || sq_open || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (!s_duty_on && !RADIO_OverlayOn()) /* not while broadcast FM or the APP_RF overlay owns receive */
-		dw_tick(ptt || RADIO_MonitorOn() || sq_open || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active] || s_auto   /* a mode keeps its side */
+		dw_tick(ptt || RADIO_MonitorOn() || sq_open || s_tscan || SCAN_Active() || s_entry_len || (s_mode[s_active] && !dw_beside(s_mode[s_active])) || s_auto
+	/* an AUTO side keeps the radio, and a mode that is not for voice */
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (RADIO_State() == RADIO_RX_OPEN && !dark_on())

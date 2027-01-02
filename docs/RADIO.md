@@ -119,7 +119,9 @@ M17, NXDN48, NXDN96, dPMR, YSF, D-STAR or DMR (`src/radio/modedet.c`).
 - Not found: FM until the signal drops.
 - AM is chosen by frequency, not by listening to the signal.
 - Without the wire mod the speaker is quiet while it reads.
-- With dual watch it looks on the selected side only. A found mode keeps that side until it ends.
+- With dual watch, AUTO looks for digital voice on the selected side only. A found mode keeps that side until it ends.
+- Dual watch goes on when the selected side has a digital voice mode. The mode waits while the other side is looked at
+  (about 200 ms of every half second), so the first moment of a digital call can be missed. APRS and TEXT keep their side.
 
 ## Typing text
 

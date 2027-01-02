@@ -11,6 +11,10 @@ Needs a mode app installed. Tested in the emulator only.
 - [ ] A digital call on the side not selected: the radio goes there and decodes it
 - [ ] 5 seconds after the call it goes back; a key press there keeps the radio on that side
 - [ ] PTT during the visit answers on the digital channel
+- [ ] DUAL WATCH with the digital channel selected: the DW tag shows, a signal on the FM side is heard, then the mode
+      decodes again
+- [ ] The same: a digital call on the selected side still decodes from its start, or soon after
+- [ ] Two digital channels: a call on either one is decoded, then the radio goes back
 
 ## MODULATION AUTO finds digital voice
 
@@ -45,6 +49,9 @@ Needs at least one mode app installed. Tested on a PC and in the emulator only.
 - [ ] MODULATION on a talking voice app (P25): a PTT tap on the main screen opens the app on that channel and sends nothing
 - [ ] PTT held: the app opens and goes on into its transmission, with no FM transmission first
 - [ ] PTT-B on a side with that mode opens it for side B; FM and TEXT channels transmit as before
+- [ ] An app PTT opened closes by itself 10 s after the last transmission, signal or key, and the selected side
+      is back
+- [ ] The same app opened from the menu stays open
 
 ## PAIR CODE 123456 (issue 365)
 
@@ -732,7 +739,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] With a mode set: opening an app and leaving it, changing the frequency, sending, switching off and on: the mode comes back by itself, the radio as before
 - [ ] MODULATION back to FM: the radio sounds as before (squelch, volume, the filters)
 - [ ] Channel settings follow the channel: set MODULATION (e.g. NXDN48), STEP and SQUELCH on a channel, CH SAVE; another channel and back brings them; the VFO keeps its own (VFO on P25, a channel on FM: VFO/MR switches the mode)
-- [ ] A channel saved with a mode while DUAL WATCH is on: the bottom line says DW PAUSED: NAME, and the mode plays
+- [ ] A channel saved with a digital voice mode while DUAL WATCH is on: the DW tag stays, and the mode plays
 - [ ] Channels from CHIRP or stock (no settings of ours): AUTO, no mode, the side's step and squelch; CHIRP still reads and writes them
 - [ ] VFO/MR to channels and back: the VFO is where it was tuned, not the channel's frequency (both sides; also after power-on in channel mode)
 - [ ] Typing 462.5625 (4625625, MENU) and 446.00625 (44600625) tunes there; 146520 and a pause still works as before
@@ -740,7 +747,7 @@ Erasing an apps area another firmware left data in (a radio that says `memory in
 - [ ] Two radios with BLUETOOTH ON: each shows under its own name on a phone (BT SERIAL open), and each pairs on its own; a phone paired before needs to forget the radio and pair again once
 - [ ] Web page installed as an app: Bluetooth stays connected when switching Apps, Remote and Tools
 - [ ] BLUETOOTH ON and MODULATION NXDN48 (or RX-P25): the mode starts (before: MODE DID NOT START); a phone on BT SERIAL meanwhile still works
-- [ ] A mode with DUAL WATCH on: the DW tag goes while the side has a mode, and the mode plays (before, dual watch kept it off without a word)
+- [ ] APRS or TEXT as a mode with DUAL WATCH on: the DW tag goes, the bottom line says DW PAUSED, and the mode works
 - [ ] When a mode can't run, the bottom line says why once (MODE OFF: SCANNING, UPDATE WAITING, MODE APP NOT THERE, ...)
 - [ ] RX-P25 1.3 / NXDN48 1.2 as a mode: a call shows `TG ... FROM ...` (or `GRP ...`) on the main screen's bottom once, not on every frame; an encrypted one says ENCRYPTED in yellow
 - [ ] NXDN48 1.3: a 10 s call gives far more voice frames than 1.2 did (Sean saw 28 of about 500); `!app s` after it: lich and sacch mostly good, few bad. Between calls the speaker stays quiet (fewer false frames from noise)
