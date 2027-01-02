@@ -11,7 +11,7 @@ UiStatus_t gUiStatus = { .battery = -1 };
 static UiStatus_t s_drawn;
 static bool       s_bar;                 /* a UI_TitleBar bar is on screen */
 static uint8_t    s_title_end;           /* x after the title */
-static char       s_title[15], s_right[16];   /* the screen's own, for after a call */
+static char       s_title[29], s_right[31];   /* the screen's own, for after a call; a letter is up to 2 bytes */
 static uint16_t   s_right_color;
 
 static int differ(const char *a, const char *b)
@@ -21,12 +21,18 @@ static int differ(const char *a, const char *b)
 	return *a != *b;
 }
 
-static void keep(char *d, const char *s, unsigned n)
+/* at most chars letters of s, in n bytes, and never part of a letter (UTF-8) */
+static void keep(char *d, const char *s, unsigned n, unsigned chars)
 {
 	unsigned i = 0;
 
-	for (; s && i + 1u < n && s[i]; i++)
+	for (; s && i + 1u < n && s[i]; i++) {
+		if (((unsigned char)s[i] & 0xC0u) != 0x80u && !chars--)
+			break;
 		d[i] = s[i];
+	}
+	while (s && i && ((unsigned char)s[i] & 0xC0u) == 0x80u)
+		i--;
 	d[i] = 0;
 }
 
@@ -112,10 +118,10 @@ static void draw_call(const UiStatus_t *v, bool full)
 void UI_TitleRight(const char *right, uint16_t color)
 {
 	unsigned n = FONT_Length(right), room;
-	char b[16];
+	char b[31];
 
 	if (right != s_right)
-		keep(s_right, right, sizeof s_right);
+		keep(s_right, right, sizeof s_right, 15u);
 	s_right_color = color;
 	if (gUiStatus.call[0])
 		return;
@@ -125,11 +131,8 @@ void UI_TitleRight(const char *right, uint16_t color)
 		return;
 	if (n > room)
 		n = room;
-	if (n > sizeof b - 1u)
-		n = sizeof b - 1u;
-	for (unsigned i = 0; i < n; i++)
-		b[i] = right[i];
-	b[n] = 0;
+	keep(b, right, sizeof b, n);
+	n = FONT_Length(b);
 	UI_PrintString(b, (uint8_t)(UI_BAR_RIGHT_END - 6u * n), 2, color, COLOR_BAR, 1);
 }
 
@@ -140,9 +143,9 @@ void UI_TitleBar(const char *title, const char *right)
 	if (n > 14u)
 		n = 14u;
 	if (title != s_title)
-		keep(s_title, title, sizeof s_title);
+		keep(s_title, title, sizeof s_title, 14u);
 	if (right != s_right) {
-		keep(s_right, right, sizeof s_right);
+		keep(s_right, right, sizeof s_right, 15u);
 		s_right_color = COLOR_DIM;
 	}
 	s_bar = true;

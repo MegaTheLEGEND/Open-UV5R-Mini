@@ -27,6 +27,11 @@ Needs at least one mode app installed. Tested on a PC and in the emulator only.
 - [ ] PTT after a call was found opens that app; PTT with none found transmits FM
 - [ ] A scan that stops on a channel set to AUTO finds the mode before it moves on
 
+## Power-on picture and title bar (issues 389, 390)
+
+- [ ] A picture that is white at the top, and one all white, show at power-on
+- [ ] In Spanish and Russian, the title bar shows whole letters (MENU help page)
+
 ## Apps over 48 KB (needs the system of this change and the website)
 
 - [ ] Update an older system by cable or Bluetooth (no full flash): the apps installed before still open
