@@ -118,7 +118,7 @@ bool SPI1_Init(void)
 	id |= (uint32_t)SPI1_Get() << 8;
 	id |= SPI1_Get();
 	GPIO_SetBit(PIN_XF_CS);
-	if (!s_ok || id != EXTFLASH_ID)
+	if (!s_ok || !EXTFLASH_Known(id))
 		off();
 	return s_ok;
 }

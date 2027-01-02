@@ -54,7 +54,8 @@ parentPort.on('message', job => { const r = compile(workerData.module, fs, job);
 // One app for the external flash, against a version's sources; null: that system doesn't have what it needs. files: as in
 const shelfOf = files => {
   const L = layoutOf(+/#define MAP_LAYOUT\s+(\d+)u/.exec(files['src/module/map.h'] || '')?.[1]);
-  return { run: L.run, len: 0x4000, free: 255, of: 255, max: 32, big: L.big, blen: 0xC000 };
+  return { run: L.run, len: 0x4000, free: 255, of: 255, max: 32, big: L.big, blen: 0xC000,
+    ...(/\bMAP_APP_MAX\b/.test(files['src/module/map.h'] || '') ? { amax: 0xF000 } : {}) };
 };
 // versions/<sha>.json. A pretend radio with an empty shelf takes it, so its id is the first free one.
 export async function buildApp(site, files, code, shelf = shelfOf(files)) {

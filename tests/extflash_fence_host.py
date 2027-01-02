@@ -42,7 +42,8 @@ MAIN_C = r'''
 /* a bus with no chip on it: a request that passes the limits stops at the wrong ID, with nothing sent */
 bool SPI1_Ok(void) { return true; }
 void SPI1_Put(uint8_t b) { (void)b; }
-uint8_t SPI1_Get(void) { return 0; }
+static uint32_t chip;           /* the ID the next three reads give; then 0: not busy, not erased */
+uint8_t SPI1_Get(void) { uint8_t b = (uint8_t)(chip >> 16); chip = chip << 8 & 0xFFFFFFu; return b; }
 void SPI1_Wait(void) {}
 void GPIO_ConfigOutput(uint8_t p, bool on) { (void)p; (void)on; }
 void GPIO_ConfigInput(uint8_t p, bool up) { (void)p; (void)up; }
@@ -65,6 +66,12 @@ int main(void)
 			for (unsigned j = 0; j < sizeof len / sizeof *len; j++)
 				if (edge[i] || d >= 0) ask('p', edge[i] + (uint32_t)d, len[j]);
 	for (uint32_t a = 0xF000; a < 0x10000; a += 0x100) ask('p', a, 0x100);
+	static const uint32_t ids[] = { 0xC46015, 0x684015, 0x684014, 0x684016, 0, 0xFFFFFF };
+	for (unsigned i = 0; i < sizeof ids / sizeof *ids; i++) {
+		chip = ids[i];
+		EXTFLASH_Erase4K(0);
+		printf("id %06X %d\n", (unsigned)ids[i], EXTFLASH_LastError() != EXTFLASH_ERR_ID);
+	}
 	return 0;
 }
 '''
@@ -90,8 +97,10 @@ def main():
                         os.path.join(tmp, 'main.c'), os.path.join(ROOT, 'src', 'driver', 'extflash.c')], check=True)
         out = subprocess.run([exe], capture_output=True, text=True, check=True).stdout.split('\n')
 
+        ids = [ln.split()[1] for ln in out if ln.startswith('id ') and ln.endswith(' 1')]
+        check(ids == ['C46015', '684015'], 'only the two known 2 MB chips are taken: ' + ', '.join(ids))
         wrong, calib, n = [], [], 0
-        for line in filter(None, out):
+        for line in (ln for ln in out if ln and not ln.startswith('id ')):
             what, a, length, passed = line.split()
             a, length, passed = int(a), int(length), passed == '1'
             want = any(lo <= a and a + length <= hi for lo, hi in ALLOWED if enabled or lo != 0x0BE000)

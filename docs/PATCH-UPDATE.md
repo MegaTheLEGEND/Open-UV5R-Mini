@@ -119,6 +119,8 @@ run slot, so it couldn't simply grow, and the stage is empty except while a syst
 - It isn't opened while the journal holds a patch that is neither done nor given up (`UPDATE WAITING`): the core's copier reads the stage then.
 - Systems from before say `@shelf` without `big=` and `blen=`; the page then says the app needs a newer system.
 
+**Up to 60 KB (`MAP_APP_MAX`).** An app over 48 KB is linked at `MAP_BIG` as well, but it cannot run there. It needs its list of addresses and runs from the cache's part of the modules area, moved there as any cached copy is. It pushes out the copies in its way. `@shelf` says `amax=`; without it a page keeps to `blen=`. Sizes are kept in 16 bits, so the limit stays under 64 KB.
+
 **Anywhere (1.0.19).** The run slots became a cache: every 4 KB sector of the modules area that no app of the main flash uses, and
 the big slot while no patch needs it. An app can run from any of them.
 

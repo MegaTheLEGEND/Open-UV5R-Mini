@@ -38,6 +38,10 @@
 #define MAP_SPARE       0x01E6A000u
 #define MAP_BIG         0x01E6B000u     /* an app of the external flash bigger than MAP_RUN_LEN runs from here */
 #define MAP_BIG_LEN     0xC000u
+/* The biggest app of the external flash. One over MAP_BIG_LEN is linked at MAP_BIG like the others but never runs
+ * there: it runs from the cache's part of the modules area (module/loader.c), so it needs its list of addresses
+ * (module/shelf.h "Anywhere"). Under 64 KB: sizes are kept in 16 bits. */
+#define MAP_APP_MAX     0xF000u
 #define MAP_END         0x01E77000u     /* the end of the app slot */
 
 /* RAM of its own for an app that stays running while other apps are open (APP_RESIDENT, apps.h): the top of the

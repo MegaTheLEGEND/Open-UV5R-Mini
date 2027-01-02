@@ -19,6 +19,14 @@ Needs at least one mode app installed. Tested on a PC and in the emulator only.
 - [ ] PTT after a call was found opens that app; PTT with none found transmits FM
 - [ ] A scan that stops on a channel set to AUTO finds the mode before it moves on
 
+## Apps over 48 KB (needs the system of this change and the website)
+
+- [ ] Update an older system by cable or Bluetooth (no full flash): the apps installed before still open
+- [ ] Install an app over 48 KB from the Apps page: it opens, works, and opens again after another app
+- [ ] The same with an app in the background (BITCHAT) while it is opened
+- [ ] Leave it with EXIT, many times and right after a power-on: the radio does not restart
+- [ ] An app built with no `leave` function (`USER_APP(..., 0, ...)`): EXIT closes it and the radio does not restart
+
 ## PTT opens a digital voice app (needs an app that talks; none is published yet)
 
 - [ ] MODULATION on a talking voice app (P25): a PTT tap on the main screen opens the app on that channel and sends nothing
@@ -234,8 +242,19 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - [ ] Browser on an affected radio: a full 0x88 offers one retry. Check the log, boot, channels and audio after a confirmed recovery.
 - [ ] Optional browser cable check on a waiting V0.05 loader: record the count, adapter and duration. Cancellation or failure must send no header or firmware data.
 - [x] One GT-5R Mini booted Open 1.0.25 after a one-off recovery over the cable. The owner confirmed that the menu worked.
-- [ ] On an independently affected unit with a known V0.05 history and a waiting loader, verify the CLI, restart and menu. Keep the trace and the image hash.
+- [x] On an independently affected unit with a known V0.05 history and a waiting loader, verify the CLI, restart and menu. Keep the trace and the image hash. (2026-12-31, PL2303 on Linux: 0x00, image `0ddab9b2...358eeabd`)
 - [ ] Compare resource checksums with those from a known-good V0.05 unit. Verify the affected functions before wider use.
+
+## External flash with ID `684015` (Boya, some NRFB V0.05 radios, issue 158)
+
+- [x] The start-up note no longer says NO EXT FLASH (one NRFB V0.05 radio, 2026-12-31)
+- [x] A changed setting is saved, and apps install and are still there after a system update (same radio, 2026-12-31)
+- [x] SYSTEM INFO says CALIB OK and FLASH OK (same radio, 2026-12-31)
+- [ ] A channel saved on the radio is still there after a restart
+- [x] Transmits on 2 m and on 70 cm (446.000 MHz), each at low and high power (same radio, 2026-12-31; power and frequency not measured)
+- [x] A second NRFB V0.05 radio, flash ID not read: CALIB OK, FLASH OK, a changed setting is saved, transmits on 2 m and 70 cm at low and high power (2026-12-31; power and frequency not measured)
+- [ ] Transmit power and frequency, measured, are right (the calibration was read)
+- [ ] CHIRP reads the radio over the cable
 
 ## 2. Task manager (SYSTEM → TASK MANAGER)
 

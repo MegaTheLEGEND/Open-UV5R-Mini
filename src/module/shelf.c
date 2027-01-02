@@ -55,13 +55,13 @@ static bool head_good(const ShelfHead_t *h)
 
 	/* Before there were data sectors the image's own were all: both are good, so a shelf written before this one
 	 * still reads (one that has data sectors needs this build to see it, and putting the app in again brings it). */
-	return h->magic == SHELF_MAGIC && h->check == head_check(h) && h->size >= sizeof(ModHead_t) && h->size <= MAP_BIG_LEN
+	return h->magic == SHELF_MAGIC && h->check == head_check(h) && h->size >= sizeof(ModHead_t) && h->size <= MAP_APP_MAX
 	       && (h->sectors == n || h->sectors == n + SHELF_DATA) && h->name[0] && !h->name[12];
 }
 
 static bool ours(void)
 {
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return false;
 	EXTFLASH_Read(EXTFLASH_APPS_LO, s_page, sizeof MARK);
 	return same(s_page, MARK, sizeof MARK);
@@ -163,7 +163,7 @@ bool SHELF_DataOf(const void *def, uint32_t *lo, uint32_t *hi, uint8_t *id)
 /* where a module was linked for: the big slot when its AppDef_t is there */
 static uint32_t slot_of(const ModHead_t *m, uint32_t size)
 {
-	return m->def >= MAP_BIG && m->def < MAP_BIG + MAP_BIG_LEN ? MAP_BIG : SHELF_Slot(size);
+	return m->def >= MAP_BIG && m->def < MAP_BIG + MAP_APP_MAX ? MAP_BIG : SHELF_Slot(size);
 }
 
 uint32_t SHELF_SlotOf(const ShelfApp_t *a) { return a->flags & MOD_F_BIG ? MAP_BIG : SHELF_Slot(a->size); }
@@ -180,7 +180,7 @@ static bool ram_fits(const ModHead_t *h)
 
 static bool fits_at(const ModHead_t *h, uint32_t size, uint32_t r)
 {
-	return size >= sizeof *h && size <= MAP_BIG_LEN && h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->size == size
+	return size >= sizeof *h && size <= MAP_APP_MAX && (size <= MAP_BIG_LEN || h->relocs) && h->magic == MOD_MAGIC && h->layout == MAP_LAYOUT && h->size == size
 	       && (h->flags & (MOD_F_RUN | MOD_F_SHARED)) == (MOD_F_RUN | MOD_F_SHARED) && !(h->def & 3u)
 	       && h->def > r && h->def < r + size && r + size - h->def >= MOD_DEF_LEN
 	       && h->data_end >= h->data_start && h->bss_end >= h->data_end
@@ -263,7 +263,7 @@ const char *SHELF_Clear(uint32_t expect)
 	uint8_t map[SHELF_MAP];
 	uint32_t n;
 
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return "no memory";
 	if (ours())
 		return "the area is ours";       /* apps go one at a time (SHELF_Remove) */
@@ -368,7 +368,7 @@ static bool clear_run(uint32_t w, uint32_t n, bool go, const char **why)
 	for (unsigned i = 0; i < s_n; i++)
 		for (uint32_t k = 0; k < app(i)->sectors; k++)
 			SET((uint32_t)app(i)->sector + k);
-	for (uint32_t size = MAP_BIG_LEN / MAP_SECTOR + 1u + SHELF_DATA; size; size--)
+	for (uint32_t size = MAP_APP_MAX / MAP_SECTOR + 1u + SHELF_DATA; size; size--)
 		for (unsigned i = 0; i < s_n; i++) {
 			uint32_t to = 0, best = ~0u, run = 0;
 
@@ -530,7 +530,7 @@ static const char *put(const uint8_t *image, uint32_t size, uint32_t crc)
 	uint32_t data = 0;                   /* where the old data is; 0: none to keep */
 	bool there = false, reuse = false;
 
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return "no memory";
 	if ((why = head_of(image, m, size, crc, &h)) != 0)
 		return why;
@@ -604,9 +604,9 @@ const char *SHELF_Begin(uint32_t size)
 	const char *why;
 
 	s_big = 0;
-	if (size < sizeof(ModHead_t) || size > MAP_BIG_LEN)
+	if (size < sizeof(ModHead_t) || size > MAP_APP_MAX)
 		return "no room";
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return "no memory";
 	if ((why = claim()) != 0)
 		return why;

@@ -147,7 +147,7 @@ int EXTFLASH_Erase4K(uint32_t addr)
 
 	if ((addr & 0xFFFu) || !fenced(addr, 0x1000u))
 		return fail(EXTFLASH_ERR_FENCE);
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return fail(EXTFLASH_ERR_ID);
 	command(0x06);
 	select();
@@ -199,7 +199,7 @@ int EXTFLASH_Program(uint32_t addr, const uint8_t *buf, uint32_t len)
 {
 	if (!fenced(addr, len))
 		return fail(EXTFLASH_ERR_FENCE);
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return fail(EXTFLASH_ERR_ID);
 	while (len) {
 		uint32_t n = 0x100u - (addr & 0xFFu);

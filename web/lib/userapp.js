@@ -183,8 +183,9 @@ export function forShelf(bin, have, name, code) {
   // the big run slot's (src/module/shelf.h): by its size, or where it was linked (MOD_F_BIG, 1.0.18)
   const at = data[8] | data[9] << 8 | data[10] << 16 | data[11] * 0x1000000;
   const big = data.length > have.shelf.len || (!!have.shelf.big && at >= have.shelf.big);
-  if (big && !(data.length <= have.shelf.blen)) throw new Error(have.shelf.big ? `${name} is too big: ${have.shelf.blen / 1024} KB at most` : `${name} needs a newer system for apps over ${have.shelf.len / 1024} KB`);
-  const m = { ...checkApp(data, big ? have.shelf.big : have.shelf.run, id, (big ? have.shelf.blen : have.shelf.len) / UNIT), ext: true, gone };
+  const most = have.shelf.amax || have.shelf.blen;   // amax: systems that take apps bigger than the big slot
+  if (big && !(data.length <= most)) throw new Error(have.shelf.big ? `${name} is too big: ${most / 1024} KB at most` : `${name} needs a newer system for apps over ${have.shelf.len / 1024} KB`);
+  const m = { ...checkApp(data, big ? have.shelf.big : have.shelf.run, id, (big ? most : have.shelf.len) / UNIT), ext: true, gone };
   const back = have.ext.find(x => x.id === id)?.sectors || 0;
   if (sectorsOf(m.size) > have.shelf.free + back) throw new Error(`no room for ${name} in the external flash: delete an app first`);
   if (!back && have.ext.length >= have.shelf.max) throw new Error(`the external flash has ${have.shelf.max} apps already: delete one first`);
@@ -249,15 +250,17 @@ export async function buildUser({ files, code, have = null, mods = have?.mods ||
   if (have?.shelf) {
     const flags = F_SHARED | F_RUN | (quiet(code) ? F_QUIET : 0) | (modeOf(code) ? F_MODE : 0) | (btOf(code) ? F_BT : 0);
     let bin;
+    // the biggest: over the big slot only where it can go anywhere (it never runs in the slot it is linked for)
+    const most = (anywhere && have.shelf.amax) || have.shelf.blen;
     // one that goes on in the background: the big slot, so that an app opened meanwhile (in the small one) leaves it alone
     const bg = have.shelf.big && /\bAPP_Background\s*\(/.test(code) && /\bMOD_F_BIG\b/.test(files['src/module/map.h'] || '');
     if (bg) {
       log('(it goes on in the background: made for the big slot)');
-      bin = await run(have.shelf.big, have.shelf.blen / UNIT, ID_MIN, flags);
+      bin = await run(have.shelf.big, most / UNIT, ID_MIN, flags);
     } else try { bin = await run(have.shelf.run, have.shelf.len / UNIT, ID_MIN, flags); } catch (e) {
       if (!have.shelf.big || !s_tooBig) throw e;           // bigger than the run slot: the big one, on systems that have it
       log(`(over ${have.shelf.len / 1024} KB: made for the big slot)`);
-      bin = await run(have.shelf.big, have.shelf.blen / UNIT, ID_MIN, flags);
+      bin = await run(have.shelf.big, most / UNIT, ID_MIN, flags);
       if (bin.length <= have.shelf.len) throw new Error('the app is too big for one slot and too small for the other: add or take out a little');
     }
     return { ...forShelf(bin, have, name, code), over: [] };
@@ -301,6 +304,8 @@ export function withRelocs(bin, elf, base) {
   const size = bin[12] | bin[13] << 8 | bin[14] << 16 | bin[15] << 24, b = bin.slice(0, size);
   const r16 = o => b[o] | b[o + 1] << 8, w32 = o => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
   const dataLoad = w32(16), dataStart = w32(20), dataEnd = w32(24), inApp = a => a >= base && a < base + size;
+  // an address kept in the app may be the end of its last thing (table + n): it moves too
+  const ownAddr = a => a >= base && a <= base + size;
   const offOf = a => inApp(a) && a < dataLoad ? a - base : a >= dataStart && a < dataEnd ? dataLoad - base + a - dataStart : -1;
   const shoff = u32(32), shsz = u16(46), shn = u16(48), out = new Map([[8, 8], [16, 8]]);   // the header's def and data_load
   for (let i = 0; i < shn; i++) {
@@ -312,8 +317,8 @@ export function withRelocs(bin, elf, base) {
       if (o < 0) continue;                              // not in the image (debug sections and the like)
       const sx = (v, bits) => v << (32 - bits) >> (32 - bits);
       let moves;
-      if (type === 8) moves = inApp(w32(o));
-      else if (type === 5) moves = inApp((r16(o + 2) | r16(o + 4) << 16) >>> 0);
+      if (type === 8) moves = ownAddr(w32(o));
+      else if (type === 5) moves = ownAddr((r16(o + 2) | r16(o + 4) << 16) >>> 0);
       else if (type === 2 || type === 1) moves = !inApp(p + 4 + 2 * (type === 2 ? sx((r16(o) & 63) << 16 | r16(o + 2), 22) : sx(r16(o + 2), 16)));
       else if (type === 4) moves = !inApp(p + 6 + 2 * sx(r16(o + 2) >> 1 | r16(o + 4) << 15, 31));
       else if (type === 3) moves = !inApp(p + 6 + 2 * sx(r16(o + 4), 16));
@@ -340,7 +345,7 @@ function explain(l) {
   if (u && /^operator new|^operator delete|^__cxa_/.test(u[1])) return `error: ${u[1]}: not here (new, exceptions and the like need more than the radio has).`;
   if (u) return `${u[1]}: apps can't use this one. The ones they can are in src/module/modules.def.${/[(]/.test(u[1]) ? ' C functions and the radio\'s headers need extern "C" { } around them in C++.' : ''}`;
   if (l.includes('more RAM')) return 'error: too many variables: apps have 1536 bytes of RAM together.';
-  if (l.includes('bigger than its units')) return 'error: the app is too big (16 KB at most; 48 KB on the external flash of newer systems).';
+  if (l.includes('bigger than its units')) return 'error: the app is too big (16 KB at most; 48 or 60 KB on the external flash of newer systems).';
   return l;
 }
 

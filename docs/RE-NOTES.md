@@ -1057,6 +1057,7 @@ holds Baofeng's code and the radio's own calibration.
 
 Read in the same ROM download mode with [tools/jl_extflash](../tools/jl_extflash/README.md): a 350-byte RAM
 program of ours bit-bangs the flash (CS PA3, SCK PB0, MOSI PB1, MISO PB2). JEDEC ID **`C46015`**: Giantec, 2 MB.
+Some NRFB V0.05 radios answer **`684015`** (Boya BY25Q16, 2 MB; [issue 158](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/issues/158)).
 Two reads identical. The contents are **not encrypted**.
 
 | Flash | What |

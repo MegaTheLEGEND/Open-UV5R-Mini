@@ -233,7 +233,7 @@ static void info(void)
 		MON_Line(b);
 		SYSTEM_WatchdogClear();
 	}
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return;
 	o = phex(put(b, "@shelf run="), MAP_RUN, 8);
 	o = phex(put(o, " len="), MAP_RUN_LEN, 6);
@@ -242,6 +242,7 @@ static void info(void)
 	o = phex(put(o, " max="), SHELF_MAX, 2);
 	o = phex(put(o, " big="), MAP_BIG, 8);
 	o = phex(put(o, " blen="), MAP_BIG_LEN, 6);
+	o = phex(put(o, " amax="), MAP_APP_MAX, 6);   /* the biggest app (over blen: one with its list of addresses) */
 	put(o, " cache=1");                 /* 1.0.19: apps run from anywhere in a cache (module/loader.c) */
 	MON_Line(b);
 	for (int i = 0; SHELF_App(i); i++) {
@@ -796,7 +797,7 @@ static bool xscan(void)
 	char b[80], *o;
 	uint32_t n;
 
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return fail("no memory");
 	if (SHELF_Ours()) {
 		MON_Line("@xscan ours");
@@ -828,7 +829,7 @@ static bool xread(const char *s)
 		lines = lines ? 16u : 1u;
 	if (a < EXTFLASH_APPS_LO || a >= EXTFLASH_APPS_HI)
 		return fail("not in the apps area");
-	if (EXTFLASH_ReadId() != EXTFLASH_ID)
+	if (!EXTFLASH_Known(EXTFLASH_ReadId()))
 		return fail("no memory");
 	for (; lines && a < EXTFLASH_APPS_HI; lines--, a += XREAD_LINE) {
 		uint32_t n = EXTFLASH_APPS_HI - a < XREAD_LINE ? EXTFLASH_APPS_HI - a : XREAD_LINE;
@@ -999,7 +1000,7 @@ bool UPD_Command(const char *s)
 		s += 4;
 		if (!hex(&s, &v[0]) || !hex(&s, &v[1]))
 			return false;
-		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_BIG_LEN || (v[0] > MAP_RUN_LEN) != (v[0] > SCRATCH_LEN))
+		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_APP_MAX || (v[0] > MAP_RUN_LEN) != (v[0] > SCRATCH_LEN))
 			return fail("no room");
 		if (v[0] > SCRATCH_LEN && (why = SHELF_Begin(v[0])) != 0)
 			return fail(why);
@@ -1015,7 +1016,7 @@ bool UPD_Command(const char *s)
 		s += 4;
 		if (!hex(&s, &v[0]))
 			return false;
-		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_BIG_LEN)
+		if (v[0] < sizeof(ModHead_t) || v[0] > MAP_APP_MAX)
 			return fail("no room");
 		if (s_patch || s_changed)            /* the list of apps is about to be made again */
 			return fail("restart first");

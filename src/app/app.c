@@ -3485,6 +3485,13 @@ bool APP_Background(void (*tick)(bool run))
 	return true;
 }
 
+/* An app someone wrote without a leave function has 0 there: calling it restarts the radio. */
+static void leave_of(const AppDef_t *a)
+{
+	if (a->leave)
+		a->leave();
+}
+
 static void app_leave(const AppDef_t *a)
 {
 	if (s_app_scan) {                    /* a scan it started ends with it */
@@ -3493,7 +3500,8 @@ static void app_leave(const AppDef_t *a)
 	}
 	if (a && !s_paused) {
 		s_leaving = a;
-		a->leave();
+		if (a->leave)
+			a->leave();
 		s_leaving = 0;
 		if (s_bg == a)
 			bg_swap();
@@ -3546,7 +3554,7 @@ static void find_free(const AppDef_t *but)
 #endif
 
 	if (f && f != but)
-		f->leave();
+		leave_of(f);
 	if (but && (but == s_bg || !bt_app(but)))   /* reopened from the background: its links are its own, kept */
 		return;
 	bg_run(false);
@@ -5192,7 +5200,7 @@ void APP_Init(void)
 #endif
 	EXTFLASH_Init();
 	uint32_t xf_id = EXTFLASH_ReadId();
-	s_xf_ok = xf_id == EXTFLASH_ID;
+	s_xf_ok = EXTFLASH_Known(xf_id);
 	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
 	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
 	 * main loop. */
@@ -5657,7 +5665,7 @@ static void sleep_enter(void)
 	s_by_signal = false;
 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && sleep_rx_free()) {
 		TEXT_End();
-		s_app->leave();
+		leave_of(s_app);
 #if INPUT_ENABLE
 		INPUT_Reset(s_app);              /* asleep is not open: its contacts are the radio's (app/input.c) */
 #endif
@@ -6246,7 +6254,7 @@ static void find_tick(void)
 	if (!f || s_app == f || s_app == &APP_UPDATE || UPD_Busy())   /* it may be written just now (app_open ended it) */
 		return;
 	if (BCAST_On() || hears() || bt_app(s_app))
-		f->leave();
+		leave_of(f);
 	else
 		f->busy();
 }
@@ -6982,7 +6990,7 @@ void APP_Tick(void)
 		UI_StatusHide();                   /* the screen draws its bar again, or has none */
 	if (s_screen == SCREEN_APP && s_app && RADIO_Probing() && incoming()) {   /* a call: the receiver goes to it */
 		TEXT_End();
-		s_app->leave();
+		leave_of(s_app);
 #if INPUT_ENABLE
 		INPUT_Reset(s_app);              /* the call takes the app away: its claims end with it (app/input.c) */
 #endif
