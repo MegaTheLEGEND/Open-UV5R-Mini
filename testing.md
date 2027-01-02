@@ -4,6 +4,14 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Dual watch with a digital mode on the other side
+
+Needs a mode app installed. Tested in the emulator only.
+
+- [ ] A digital call on the side not selected: the radio goes there and decodes it
+- [ ] 5 seconds after the call it goes back; a key press there keeps the radio on that side
+- [ ] PTT during the visit answers on the digital channel
+
 ## MODULATION AUTO finds digital voice
 
 Needs at least one mode app installed. Tested on a PC and in the emulator only.

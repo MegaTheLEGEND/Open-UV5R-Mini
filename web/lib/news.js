@@ -2,6 +2,7 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2027-01-02T01:00:00Z', text: 'Dual watch works with a digital channel on the other side' },
   { at: '2027-01-01T11:00:00Z', text: 'MODULATION AUTO now finds digital voice by itself' },
 
   { at: '2027-01-01T14:00:00Z', text: 'Apps can now be up to 60 KB' },
