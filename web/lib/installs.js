@@ -27,6 +27,24 @@ export async function countApps(names, { get = (u, o) => fetch(u, o), store = gl
   return asked;
 }
 
+// The same by version: ver-<name>-<major>.txt, once for each browser, app and major version, when it is installed or
+// updated. list: [{ name, ver }], ver as versionOf gives it (major << 8 | minor).
+export async function countVersions(list, { get = (u, o) => fetch(u, o), store = globalThis.localStorage, nav = globalThis.navigator } = {}) {
+  const asked = [];
+  try {
+    if (nav?.doNotTrack === '1' || nav?.globalPrivacyControl) return asked;
+    const seen = new Set((store.getItem(KEY + '-vers') || '').split(' ').filter(Boolean));
+    for (const { name, ver } of list) {
+      const slug = appSlug(name), key = `${slug}-${ver >> 8}`;
+      if (!slug || !(ver >> 8) || seen.has(key)) continue;
+      seen.add(key); store.setItem(KEY + '-vers', [...seen].join(' '));
+      asked.push(`ver-${key}.txt`);
+      await get(FILES + asked.at(-1), { mode: 'no-cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    }
+  } catch { /* never in the way */ }
+  return asked;
+}
+
 // A thumb on an app's card: vote-up-<name>.txt or vote-down-<name>.txt, one vote for each browser and app. A tap is asked
 // for, so it is sent whatever the browser says about tracking.
 export function voteOf(name, store = globalThis.localStorage) {

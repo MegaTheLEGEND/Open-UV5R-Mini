@@ -16,7 +16,7 @@ import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.
 import { KINDS } from './lib/ufw.js';
 import { working } from './lib/working.js';
 import { stayOn } from './lib/awake.js';
-import { countInstall, countApps, voteOf, castVote } from './lib/installs.js';
+import { countInstall, countApps, countVersions, voteOf, castVote } from './lib/installs.js';
 import { loadCounts, countOf, issuesUrl, votesOf, installsOf } from './lib/issues.js';
 import { idOf, modeOf, modesOf } from './lib/userapp.js';
 import { isApp, renderSwitches } from './lib/switches.js';
@@ -581,8 +581,12 @@ const applyNow = () => run(async () => {
   counted(add);
   sent(false);
 });
-// the statistics: apps of ours that the radio did not have (lib/installs.js)
-const counted = list => countApps(list.filter(x => !x.theirs && !x.mod).map(x => x.name));
+// the statistics (lib/installs.js): apps of ours that the radio did not have, and the versions of ours put on it
+const counted = list => {
+  const ours = list.filter(x => !x.theirs);
+  countApps(ours.filter(x => !x.mod).map(x => x.name));
+  countVersions(ours.map(x => ({ name: x.name, ver: x.app.ver })));
+};
 
 // The bar at the bottom moves to the middle and becomes the progress window, its Apply button the progress bar. Where
 // the browser cannot do that (no view transitions), or motion is off, the window just opens.

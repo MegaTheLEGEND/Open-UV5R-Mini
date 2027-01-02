@@ -19,12 +19,13 @@ const FROM = { facebook: 'Facebook', instagram: 'Instagram', reddit: 'Reddit', y
 
 // the files of the release "installs" -> the numbers. byApp is by the file's name (lib/installs.js appSlug)
 export function tally(assets) {
-  const c = { flashed: 0, updated: 0, apps: 0, radios: {}, byApp: {}, up: {}, down: {}, use: {}, from: {} };
+  const c = { flashed: 0, updated: 0, apps: 0, radios: {}, byApp: {}, byVer: {}, up: {}, down: {}, use: {}, from: {} };
   for (const a of assets) {
     const n = a.download_count, name = a.name.replace(/\.txt$/, '');
     if (name.startsWith('new-')) { c.flashed += n; c.radios[RADIO[name.slice(4)] || name.slice(4)] = n; }
     else if (name.startsWith('update-')) c.updated += n;
     else if (name.startsWith('app-')) { c.apps += n; c.byApp[name.slice(4)] = n; }
+    else if (name.startsWith('ver-')) { const m = /^ver-(.+)-(\d+)$/.exec(name); if (m) (c.byVer[m[2]] ||= {})[m[1]] = n; }
     else if (name.startsWith('use-')) c.use[PLACES[name.slice(4)] || name.slice(4)] = n;
     else if (name.startsWith('from-')) c.from[FROM[name.slice(5)] || name.slice(5)] = n;
     else if (name.startsWith('vote-up-')) c.up[name.slice(8)] = n;
