@@ -131,10 +131,10 @@ Over the cable without the page: `tools/radio_update.py` has no `xmod` option ye
 
 | Image | File | System | Free in system |
 | --- | --- | --- | --- |
-| English, NRF | 429,448 B | 248,240 B | 63,056 B |
+| English, NRF | 429,448 B | 248,256 B | 63,040 B |
 | English, NRFB | 429,448 B | 248,672 B | 62,624 B |
-| Chinese, NRF | 429,364 B | 266,200 B | 45,096 B |
-| Chinese, NRFB | 429,364 B | 266,632 B | 44,664 B |
+| Chinese, NRF | 429,364 B | 266,216 B | 45,080 B |
+| Chinese, NRFB | 429,364 B | 266,648 B | 44,648 B |
 
 The system area is 311,296 bytes (`SYSTEM_END - SYSTEM_START`). The system image of the Chinese build is 17,960
 bytes larger than the English NRF one: the 511 words in both languages (`zhwords.c`), the 12 px ASCII face

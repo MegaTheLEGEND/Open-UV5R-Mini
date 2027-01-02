@@ -1417,11 +1417,13 @@ static bool menu_on_app(void)
 /* The name to show for an app: the one the app gives, but "频率复制" and "频谱" are Chinese and the shelf keeps a name
  * to 12 printable ASCII bytes (module/shelf.c name_of: the image's own name will not take the bytes), so these two are
  * shown by the system instead. The keys are the ones the apps take (MOD_SPECTRUM, MOD_FCOPY): ids the system still knows. */
+/* 0xFF is not a module id: an app of the external flash that is not in the run slot yet has no ModHead_t (loader.c),
+ * and it reads about as id 0 (MOD_FMRADIO) would show "FM广播" for every such app until it has been opened. */
 static const char *app_label(const AppDef_t *a)
 {
 	const ModHead_t *h = a ? MODULES_HeadOf(a) : 0;
 
-	switch (h ? h->id : 0u) {
+	switch (h ? h->id : 0xFFu) {
 	case MOD_FMRADIO:  return TR_FM_RADIO;
 	case MOD_SPECTRUM: return TR_SPECTRUM;
 	case MOD_FCOPY:    return TR_APP_FCOPY;

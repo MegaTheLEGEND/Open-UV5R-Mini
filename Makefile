@@ -279,6 +279,7 @@ check:
 	$(PYTHON) tests/pcm_phone_host.py
 	$(PYTHON) tests/radiomon_host.py
 	$(PYTHON) tests/app_keys_host.py
+	$(PYTHON) tests/applabel_host.py
 	$(PYTHON) tests/shelf_host.py
 	$(PYTHON) tests/pcm_host.py
 	$(PYTHON) tests/program_fail_host.py
