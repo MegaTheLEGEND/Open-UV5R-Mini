@@ -293,7 +293,7 @@ function renderApps(saved, byName) {
   const box = $('app-picker'); box.textContent = '';
   const mods = version ? modulesOfVersion(version.files) : {};
   const list = feats.filter(isApp).map(f => ({ f, a: appBySwitch(f.name) || { title: NAMES[f.name] || f.name, cat: 'Other', text: t(firstSentence(f.help)), img: null } }));
-  for (const cat of ['Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other']) {
+  for (const cat of ['Tools', 'Listen', 'Digital', 'Data', 'Games', 'Bluetooth', 'Other']) {
     const rows = list.filter(x => x.a.cat === cat);
     if (!rows.length) continue;
     box.append(el('h3', 'sub-h', t(cat)));
