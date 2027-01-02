@@ -110,6 +110,9 @@ In builds with `ENABLE_KEYTEST=1`: hold A/B, V/M or the flashlight key at power-
 
 ## MODULATION AUTO and digital voice
 
+**Digital detection is off since 1.0.30a:** it popped on FM calls, restarted the radio on digital ones and made it
+slow. AUTO is FM or AM only until it is fixed. The rest of this section describes it as it was.
+
 AUTO is AM in the airband and FM elsewhere. On FM it also looks for digital voice, if at least one mode app is
 installed. When a signal comes, the radio reads the received audio for up to 0.8 s and looks for the sync word of P25,
 M17, NXDN48, NXDN96, dPMR, YSF, D-STAR or DMR (`src/radio/modedet.c`).
