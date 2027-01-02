@@ -19,7 +19,7 @@ SKIP = {'script', 'style', 'code', 'pre', 'svg', 'textarea', 'noscript'}
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
 ATTRS = ['title', 'aria-label', 'alt', 'placeholder']
 # the app categories: data (web/lib/appinfo.js, the apps' manifests), shown as headings
-CATEGORIES = ['Home screens', 'Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other']
+CATEGORIES = ['Home screens', 'Tools', 'Listen', 'Digital', 'Data', 'Games', 'Bluetooth', 'Other']
 
 
 class Node:

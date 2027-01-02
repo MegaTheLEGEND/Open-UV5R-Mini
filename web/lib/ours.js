@@ -8,7 +8,7 @@ import { crc32 } from './patch.js';
 
 export const OURS = { owner: 'MegaTheLEGEND', name: 'UV-5R-Mini-Apps', ref: '', path: '' };
 const STORE = 'uv5r-ours', EVERY = 10 * 60e3;
-export const CATS = ['Home screens', 'Tools', 'Listen', 'Digital', 'Games', 'Bluetooth', 'Other', 'Hardware mod'];
+export const CATS = ['Home screens', 'Tools', 'Listen', 'Digital', 'Data', 'Games', 'Bluetooth', 'Other', 'Hardware mod'];
 export const HOME = 'Home screens';   // an app that can be the home screen (APP_HOME 1) is listed here, not in its own category
 // An app that needs a change to the radio itself (APP_MOD: what change) has a section of its own, and its card says so first, and
 // whether it has been tried with the change on a radio (APP_MOD_TRIED: by whom, when). (Hidden until tried before 1.0.11.)
