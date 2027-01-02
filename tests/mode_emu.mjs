@@ -172,6 +172,52 @@ await r.key('EXIT');
 await r.wait(1500);
 await r.is('screen MAIN', 'MENU stops, EXIT leaves');
 await r.home();
+// dual watch from a digital voice side: the other side is still watched. The mode waits while it is looked at (the receive
+// filters are FM's then) and goes on after; with both sides digital, a signal on the other one goes there and back.
+const own = /freq ([0-9.]+)/.exec(await r.state())[1];
+await r.set('MODULATION', 'NXDN48');
+await r.wait(4500);
+await r.set('WATCH MODE', 'DUAL WATCH');
+await r.wait(3000);
+await r.is('mode NXDN48', 'dual watch on a voice side: the mode runs');
+const seen = new Set();
+for (let i = 0; i < 40; i++) { seen.add(await filters()); await r.wait(70 + i % 3 * 30); }
+check(seen.has(0x700) && seen.has(before), 'and the other side is looked at in turn: filters seen ' + [...seen].map(x => x.toString(16)));
+r.say('RX 14552000');
+await r.wait(2500);
+await r.is('freq 145.520', 'a signal on the FM side: the radio goes to it');
+check(await filters() === before, 'with FM\'s receive filters');
+r.say('RX 0');
+await r.wait(5000);
+r.say(`RX ${Math.round(own * 1e5)}`);
+await r.wait(2000);
+await r.is('freq ' + own, 'a signal on the digital side keeps it');
+await r.is('mode NXDN48', 'with its mode');
+check(await filters() === 0x700, 'and the mode\'s receive filters');
+r.say('RX 0');
+await r.key('AB', 900);
+await r.home();
+await r.set('MODULATION', 'NXDN96');
+await r.wait(4500);
+await r.is('mode NXDN96', 'the other side digital too');
+r.say(`RX ${Math.round(own * 1e5)}`);
+await r.wait(4000);
+await r.is('mode NXDN48', 'a signal on the first: its mode runs');
+r.say('RX 0');
+await r.wait(9000);
+await r.is('mode NXDN96', 'quiet: back');
+r.say(`RX ${Math.round(own * 1e5)}`);
+await r.wait(4000);
+r.say('RX 0');
+await r.wait(1000);
+r.say('RX 14552000');                        // home again while still visiting: the visit ends, none the other way
+await r.wait(4000);
+await r.is('mode NXDN96', 'a signal at home ends the visit');
+r.say('RX 0');
+await r.wait(9000);
+let home = 0;                                // (the state shows the other side while dual watch looks at it)
+for (let i = 0; i < 20; i++) { home += (await r.state()).includes('freq 145.520'); await r.wait(70 + i % 3 * 30); }
+check(home > 8, `and the radio stays at home: ${home} of 20 looks`);
 r.end();
 console.log(bad ? bad + ' FAILED' : 'mode_emu: all passed');
 process.exit(bad ? 1 : 0);
