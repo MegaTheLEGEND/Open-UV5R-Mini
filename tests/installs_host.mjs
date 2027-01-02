@@ -1,5 +1,5 @@
 // The count of installs (web/lib/installs.js).   node tests/installs_host.mjs
-import { countInstall, countApps, castVote, voteOf, countUse, placeOf, countFrom, sourceOf, RADIOS } from '../web/lib/installs.js';
+import { countInstall, countApps, countVersions, castVote, voteOf, countUse, placeOf, countFrom, sourceOf, RADIOS } from '../web/lib/installs.js';
 import { KINDS } from '../web/lib/ufw.js';
 let bad = 0;
 const is = (got, want, what) => { const ok = JSON.stringify(got) === JSON.stringify(want); bad += !ok; console.log(ok ? 'ok   ' : 'FAIL ', what, ok ? '' : JSON.stringify(got)); };
@@ -22,6 +22,8 @@ is(await countApps(['CW BEACON', '2.4G FINDER'], o), ['app-cw-beacon.txt', 'app-
 is(await countApps(['CW BEACON', 'P25'], o), ['app-p25.txt'], 'each app once for a browser');
 is(await countApps(['DMR'], { ...o, nav: { doNotTrack: '1' } }), [], 'not when asked not to track');
 is(asked.length, 3, 'one request a file');
+is(await countVersions([{ name: 'P25', ver: 0x0300 }, { name: 'CW BEACON', ver: 0x0102 }], o), ['ver-p25-3.txt', 'ver-cw-beacon-1.txt'], 'by version');
+is(await countVersions([{ name: 'P25', ver: 0x0301 }, { name: 'P25', ver: 0x0400 }], o), ['ver-p25-4.txt'], 'once for each big version');
 asked.length = 0;
 is([await castVote('P25', 'up', o), voteOf('P25', o.store), await castVote('P25', 'down', o), asked.length], ['vote-up-p25.txt', 'up', '', 1], 'one vote for each app');
 is([await castVote('DMR', 'sideways', o), asked.length], ['', 1], 'up or down only');

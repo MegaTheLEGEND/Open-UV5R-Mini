@@ -1331,5 +1331,8 @@
 "Buy me a coffee": "Bana bir kahve ısmarla",
 "1 install": "1 kurulum",
 "{0} installs": "{0} kurulum",
-"On (the radio asks first): the screen, the LEDs and the flashlight stay dark, a station heard lights nothing, and the keys lock a few seconds after the last key; hold * to unlock. MENU held shows the screen, in the menu and in apps too, until 5 s after the last key. Switch the radio on with MENU held to pause it until it is switched off.": "Açık (telsiz önce sorar): ekran, LED’ler ve fener karanlık kalır, duyulan bir istasyon hiçbir şeyi yakmaz ve tuşlar son basıştan birkaç saniye sonra kilitlenir; açmak için * tuşunu basılı tutun. MENU basılı tutulunca ekran, menüde ve uygulamalarda da, son tuştan 5 sn sonrasına kadar görünür. Telsizi MENU basılıyken açarsanız kapatılana kadar duraklar."
+"On (the radio asks first): the screen, the LEDs and the flashlight stay dark, a station heard lights nothing, and the keys lock a few seconds after the last key; hold * to unlock. MENU held shows the screen, in the menu and in apps too, until 5 s after the last key. Switch the radio on with MENU held to pause it until it is switched off.": "Açık (telsiz önce sorar): ekran, LED’ler ve fener karanlık kalır, duyulan bir istasyon hiçbir şeyi yakmaz ve tuşlar son basıştan birkaç saniye sonra kilitlenir; açmak için * tuşunu basılı tutun. MENU basılı tutulunca ekran, menüde ve uygulamalarda da, son tuştan 5 sn sonrasına kadar görünür. Telsizi MENU basılıyken açarsanız kapatılana kadar duraklar.",
+"Version <0><1>All versions</1><2>3.x</2><3>2.x</3><4>1.x</4></0>": "Sürüm <0><1>Tüm sürümler</1><2>3.x</2><3>2.x</3><4>1.x</4></0>",
+"Installs and updates by version have been counted since January 2, 2027, once for each browser, app and big version number.": "Sürüme göre kurulum ve güncellemeler 2 Ocak 2027’den beri, her tarayıcı, uygulama ve ana sürüm numarası için bir kez sayılır.",
+"Total installs: {0}": "Toplam kurulum: {0}"
 }

@@ -36,17 +36,22 @@ function totals(list) {
 }
 
 // each app: installs, people it works for, open issues (the thumbs of the apps page). Only apps with something to show
-function apps({ byApp, up, down }, j) {
+let shown = null;   // what apps() drew last, for a change of version
+function apps(c, j) {
+  shown = [c, j];
+  const { byApp, byVer, up, down } = c, ver = $('s-ver').value;
   const names = new Map(Object.keys({ ...byApp, ...up, ...down }).map(s => [s, s.replace(/-/g, ' ').toUpperCase()]));
   for (const n of [...Object.values(j?.names || {}), ...Object.keys(j?.apps || {})]) names.set(appSlug(n), n);
   const rows = [...names].map(([slug, name]) => {
     const n = countOf(j?.apps || {}, name);
-    return { name, installs: byApp[slug] || 0, up: (j ? n.works : 0) + (up[slug] || 0), down: down[slug] || 0, open: j ? n.open : 0 };
-  }).filter(r => r.installs || r.up || r.down || r.open)
+    return { name, installs: (ver ? byVer[ver]?.[slug] : byApp[slug]) || 0, up: (j ? n.works : 0) + (up[slug] || 0), down: down[slug] || 0, open: j ? n.open : 0 };
+  }).filter(r => r.installs || (!ver && (r.up || r.down || r.open)))
     .sort((a, b) => b.installs - a.installs || b.up - a.up || a.down - b.down || a.name.localeCompare(b.name));
-  $('b-apps').hidden = !rows.length;
+  $('b-apps').hidden = !rows.length && !ver;
   $('b-apps').classList.toggle('past', !j);
-  if (!rows.length) return;
+  $('s-ver-note').hidden = !ver;
+  const total = rows.reduce((n, r) => n + r.installs, 0);
+  $('s-app-total').textContent = t`Total installs: ${total.toLocaleString()}`;
   $('s-apps').replaceChildren(...rows.map(r => {
     const tr = el('tr'), link = el('a', null, r.name), name = el('td');
     link.href = issuesUrl(r.name); link.target = '_blank'; link.rel = 'noopener';
@@ -55,6 +60,8 @@ function apps({ byApp, up, down }, j) {
     return tr;
   }));
 }
+
+$('s-ver').addEventListener('change', () => shown && apps(...shown));
 
 const issues = fetch(COUNTS).then(r => r.ok ? r.json() : null).catch(() => null);
 const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);

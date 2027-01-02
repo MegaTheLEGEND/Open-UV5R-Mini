@@ -1331,5 +1331,8 @@
 "Buy me a coffee": "Postaw mi kawę",
 "1 install": "1 instalacja",
 "{0} installs": "Instalacje: {0}",
-"On (the radio asks first): the screen, the LEDs and the flashlight stay dark, a station heard lights nothing, and the keys lock a few seconds after the last key; hold * to unlock. MENU held shows the screen, in the menu and in apps too, until 5 s after the last key. Switch the radio on with MENU held to pause it until it is switched off.": "Włączony (radio najpierw pyta): ekran, diody i latarka pozostają ciemne, odebrana stacja niczego nie zapala, a klawisze blokują się kilka sekund po ostatnim naciśnięciu; przytrzymaj *, aby odblokować. Przytrzymanie MENU pokazuje ekran, także w menu i w aplikacjach, do 5 s po ostatnim klawiszu. Włącz radio z wciśniętym MENU, aby wstrzymać tryb do wyłączenia."
+"On (the radio asks first): the screen, the LEDs and the flashlight stay dark, a station heard lights nothing, and the keys lock a few seconds after the last key; hold * to unlock. MENU held shows the screen, in the menu and in apps too, until 5 s after the last key. Switch the radio on with MENU held to pause it until it is switched off.": "Włączony (radio najpierw pyta): ekran, diody i latarka pozostają ciemne, odebrana stacja niczego nie zapala, a klawisze blokują się kilka sekund po ostatnim naciśnięciu; przytrzymaj *, aby odblokować. Przytrzymanie MENU pokazuje ekran, także w menu i w aplikacjach, do 5 s po ostatnim klawiszu. Włącz radio z wciśniętym MENU, aby wstrzymać tryb do wyłączenia.",
+"Version <0><1>All versions</1><2>3.x</2><3>2.x</3><4>1.x</4></0>": "Wersja <0><1>Wszystkie wersje</1><2>3.x</2><3>2.x</3><4>1.x</4></0>",
+"Installs and updates by version have been counted since January 2, 2027, once for each browser, app and big version number.": "Instalacje i aktualizacje według wersji są liczone od 2 stycznia 2027, raz dla każdej przeglądarki, aplikacji i głównego numeru wersji.",
+"Total installs: {0}": "Instalacje łącznie: {0}"
 }

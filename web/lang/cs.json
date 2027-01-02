@@ -1331,5 +1331,8 @@
 "Buy me a coffee": "Kupte mi kávu",
 "1 install": "1 instalace",
 "{0} installs": "Instalace: {0}",
-"On (the radio asks first): the screen, the LEDs and the flashlight stay dark, a station heard lights nothing, and the keys lock a few seconds after the last key; hold * to unlock. MENU held shows the screen, in the menu and in apps too, until 5 s after the last key. Switch the radio on with MENU held to pause it until it is switched off.": "Zapnuto (rádio se nejdřív zeptá): displej, LED a svítilna zůstávají tmavé, přijímaná stanice nic nerozsvítí a klávesy se několik sekund po posledním stisku zamknou; odemknete podržením *. Podržením MENU se zobrazí displej, i v nabídce a v aplikacích, do 5 s po poslední klávese. Zapněte rádio s podrženým MENU a režim je pozastaven do vypnutí."
+"On (the radio asks first): the screen, the LEDs and the flashlight stay dark, a station heard lights nothing, and the keys lock a few seconds after the last key; hold * to unlock. MENU held shows the screen, in the menu and in apps too, until 5 s after the last key. Switch the radio on with MENU held to pause it until it is switched off.": "Zapnuto (rádio se nejdřív zeptá): displej, LED a svítilna zůstávají tmavé, přijímaná stanice nic nerozsvítí a klávesy se několik sekund po posledním stisku zamknou; odemknete podržením *. Podržením MENU se zobrazí displej, i v nabídce a v aplikacích, do 5 s po poslední klávese. Zapněte rádio s podrženým MENU a režim je pozastaven do vypnutí.",
+"Version <0><1>All versions</1><2>3.x</2><3>2.x</3><4>1.x</4></0>": "Verze <0><1>Všechny verze</1><2>3.x</2><3>2.x</3><4>1.x</4></0>",
+"Installs and updates by version have been counted since January 2, 2027, once for each browser, app and big version number.": "Instalace a aktualizace podle verze se počítají od 2. ledna 2027, jednou pro každý prohlížeč, aplikaci a hlavní číslo verze.",
+"Total installs: {0}": "Instalací celkem: {0}"
 }

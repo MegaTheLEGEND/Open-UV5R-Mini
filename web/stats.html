@@ -41,6 +41,9 @@
     <h2>Apps</h2>
     <p class="lead">Tap a thumb on an app's card on the <a href="remote.html#apps">Apps page</a> to say whether it works
       on your radio. Thumbs up also counts the reports on GitHub that it works.</p>
+    <p class="stat-date"><label>Version <select id="s-ver"><option value="">All versions</option><option value="3">3.x</option><option value="2">2.x</option><option value="1">1.x</option></select></label></p>
+    <p class="lead" id="s-ver-note" hidden>Installs and updates by version have been counted since January 2, 2027, once for each browser, app and big version number.</p>
+    <p id="s-app-total"></p>
     <table class="app-stats">
       <thead><tr><th>App</th><th>Installs</th><th>Thumbs up</th><th>Thumbs down</th><th>Open issues</th></tr></thead>
       <tbody id="s-apps"></tbody>
