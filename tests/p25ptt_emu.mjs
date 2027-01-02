@@ -23,6 +23,7 @@ class Emu extends LineLink {
       if (l.startsWith('#lcd')) { const h = l.split(' ').pop(); if (h !== 'same') lcd = h; this.got?.(); this.got = 0; }
       else if (l.startsWith('#tone ')) tones.push(l.split(' ').slice(2).join(' '));
       else if (/OUTSIDE/.test(l)) check(false, l);
+      else if (l.startsWith('#read ')) this.rd = l.split(' ')[2];
       else if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
     });
   }
@@ -42,6 +43,7 @@ class Emu extends LineLink {
     writeFileSync(`${process.env.SHOTS}/${name}.hex`, lcd);
   }
   line(l) { this.p.stdin.write(l + '\n'); }
+  async flag() { this.rd = '?'; this.line('READ s_light_on 1'); await this.cmd('ping'); await this.cmd('ping'); return this.rd; }
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
 
@@ -96,6 +98,16 @@ await r.set('LAMP PRESS', bin.name);
 await r.key('LAMP');
 await r.wait(13000);
 await r.is(app, 'opened from a key: it stays');
+// PTT in an app with the screen dark lights it (the compiler may keep the flag inverted: "on" is learned after a key)
+await r.key('EXIT'); await r.home();
+await r.set('BACKLIGHT', '30S');
+await r.key('LAMP');
+const on = await r.flag();
+await r.wait(36000);
+check(await r.flag() !== on, 'the app open and quiet: the screen is off');
+r.line('PTT a 3000');
+await r.wait(6000);
+check(await r.flag() === on, 'PTT in the app lights the screen');
 await r.key('EXIT'); await r.wait(2500);
 // PTT A with the other side selected: the selection comes back
 await r.key('AB', 900);

@@ -4,10 +4,20 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## Screen and green light during a call
+
+- [ ] A P25 call turns the screen on and lights the green light; the screen goes off after 10 s, the light stays, and a
+      key lights the screen again. BACKLIGHT ALWAYS keeps it on; DARK MODE stays dark
+- [ ] A long FM reception and a long transmission (the radio's PTT): the screen comes on and goes
+      off after 10 s. PTT in the P25 app lights the screen, which stays on for that send
+
 ## Dual watch with a digital mode on the other side
 
 Needs a mode app installed. Tested in the emulator only.
 
+- [x] The same with BAT SAVE on, after the radio has been idle for a minute: a P25 call that starts then is heard
+- [ ] DUAL WATCH with an FM channel selected and a P25 channel on the other side, a strong P25 signal: the radio goes to
+      the P25 side, stays for the whole call and comes back; squelch noise alone on that side does not hold it
 - [ ] A digital call on the side not selected: the radio goes there and decodes it
 - [ ] 5 seconds after the call it goes back; a key press there keeps the radio on that side
 - [ ] PTT during the visit answers on the digital channel

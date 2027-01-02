@@ -56,6 +56,8 @@ void         RADIO_Init(void);
 void         RADIO_Apply(void);            /* after any change to gVfo */
 void         RADIO_Tick(void);             /* every 10 ms: squelch */
 bool         RADIO_ToneHeard(void);        /* the receive tone is heard (true with no receive tone) */
+bool         RADIO_Strong(void);           /* the signal's strength alone is over the squelch's opening level */
+void         RADIO_TxStarted(void);          /* called as a transmission begins (weak: the app code's) */
 bool         RADIO_Carrier(void);          /* a signal is there (squelch or RSSI), whether or not its tone matches */
 char         RADIO_DtmfPoll(void);         /* a DTMF character heard, or 0 */
 bool         RADIO_CwKey(bool tone, uint16_t level, uint16_t *raw);   /* CW keyed on receive (radio/morse.h) */

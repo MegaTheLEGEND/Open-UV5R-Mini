@@ -4091,13 +4091,16 @@ static void bg_tick(void)
 		app_close(APPS_EXIT);
 }
 
+static bool dw_carrier(void);
+static bool dw_strong(void);
+
 static void ptt_app_tick(void)
 {
 	if (!s_ptt_opened)
 		return;
 	if (s_app == s_ptt_opened) {
 		if (KEYBOARD_IsPttPressed() || KEYBOARD_IsPtt2Pressed() || s_key_held != KEY_INVALID || RADIO_State() == RADIO_TX
-		    || RADIO_Carrier())
+		    || dw_carrier())
 			s_ptt_quiet = 0;
 		else if ((s_ptt_quiet += APP_TICK_MS) >= PTT_APP_MS)
 			app_close(APPS_EXIT);
@@ -5079,6 +5082,20 @@ static void side_switch(void)
 	side_load(s_active ^ 1u);
 }
 
+/* A digital voice signal on the side being listened to, by its strength: the chip's squelch stays shut for it. */
+static bool dw_strong(void)
+{
+	const uint16_t m = s_mode[s_peek ? s_active ^ 1u : s_active];
+
+	return m && dw_beside(m) && RADIO_Strong();
+}
+
+/* A signal on the side being listened to: the chip's squelch, and on a digital voice side the strength too. */
+static bool dw_carrier(void)
+{
+	return RADIO_Carrier() || dw_strong();
+}
+
 /* Tune the other side for a moment. Only the radio settings are swapped in; the screen keeps the active side
  * until the other side opens. */
 /* the mode's receive settings, kept while the other side is looked at: the filters, the bandwidth, the sound's gain.
@@ -5139,7 +5156,7 @@ static void visit_tick(bool busy)
 		return;
 	if (!s_tx_swapped && (s_active == s_visit - 1u || !s_mode[s_active] || !gStock.raw[SET_DUAL_WATCH]))
 		s_visit = 0;
-	else if (busy || s_tx_swapped || s_app || s_screen != SCREEN_MAIN || RADIO_State() == RADIO_TX || RADIO_Carrier())
+	else if (busy || s_tx_swapped || s_app || s_screen != SCREEN_MAIN || RADIO_State() == RADIO_TX || dw_carrier())
 		s_visit_quiet = 0;
 	else if ((s_visit_quiet += APP_TICK_MS) >= VISIT_HANG_MS) {
 		s_visit = 0;
@@ -5151,7 +5168,7 @@ static void dw_tick(bool busy)
 {
 	if (RADIO_State() == RADIO_TX)
 		DW_Pause();                      /* a reply comes on the same side */
-	switch (DW_Tick(gStock.raw[SET_DUAL_WATCH] != 0, busy, RADIO_Carrier(), APP_TICK_MS)) {
+	switch (DW_Tick(gStock.raw[SET_DUAL_WATCH] != 0, busy, dw_carrier(), APP_TICK_MS)) {
 	case DW_BEGIN:
 		dw_begin();
 		break;
@@ -5448,6 +5465,53 @@ static void light_tick(void)
 		s_light_on = false;
 		BACKLIGHT_FadeOut();
 	}
+}
+
+/* The screen and the green LED for a call, received or sent, by the radio or an app's PTT. The screen comes on with it
+ * and goes off after CALL_LIGHT_MS (a long call drained the battery; BACKLIGHT ALWAYS keeps it), a key lights it again.
+ * A digital voice call keeps the chip's squelch shut, so its strength is what says it is there, and lights the LED. */
+#define CALL_LIGHT_MS 10000u
+#define CALL_GAP_MS   1000u              /* quiet this long: the next signal is a new call */
+static void call_light(void)
+{
+	static uint32_t since, last;         /* by the clock: an app that transmits makes the loop's turns longer */
+	static bool call, dimmed, led;
+	const bool dig = dw_strong();
+
+	if (dig) {
+		RADIO_LedRx(true);
+		led = true;
+	} else if (led) {
+		led = false;
+		if (RADIO_State() != RADIO_RX_OPEN)
+			RADIO_LedRx(false);
+	}
+	if (dig || RADIO_State() != RADIO_RX) {
+		if (!call || gAppsUptimeMs - last >= CALL_GAP_MS) {
+			since = gAppsUptimeMs;
+			call = true;
+			dimmed = false;
+		}
+		last = gAppsUptimeMs;
+		if (gAppsUptimeMs - since < CALL_LIGHT_MS) {
+			if (!dark_on())
+				light_wake();
+			return;
+		}
+		if (!dimmed && s_light_on && gStock.raw[SET_BACKLIGHT]) {
+			s_light_on = false;
+			BACKLIGHT_FadeOut();
+		}
+		dimmed = true;
+	}
+	light_tick();
+}
+
+/* A transmission began, an app's too: its loop may keep the main loop from seeing it (P25's does), so light it here. */
+void RADIO_TxStarted(void)
+{
+	if (!dark_on())
+		light_wake();
 }
 
 static void lcd_follow(void)
@@ -5761,7 +5825,7 @@ static void duty_tick(uint16_t off_ms, uint16_t listen_ms)
 			else
 				RADIO_Apply();
 		}
-	} else if (s_phase_ms >= (RADIO_Carrier() ? DUTY_HOLD_MS : listen_ms)) {
+	} else if (s_phase_ms >= (dw_carrier() ? DUTY_HOLD_MS : listen_ms)) {
 		s_phase_ms = 0;                      /* nothing for this radio: off again */
 		s_listening = false;
 		duty_rx_active();
@@ -5872,7 +5936,7 @@ static void sleep_tick(bool busy)
 		if (RADIO_State() == RADIO_RX)
 			s_by_signal = false;         /* a key or the like */
 		else if (s_asleep)
-			s_by_signal = RADIO_State() == RADIO_RX_OPEN;
+			s_by_signal = RADIO_State() == RADIO_RX_OPEN || dw_strong();
 		sleep_wake();                    /* SLEEP NOW stays pending until the keys are let go */
 		return;
 	}
@@ -6804,17 +6868,14 @@ void APP_Tick(void)
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
 		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || (s_mode[s_active] && !dw_beside(s_mode[s_active])) || s_auto
-	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
+	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && dw_carrier())
 	            || sq_open || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (!s_duty_on && !RADIO_OverlayOn()) /* not while broadcast FM or the APP_RF overlay owns receive */
 		dw_tick(ptt || RADIO_MonitorOn() || sq_open || s_tscan || SCAN_Active() || s_entry_len || (s_mode[s_active] && !dw_beside(s_mode[s_active])) || s_auto
 	/* an AUTO side keeps the radio, and a mode that is not for voice */
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
-	if (RADIO_State() == RADIO_RX_OPEN && !dark_on())
-		light_wake();
-	else
-		light_tick();
+	call_light();
 	if (dark_on() && (UPD_WantsScreen() || UPD_KeepsLight()))
 		peek();                          /* DARK MODE: an update's question (MENU to accept) and its progress are shown */
 	if (s_peek_ms)
@@ -7091,7 +7152,7 @@ void APP_Tick(void)
 		saving = s_save_due;             /* a change still to be written: stay awake until it is */
 #endif
 		/* every screen sleeps the same way (Sean, 2026-11-27); an app keeps running with its screen off */
-		sleep_tick(RF_SessionActive() || UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || SCAN_Active() || s_tscan
+		sleep_tick(RF_SessionActive() || UPD_KeepsLight() || ptt || s_key_held != KEY_INVALID || RADIO_State() != RADIO_RX || dw_strong() || SCAN_Active() || s_tscan
 		           || s_entry_len || s_eot || s_tail_ms || saving);
 	}
 	if (s_news_ms) {
