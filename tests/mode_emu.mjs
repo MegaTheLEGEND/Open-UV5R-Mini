@@ -21,6 +21,7 @@ class Emu extends LineLink {
     this.p = spawn(PYTHON, ['emu/boot_chain.py', '--isa', ISA, '--serve', '--bt', '--calib', ...more, ...(ext ? ['--ext', ext] : [])], { stdio: ['pipe', 'pipe', 'inherit'] });
     createInterface({ input: this.p.stdout }).on('line', l => {
       if (/OUTSIDE/.test(l)) check(false, l);
+      else if (l.startsWith('#read ')) this.got = l.split(' ')[2];
       else if (l !== '.' && l[0] !== '#') this.gotText(l + '\n');
     });
   }
@@ -35,6 +36,8 @@ class Emu extends LineLink {
   async set(n, what) { const r = (await this.rows()).find(x => x.name === n), o = await readOptions(this, r); check(o.includes(what), `${n} offers ${what}: ${o.join(', ')}`); await putSetting(this, r.id, o.indexOf(what)); }
   async is(what, why, yes = true) { const s = await this.state(); check(s.includes(what) === yes, `${why}: ${s}`); }
   say(l) { this.p.stdin.write(l + '\n'); }
+  async flag() { this.got = '?'; this.say('READ s_light_on 1'); await this.cmd('ping'); await this.cmd('ping'); return this.got; }
+  async lit() { return await this.flag() === this.onValue; }   // the compiler may keep the flag inverted: learned from a key
   end() { this.p.stdin.write('QUIT\n'); this.p.kill(); }
 }
 
@@ -218,6 +221,44 @@ await r.wait(9000);
 let home = 0;                                // (the state shows the other side while dual watch looks at it)
 for (let i = 0; i < 20; i++) { home += (await r.state()).includes('freq 145.520'); await r.wait(70 + i % 3 * 30); }
 check(home > 8, `and the radio stays at home: ${home} of 20 looks`);
+// a digital signal is strength without the chip's squelch (it sounds like noise to it): from an FM side it still goes over
+await r.set('MODULATION', 'FM');
+await r.wait(2000);
+r.say(`RSSI ${Math.round(own * 1e5)}`);
+await r.wait(3000);
+await r.is('mode NXDN48', 'strength alone on the digital side: the radio goes to it');
+let there = 0;
+for (let i = 0; i < 20; i++) { there += (await r.state()).includes('freq ' + own); await r.wait(70 + i % 3 * 30); }
+check(there === 20, `and stays for the whole call: ${there} of 20 looks`);
+r.say('RSSI 0');
+await r.wait(9000);
+await r.is('mode NXDN48', 'gone: back to the FM side', false);
+// the same with battery save on and the radio idle long enough for the receiver to take turns with sleeping
+await r.set('BAT SAVE', '1:4');
+await r.wait(30000);
+r.say(`RSSI ${Math.round(own * 1e5)}`);
+await r.wait(3000);
+await r.is('mode NXDN48', 'under battery save too: a signal that began while the radio was saving');
+r.say('RSSI 0');
+await r.wait(9000);
+// the screen for a call on the selected digital side: on as it starts, off after 10 s of it, back with a key
+await r.set('BAT SAVE', 'OFF');
+await r.set('BACKLIGHT', '30S');
+await r.key('AB', 900);
+await r.home();
+await r.key('UP'); await r.key('DOWN');
+r.onValue = await r.flag();
+await r.wait(32000);
+check(!await r.lit(), 'quiet long enough: the screen is off');
+r.say(`RSSI ${Math.round(own * 1e5)}`);
+await r.wait(1500);
+check(await r.lit(), 'a digital call lights the screen');
+await r.wait(12000);
+check(!await r.lit(), 'and it goes off after 10 s of the call');
+await r.key('UP');
+check(await r.lit(), 'a key lights it again during the call');
+r.say('RSSI 0');
+await r.wait(2000);
 r.end();
 console.log(bad ? bad + ' FAILED' : 'mode_emu: all passed');
 process.exit(bad ? 1 : 0);

@@ -751,6 +751,16 @@ bool RADIO_Carrier(void)
 	return BK4819_SquelchOpen() || (gVfo.squelch && !s_monitor && s_state == RADIO_RX_OPEN);
 }
 
+/* The chip's squelch also looks at the noise in the audio, so it takes a strong digital signal for noise and stays
+ * shut (Sean, 2027-01-01: P25 at -10 dBm read "quiet"). For a side with a digital mode the strength counts too, against
+ * the level REG_78 opens at (the same units as REG_67). */
+bool RADIO_Strong(void)
+{
+	if (s_state == RADIO_TX || s_rx_asleep || s_probe || s_settle || !gVfo.squelch)
+		return false;
+	return (BK4819_ReadRegister(BK4819_REG_67) & 0x1FFu) >= BK4819_ReadRegister(BK4819_REG_78) >> 8;
+}
+
 /* The beep's tone off and receive back on (BK4819_Beep turns the chip's receive path off while it plays). */
 static void beep_end(void)
 {
@@ -974,6 +984,8 @@ const char *RADIO_CwTxRefusalAt(uint32_t freq)
 
 bool RADIO_TxAllowed(void) { return RADIO_TxRefusal() == 0; }
 
+__attribute__((weak)) void RADIO_TxStarted(void) {}      /* app/app.c lights the screen */
+
 bool RADIO_StartTx(void)
 {
 	if (s_state == RADIO_TX || s_cw_tx.active || !RADIO_TxAllowed())
@@ -1003,6 +1015,7 @@ bool RADIO_StartTx(void)
 	BK4819_TxOn();
 	BK4819_SetPa(CALIB_PaBias(tx_freq(), gVfo.power), CALIB_PaGain(gVfo.power));
 	RADIO_LedTx(true);
+	RADIO_TxStarted();
 	return true;
 }
 
