@@ -49,6 +49,9 @@ Needs at least one mode app installed. Tested on a PC and in the emulator only.
 - [ ] MODULATION on a talking voice app (P25): a PTT tap on the main screen opens the app on that channel and sends nothing
 - [ ] PTT held: the app opens and goes on into its transmission, with no FM transmission first
 - [ ] PTT-B on a side with that mode opens it for side B; FM and TEXT channels transmit as before
+- [ ] An app PTT opened closes by itself 10 s after the last transmission, signal or key, and the selected side
+      is back
+- [ ] The same app opened from the menu stays open
 
 ## PAIR CODE 123456 (issue 365)
 

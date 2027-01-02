@@ -3912,6 +3912,13 @@ static void app_open(const AppDef_t *a)
  * transmission. s_ptt_app: this press is the app's until it is let go. */
 static bool s_ptt_app;
 
+/* An app that PTT opened closes by itself after PTT_APP_MS with no PTT, signal or key, and the side that was selected
+ * comes back, also if the user closes it (Sean, 2027-01-01). One opened from the menu or a key stays. */
+#define PTT_APP_MS 10000u
+static const AppDef_t *s_ptt_opened;
+static uint8_t  s_ptt_home;              /* the side selected before */
+static uint16_t s_ptt_quiet;
+
 static bool ptt_mode_open(unsigned side)
 {
 #if APP_FM_ENABLE
@@ -3933,10 +3940,15 @@ static bool ptt_mode_open(unsigned side)
 	if (!a->ptt_stays || !a->busy || !a->busy())
 		return false;
 	dw_end();
+	const uint8_t home = (uint8_t)(s_visit ? s_visit - 1u : s_active);   /* a dual watch visit is not a choice */
+	s_visit = 0;
 	if (s_active != side)
 		side_switch();
 	light_wake();
 	app_open(a);
+	s_ptt_opened = s_app;
+	s_ptt_home = home;
+	s_ptt_quiet = 0;
 	return s_app != 0;
 }
 
@@ -4036,6 +4048,8 @@ static void bt_pair_tick(void)
 static void bt_switch(void) {}
 #endif
 
+static void ptt_app_tick(void);
+
 /* the remote control's link, and the app in the background */
 static void bg_tick(void)
 {
@@ -4072,8 +4086,26 @@ static void bg_tick(void)
 			app_leave(a);
 		}
 	}
+	ptt_app_tick();
 	if (s_call_app && s_app && (s_call_app = s_call_app > APP_TICK_MS ? (uint16_t)(s_call_app - APP_TICK_MS) : 0) == 0)
 		app_close(APPS_EXIT);
+}
+
+static void ptt_app_tick(void)
+{
+	if (!s_ptt_opened)
+		return;
+	if (s_app == s_ptt_opened) {
+		if (KEYBOARD_IsPttPressed() || KEYBOARD_IsPtt2Pressed() || s_key_held != KEY_INVALID || RADIO_State() == RADIO_TX
+		    || RADIO_Carrier())
+			s_ptt_quiet = 0;
+		else if ((s_ptt_quiet += APP_TICK_MS) >= PTT_APP_MS)
+			app_close(APPS_EXIT);
+		return;
+	}
+	s_ptt_opened = 0;
+	if (!s_app && s_screen == SCREEN_MAIN && s_active != s_ptt_home)
+		side_switch();
 }
 
 /* the app is done: its result says where to go */
