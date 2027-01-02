@@ -461,6 +461,10 @@ static void mode_load(void)
 static bool     s_peek;                  /* dual watch: tuned to the other side for a moment */
 static bool     s_peek_held;             /* ... and it opened */
 static bool     s_dw_runs;               /* dual watch is on and really watching both sides now */
+static uint8_t  s_visit;                 /* dual watch went to a digital mode's side: the side to go back to, + 1 */
+static uint16_t s_visit_quiet;           /* ... and for how long nothing has happened there */
+static bool     s_tx_swapped;      /* the side a PTT transmits on was swapped in; swapped back when TX ends */
+#define VISIT_HANG_MS 5000u              /* longer than the gaps between the overs of a digital call */
 static Vfo_t    s_vfo_keep[2];           /* each side's VFO while it shows channels: VFO/MR back puts it back (Sean) */
 static bool     s_vfo_kept[2];
 static void side_save(void);
@@ -5036,6 +5040,35 @@ static void dw_end(void)
 	RADIO_Apply();
 }
 
+/* A signal on the other side, and that side has a digital mode: the mode only decodes on the selected side, so
+ * go there until it is quiet again. A side in AUTO with no mode found yet is left as it is. */
+static void visit_start(void)
+{
+	const uint16_t want = s_mode[s_active ^ 1u];
+
+	if (!want || s_screen != SCREEN_MAIN || CRASH_Safe() || mode_index(want) < 0)
+		return;
+	s_visit = (uint8_t)(s_active + 1u);
+	s_visit_quiet = 0;
+	s_mode_try = 0;                      /* start it now, however lately it ran */
+	side_switch();
+}
+
+/* back once the visit is over; the user choosing the side (A/B, a key) ends it without going back */
+static void visit_tick(bool busy)
+{
+	if (!s_visit)
+		return;
+	if (!s_tx_swapped && (s_active == s_visit - 1u || !s_mode[s_active] || !gStock.raw[SET_DUAL_WATCH]))
+		s_visit = 0;
+	else if (busy || s_tx_swapped || s_app || s_screen != SCREEN_MAIN || RADIO_State() == RADIO_TX || RADIO_Carrier())
+		s_visit_quiet = 0;
+	else if ((s_visit_quiet += APP_TICK_MS) >= VISIT_HANG_MS) {
+		s_visit = 0;
+		side_switch();
+	}
+}
+
 static void dw_tick(bool busy)
 {
 	if (RADIO_State() == RADIO_TX)
@@ -5049,6 +5082,7 @@ static void dw_tick(bool busy)
 		break;
 	case DW_HELD:
 		s_peek_held = true;
+		visit_start();
 		break;
 	default:
 		break;
@@ -5835,7 +5869,6 @@ static void sleep_tick(bool busy)
 #define PTT_CABLE_MS  150u
 #define PTT_READ_MS   5u
 #define PTT_ARM_MS    1000u        /* both PTTs released this long after power-on before either works */
-static bool     s_tx_swapped;      /* the side a PTT transmits on was swapped in; swapped back when TX ends */
 static uint16_t s_ptt_arm_ms;
 static bool ptt_debounced(bool raw, unsigned i)
 {
@@ -6689,6 +6722,7 @@ void APP_Tick(void)
 	 * A side at squelch 0 that isn't the active one is not jumped to either: it would be noise every time (Sean,
 	 * 2026-12-16). The active side's own squelch: during a peek gVfo holds the other side's. */
 	bool sq_open = !(s_peek ? s_side[s_active].vfo.squelch : gVfo.squelch) || !s_side[s_active ^ 1u].vfo.squelch;
+	visit_tick(ptt || s_entry_len);
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
 		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active] || s_auto
@@ -6893,6 +6927,7 @@ void APP_Tick(void)
 		IO_Lamp(!IO_LampIsOn());
 	}
 	if (k != KEY_INVALID && (k != KEY_EQUALS || s_screen == SCREEN_APP) && !ptt && !s_tx_swapped) {
+		s_visit = 0;                     /* a key on the visited side: the user has it now */
 		/* = is eq_tick's on the main screen; an app gets it as a key */
 		if (gStock.raw[SET_BEEP])
 			RADIO_Beep(1000, 40);

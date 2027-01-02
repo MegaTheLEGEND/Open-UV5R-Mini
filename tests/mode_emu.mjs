@@ -125,6 +125,35 @@ await r.set('WATCH MODE', 'SINGLE WATCH');
 await r.set('MODULATION', 'FM');
 await r.wait(1500);
 await r.is('mode APRS', 'FM again: APRS stops', false);
+// dual watch with the mode on the side not selected: a signal there (here 446.10000, B) goes to that side and starts
+// the mode; 5 s of quiet go back. RX f: a signal on f alone.
+await r.key('AB', 900);
+await r.home();
+for (const c of '446100') await r.key(c);
+await r.wait(1700);
+await r.home();
+await r.set('MODULATION', 'APRS');
+await r.wait(2000);
+await r.key('AB', 900);
+await r.home();
+await r.set('WATCH MODE', 'DUAL WATCH');
+await r.wait(3000);
+await r.is('mode APRS', 'quiet: the plain side, no mode', false);
+r.say('RX 44610000');
+await r.wait(5000);
+await r.is('mode APRS', 'a signal on the other side: its mode runs');
+await r.is('freq 446.100', 'on that side');
+r.say('RX 0');
+await r.wait(8000);
+await r.is('mode APRS', 'quiet again: back', false);
+await r.is('freq 145.520', 'on the selected side');
+r.say('RX 44610000');
+await r.wait(5000);
+r.say('RX 0');
+await r.key('UP');
+await r.wait(8000);
+await r.is('freq 446.1', 'a key there keeps the radio on that side');
+await r.set('WATCH MODE', 'SINGLE WATCH');
 // NXDN opened as an app: MENU listens until MENU again (it was 10 s with the radio held). This emulator shows no app's text, so
 // here only that it keeps going: the radio answers and the app stays open through it, and EXIT leaves.
 await r.set('LAMP PRESS', 'NXDN');
