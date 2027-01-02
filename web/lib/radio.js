@@ -92,6 +92,9 @@ export function toRgb565(rgba) {
     const v = ((rgba[i] >> 3) << 11) | ((rgba[i + 1] >> 2) << 5) | (rgba[i + 2] >> 3);
     out[o] = v & 0xFF; out[o + 1] = v >> 8;
   }
+  // A radio takes a picture that starts with 2 KB of FF (white) for no picture (older systems look no further): one
+  // corner pixel is made a shade off white (issue 389).
+  if (out.subarray(0, 2048).every(x => x === 0xFF)) out[0] = 0xDF;
   return out;
 }
 

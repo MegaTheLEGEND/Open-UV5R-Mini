@@ -4828,9 +4828,12 @@ static bool splash(void)
 	enum { SPLASH_PIECE = 2048 };
 	bool blank = true;
 
-	EXTFLASH_Read(SPLASH_ADDR, b, SPLASH_PIECE);
-	for (unsigned i = 0; i < SPLASH_PIECE && blank; i++)
-		blank = b[i] == 0xFFu;
+	/* all of it: a picture may well be white (FF) for its first rows (issue 389) */
+	for (uint32_t a = 0; a < 128u * 128u * 2u && blank; a += SPLASH_PIECE) {
+		EXTFLASH_Read(SPLASH_ADDR + a, b, SPLASH_PIECE);
+		for (unsigned i = 0; i < SPLASH_PIECE && blank; i++)
+			blank = b[i] == 0xFFu;
+	}
 	if (blank)
 		return false;
 	/* drawn in the dark, then the backlight on, so it shows all at once (drawn in sight it built up row by row,
@@ -4840,8 +4843,7 @@ static bool splash(void)
 	 * before its rows are drawn and each window ends before the next read (Sean, 2026-11-27: reading inside one
 	 * open window drew two white rows, then black, then the radio restarted) */
 	for (uint32_t a = 0; a < 128u * 128u * 2u; a += SPLASH_PIECE) {
-		if (a)
-			EXTFLASH_Read(SPLASH_ADDR + a, b, SPLASH_PIECE);
+		EXTFLASH_Read(SPLASH_ADDR + a, b, SPLASH_PIECE);
 		ST7735S_SetWindow(0, (uint8_t)(a / 256u), 128, (uint8_t)(SPLASH_PIECE / 256u));   /* 256 bytes a row */
 		for (unsigned i = 0; i < SPLASH_PIECE; i += 2u)
 			ST7735S_PushPixel((uint16_t)(b[i] | b[i + 1u] << 8));
