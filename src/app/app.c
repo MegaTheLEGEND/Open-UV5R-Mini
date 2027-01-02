@@ -299,6 +299,8 @@ static uint8_t  s_display[2];            /* logical modes; stock display bytes r
 static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; MODE_REC 27-28 */
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
+/* Off since 1.0.30a: pops on FM calls, restarts on digital ones, and a slow radio (2027-01-02). */
+#define AUTO_DV 0
 static uint16_t s_auto;                  /* MODULATION AUTO: the digital mode heard on the selected side, 0: none */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
@@ -3633,8 +3635,6 @@ static void mode_why(const char *why)
  * sync word: it is FM, and nothing is read until the next signal. On the internal input the speaker is quiet while it is
  * read, so the time is short. */
 void *APP_Malloc(__SIZE_TYPE__ n);       /* platform/jl_sdk/fm_glue.c: kept over the FM heap's reset */
-/* Off since 1.0.30a: pops on FM calls, restarts on digital ones, and a slow radio (2027-01-02). */
-#define AUTO_DV        0
 #define AUTO_LISTEN_MS 800u              /* the slowest, D-STAR, takes 0.65 s */
 #define AUTO_HOLD_MS   10000u
 static void            *s_auto_room;     /* while listening */
