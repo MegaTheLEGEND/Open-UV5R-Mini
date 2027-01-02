@@ -3633,6 +3633,8 @@ static void mode_why(const char *why)
  * sync word: it is FM, and nothing is read until the next signal. On the internal input the speaker is quiet while it is
  * read, so the time is short. */
 void *APP_Malloc(__SIZE_TYPE__ n);       /* platform/jl_sdk/fm_glue.c: kept over the FM heap's reset */
+/* Off since 1.0.30a: pops on FM calls, restarts on digital ones, and a slow radio (2027-01-02). */
+#define AUTO_DV        0
 #define AUTO_LISTEN_MS 800u              /* the slowest, D-STAR, takes 0.65 s */
 #define AUTO_HOLD_MS   10000u
 static void            *s_auto_room;     /* while listening */
@@ -3734,7 +3736,7 @@ static void mode_tick(void)
 
 	if (s_peek && s_mode_run && s_mode_run == want)
 		return;                          /* dual watch is at the other side: the mode waits where it is */
-	const bool detect = !want && gVfo.mod == MOD_AUTO;
+	const bool detect = AUTO_DV && !want && gVfo.mod == MOD_AUTO;
 	bool ok = (want || detect) && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && (!SCAN_Active() || SCAN_Holding()) && !s_tscan
 	          && (!s_dw_runs || (!detect && dw_beside(want))) && !s_peek && !CRASH_Safe();   /* a mode starts by itself: not on a safe start (issue 186) */
 	const AppDef_t *a;
@@ -5083,11 +5085,13 @@ static void side_switch(void)
 }
 
 /* A digital voice signal on the side being listened to, by its strength: the chip's squelch stays shut for it. */
+#define STRONG_CALLS 0
 static bool dw_strong(void)
 {
 	const uint16_t m = s_mode[s_peek ? s_active ^ 1u : s_active];
 
-	return m && dw_beside(m) && RADIO_Strong();
+	/* Off since 1.0.30a: the noise is often over the squelch's open level, so it was "a call" all the time (2027-01-02). */
+	return STRONG_CALLS && m && dw_beside(m) && RADIO_Strong();
 }
 
 /* A signal on the side being listened to: the chip's squelch, and on a digital voice side the strength too. */
