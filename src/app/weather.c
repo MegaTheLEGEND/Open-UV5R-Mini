@@ -71,7 +71,15 @@ static void draw(bool full)
 		ST7735S_FillRect(2, 82, (uint8_t)bars, 8, s_open ? COLOR_RX : COLOR_DIM);
 	if (bars < 124)
 		ST7735S_FillRect((uint8_t)(2 + bars), 82, (uint8_t)(124 - bars), 8, COLOR_FAINT);
-	UI_PrintString("= " TR_MONITOR, 2, 93, s_mon ? COLOR_RX : COLOR_DIM, COLOR_BG, 1);
+	{
+		char m[16], *p = m;
+		for (const char *q = "= "; *q; )
+			*p++ = *q++;
+		for (const char *q = TR_MONITOR; *q && p < m + sizeof m - 1u; )
+			*p++ = *q++;
+		*p = 0;
+		UI_PrintString(m, 2, 93, s_mon ? COLOR_RX : COLOR_DIM, COLOR_BG, 1);
+	}
 }
 
 /* the audio and the green LED where s_open says */
@@ -217,5 +225,5 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_WEATHER = { "WEATHER", enter, key, tick, leave, false, false,
-	TR_NOAA_CANADA_WEATHER_1_7_CHAN, 0 };
+	TR_E(TR_NOAA_CANADA_WEATHER_1_7_CHAN), 0 };
 #endif

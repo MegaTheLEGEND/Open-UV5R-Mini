@@ -244,6 +244,13 @@ fn FMRX_Seek
 # an app's own sound, pulled from it, for the speaker or the FM transmitter (platform/jl_sdk/fmrx.h)
 fn FMRX_Source
 
+# the HEARD app's list screen (ui/screen_apps.c), built by the zh build only; other builds answer 0
+fn UI_HeardDraw
+
+# a word of the zh build, Chinese while the external flash holds the Han font pack and English when it is missing
+# (lang/zh_rt.h, lang/zhwords.c): the modules carry neither wording; other builds answer 0
+fn LANG_Word
+
 # variables the modules may use, with the room kept for each (bytes)
 var gAppTickMs 4
 var gAppsUptimeMs 4

@@ -55,7 +55,8 @@ warning triangle.
 
 ## Screen language and accented letters
 
-The radio's own screens can be built in English, Spanish, German, Polish, Czech, Russian, Italian, French or Turkish with
+The radio's own screens can be built in English, Spanish, German, Polish, Czech, Russian, Italian, French, Turkish or
+Simplified Chinese (with its 12 x 12 Han face in a font pack on the external flash, English without it, [CHINESE](CHINESE.md)) with
 `UI_LANGUAGE` (one language per image; chosen on the web page as "Screen language", also in Radio options). Menu items,
 main-screen messages, help pages and the firmware's own screens are translated; the core update mode, apps from the apps
 repository, preset text messages, key names and the monitor's own reply lines are not. Screen text sent over the link is UTF-8,

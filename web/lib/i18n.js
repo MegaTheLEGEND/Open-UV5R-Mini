@@ -8,7 +8,7 @@
 
 // code, the number the firmware knows it by (UI_LANGUAGE in features.mk), its own name
 export const LANGS = [['en', 0, 'English'], ['es', 1, 'Español'], ['de', 2, 'Deutsch'], ['pl', 3, 'Polski'], ['cs', 4, 'Čeština'],
-  ['ru', 5, 'Русский'], ['it', 6, 'Italiano'], ['fr', 7, 'Français'], ['tr', 8, 'Türkçe']];
+  ['ru', 5, 'Русский'], ['it', 6, 'Italiano'], ['fr', 7, 'Français'], ['tr', 8, 'Türkçe'], ['zh', 9, '简体中文']];
 const STORE = 'uv5r-lang';
 const known = c => LANGS.some(l => l[0] === c);
 

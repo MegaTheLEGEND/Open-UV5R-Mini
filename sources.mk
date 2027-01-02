@@ -20,6 +20,11 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c
 FW_ASM := src/start.S src/update/handover.S
 
 FW_SRC += src/ui/font6x6.c src/ui/font9x12.c
+ifeq ($(UI_LANGUAGE),9)
+# The Simplified Chinese build's 12 px face: 6 x 12 ASCII, and the 12 x 12 Han glyphs read from the pack on the
+# external flash; lang/zhwords.c is the table of both wordings the TR_ words are looked up in (docs/CHINESE.md).
+FW_SRC += src/lang/zhwords.c src/ui/cjkfont.c src/ui/extfont.c
+endif
 
 ifeq ($(ENABLE_KEYTEST),0)
 FW_SRC := $(filter-out src/app/keytest.c,$(FW_SRC))

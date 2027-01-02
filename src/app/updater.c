@@ -1138,11 +1138,117 @@ static bool erasing(void)
 	return true;
 }
 
+#if UI_LANGUAGE == 9
+/* The same page, laid out for 12 x 12 Han cells: the English page's 10-11 px line steps put one row's
+ * cells into the next row's (seen on a radio, 2026-12-31). Each text row here is 13 px apart, the
+ * new-content list is three rows, and the two key hints share the bottom row. */
+#define ZH_Y1         16u
+#define ZH_Y2         29u
+#define ZH_Y3         42u
+#define ZH_NOTE_Y     57u
+#define ZH_NOTE_STEP  13u
+#define ZH_NOTE_ROWS  3u
+#define ZH_BAR_Y      60u
+#define ZH_BAR_H      8u
+#define ZH_LINK_Y     78u
+#define ZH_ON_Y       91u
+#define ZH_KEYS_Y     104u
+#define ZH_NOTE_COLS  18u              /* leaves the right 18 px for 上/下 */
+#define ZH_KEY_COLS   8u
+
+static void zh_notes(void)
+{
+	for (unsigned r = 0; r < ZH_NOTE_ROWS; r++)
+		UI_PrintPadded12(s_note_top + r < s_notes ? s_note[s_note_top + r] : "", 2,
+				 (uint8_t)(ZH_NOTE_Y + ZH_NOTE_STEP * r), COLOR_TEXT, COLOR_BG, ZH_NOTE_COLS);
+	if (s_note_top)
+		UI_PrintPadded12(TR_UP, 112, ZH_NOTE_Y, COLOR_DIM, COLOR_BG, 2);
+	if (s_notes > s_note_top + ZH_NOTE_ROWS)
+		UI_PrintPadded12(TR_DOWN, 112, (uint8_t)(ZH_NOTE_Y + ZH_NOTE_STEP * (ZH_NOTE_ROWS - 1u)),
+				 COLOR_DIM, COLOR_BG, 2);
+}
+
+static void zh_keys(const char *left, const char *right)
+{
+	UI_PrintPadded12(left, 2, ZH_KEYS_Y, COLOR_TEXT, COLOR_BG, ZH_KEY_COLS);
+	UI_PrintPadded12(right, 66, ZH_KEYS_Y, COLOR_TEXT, COLOR_BG, ZH_KEY_COLS);
+}
+
+static void draw_zh(bool full)
+{
+	char b[24], *o;
+	bool del = deleting(), era = erasing(), run = running();
+
+	if (full) {
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_TitleBar(del ? TR_DELETE_2 : era ? TR_ERASE_2 : TR_UPDATE, "");
+	}
+	if (UPD_Busy() || s_msg) {
+		UI_PrintPadded12(s_kind ? TR_RECEIVING : "", 2, ZH_Y1, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded12(s_msg ? s_msg : "", 2, ZH_Y2, COLOR_INFO, COLOR_BG, 21);
+		if (s_kind && s_len) {
+			uint32_t pc = s_off * 100u / s_len;
+
+			o = APPS_PutInt(b, (int)pc);
+			*o++ = '%';
+			*o = 0;
+			UI_PrintPadded12(b, 2, ZH_Y3, COLOR_TEXT, COLOR_BG, 6);
+			ST7735S_FillRect(2, ZH_BAR_Y, (uint8_t)(pc * 124u / 100u + 1u), ZH_BAR_H, COLOR_ACCENT);
+			ST7735S_FillRect((uint8_t)(3u + pc * 124u / 100u), ZH_BAR_Y,
+					 (uint8_t)(125u - pc * 124u / 100u), ZH_BAR_H, COLOR_FAINT);
+		}
+		if (s_reason && !s_kind)
+			UI_PrintPadded12(s_reason, 2, ZH_Y3, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded12(TR_KEEP_THE_LINK_AND, 2, ZH_LINK_Y, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded12(TR_THE_RADIO_ON, 2, ZH_ON_Y, COLOR_DIM, COLOR_BG, 21);
+		UI_PrintPadded12(TR_EXIT_CANCEL, 2, ZH_KEYS_Y, COLOR_DIM, COLOR_BG, 21);
+		return;
+	}
+	if (s_state == GO) {
+		UI_PrintPadded12(TR_WAITING_FOR_THE_PC, 2, ZH_Y1, COLOR_TEXT, COLOR_BG, 21);
+		UI_PrintPadded12(TR_EXIT_CANCEL, 2, ZH_KEYS_Y, COLOR_DIM, COLOR_BG, 21);
+		return;
+	}
+	if (era) {
+		UI_PrintPadded12(TR_ERASE_OLD_DATA_FROM, 2, ZH_Y1, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded12(TR_ANOTHER_FIRMWARE, 2, ZH_Y2, COLOR_WARN, COLOR_BG, 21);
+		UI_PrintPadded12(TR_IT_IS_GONE_FOR_GOOD, 2, ZH_Y3, COLOR_TEXT, COLOR_BG, 21);
+		zh_notes();
+		zh_keys(TR_MENU_ERASE, TR_EXIT_KEEP);
+		return;
+	}
+	UI_PrintPadded12(run ? TR_RUN_NO_INSTALL : !del ? TR_UPDATE_AVAILABLE : s_want_mods > 1u ? TR_DELETE_THESE_APPS : TR_DELETE_THIS_APP,
+			 2, ZH_Y1, COLOR_WARN, COLOR_BG, 21);
+	UI_PrintPadded12(del ? s_label + 7 : run ? s_label + 5 : s_label, 2, ZH_Y2, COLOR_TEXT, COLOR_BG, 21);
+	o = b;
+	for (const char *q = s_want_sys ? s_want_mods ? TR_SYSTEM_2 : TR_SYSTEM : ""; *q; )
+		*o++ = *q++;
+	if (s_want_mods && !run && (!del || s_want_mods > 1u)) {
+		o = APPS_PutInt(o, s_want_mods);
+		for (const char *q = s_want_mods == 1u ? TR_APP : TR_APPS_2; *q; )
+			*o++ = *q++;
+	}
+	*o = 0;
+	UI_PrintPadded12(b, 2, ZH_Y3, COLOR_INFO, COLOR_BG, 21);
+	zh_notes();
+	zh_keys(del ? TR_MENU_DELETE : run ? TR_MENU_RUN : TR_MENU_INSTALL, del ? TR_EXIT_KEEP : TR_EXIT_LATER);
+}
+#endif
+
 static void draw(bool full)
 {
 	char b[24], *o;
 	bool del = deleting(), era = erasing(), run = running();
 
+#if UI_LANGUAGE == 9
+	(void)b;
+	(void)o;
+	(void)del;
+	(void)era;
+	(void)run;
+	draw_zh(full);
+	return;
+#endif
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
 		UI_TitleBar(del ? TR_DELETE_2 : era ? TR_ERASE_2 : TR_UPDATE, "");
@@ -1167,7 +1273,11 @@ static void draw(bool full)
 	}
 	if (s_state == GO) {
 		UI_PrintPadded(TR_WAITING_FOR_THE_PC, 2, 24, COLOR_TEXT, COLOR_BG, 21);
+#if UI_LANGUAGE == 9
+		UI_PrintPadded12(TR_EXIT_CANCEL, 2, 116, COLOR_DIM, COLOR_BG, 21);
+#else
 		UI_PrintPadded(TR_EXIT_CANCEL, 2, 118, COLOR_DIM, COLOR_BG, 21);
+#endif
 		return;
 	}
 	if (era) {                               /* the warning is the radio's own, whatever the PC says under it */
@@ -1267,4 +1377,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_UPDATE = { "UPDATE", enter, key, tick, leave, false, true,
-	TR_MENU_YES_EXIT_LATER_UP_DOWN, 0 };
+	TR_E(TR_MENU_YES_EXIT_LATER_UP_DOWN), 0 };

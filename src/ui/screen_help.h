@@ -9,7 +9,11 @@
 
 #include <stdint.h>
 
+#if UI_LANGUAGE == 9
+#define UI_HELP_ROWS 7              /* 14 px rows: y 14..111, 1 px round each 12 px face, hint at 116 */
+#else
 #define UI_HELP_ROWS 9              /* table rows on the screen at once */
+#endif              /* 14 px rows: y 14..111, 1 px round each 12 px face, hint at 116 */
 
 /* The screen, from row `top` of the table: Begin, then Add each text in turn (0: nothing; one line or many), then
  * End, which draws the scroll bar and returns how many rows there are in all. */

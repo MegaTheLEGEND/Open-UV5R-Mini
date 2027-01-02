@@ -14,7 +14,7 @@
 #include "ui/screen_apps.h"
 
 static UiInfo_t s_p;
-static char     s_batt[14], s_chans[sizeof TR_AFTER_USED + 3], s_up[12], s_lock[14];
+static char     s_batt[14], s_chans[TR_SIZE(TR_AFTER_USED) + 3], s_up[12], s_lock[14];
 static uint16_t s_ms;
 
 static void fill(void)
@@ -65,6 +65,26 @@ static const char *version(void)
 	return v;
 }
 
+#if UI_LANGUAGE == 9
+/* "3be686e" out of FW_BUILD: the commit the image was built from, which identifies it in 12 columns; the whole
+ * string ("v1.0.26-192-g3be686e-dirty-...") does not fit the value column and used to end in a stray "-". */
+static const char *commit(void)
+{
+	static char b[16];
+	const char *s = VERSION_Build();
+	unsigned i = 0;
+
+	while (*s && !(s[0] == '-' && s[1] == 'g'))
+		s++;
+	if (!*s || !s[2])
+		return VERSION_Build();          /* "dev": a build without git has no commit to show */
+	for (s += 2; s[i] && s[i] != '-' && i + 1u < sizeof b; i++)
+		b[i] = s[i];
+	b[i] = 0;
+	return b;
+}
+#endif
+
 static void enter(void)
 {
 	int used = 0;
@@ -100,7 +120,11 @@ static void enter(void)
 	s_p.label[4] = TR_TX_LOCK;  s_p.value[4] = s_lock;
 	s_p.label[5] = TR_UPTIME;   s_p.value[5] = s_up;
 	s_p.label[6] = TR_VERSION;  s_p.value[6] = version();
+#if UI_LANGUAGE == 9
+	s_p.label[7] = TR_BUILD;    s_p.value[7] = commit();
+#else
 	s_p.label[7] = TR_BUILD;    s_p.value[7] = VERSION_Build();
+#endif
 	/* the radio kind is on the ABOUT screen this opens from; here how this run started (driver/crash.h) */
 	s_p.label[8] = TR_START;    s_p.value[8] = CRASH_Safe() ? TR_SAFE_START : CRASH_Restarted() ? TR_AFTER_RESTART : TR_NORMAL;
 	s_p.hint = TR_EXIT_BACK_2;
@@ -126,5 +150,5 @@ static AppsResult_t tick(bool full)
 	return APPS_STAY;
 }
 
-const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, TR_EXIT_LEAVE, 0 };
+const AppDef_t APP_SYSINFO = { "SYSTEM INFO", enter, key, tick, leave, false, false, TR_E(TR_EXIT_LEAVE), 0 };
 #endif

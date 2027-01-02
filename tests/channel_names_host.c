@@ -19,7 +19,7 @@ int EXTFLASH_Program(uint32_t a, const uint8_t *b, uint32_t n) {
  }
  for (unsigned i=0;i<n;i++) { assert((flash[a+i]&b[i])==b[i]); flash[a+i]=b[i]; } return 0;
 }
-static void expect(unsigned n, const char *want) { char got[17]; assert(CHANNEL_LoadName(n,got)); assert(!strcmp(got,want)); }
+static void expect(unsigned n, const char *want) { char got[17]; assert(CHANNEL_LoadName(n,got)); if(strcmp(got,want)) fprintf(stderr,"expect(%u): got \"%s\", want \"%s\"\n",n,got,want); assert(!strcmp(got,want)); }
 int main(void) {
  memset(flash,255,sizeof flash); memset(flash+0xF000,0x5A,4096);
  Channel_t c={.rx=14652000,.tx=14652000,.scan=true,.has_ext=true,.squelch=3};
@@ -44,6 +44,20 @@ int main(void) {
  fail_write=1;assert(CHANNEL_Rename(0,"CHANGED NAME XYZ"));fail_write=0;expect(0,"ABCDEFGHIJKLMNOP");
  assert(!CHANNEL_Delete(0)); assert(!CHANNEL_Save(0,&c));expect(0,"TWELVE CHARS");expect(1,"LONG CHANNEL ABC");
  assert(!CHANNEL_Rename(0,"ABCDEFGHIJKLMNOP"));
+#if UI_LANGUAGE == 9
+ /* UTF-8 names (src/store/channels.c): 16 bytes hold five Han characters (3 bytes each). A character that would cross
+  * the 16-byte cap is refused before anything is written (tail[4] in CHANNEL_Rename, issue: Chinese builds). */
+ const char five[]="\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b\xe4\xba\x94";             /* 一二三四五, 15 B */
+ assert(!CHANNEL_Rename(0,five)); expect(0,five);
+ assert(CHANNEL_Rename(0,"\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b\xe4\xba\x94\xe5\x85\xad")); /* 一二三四五六, 18 B */
+ assert(CHANNEL_Rename(0,"ABCDEFGHIJKLMNO\xe4\xb8\x80"));     /* 15 ASCII + a 3-byte Han = 18 B */
+ assert(CHANNEL_Rename(0,"\x80"));                             /* a continuation byte where a character starts */
+ assert(CHANNEL_Rename(0,"\xe4\xb8"));                        /* a character cut short by the end */
+ expect(0,five);
+ assert(!CHANNEL_Rename(0,"\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b" "ABCD"));   /* 4 Han + 4 ASCII = 16 B */
+ expect(0,"\xe4\xb8\x80\xe4\xba\x8c\xe4\xb8\x89\xe5\x9b\x9b" "ABCD");
+ assert(!CHANNEL_Rename(0,"ABCDEFGHIJKLMNOP")); expect(0,"ABCDEFGHIJKLMNOP");
+#endif
  const unsigned char vector[40] = {0x00, 0x20, 0x65, 0x14, 0x00, 0x20, 0x65, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x03, 0x59, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0xa8, 0x68, 0x5f, 0x08};
  assert(!memcmp(flash,vector,32) && !memcmp(flash+CHANNEL_NAMES_ADDR,vector+32,8));
  /* Interrupt an erase/rewrite at every byte of its first record and the sector boundaries.

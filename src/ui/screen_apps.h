@@ -22,8 +22,13 @@
 #include <stdint.h>
 
 #define UI_SPECTRUM_N   64
+#if UI_LANGUAGE == 9
+#define UI_SPECTRUM_TOP 14
+#define UI_SPECTRUM_H   83               /* rows for the bars */
+#else
 #define UI_SPECTRUM_TOP 13
 #define UI_SPECTRUM_H   84               /* rows for the bars */
+#endif
 
 /* The frame: title bar, frequency labels and the peak line. */
 void UI_SpectrumFrame(const char *step, const char *left, const char *centre, const char *right);
@@ -71,7 +76,7 @@ void UI_GameScore(const char *text);
 /* FM broadcast radio:
  *   y 0-10    title bar: "FM RADIO" and STEREO / MONO
  *   y 16-39   the frequency, large ("101.5"), "MHZ" beside it
- *   y 46-53   the level bar
+ *   y 49-55   the level bar
  *   y 60      volume
  *   y 74-104  three lines of diagnostics (dim): how far the receiver got, interrupts, DAC; when they are empty,
  *             RDS: the station name (large, y 74) and the radio text (y 96)
@@ -81,22 +86,47 @@ typedef struct {
 	bool    stereo;
 	uint8_t level;                       /* 0..100 */
 	uint8_t vol;                         /* 0..15 */
-	char    diag[3][22];
+	char    diag[3][22];                 /* ascii diagnostics, 21 columns */
 	char    ps[9];                       /* RDS station name, "" for none */
-	char    rt[22];                      /* RDS radio text, the part shown */
+	char    rt[22];                      /* RDS radio text, the part shown (21 six-px columns) */
+#if UI_LANGUAGE == 9
+	const char *bottom;                  /* a static hint, or the app's own buffer: a UTF-8 Han is 3 bytes, so no copy */
+#else
 	char    bottom[22];
+#endif
 	bool    bottom_warn;
 } UiFm_t;
 
 void UI_FmDraw(const UiFm_t *f, bool full);
 
+#if UI_LANGUAGE == 9
+/* Heard (the last receptions): title bar "HEARD", the column legend right under it, seven 12 px rows from y 26,
+ * a rule at 110, then the keys centred at 113. */
+#define UI_HEARD_ROWS 7
+typedef struct {
+	char    row[UI_HEARD_ROWS][22];      /* 21 six-px columns: "A CH-005  12S   3M AGO"; "" = an empty slot */
+	uint8_t sel;                          /* the chosen one, in the whole list */
+	uint8_t top;                          /* the first row on the screen: the list holds more than fits */
+} UiHeard_t;
+
+void UI_HeardDraw(const UiHeard_t *h, bool full);
+#endif
+
 /* FM radio, all of RDS (A/B on the FM screen): title bar "RDS" and the frequency, then 12 lines of 21 characters,
  * 9 pixels apart from y 13 */
 #define UI_RDS_LINES 12
+#if UI_LANGUAGE == 9
+#define UI_RDS_SHOWN 9                /* lines that fit on the screen at 12 px a row */
+typedef struct {
+	char right[8];
+	char line[UI_RDS_LINES][24];     /* 21 six-px columns, at most 7 Han plus the nul */
+} UiRds_t;
+#else
 typedef struct {
 	char right[8];
 	char line[UI_RDS_LINES][22];
 } UiRds_t;
+#endif
 
 void UI_RdsDraw(const UiRds_t *r, bool full);
 

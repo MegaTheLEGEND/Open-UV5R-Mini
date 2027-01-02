@@ -16,7 +16,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#if UI_LANGUAGE == 9
+#define UI_MENU_ROWS 6
+#else
 #define UI_MENU_ROWS 7
+#endif
 
 typedef struct {
 	const char *title;                 /* "MENU", or the section's name */
@@ -32,6 +36,9 @@ typedef struct {
 	const char *right[UI_MENU_ROWS];   /* small text at the right, or 0 */
 	const char *value;                 /* the selected row's value */
 	const char *note;                  /* small text under it, or 0 */
+#if UI_LANGUAGE == 9
+	bool        note_hi;               /* note in yellow: a signature line, not a hint */
+#endif
 	bool        warn;                  /* the value in red */
 	int8_t      cursor;                /* the value's character with a cursor under it; -1 = none */
 } UiMenu_t;

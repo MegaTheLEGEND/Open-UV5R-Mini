@@ -28,7 +28,11 @@ typedef struct {
 	bool    battery_low, battery_hide;   /* hide: the blink when low */
 	char    battery_text[6];         /* "84%", "4.1V" or a timer's "12:34" instead of the icon; "" = the icon */
 	uint16_t timer;                  /* 0, or battery_text is a timer's time, in this colour */
+#if UI_LANGUAGE == 9
+	char    call[24];                /* a call over the bar; "" = none ("B: " + six Han) */
+#else
 	char    call[17];                /* a call over the bar; "" = none */
+#endif
 	int8_t  call_bars;               /* its strength, 0..UI_CALL_BARS */
 	bool    call_tx;                 /* answering it */
 	bool    locked;                  /* the key lock: a padlock left of the battery */
@@ -37,7 +41,12 @@ typedef struct {
 extern UiStatus_t gUiStatus;
 
 #define UI_CALL_BARS    7
+#if UI_LANGUAGE == 9
+#define UI_CALL_BARS_X  105u            /* where the call bar's strength bars start (7 bars, 2 px, 3 apart) */
+#define UI_BAR_H        14u
+#else
 #define UI_BAR_H        11u
+#endif
 #define UI_BAR_RIGHT_END 99u             /* a screen's right text ends before this */
 
 void UI_TitleBar(const char *title, const char *right);

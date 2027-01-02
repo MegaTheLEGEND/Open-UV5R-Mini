@@ -128,7 +128,7 @@ the Apps page.
 | `ENABLE_TX_UNLOCK` | 1 | the UNLOCKED TX LOCK mode; 0 = the image can't transmit outside the other modes' bands |
 | `ENABLE_BT_CLASSIC` | 0 | classic Bluetooth base for headphones, speakers and serial-port apps, about 25 KB of system room; needs `ENABLE_BT_LE` ([BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)) |
 | `ENABLE_CHANNEL_NAMES16` | 0 | optional 16-character channel names with single-line 9x12 scrolling ([CHANNEL-NAMES](CHANNEL-NAMES.md)) |
-| `UI_LANGUAGE` | 0 | language of the radio's own screens: 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian, 6 Italian, 7 French, 8 Turkish ([LANGUAGES](LANGUAGES.md)) |
+| `UI_LANGUAGE` | 0 | language of the radio's own screens: 0 English, 1 Spanish, 2 German, 3 Polish, 4 Czech, 5 Russian, 6 Italian, 7 French, 8 Turkish, 9 Simplified Chinese ([LANGUAGES](LANGUAGES.md)) |
 | `ENABLE_KEYTEST` | 0 (1 until 1.0.4; out for room) | the key test (menu item KEY TEST; VM, A/B or flashlight key held at power-on) |
 | `ENABLE_APP_SPECTRUM` | 1 | MENU → APPS → SPECTRUM (`src/app/spectrum.c`) |
 | `ENABLE_APP_METER` | 1 | MENU → APPS → SIGNAL METER, for fox hunting (`src/app/meter.c`) |
@@ -173,7 +173,7 @@ make ufw TOOLCHAIN=E:/toolchains/pi32v2-llvm/bin ENABLE_CHIRP=0
 
 ### Screen language
 
-`make UI_LANGUAGE=1` builds Spanish screens, `UI_LANGUAGE=2` German ones, `UI_LANGUAGE=3` Polish ones, `UI_LANGUAGE=4` Czech ones, `UI_LANGUAGE=5` Russian ones, `UI_LANGUAGE=6` Italian ones, `UI_LANGUAGE=7` French ones, `UI_LANGUAGE=8` Turkish ones. See [LANGUAGES](LANGUAGES.md).
+`make UI_LANGUAGE=1` builds Spanish screens, `UI_LANGUAGE=2` German ones, `UI_LANGUAGE=3` Polish ones, `UI_LANGUAGE=4` Czech ones, `UI_LANGUAGE=5` Russian ones, `UI_LANGUAGE=6` Italian ones, `UI_LANGUAGE=7` French ones, `UI_LANGUAGE=8` Turkish ones, `UI_LANGUAGE=9` Simplified Chinese ones (its 12 x 12 Han face is a font pack on the external flash, installed from the Apps page; without it the build shows English, [CHINESE](CHINESE.md)). See [LANGUAGES](LANGUAGES.md).
 
 ## 6. Put it on the radio
 

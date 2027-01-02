@@ -49,7 +49,7 @@ def parse_features(path):
             if item['name'] == 'REGION':
                 item['values'] = {'0': 'chosen in the menu', '1': 'US', '2': 'EU/UK', '3': 'AU'}
             if item['name'] == 'UI_LANGUAGE':
-                item['values'] = {'0': 'English', '1': 'Español', '2': 'Deutsch', '3': 'Polski', '4': 'Čeština', '5': 'Русский', '6': 'Italiano', '7': 'Français', '8': 'Türkçe'}
+                item['values'] = {'0': 'English', '1': 'Español', '2': 'Deutsch', '3': 'Polski', '4': 'Čeština', '5': 'Русский', '6': 'Italiano', '7': 'Français', '8': 'Türkçe', '9': '简体中文'}
             out.append(item)
             comment = []
         elif re.match(r'^[A-Z_][A-Z0-9_]*_BITS\s*:=\s*\d+', s):    # the bits a switch takes in the settings code

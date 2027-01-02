@@ -124,8 +124,10 @@ bool RXIN_Open(const char *name, bool voice)
 	SYSTEM_DelayMs(100);                 /* the key's beep */
 	FMRX_BeepCancel();
 #endif
-	for (const char *s = TR_STARTING " "; *s && n < sizeof b - 1u; )
+	for (const char *s = TR_STARTING; *s && n < sizeof b - 1u; )
 		b[n++] = *s++;
+	if (n < sizeof b - 1u)
+		b[n++] = ' ';
 	for (; *name && n < sizeof b - 1u; )
 		b[n++] = *name++;
 	b[n] = 0;

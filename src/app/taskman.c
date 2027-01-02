@@ -13,6 +13,7 @@
 #include "bt/bt.h"
 #include "driver/st7735s.h"
 #include "module/loader.h"
+#include "module/modules.h"
 #include "module/shelf.h"
 #include "radio/radio.h"
 #include "radio/scan.h"
@@ -37,11 +38,48 @@ static char *kb(char *o, uint32_t n)     /* "51K", "0.9K" */
 	return put(o, "K");
 }
 
+#if UI_LANGUAGE == 9
+/* 12 px Han cells: the rows sit 12 px apart (the English page used 11, and 20 for the bars) and the
+ * 12 px face carries the ASCII too, so a mixed line keeps one baseline. */
+#define TM_LINE_Y(r)   ((uint8_t)(16u + 12u * (r)))
+#define TM_BAR_STEP    19u
+#define TM_BAR_HINT_Y  114u
+#define TM_ERR_Y       94u
+
+static void squeeze(char *d, const char *s)   /* the zh table kept the English page's column padding; at
+                                               * 12 px the Han cells separate the fields by themselves */
+{
+	char *o = d;
+
+	while (*s)
+		if (*s == ' ') {
+			if (o != d && o[-1] != ' ')
+				*o++ = ' ';
+			s++;
+		} else
+			*o++ = *s++;
+	*o = 0;
+}
+
+static void line(int row, const char *s, uint16_t color)
+{
+	char d[24];
+
+	squeeze(d, s);
+	UI_PrintPadded(d, 2, TM_LINE_Y(row), color, COLOR_BG, 21);
+}
+#endif
+
 /* a name, "used/of", a bar */
 static void bar(int row, const char *name, uint32_t used, uint32_t of)
 {
 	char b[22], v[16], *o;
-	uint8_t y = (uint8_t)(16 + 20 * row), w = of ? (uint8_t)(used >= of ? 124u : used * 124u / of) : 0;
+	uint8_t w = of ? (uint8_t)(used >= of ? 124u : used * 124u / of) : 0;
+#if UI_LANGUAGE == 9
+	uint8_t y = (uint8_t)(16u + TM_BAR_STEP * row);
+#else
+	uint8_t y = (uint8_t)(16 + 20 * row);
+#endif
 	unsigned n, k;
 
 	o = kb(v, used);
@@ -49,6 +87,15 @@ static void bar(int row, const char *name, uint32_t used, uint32_t of)
 	kb(o, of);
 	for (n = 0; v[n]; n++)
 		;
+#if UI_LANGUAGE == 9
+	/* name on the left, "used/of" right-aligned by columns (a Han character is two), bar 13 px down */
+	UI_PrintPadded(name, 2, y, COLOR_TEXT, COLOR_BG, 12);
+	UI_PrintString(v, (uint8_t)(124u - 6u * n), y, COLOR_TEXT, COLOR_BG, 1);
+	if (w)
+		ST7735S_FillRect(2, (uint8_t)(y + 13), w, 5, used * 10u >= of * 9u ? COLOR_WARN : COLOR_ACCENT);
+	if (w < 124u)
+		ST7735S_FillRect((uint8_t)(2 + w), (uint8_t)(y + 13), (uint8_t)(124 - w), 5, COLOR_FAINT);
+#else
 	for (k = 0; k < 21u; k++)
 		b[k] = ' ';
 	b[21] = 0;
@@ -61,6 +108,7 @@ static void bar(int row, const char *name, uint32_t used, uint32_t of)
 		ST7735S_FillRect(2, (uint8_t)(y + 10), w, 5, used * 10u >= of * 9u ? COLOR_WARN : COLOR_ACCENT);
 	if (w < 124u)
 		ST7735S_FillRect((uint8_t)(2 + w), (uint8_t)(y + 10), (uint8_t)(124 - w), 5, COLOR_FAINT);
+#endif
 }
 
 static uint32_t mods_ram(void)
@@ -94,10 +142,12 @@ static int mods_count(void)
 	return n;
 }
 
+#if UI_LANGUAGE != 9
 static void line(int row, const char *s, uint16_t color)
 {
 	UI_PrintPadded(s, 2, (uint8_t)(16 + 11 * row), color, COLOR_BG, 21);
 }
+#endif
 
 static void running(void)
 {
@@ -139,11 +189,34 @@ static void apps(void)
 	int top = s_sel > 7 ? s_sel - 7 : 0;
 
 	for (int r = 0; r < 8; r++) {
+#if UI_LANGUAGE != 9
 		char b[24], *o;
+#endif
 		if (!MODULES_Row(top + r, &h)) {
 			line(r, r == 0 ? TR_NO_APPS : "", COLOR_DIM);
 			continue;
 		}
+#if UI_LANGUAGE == 9
+		{                                /* name / version / size as three columns: a Han name would
+		                                  * throw the byte-width padding of the English page off */
+			char v[16];   /* "10.10 +999.9K" */
+			char *p = ver(v, &h);
+			uint16_t col = top + r == s_sel ? COLOR_WARN : COLOR_TEXT;
+
+			*p++ = ' ';
+			*p++ = h.shelf ? '+' : ' ';
+			kb(p, h.size);
+			{
+				const char *nm = h.name;
+#if UI_LANGUAGE == 9
+				if (h.id == MOD_FMRADIO)   /* the built-in FM radio's name, Chinese with the pack */
+					nm = TR_FM_RADIO;
+#endif
+				UI_PrintPadded(nm, 2, TM_LINE_Y(r), col, COLOR_BG, 10);
+			}
+			UI_PrintString(v, 66, TM_LINE_Y(r), col, COLOR_BG, 1);
+		}
+#else
 		o = put(b, h.name);
 		while (o < b + 13)
 			*o++ = ' ';
@@ -154,17 +227,32 @@ static void apps(void)
 		*o++ = h.shelf ? '+' : ' ';      /* in the external flash */
 		kb(o, h.size);
 		line(r, b, top + r == s_sel ? COLOR_WARN : COLOR_TEXT);
+#endif
+	}
+}
+
+/* the four pages' titles: LANG_Word through the TR_ names, no table of words in the module */
+static const char *title(uint8_t page)
+{
+	switch (page) {
+	case 0:  return TR_MEMORY;
+	case 1:  return TR_STORAGE;
+	case 2:  return TR_RUNNING;
+	default: return TR_APPS;
 	}
 }
 
 static void draw(bool full)
 {
-	static const char *const TITLE[] = { TR_MEMORY, TR_STORAGE, TR_RUNNING, TR_APPS };
 
 	if (full) {
 		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_TitleBar(TITLE[s_page], "");
-		UI_PrintString(s_page == 3 ? TR_PAGE_MENU_OPEN : TR_PAGE_EXIT_BACK, 2, 118, COLOR_DIM, COLOR_BG, 1);
+		UI_TitleBar(title(s_page), "");
+#if UI_LANGUAGE == 9
+		UI_PrintString(s_page == 3 ? TR_PAGE_MENU_OPEN : TR_PAGE_EXIT_BACK, 2, TM_BAR_HINT_Y, COLOR_DIM, COLOR_BG, 1);
+#else
+		UI_PrintString(s_page == 3 ? TR_PAGE_MENU_OPEN : TR_PAGE_EXIT_BACK, 2, 116, COLOR_DIM, COLOR_BG, 1);
+#endif
 	}
 	if (s_page == 0) {
 		uint32_t v[TASKS_MEM_N];
@@ -183,8 +271,13 @@ static void draw(bool full)
 		    MAP_MODULES_END - MAP_SYSTEM);
 		if (gAppsFlashOk)
 			bar(4, TR_EXTERNAL_APPS, (SHELF_SECTORS - SHELF_Free()) * MAP_SECTOR, SHELF_SECTORS * MAP_SECTOR);
+#if UI_LANGUAGE == 9
+		else
+			UI_PrintPadded(TR_EXT_FLASH_MISSING, 2, TM_ERR_Y, COLOR_WARN, COLOR_BG, 21);
+#else
 		else
 			UI_PrintPadded(TR_EXT_FLASH_MISSING, 2, 98, COLOR_WARN, COLOR_BG, 21);
+#endif
 	} else if (s_page == 2)
 		running();
 	else
@@ -236,4 +329,4 @@ static AppsResult_t tick(bool full)
 }
 
 const AppDef_t APP_TASKS = { "TASK MANAGER", enter, key, tick, leave, false, false,
-	TR_UP_DN_PAGE_OR_PICK_AN_APP_NE, 0 };
+	TR_E(TR_UP_DN_PAGE_OR_PICK_AN_APP_NE), 0 };

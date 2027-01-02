@@ -16,7 +16,7 @@ Everything that runs on the radio is under `src/`. Everything else is a tool, a 
 | `src/store/` | Data kept in the radio's flash, read the stock way: calibration, channels, settings |
 | `src/app/` | The application: `app.c` (keys, screens, the main loop), `keys.h`, the key test, battery; the apps (`apps.h`, one file each, each behind an `ENABLE_APP_*` switch) |
 | `src/lang/` | The words on the screens, one header a language ([LANGUAGES](LANGUAGES.md)) |
-| `src/ui/` | Drawing: font, text and icon helpers, colours (`theme.h`), one file per screen (`screen_main.c`), and the generated `icons.c` / `icons.h` |
+| `src/ui/` | Drawing: font, text and icon helpers, colours (`theme.h`), one file per screen (`screen_main.c`), and the generated `icons.c` / `icons.h`; the Simplified Chinese build adds the 6 x 12 ASCII face (`cjkfont.c`), the external-flash pack reader (`extfont.c`) and the two-language word table (`lang/zhwords.c`; [CHINESE](CHINESE.md)) |
 | `src/core/` | What runs first at power-on and is never patched: the update mode's start, the patch copier's use, the hand-over to the system (linked alone, `core.ld`) |
 | `src/module/` | The parts of the image (`map.h`), the app modules' loader, and the interface between system and apps: `modules.def` makes `api.S`, `api.ld`, `vars.ld`, `sysapi.ld`, `modules.mk`, `image.ld`, `modules.h` (`python tools/mkapi.py`; never edit those) |
 | `src/patch/` | System patches: check and copy ([PATCH-UPDATE](PATCH-UPDATE.md)) |
