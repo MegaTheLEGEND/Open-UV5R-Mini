@@ -43,6 +43,7 @@
 /* The APRS app's settings on the Remote page: in the system, shown when the app is installed (it is in the apps repo since
  * 1.0.18; Sean, 2026-12-03: "we absolutely need app settings in the remote") */
 #define APRS_SETTINGS 1
+#include "radio/modedet.h"
 #if MON_ENABLE && APRS_SETTINGS
 #include "radio/aprsconf.h"
 #endif
@@ -298,6 +299,7 @@ static uint8_t  s_display[2];            /* logical modes; stock display bytes r
 static uint8_t  s_skip_time;             /* 0 session, 1/2/3 = 5/10/15 minutes; MODE_REC 27-28 */
 static bool     s_one;                   /* WATCH MODE SINGLE VFO: the main screen shows the active side only (MODE_REC 25) */
 static uint16_t s_mode[2];               /* each side's mode now: the VFO's, or its channel's */
+static uint16_t s_auto;                  /* MODULATION AUTO: the digital mode heard on the selected side, 0: none */
 static uint16_t s_vfo_mode[2];           /* each side's VFO mode, kept in MODE_REC */
 static uint16_t s_dw_said;               /* the mode "DW PAUSED" was said for */
 static uint16_t s_mode_run;              /* the mode running now (0: none) */
@@ -748,7 +750,7 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 	u->narrow = vf->narrow || u->am;
 	u->wfm = bc_mode(vf);
 	{
-		const char *m = mode_name(s_mode[n]);
+		const char *m = mode_name(s_mode[n] || n != s_active ? s_mode[n] : s_auto);
 		copy_text(u->mode, m && !u->wfm ? m : "", sizeof u->mode);
 	}
 	if (u->wfm && !(mr && ch >= 0))      /* the station's RDS name, once heard, where "VFO" would be */
@@ -3595,14 +3597,123 @@ static void mode_why(const char *why)
 	s_mode_why = why;
 }
 
+#if APP_FM_ENABLE
+/* MODULATION AUTO is AM in the airband and FM elsewhere (RADIO_IsAm); on FM it also looks for digital voice, if any
+ * mode app is installed. When a signal comes, the receive audio is read for up to AUTO_LISTEN_MS (radio/modedet.c); a mode whose
+ * sync word is there is started if its app is installed, and stays until AUTO_HOLD_MS after the signal has gone. No
+ * sync word: it is FM, and nothing is read until the next signal. On the internal input the speaker is quiet while it is
+ * read, so the time is short. */
+void *APP_Malloc(__SIZE_TYPE__ n);       /* platform/jl_sdk/fm_glue.c: kept over the FM heap's reset */
+#define AUTO_LISTEN_MS 800u              /* the slowest, D-STAR, takes 0.65 s */
+#define AUTO_HOLD_MS   10000u
+static void            *s_auto_room;     /* while listening */
+static volatile uint8_t s_auto_hit;
+static uint32_t         s_auto_since, s_auto_heard, s_auto_freq;
+static bool             s_auto_done;     /* this signal has been looked at */
+
+static void auto_tap(const int16_t *x, uint32_t n)       /* in the sampler's interrupt */
+{
+	if (!s_auto_hit)
+		s_auto_hit = (uint8_t)MD_Push(x, n);
+}
+
+static void auto_stop(void)
+{
+	if (!s_auto_room)
+		return;
+	APP_WireStop();
+	free(s_auto_room);
+	s_auto_room = 0;
+	RADIO_Apply();                       /* the speaker as the squelch has it */
+}
+
+/* the installed mode named as the detector's finding, 0: none, and the main screen says which one is missing */
+static uint16_t auto_mode(unsigned found)
+{
+	static const char *const NAME[MD_COUNT] = { "", "P25", "M17", "NXDN48", "NXDN96", "DPMR", "YSF", "D-STAR", "DMR" };
+	static char say[22];
+	char name[13], *o = say;
+	uint16_t m;
+
+	for (int k = 0; (m = mode_at(k, name)) != 0; k++) {
+		const char *a = name, *b = NAME[found];
+		while (*a && *a == *b) a++, b++;
+		if (!*a && !*b && MODULES_Find((uint8_t)m))
+			return m;
+	}
+	for (const char *q = NAME[found]; *q; ) *o++ = *q++;
+	for (const char *q = TR_MODE_NOT_INSTALLED; *q && o < say + 21; ) *o++ = *q++;
+	*o = 0;
+	if (s_screen == SCREEN_MAIN)
+		APP_ModeSay(say, COLOR_WARN);
+	return 0;
+}
+
+static uint16_t auto_tick(bool ok)
+{
+	const uint32_t now = gAppsUptimeMs;
+
+	if (gVfo.freq != s_auto_freq) {
+		auto_stop();
+		s_auto = 0;
+		s_auto_done = false;
+		s_auto_freq = gVfo.freq;
+	}
+	if (!ok) {
+		auto_stop();
+		s_auto_heard = now;              /* after an app or a transmission the mode has its hold again */
+		return s_auto;
+	}
+	const bool carrier = RADIO_Carrier();
+	if (carrier)
+		s_auto_heard = now;
+	if (s_auto) {
+		if (now - s_auto_heard < AUTO_HOLD_MS)
+			return s_auto;
+		s_auto = 0;
+	}
+	if (s_auto_room) {
+		if (s_auto_hit) {
+			s_auto = auto_mode(s_auto_hit);
+			s_auto_done = true;
+			auto_stop();
+		} else if (!carrier || now - s_auto_since >= AUTO_LISTEN_MS) {
+			s_auto_done = carrier;
+			auto_stop();
+		}
+	} else if (!carrier) {
+		s_auto_done = false;
+	} else if (!s_auto_done && !s_bg_mode && !WIRE_On() && !RADIO_IsAm() && mode_count() && (s_auto_room = APP_Malloc(MD_Size())) != 0) {
+		MD_Start(s_auto_room);
+		s_auto_hit = 0;
+		s_auto_since = now;
+		if (!APP_WireStartRx(auto_tap)) {
+			free(s_auto_room);
+			s_auto_room = 0;
+			s_auto_done = true;
+		}
+	}
+	return s_auto;
+}
+#else
+static void auto_stop(void) { }
+#endif
+
 static void mode_tick(void)
 {
 	uint16_t want = s_mode[s_active];
-	bool ok = want && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && (!SCAN_Active() || SCAN_Holding()) && !s_tscan
+	const bool detect = !want && gVfo.mod == MOD_AUTO;
+	bool ok = (want || detect) && !s_app && !s_paused && !BCAST_On() && !gVfo.wfm && RADIO_State() != RADIO_TX && (!SCAN_Active() || SCAN_Holding()) && !s_tscan
 	          && !s_dw_runs && !s_peek && !CRASH_Safe();   /* a mode starts by itself: not on a safe start (issue 186) */
 	const AppDef_t *a;
 	const char *why;
 
+#if APP_FM_ENABLE
+	if (detect)
+		want = auto_tick(ok);            /* AM or FM until a digital mode is heard */
+	else
+		auto_stop(), s_auto = 0, s_auto_done = false;
+#endif
 	if (s_mode_run && (!ok || want != s_mode_run || gVfo.freq != s_mode_freq || !s_bg))
 		mode_stop();
 	if (want && gStock.raw[SET_DUAL_WATCH] && s_dw_said != want && s_screen == SCREEN_MAIN && mode_name(want)) {
@@ -3619,7 +3730,7 @@ static void mode_tick(void)
 		s_mode_why = 0;
 	else if (!s_app && !s_paused && RADIO_State() != RADIO_TX)   /* what keeps it off for longer than a moment */
 		mode_why((SCAN_Active() && !SCAN_Holding()) || s_tscan ? TR_MODE_OFF_SCANNING : gVfo.wfm || BCAST_On() ? TR_MODE_OFF_FM_RADIO : CRASH_Safe() ? TR_MODE_OFF_SAFE_START : s_mode_why);
-	if (!ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
+	if (!want || !ok || s_mode_run || (s_mode_try && gAppsUptimeMs - s_mode_try < 3000u))
 		return;
 	s_mode_try = gAppsUptimeMs ? gAppsUptimeMs : 1u;
 	if (mode_index(want) < 0 || !(a = MODULES_Find((uint8_t)want))) {   /* not there, or its number is another app's */
@@ -3697,6 +3808,7 @@ static void app_open(const AppDef_t *a)
 	ModRow_t r;
 
 	mode_stop();                         /* its RAM is the apps' */
+	auto_stop();
 	AUDIO_Release();                     /* the wire is the app's, if it wants it */
 	if (!a) {                            /* not in this radio */
 		note(TR_APP_NOT_INSTALLED, COLOR_WARN);
@@ -3770,7 +3882,11 @@ static bool s_ptt_app;
 
 static bool ptt_mode_open(unsigned side)
 {
+#if APP_FM_ENABLE
+	const uint16_t want = s_mode[side] ? s_mode[side] : side == s_active ? s_auto : 0;
+#else
 	const uint16_t want = s_mode[side];
+#endif
 	const AppDef_t *a;
 	const char *why;
 
@@ -6575,11 +6691,11 @@ void APP_Tick(void)
 	bool sq_open = !(s_peek ? s_side[s_active].vfo.squelch : gVfo.squelch) || !s_side[s_active ^ 1u].vfo.squelch;
 	/* shown on the main screen: paused by a key entry, a scan, a signal, the 2 s after one... (battery save looks at both
 	 * sides in turn by itself) */
-		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]
+		s_dw_runs = gStock.raw[SET_DUAL_WATCH] && !RADIO_OverlayOn() && !(ptt || RADIO_MonitorOn() || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active] || s_auto
 	            || RADIO_State() == RADIO_TX || s_tail_ms || s_peek_held || DW_Waiting() || (!s_peek && RADIO_Carrier())
 	            || sq_open || cw_shown() || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (!s_duty_on && !RADIO_OverlayOn()) /* not while broadcast FM or the APP_RF overlay owns receive */
-		dw_tick(ptt || RADIO_MonitorOn() || sq_open || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active]   /* a mode keeps its side */
+		dw_tick(ptt || RADIO_MonitorOn() || sq_open || s_tscan || SCAN_Active() || s_entry_len || s_mode[s_active] || s_auto   /* a mode keeps its side */
 		        || !(s_screen == SCREEN_MAIN || (s_screen == SCREEN_APP && dw_in_app()))
 		        || RADIO_State() == RADIO_TX || (s_screen == SCREEN_MAIN && cw_shown()) || bc_mode(&gVfo) || bc_mode(&s_side[s_active ^ 1u].vfo));
 	if (RADIO_State() == RADIO_RX_OPEN && !dark_on())

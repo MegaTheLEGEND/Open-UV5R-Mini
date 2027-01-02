@@ -108,6 +108,19 @@ next normal start, so MODULATION can be set back to FM there.
 
 In builds with `ENABLE_KEYTEST=1`: hold A/B, V/M or the flashlight key at power-on (PTT not held) to open KEY TEST.
 
+## MODULATION AUTO and digital voice
+
+AUTO is AM in the airband and FM elsewhere. On FM it also looks for digital voice, if at least one mode app is
+installed. When a signal comes, the radio reads the received audio for up to 0.8 s and looks for the sync word of P25,
+M17, NXDN48, NXDN96, dPMR, YSF, D-STAR or DMR (`src/radio/modedet.c`).
+
+- Found, and the app is installed: the app starts, the badge shows its name, and it stays until 10 s after the signal.
+- Found, and the app is missing: the bottom line says so, and it stays FM.
+- Not found: FM until the signal drops.
+- AM is chosen by frequency, not by listening to the signal.
+- Without the wire mod the speaker is quiet while it reads.
+- With dual watch it looks on the selected side only. A found mode keeps that side until it ends.
+
 ## Typing text
 
 Every text field (a channel name, the APRS call sign, a BT SERIAL line) types the same way, as on an old phone

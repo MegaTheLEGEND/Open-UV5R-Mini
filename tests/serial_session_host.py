@@ -61,7 +61,7 @@ def main():
              'modules.def: 218 functions, SYS_Feature at its place: the session added no slot (%d)' % len(fns))
 
     # the example is on the page, in its test, and compiles against the headers an app really gets
-    rc |= ok("serial: 'SERIAL:" in read('web', 'make.js'), 'web/make.js: SERIAL is one of the examples')
+    rc |= ok("serial: t('SERIAL:" in read('web', 'make.js'), 'web/make.js: SERIAL is one of the examples')
     rc |= ok("'keys', 'serial'" in read('tests', 'userapp_host.mjs'),
              'tests/userapp_host.mjs: SERIAL is built with the page\'s toolchain too')
     r = subprocess.run(['gcc', '-fsyntax-only', '-std=c11', '-Wall', '-Wextra', '-Werror',

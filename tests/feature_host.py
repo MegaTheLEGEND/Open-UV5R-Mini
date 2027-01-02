@@ -65,7 +65,7 @@ def main():
     # the example app is on the page, in its test, and compiles against the headers an app really gets
     rc |= ok("'hello', 'dice', 'watch', 'coin', 'ball', 'keys', 'serial'" in read('tests', 'userapp_host.mjs'),
              'tests/userapp_host.mjs: KEYS and SERIAL are built with the page\'s toolchain too')
-    rc |= ok("keys: 'KEYS:" in read('web', 'make.js'), 'web/make.js: KEYS is one of the examples')
+    rc |= ok("keys: t('KEYS:" in read('web', 'make.js'), 'web/make.js: KEYS is one of the examples')
     r = subprocess.run(['gcc', '-fsyntax-only', '-std=c11', '-Wall', '-Wextra', '-Werror',
                         '-I', os.path.join(ROOT, 'src'),
                         os.path.join(ROOT, 'web', 'examples', 'keys.c')], env=env, capture_output=True, text=True)

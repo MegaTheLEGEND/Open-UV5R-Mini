@@ -19,7 +19,7 @@ static bool SCAN_Active(void) { return scanning; }
 static bool SCAN_Holding(void) { return holding; }
 RadioState_t RADIO_State(void) { return state; }
 static uint8_t s_active, zones[2], s_key_act[1], s_key_sub[1];
-static uint16_t s_mode[2];
+static uint16_t s_mode[2], s_auto;
 static const uint8_t KA_IDS[] = {0};
 #define KA_N 1
 #define KA_APP0 23

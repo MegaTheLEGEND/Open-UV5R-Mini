@@ -4,6 +4,21 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## MODULATION AUTO finds digital voice
+
+Needs at least one mode app installed. Tested on a PC and in the emulator only.
+
+- [ ] AUTO with no mode app installed behaves as before
+- [ ] AUTO in the airband plays AM and does not look for digital voice
+- [ ] AUTO, an FM call: heard as FM, no app starts. Without the wire, note how much of the start is lost
+      (the speaker is quiet while it listens, up to 0.8 s)
+- [ ] AUTO, a P25, M17, NXDN, dPMR, YSF, D-STAR or DMR call: its app starts by itself, the badge shows its name; note
+      which modes are found
+- [ ] It stays in that mode for about 10 s after the signal, then reads the next one afresh
+- [ ] A mode whose app is missing: the bottom line says which, for example "M17: NOT INSTALLED", and FM stays
+- [ ] PTT after a call was found opens that app; PTT with none found transmits FM
+- [ ] A scan that stops on a channel set to AUTO finds the mode before it moves on
+
 ## Apps over 48 KB (needs the system of this change and the website)
 
 - [ ] Update an older system by cable or Bluetooth (no full flash): the apps installed before still open
